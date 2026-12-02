@@ -1,0 +1,10 @@
+# Fins de ligne Unix partout, quel que soit le système : Prettier les attend (endOfLine « lf »),
+# et Git sous Windows les convertirait sinon en CRLF à l'extraction.
+* text=auto eol=lf
+
+# Fichiers binaires : jamais convertis.
+*.png binary
+*.jpg binary
+*.webp binary
+*.ico binary
+*.woff2 binary

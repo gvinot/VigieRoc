@@ -24,12 +24,13 @@ docs/           documentation qui suit le code
 
 ## Commandes
 
-Prérequis : Node.js 26 LTS (22.12 au minimum) et pnpm, dans la version fixée par `packageManager`. Depuis Node.js 25, Corepack n'est plus livré avec Node.js : il s'installe une fois.
+Prérequis : Node.js 26 LTS (22.12 au minimum) et pnpm, dans la version fixée par `packageManager`. Depuis Node.js 25, Corepack n'est plus livré avec Node.js : il s'installe une fois, et fournit la commande `pnpm`.
 
 ```sh
 npm install -g corepack
-corepack enable
 ```
+
+Sous Windows, `corepack enable` n'est pas nécessaire : sans droits d'administrateur, il échoue sur `C:\Program Files\nodejs` (EPERM) sans conséquence.
 
 ```sh
 pnpm install

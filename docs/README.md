@@ -1,14 +1,16 @@
 # Documentation
 
-Les documents de référence vivent dans le projet du club, sur Claude. Ce dossier garde ce qui doit suivre le code.
+Tout ce qu'il faut pour travailler sur le projet est ici, y compris hors de Claude. Les documents 01 à 04, le design system et les maquettes sont des copies du 2 décembre 2026 ; chacun indique sa source en ligne. Les schémas des documents 01 à 04 restent dans les documents en ligne.
 
-| Document                                                                | Contenu                                                                        |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| [Cadrage](https://claude.ai/artifact/Vs4LNXFRWaF8VdARfda4EN)            | Besoin, risques, décisions D-01 à D-19, noyau, questions                       |
-| [Phase B](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih)            | Glossaire, écrans, parcours P1 à P10, statuts, règles RM-01 à RM-33, droits    |
-| [Phase C](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak)            | Modèle de données, statut effectif, verdicts, jeu de données fictives          |
-| [Phase D](https://claude.ai/artifact/Cn7GbDxvzDTy1892zrjBE2)            | Monorepo, stack, API, sécurité et RGPD, hébergement, tests, D-25 à D-31        |
-| [Design system](https://claude.ai/artifact/CAYL3byCnmCamWNUAFDMXF)      | Couleurs, typographie, icônes Lucide, composants dont le Verdict               |
-| [Maquettes du noyau](https://claude.ai/artifact/JCxjhdPb9uA1TmmCGTqbF5) | Écrans mobiles et ordinateur des parcours P1 à P8                              |
-| [06 · Règles métier](06-regles-metier.md)                               | Règles traduites dans `packages/domain`, hypothèses et questions ouvertes      |
-| [Données fictives et API simulée](donnees-fictives.md)                  | Scénarios S1 à S15, profils de démonstration, routes servies par l'API simulée |
+| Document                                                    | Contenu                                                                                              |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [01 · Cadrage](01-cadrage.md)                               | Besoin, risques, décisions D-01 à D-19, orientations, noyau, concurrence, questions Q1 à Q33         |
+| [02 · Fonctionnel](02-fonctionnel.md)                       | Phase B : glossaire, écrans, parcours P1 à P10, statuts, règles RM-01 à RM-33, droits, notifications |
+| [03 · Modèle de données](03-modele-donnees.md)              | Phase C : tables, contraintes, statut effectif, verdicts, scénarios fictifs, questions Q42 à Q45     |
+| [04 · Architecture technique](04-architecture-technique.md) | Phase D : monorepo, stack, API, sécurité et RGPD, hébergement, tests, D-25 à D-31                    |
+| [06 · Règles métier](06-regles-metier.md)                   | Règles traduites dans `packages/domain`, choix de lecture validés, points à trancher                 |
+| [Données fictives et API simulée](donnees-fictives.md)      | Scénarios S1 à S15 et leurs codes, profils de démonstration, routes de l'API simulée                 |
+| [Design system](design-system/README.md)                    | Jetons, feuille de style, mode d'emploi et aperçu de chaque composant                                |
+| [Maquettes](maquettes/README.md)                            | Les 40 écrans du noyau, par parcours, en images                                                      |
+
+Documents en ligne, non copiés : la [recherche documentaire](https://claude.ai/artifact/Ezw52w5559TE6BXLaxkA2p) sur les pratiques de prêt des clubs, et le [guide d'entretien](https://claude.ai/artifact/3g9ZYZp1Umrbu4FtJiPRVm).

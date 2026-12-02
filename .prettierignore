@@ -1,1 +1,4 @@
 pnpm-lock.yaml
+# Copies générées depuis le design system : gardées telles quelles.
+docs/design-system/apercus/
+docs/design-system/easypi.css
