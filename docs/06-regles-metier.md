@@ -6,24 +6,33 @@ Les règles viennent de la [phase B](https://claude.ai/artifact/JszQZQmrCkyfycnF
 
 ## Règles traduites
 
-| Règle                                                 | Code                                                   | Fichier                     |
-| ----------------------------------------------------- | ------------------------------------------------------ | --------------------------- |
-| RM-01 : trois champs indépendants                     | `SafetyStatus`, `Availability`, `PhysicalCondition`    | `statuses.ts`               |
-| RM-02 : Utilisable                                    | `evaluateVerdict` → `usable`, `restrictions`           | `verdict.ts`                |
-| RM-03 : Prêtable                                      | `evaluateVerdict` → `loanable`, `loanBlockers`         | `verdict.ts`                |
-| RM-04 : l'automatisme ne peut que restreindre         | `evaluateVerdict`, vérifié sur 34 560 combinaisons     | `verdict.ts`                |
-| RM-08 : date limite la plus proche, ou indéterminée   | `computeEndOfLife`                                     | `lifespan.ts`               |
-| RM-09 : règle la plus spécifique de chaque source     | `selectLifespanRules`, puis `computeEndOfLife` (Q43)   | `lifespan.ts`               |
-| RM-10 : ensemble et composants                        | `combineEndOfLife`, restriction `component_not_usable` | `lifespan.ts`, `verdict.ts` |
-| RM-17 : modalité d'emprunt                            | `isLoanModeCompatible`                                 | `statuses.ts`               |
-| RM-28 : modalité ajustée par modèle                   | `effectiveLoanMode`                                    | `statuses.ts`               |
-| RM-29 : composant rattaché, pas de prêt seul          | blocage `attached_to_set`                              | `verdict.ts`                |
-| RM-30 : prochaine échéance de contrôle                | `nextInspectionDue`                                    | `inspection.ts`             |
-| RM-32 : date imprécise ramenée au plus tôt            | `earliestPossibleDate`, `earliestAssumed`              | `dates.ts`, `lifespan.ts`   |
-| RM-33 : Fin de vie proche                             | `evaluateVerdict` → `endOfLifeNear`                    | `verdict.ts`                |
-| Statut effectif (phase C)                             | `effectiveStatus`                                      | `inspection.ts`             |
-| Ordre des raisons (validé le 27/11)                   | `VERDICT_TITLES`                                       | `verdict.ts`                |
-| Maintenance et introuvable restent Utilisable (27/11) | `loanBlockers` seulement                               | `verdict.ts`                |
+| Règle                                                  | Code                                                            | Fichier                     |
+| ------------------------------------------------------ | --------------------------------------------------------------- | --------------------------- |
+| RM-01 : trois champs indépendants                      | `SafetyStatus`, `Availability`, `PhysicalCondition`             | `statuses.ts`               |
+| RM-02 : Utilisable                                     | `evaluateVerdict` → `usable`, `restrictions`                    | `verdict.ts`                |
+| RM-03 : Prêtable                                       | `evaluateVerdict` → `loanable`, `loanBlockers`                  | `verdict.ts`                |
+| RM-04 : l'automatisme ne peut que restreindre          | `evaluateVerdict`, vérifié sur 34 560 combinaisons              | `verdict.ts`                |
+| RM-08 : date limite la plus proche, ou indéterminée    | `computeEndOfLife`                                              | `lifespan.ts`               |
+| RM-09 : règle la plus spécifique de chaque source      | `selectLifespanRules`, puis `computeEndOfLife` (Q43)            | `lifespan.ts`               |
+| RM-10 : ensemble et composants                         | `combineEndOfLife`, restriction `component_not_usable`          | `lifespan.ts`, `verdict.ts` |
+| RM-17 : modalité d'emprunt                             | `isLoanModeCompatible`                                          | `statuses.ts`               |
+| RM-28 : modalité ajustée par modèle                    | `effectiveLoanMode`                                             | `statuses.ts`               |
+| RM-29 : composant rattaché, pas de prêt seul           | blocage `attached_to_set`                                       | `verdict.ts`                |
+| RM-30 : prochaine échéance de contrôle                 | `nextInspectionDue`                                             | `inspection.ts`             |
+| RM-32 : date imprécise ramenée au plus tôt             | `earliestPossibleDate`, `earliestAssumed`                       | `dates.ts`, `lifespan.ts`   |
+| RM-33 : Fin de vie proche                              | `evaluateVerdict` → `endOfLifeNear`                             | `verdict.ts`                |
+| Statut effectif (phase C)                              | `effectiveStatus`                                               | `inspection.ts`             |
+| Ordre des raisons (validé le 27/11)                    | `VERDICT_TITLES`                                                | `verdict.ts`                |
+| Maintenance et introuvable restent Utilisable (27/11)  | `loanBlockers` seulement                                        | `verdict.ts`                |
+| D-24 : identifiant interne, saisie manuelle            | `parseInternalCode`, `formatInternalCode`, `normalizeTypedCode` | `identifiers.ts`            |
+| OPS-02 : unité voisine, options de la série            | `findNeighbors`                                                 | `identifiers.ts`            |
+| D-11 : permissions, rôles cumulables, habilitation EPI | `effectivePermissions`, `isQualifiedOn`                         | `access.ts`                 |
+| Alertes de la phase B, par gravité                     | `equipmentAlerts`, `loanAlerts`, `ALERT_TYPES`                  | `alerts.ts`                 |
+| RM-08 : fiche à compléter                              | `incompleteFields`                                              | `alerts.ts`                 |
+| RM-20 : emprunt long                                   | `loanAlerts`                                                    | `alerts.ts`                 |
+| RM-22 : obsolescence N-1 et N-2                        | `equipmentAlerts`                                               | `alerts.ts`                 |
+| RM-31 : emprunté devenu non utilisable                 | `equipmentAlerts`                                               | `alerts.ts`                 |
+| Les 23 types d'événements, les modes d'accès (R22)     | `EVENT_TYPES`, `ACCESS_MODES`                                   | `statuses.ts`               |
 
 Les neuf cas du composant Verdict du design system sont repris tels quels dans `verdict.test.ts`, avec les mêmes dates.
 
@@ -31,8 +40,8 @@ Les neuf cas du composant Verdict du design system sont repris tels quels dans `
 
 - Emprunts et réservations : RM-16 à RM-21, RM-24, RM-27, avertissement de Q34.
 - Contrôles et anomalies : RM-05, RM-06, RM-15, RM-26, Q39 à Q41.
-- Alertes et tableau de bord : RM-22, RM-31, indicateurs de la phase B.
-- Identifiants et unité voisine : RM-11, RM-12, D-24, OPS-02.
+- Indicateurs du tableau de bord : calculés pour l'instant par l'API simulée (`apps/web/src/mock/store.ts`).
+- Identifiants : RM-11 (n° de série unique par fabricant), RM-12 (QR), à la création d'un équipement.
 - Journal et conservation, côté API : RM-07, RM-14.
 
 ## Choix de lecture validés le 02/12
@@ -46,6 +55,12 @@ Ces choix n'étaient écrits ni en phase B ni en phase C. Guillaume les a valid�
 - **H5.** Si un composant a une date limite indéterminée, celle de l'ensemble l'est aussi : on ne peut pas savoir quelle date est la plus proche.
 - **Q42. Matériel sans date limite.** Une règle de durée de vie peut dire « illimitée », sur la foi de la notice. Un type qui n'est pas un EPI et qui n'a pas de règle n'a pas de date limite. La base distingue « sans date limite » (`kind: 'none'`) de « indéterminée » (`kind: 'undetermined'`) : la phase C reçoit une colonne d'état de la date limite, et une règle peut ne porter aucune durée si elle est « illimitée ».
 - **Q43. RM-09, « entre norme et fabricant, la plus contraignante ».** Chaque règle indique sa source, norme ou fabricant (`LifespanRule.source`). On retient la plus spécifique de chaque source, puis la date la plus proche des deux. Un fabricant « illimité » ne lève pas la limite d'une norme.
+
+## Points à trancher (02/12)
+
+- **H6. Types sans modèle de contrôle.** [HYPOTHÈSE] RM-26 fait démarrer un équipement créé « à contrôler », jusqu'au contrôle de mise en service. Un type qui n'a pas de modèle de contrôle (raquettes, DVA dans les données fictives) n'aurait jamais de contrôle possible : il démarre Autorisé. Les composants d'une dégaine n'ont pas de contrôle propre : ils sont contrôlés avec leur dégaine (P7).
+- **Q44. Délai d'emprunt long (RM-20).** [QUESTION] Les sources prévoient un paramètre du club, sans valeur par défaut. Les données fictives prennent 30 jours. Quelle valeur le club veut-il ?
+- **Q45. Le DVA est-il suivi comme un EPI ?** [QUESTION] Dans les données fictives, non : pas de date limite ni de contrôle. Si le club le suit comme un EPI, il lui faut une règle de durée de vie et une checklist.
 
 ## Libellés de l'interface
 

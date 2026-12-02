@@ -6,25 +6,30 @@ Nom de produit provisoire. Le code n'en dépend pas : les paquets portent des no
 
 ## État
 
-Phase F1 : prototype sur API simulée (D-01). Première étape : le paquet de règles métier et ses tests.
+Phase F1 : prototype sur API simulée (D-01). Faits : les règles métier, le contrat de lecture, le jeu de données fictives et l'API simulée en lecture. À venir : les écrans, puis les opérations parcours par parcours.
 
 ## Organisation (phase D, D-28)
 
 ```text
 apps/
-  web/          frontend React (PWA), API simulée en mode démo        — à venir
+  web/          frontend React (PWA) — à venir ; API simulée (src/mock)
   api/          serveur NestJS, un module par domaine métier           — à venir
 packages/
   domain/       règles pures : statuts, dates limites, verdicts (RM-xx)
-  contracts/    schémas Zod, types partagés, contrat OpenAPI           — à venir
+  contracts/    schémas Zod du contrat v0 (lecture) ; OpenAPI à venir
   db/           schéma Drizzle, migrations, données initiales          — à venir
-  fixtures/     scénarios fictifs (API simulée et base de recette)     — à venir
+  fixtures/     scénarios fictifs S1 à S15 (API simulée et base de recette)
 docs/           documentation qui suit le code
 ```
 
 ## Commandes
 
-Prérequis : Node.js 22.12 ou plus (26 en intégration continue) et pnpm, activé par `corepack enable`.
+Prérequis : Node.js 26 LTS (22.12 au minimum) et pnpm, dans la version fixée par `packageManager`. Depuis Node.js 25, Corepack n'est plus livré avec Node.js : il s'installe une fois.
+
+```sh
+npm install -g corepack
+corepack enable
+```
 
 ```sh
 pnpm install

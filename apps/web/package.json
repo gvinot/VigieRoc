@@ -1,0 +1,21 @@
+{
+  "name": "@app/web",
+  "private": true,
+  "type": "module",
+  "description": "Frontend React (PWA) et son API simulée (D-01). Pour l'instant : l'API simulée seule.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@app/contracts": "workspace:*",
+    "@app/domain": "workspace:*",
+    "@app/fixtures": "workspace:*",
+    "msw": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

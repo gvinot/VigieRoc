@@ -1,0 +1,21 @@
+{
+  "name": "@app/contracts",
+  "private": true,
+  "type": "module",
+  "description": "Contrat d'API v0 : schémas Zod partagés par l'API simulée, le frontend et l'API.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@app/domain": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
