@@ -2,3 +2,6 @@ pnpm-lock.yaml
 # Copies générées depuis le design system : gardées telles quelles.
 docs/design-system/apercus/
 docs/design-system/easypi.css
+apps/web/src/styles/easypi.css
+# Généré par MSW (msw init).
+apps/web/public/mockServiceWorker.js

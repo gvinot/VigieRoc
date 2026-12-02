@@ -59,6 +59,7 @@ Ces choix n'étaient écrits ni en phase B ni en phase C. Guillaume les a valid�
 ## Points à trancher (02/12)
 
 - **H6. Types sans modèle de contrôle.** [HYPOTHÈSE] RM-26 fait démarrer un équipement créé « à contrôler », jusqu'au contrôle de mise en service. Un type qui n'a pas de modèle de contrôle (raquettes, DVA dans les données fictives) n'aurait jamais de contrôle possible : il démarre Autorisé. Les composants d'une dégaine n'ont pas de contrôle propre : ils sont contrôlés avec leur dégaine (P7).
+- **H7. Saisie manuelle du code et mention « Scannée » (OPS-01, OPS-02, R22).** [HYPOTHÈSE] Un code saisi à la main dans le scanner compte comme un scan : on le lit sur l'étiquette de l'équipement qu'on tient. La fiche porte « Scannée ». À l'inverse, une fiche ouverte sans scan connu (lien direct, page rechargée) porte « Non scannée », par prudence. Le mode d'accès est gardé par l'écran et sera joint aux opérations quand elles arriveront.
 - **Q44. Délai d'emprunt long (RM-20).** [QUESTION] Les sources prévoient un paramètre du club, sans valeur par défaut. Les données fictives prennent 30 jours. Quelle valeur le club veut-il ?
 - **Q45. Le DVA est-il suivi comme un EPI ?** [QUESTION] Dans les données fictives, non : pas de date limite ni de contrôle. Si le club le suit comme un EPI, il lui faut une règle de durée de vie et une checklist.
 

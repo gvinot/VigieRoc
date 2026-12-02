@@ -1,0 +1,123 @@
+import type { ActionCode, ScanResponse } from '@app/contracts';
+import type { SafetyStatus } from '@app/domain';
+import {
+  ArchiveX,
+  Check,
+  ClipboardCheck,
+  HandHelping,
+  MessageSquareWarning,
+  OctagonX,
+  TriangleAlert,
+  Undo2,
+  type LucideIcon,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router';
+import { AVAILABILITY_LABELS, PHYSICAL_CONDITION_LABELS, SAFETY_STATUS_LABELS } from '../labels';
+import { Verdict } from './Verdict';
+
+const SAFETY_PASTILLE: Readonly<Record<SafetyStatus, { className: string; Icon: LucideIcon }>> = {
+  authorized: { className: 'ep-pastille--autorise', Icon: Check },
+  to_inspect: { className: 'ep-pastille--controle', Icon: TriangleAlert },
+  immobilized: { className: 'ep-pastille--immobilise', Icon: OctagonX },
+  disposed: { className: 'ep-pastille--rebute', Icon: ArchiveX },
+};
+
+interface PrimaryAction {
+  readonly code: ActionCode;
+  readonly label: string;
+  readonly Icon?: LucideIcon;
+  readonly path: string;
+}
+
+/**
+ * Le bouton principal adapté au verdict (composant FicheRapide) : Prêter si Prêtable,
+ * Enregistrer le retour si Emprunté, Contrôler si À contrôler ; Traiter l'anomalie pour un
+ * équipement immobilisé (phase B, fiche équipement). Seules les actions que l'API permet
+ * apparaissent. « Compléter la fiche » (À compléter) viendra avec INV-03.
+ */
+function primaryAction({ equipment, actions }: ScanResponse): PrimaryAction | undefined {
+  const { verdict } = equipment;
+  if (verdict.loanable && actions.includes('loan')) {
+    return { code: 'loan', label: 'Prêter', Icon: HandHelping, path: 'pret' };
+  }
+  if (actions.includes('return')) {
+    return { code: 'return', label: 'Enregistrer le retour', Icon: Undo2, path: 'retour' };
+  }
+  if (verdict.title === 'to_inspect' && actions.includes('inspect')) {
+    return { code: 'inspect', label: 'Contrôler', Icon: ClipboardCheck, path: 'controle' };
+  }
+  if (actions.includes('decide_anomaly')) {
+    return { code: 'decide_anomaly', label: "Traiter l'anomalie", path: 'anomalie' };
+  }
+  return undefined;
+}
+
+/**
+ * Le contenu de la fiche rapide (OPS-02), dans l'ordre du design system : nom et emplacement,
+ * verdict, trois pastilles, puis les actions en bas. C'est ce panneau qui glisse.
+ */
+export function FicheContenu({
+  data,
+  afterScan,
+  banner,
+}: {
+  data: ScanResponse;
+  afterScan: boolean;
+  /** Un message en tête de fiche, par exemple la fin de la série sur le site. */
+  banner?: ReactNode;
+}) {
+  const navigate = useNavigate();
+  const { equipment, actions } = data;
+  const safety = SAFETY_PASTILLE[equipment.safetyStatus];
+  const primary = primaryAction(data);
+  const base = `/equipement/${equipment.code}`;
+  const place = [equipment.siteName, equipment.locationName].filter(Boolean).join(' · ');
+
+  return (
+    <div className="fiche">
+      {banner}
+      <div>
+        <h2 className="titre-carte sans-marge">{equipment.modelName}</h2>
+        <p className="legende texte-doux sans-marge">{place}</p>
+      </div>
+      <Verdict equipment={equipment} afterScan={afterScan} historyHref={`${base}/historique`} />
+      <div className="ep-rangee">
+        <span className={`ep-pastille ${safety.className} etiquette`}>
+          <safety.Icon className="ep-icone" />
+          {SAFETY_STATUS_LABELS[equipment.safetyStatus]}
+        </span>
+        <span
+          className={`ep-pastille etiquette${equipment.availability === 'reserved' ? ' ep-pastille--info' : ''}`}
+        >
+          {AVAILABILITY_LABELS[equipment.availability]}
+        </span>
+        <span className="ep-pastille etiquette">
+          {PHYSICAL_CONDITION_LABELS[equipment.physicalCondition]}
+        </span>
+      </div>
+      <div className="fiche__actions">
+        {primary && (
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+            onClick={() => void navigate(`${base}/${primary.path}`)}
+          >
+            {primary.Icon && <primary.Icon className="ep-icone" />}
+            {primary.label}
+          </button>
+        )}
+        {actions.includes('report_anomaly') && (
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--pleine corps-fort"
+            onClick={() => void navigate(`${base}/signalement`)}
+          >
+            <MessageSquareWarning className="ep-icone" />
+            Signaler une anomalie
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

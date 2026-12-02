@@ -1,0 +1,223 @@
+/* Mise en page des écrans. Les composants viennent de easypi.css (design system) ; ici, seulement
+ * ce qui assemble un écran, avec les jetons du design system et aucune couleur écrite en dur. */
+
+html,
+body,
+#racine {
+  height: 100%;
+}
+
+.sans-marge {
+  margin: 0;
+}
+.texte-doux {
+  color: var(--encre-douce);
+}
+.capitales {
+  text-transform: uppercase;
+}
+
+/* Un écran mobile : en-tête, contenu qui défile, barre du bas. Centré sur un grand écran. */
+.ecran {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--fond);
+}
+.ecran > .ep-entete {
+  padding-top: calc(var(--espace-5) + env(safe-area-inset-top, 0px));
+}
+.ep-entete__titre {
+  margin: 0;
+}
+.ecran > .ep-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.ecran__contenu {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-4);
+  padding: var(--espace-4) var(--espace-5) var(--espace-5);
+}
+
+/* Fiche rapide (OPS-02) : un panneau par unité, l'actuel au centre, les voisins de part et d'autre */
+.ecran__glissement {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.glissement {
+  position: relative;
+  flex: 1;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* Le geste horizontal est pour le glissement, le vertical pour le défilement. */
+  touch-action: pan-y;
+}
+.glissement--en-cours {
+  user-select: none;
+}
+.glissement__piste {
+  position: relative;
+  display: flex;
+  min-height: 100%;
+}
+.glissement__piste--retour {
+  transition: transform 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glissement__piste--retour {
+    transition: none;
+  }
+}
+.glissement__voisin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  width: 100%;
+  overflow: hidden;
+}
+.glissement__voisin--precedent {
+  right: 100%;
+}
+.glissement__voisin--suivant {
+  left: 100%;
+}
+.fiche {
+  box-sizing: border-box;
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-4);
+  padding: var(--espace-4) var(--espace-5) var(--espace-5);
+}
+.fiche__actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+}
+
+/* Une action en texte dans un message : « Continuer sur Aplemont » */
+.lien-action {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--espace-1);
+  min-height: var(--cible-min);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--bleu-texte);
+  cursor: pointer;
+}
+.lien-action .ep-icone {
+  width: 20px;
+  height: 20px;
+}
+.lien-action:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Contenu d'une feuille */
+.feuille__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+}
+.feuille__section .ep-interrupteur + .ep-interrupteur {
+  border-top: 1px solid var(--trait);
+}
+
+/* Scanner (OPS-01) : le flux de la caméra, le cadre de visée, la consigne et la saisie du code.
+ * Le viseur reste sombre dans les deux thèmes, du même noir que le bandeau d'arrêt. */
+.viseur {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--verdict-stop);
+}
+.viseur__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.viseur__cadre {
+  position: relative;
+  width: min(240px, 64vw);
+  aspect-ratio: 1;
+}
+.viseur__cadre span {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  border: 0 solid var(--on-brun);
+}
+.viseur__cadre span:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-top-width: 4px;
+  border-left-width: 4px;
+  border-top-left-radius: var(--rayon-md);
+}
+.viseur__cadre span:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-top-width: 4px;
+  border-right-width: 4px;
+  border-top-right-radius: var(--rayon-md);
+}
+.viseur__cadre span:nth-child(3) {
+  bottom: 0;
+  left: 0;
+  border-bottom-width: 4px;
+  border-left-width: 4px;
+  border-bottom-left-radius: var(--rayon-md);
+}
+.viseur__cadre span:nth-child(4) {
+  bottom: 0;
+  right: 0;
+  border-bottom-width: 4px;
+  border-right-width: 4px;
+  border-bottom-right-radius: var(--rayon-md);
+}
+.viseur__bas {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espace-4);
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: var(--espace-6);
+  padding: 0 var(--espace-5);
+}
+.viseur__bas .ep-message {
+  align-self: stretch;
+  overflow-wrap: anywhere;
+}
+/* La consigne reste lisible même sur une image claire. */
+.viseur__texte {
+  padding: var(--espace-2) var(--espace-3);
+  border-radius: var(--rayon-md);
+  background: color-mix(in srgb, var(--verdict-stop) 70%, transparent);
+  color: var(--on-brun);
+  text-align: center;
+}
