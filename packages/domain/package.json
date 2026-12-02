@@ -1,0 +1,17 @@
+{
+  "name": "@app/domain",
+  "private": true,
+  "type": "module",
+  "description": "Règles métier pures : statuts, dates limites, verdicts. Aucune dépendance.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

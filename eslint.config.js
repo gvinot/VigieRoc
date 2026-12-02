@@ -1,0 +1,47 @@
+import js from '@eslint/js';
+import { defineConfig } from 'eslint/config';
+import tseslint from 'typescript-eslint';
+
+export default defineConfig(
+  { ignores: ['**/node_modules/', '**/dist/', '**/coverage/'] },
+  js.configs.recommended,
+  {
+    files: ['**/*.ts'],
+    extends: [tseslint.configs.strictTypeChecked],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+  },
+  {
+    // Les règles métier ne lisent jamais l'horloge : la date du jour leur est passée (phase D).
+    files: ['packages/domain/src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+          message:
+            'packages/domain ne lit pas la date système : passez la date du jour en paramètre.',
+        },
+        {
+          selector: "MemberExpression[object.name='Date'][property.name='now']",
+          message:
+            'packages/domain ne lit pas la date système : passez la date du jour en paramètre.',
+        },
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              // Tout import qui n'est pas relatif (./ ou ../) est refusé.
+              regex: '^(?!\\.{1,2}/)',
+              message: 'packages/domain ne dépend de rien (phase D).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+);
