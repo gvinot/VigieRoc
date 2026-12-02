@@ -1,0 +1,349 @@
+import {
+  ALERT_TYPES,
+  DEFAULT_ALERT_HORIZONS,
+  VERDICT_TITLES,
+  addMonths,
+  daysBetween,
+  effectiveLoanMode,
+  effectivePermissions,
+  equipmentAlerts,
+  evaluateVerdict,
+  isoDate,
+  loanAlerts,
+  parseInternalCode,
+  type EquipmentState,
+  type LoanKind,
+} from '@app/domain';
+import { describe, expect, it } from 'vitest';
+import { buildDemoDataset } from './dataset';
+import type { DemoDataset, EquipmentRow } from './model';
+
+const today = isoDate('2026-12-02');
+const data = buildDemoDataset(today);
+
+const typeOf = (eq: EquipmentRow) => {
+  const model = data.models.find((m) => m.id === eq.modelId);
+  const type = data.types.find((t) => t.id === model?.typeId);
+  if (!model || !type) throw new Error(eq.internalCode);
+  return { model, type };
+};
+
+function state(eq: EquipmentRow): EquipmentState {
+  const { model, type } = typeOf(eq);
+  const parent = data.equipment.find((p) => p.id === eq.parentEquipmentId);
+  const components = data.equipment.filter((c) => c.parentEquipmentId === eq.id);
+  return {
+    code: eq.internalCode,
+    safety: {
+      recordedStatus: eq.safetyStatus,
+      inspectionRequired: type.inspectionTemplateId !== undefined,
+      ...(eq.nextInspectionDueOn ? { nextInspectionDueOn: eq.nextInspectionDueOn } : {}),
+    },
+    endOfLife: eq.endOfLife,
+    availability: eq.availability,
+    loanEnabled: eq.isLoanable,
+    loanMode: effectiveLoanMode(type.loanMode, model.loanModeOverride),
+    ...(parent ? { parentCode: parent.internalCode } : {}),
+    ...(components.length > 0 ? { components: components.map(state) } : {}),
+  };
+}
+
+const byCode = (code: string) => {
+  const eq = data.equipment.find((e) => e.internalCode === code);
+  if (!eq) throw new Error(`Inconnu : ${code}`);
+  return eq;
+};
+const verdictOf = (code: string, loanKind?: LoanKind) =>
+  evaluateVerdict(state(byCode(code)), today, loanKind ? { loanKind } : {});
+const settings = { ...DEFAULT_ALERT_HORIZONS, longLoanDays: data.settings.longLoanDays };
+const alertsOf = (code: string) => {
+  const eq = byCode(code);
+  const s = state(eq);
+  return equipmentAlerts(s, evaluateVerdict(s, today), { lengthUnknown: false }, today, settings);
+};
+const scenario = (id: keyof DemoDataset['scenarios']) => data.scenarios[id];
+const first = (id: keyof DemoDataset['scenarios']) => {
+  const code = scenario(id).equipmentCodes[0];
+  if (!code) throw new Error(id);
+  return code;
+};
+
+describe('Volumes de la phase C', () => {
+  const isComponentType = (eq: EquipmentRow) => ['MOU', 'SAN'].includes(typeOf(eq).type.code);
+  it('environ 120 équipements principaux sur les 2 sites', () => {
+    expect(data.equipment.filter((e) => !isComponentType(e))).toHaveLength(120);
+    expect(data.sites.map((s) => s.name)).toEqual(['Louis Blanc', 'Aplemont']);
+  });
+  it('40 dégaines et leurs 120 composants rattachés', () => {
+    const sets = data.equipment.filter((e) => typeOf(e).type.code === 'DEG');
+    expect(sets).toHaveLength(40);
+    expect(data.equipment.filter((e) => e.parentEquipmentId !== undefined)).toHaveLength(120);
+    for (const set of sets) {
+      expect(data.equipment.filter((c) => c.parentEquipmentId === set.id)).toHaveLength(3);
+    }
+  });
+  it('25 emprunteurs, 3 sorties, deux ans d’historique', () => {
+    expect(data.borrowers).toHaveLength(25);
+    expect(data.outings).toHaveLength(3);
+    const oldest = data.events[0]?.recordedAt.slice(0, 10) ?? today;
+    expect(oldest).toBe(addMonths(today, -24));
+  });
+});
+
+describe('Intégrité', () => {
+  it('D-24 : un numéro unique pour tout le parc', () => {
+    const numbers = data.equipment.map((e) => parseInternalCode(e.internalCode)?.number);
+    expect(new Set(numbers).size).toBe(data.equipment.length);
+    expect(numbers.every((n) => n !== undefined)).toBe(true);
+  });
+
+  it('des identifiants uuid v7 uniques', () => {
+    const ids = [
+      ...data.equipment,
+      ...data.events,
+      ...data.loans,
+      ...data.inspections,
+      ...data.anomalies,
+      ...data.users,
+      ...data.borrowers,
+    ].map((x) => x.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) {
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    }
+  });
+
+  it('aucun événement dans le futur ; journal trié', () => {
+    for (const e of data.events) expect(e.occurredAt.slice(0, 10) <= today).toBe(true);
+    const recorded = data.events.map((e) => e.recordedAt);
+    expect([...recorded].sort()).toEqual(recorded);
+  });
+
+  it('chaque équipement a son événement de création', () => {
+    const created = new Set(
+      data.events.filter((e) => e.eventType === 'created').map((e) => e.equipmentId),
+    );
+    for (const eq of data.equipment) expect(created.has(eq.id)).toBe(true);
+  });
+
+  it('RM-03 : un équipement n’est emprunté qu’une fois à la fois, et « emprunté » ⇔ ligne ouverte', () => {
+    const open = data.loans.flatMap((l) =>
+      l.lines.filter((x) => x.returnedOn === undefined).map((x) => x.equipmentId),
+    );
+    expect(new Set(open).size).toBe(open.length);
+    for (const eq of data.equipment.filter((e) => e.parentEquipmentId === undefined)) {
+      expect(eq.availability === 'on_loan').toBe(open.includes(eq.id));
+    }
+  });
+
+  it('RM-29 : un composant suit la disponibilité et le site de son ensemble', () => {
+    for (const c of data.equipment.filter((e) => e.parentEquipmentId !== undefined)) {
+      const set = data.equipment.find((s) => s.id === c.parentEquipmentId);
+      expect(c.availability).toBe(set?.availability);
+      expect(c.siteId).toBe(set?.siteId);
+    }
+  });
+
+  it('le même jour donne le même jeu', () => {
+    expect(buildDemoDataset(today)).toEqual(data);
+  });
+
+  it('les dates suivent le jour de construction', () => {
+    const later = buildDemoDataset(isoDate('2027-06-15'));
+    const code = later.scenarios.V2.equipmentCodes[0];
+    const eq = later.equipment.find((e) => e.internalCode === code);
+    expect(eq?.endOfLife.kind === 'known' && daysBetween(later.today, eq.endOfLife.date)).toBe(12);
+  });
+});
+
+describe('Les scénarios S1 à S15', () => {
+  it('S1 : six baudriers d’Aplemont au contrôle échu', () => {
+    const codes = scenario('S1').equipmentCodes;
+    expect(codes).toHaveLength(6);
+    for (const code of codes) {
+      expect(verdictOf(code).restrictions[0]).toMatchObject({
+        kind: 'to_inspect',
+        cause: 'inspection_overdue',
+      });
+      expect(data.sites.find((s) => s.id === byCode(code).siteId)?.name).toBe('Aplemont');
+      expect(alertsOf(code)).toContain('inspection_overdue');
+    }
+  });
+
+  it('S2 : casque en obsolescence N-1, date limite dans 8 mois', () => {
+    const eq = byCode(first('S2'));
+    expect(eq.endOfLife).toMatchObject({ kind: 'known', date: addMonths(today, 8) });
+    expect(alertsOf(eq.internalCode)).toContain('obsolescence_n1');
+    expect(verdictOf(eq.internalCode).title).toBe('loanable');
+  });
+
+  it('S3 : corde de 70 m coupée à 66 m, toujours la même corde', () => {
+    const eq = byCode(first('S3'));
+    expect(eq.lengthM).toBe(66);
+    expect(typeOf(eq).model.lengthM).toBe(70);
+    expect(
+      data.events.find((e) => e.equipmentId === eq.id && e.eventType === 'length_changed')?.payload,
+    ).toEqual({
+      fromM: 70,
+      toM: 66,
+    });
+  });
+
+  it('S4 : sangle remplacée, date limite de la dégaine recalculée et tracée', () => {
+    const [setCode, oldCode, newCode] = scenario('S4').equipmentCodes;
+    const set = byCode(setCode ?? '');
+    const oldSling = byCode(oldCode ?? '');
+    const newSling = byCode(newCode ?? '');
+    expect(oldSling.parentEquipmentId).toBeUndefined();
+    expect(oldSling.safetyStatus).toBe('disposed');
+    expect(newSling.parentEquipmentId).toBe(set.id);
+    const recalc = data.events.find(
+      (e) => e.equipmentId === set.id && e.eventType === 'end_of_life_recalculated',
+    );
+    expect(recalc?.actorUserId).toBeUndefined();
+    expect(recalc?.payload['from']).not.toEqual(recalc?.payload['to']);
+    expect(set.endOfLife).toMatchObject({ kind: 'known', boundBy: 'component' });
+    expect(verdictOf(set.internalCode).usable).toBe(true);
+  });
+
+  it('S5 : dégaine immobilisée, son mousqueton aussi', () => {
+    const v = verdictOf(first('S5'));
+    expect(v.title).toBe('immobilized');
+    expect(v.restrictions.map((r) => r.kind)).toEqual(['immobilized', 'component_not_usable']);
+    expect(data.anomalies.find((a) => a.equipmentId === byCode(first('S5')).id)?.status).toBe(
+      'open',
+    );
+  });
+
+  it('S6 : raquettes en retard, emprunteur avec email', () => {
+    const loan = data.loans.find((l) => l.id === scenario('S6').loanIds?.[0]);
+    if (!loan) throw new Error('S6');
+    expect(loanAlerts(loan, today, settings)).toEqual(['loan_overdue']);
+    expect(data.borrowers.find((b) => b.id === loan.borrowerId)?.email).toBeDefined();
+  });
+
+  it('S7 : pas de participation pour l’exercice en cours, mais pour le précédent', () => {
+    const id = scenario('S7').borrowerIds?.[0];
+    const years = data.participations.filter((p) => p.borrowerId === id).map((p) => p.fiscalYear);
+    expect(years).toEqual([2025]);
+  });
+
+  it('S8 : sortie validée, 6 cordes et 24 dégaines réservées à Aplemont, toutes disponibles', () => {
+    const outing = data.outings.find((o) => o.id === scenario('S8').outingIds?.[0]);
+    expect(outing).toMatchObject({ status: 'approved', approvedByName: 'M. Garnier' });
+    const reservation = data.reservations.find((r) => r.outingId === outing?.id);
+    const aplemont = data.sites.find((s) => s.name === 'Aplemont')?.id;
+    expect(reservation?.siteId).toBe(aplemont);
+    for (const line of reservation?.lines ?? []) {
+      const loanable = data.equipment.filter(
+        (e) =>
+          e.siteId === aplemont &&
+          typeOf(e).type.id === line.typeId &&
+          verdictOf(e.internalCode, 'official_outing').loanable,
+      );
+      expect(loanable.length).toBeGreaterThanOrEqual(line.quantity);
+    }
+  });
+
+  it('S9 : corde empruntée devenue non utilisable pendant l’emprunt (RM-31)', () => {
+    const code = first('S9');
+    expect(byCode(code).availability).toBe('on_loan');
+    // La sécurité d'abord : l'alerte critique sort en tête.
+    expect(alertsOf(code).slice(0, 2)).toEqual(['loaned_not_usable', 'inspection_overdue']);
+  });
+
+  it('S10 : baudrier réservé aux sorties officielles, refusé en prêt perso', () => {
+    for (const code of scenario('S10').equipmentCodes) {
+      expect(verdictOf(code).loanable).toBe(true);
+      expect(verdictOf(code, 'personal').loanBlockers).toEqual([
+        { kind: 'loan_mode', mode: 'official_outing', requested: 'personal' },
+      ]);
+    }
+  });
+
+  it('S11 : baudrier sans date de fabrication, À compléter', () => {
+    expect(verdictOf(first('S11')).title).toBe('to_complete');
+    expect(alertsOf(first('S11'))).toContain('record_incomplete');
+  });
+
+  it('S12 : rebut proposé, en attente d’un administrateur', () => {
+    const eq = byCode(first('S12'));
+    expect(verdictOf(eq.internalCode).title).toBe('immobilized');
+    expect(data.disposals.find((d) => d.equipmentId === eq.id)?.status).toBe('proposed');
+  });
+
+  it('S13 : dix casques neufs à contrôler avant mise en service', () => {
+    const codes = scenario('S13').equipmentCodes;
+    expect(codes).toHaveLength(10);
+    for (const code of codes) {
+      expect(verdictOf(code).restrictions).toEqual([{ kind: 'to_inspect', cause: 'recorded' }]);
+      expect(byCode(code).firstUseStatus).toBe('never_used');
+    }
+  });
+
+  it('S14 : DVA introuvable, toujours utilisable, pas prêtable', () => {
+    const code = first('S14');
+    expect(verdictOf(code)).toMatchObject({ title: 'usable', usable: true, loanable: false });
+    expect(alertsOf(code)).toEqual(['missing']);
+  });
+
+  it('S15 : trésorier et éditeur sans habilitation', () => {
+    const user = data.users.find((x) => x.id === scenario('S15').userIds?.[0]);
+    if (!user) throw new Error('S15');
+    const p = effectivePermissions(user.roles, user.qualifications, today);
+    expect(p.has('finance.read')).toBe(true);
+    expect(p.has('loan.write')).toBe(true);
+    expect(p.has('inspection.record')).toBe(false);
+  });
+});
+
+describe('Les cas du composant Verdict', () => {
+  it('V2 : Fin de vie proche, dans 12 jours', () => {
+    expect(verdictOf(first('V2'))).toMatchObject({
+      title: 'end_of_life_near',
+      endOfLifeNear: { daysLeft: 12 },
+    });
+  });
+  it('V7 : Fin de vie, date calculée au plus prudent', () => {
+    expect(verdictOf(first('V7')).title).toBe('end_of_life');
+    expect(byCode(first('V7')).endOfLife).toMatchObject({
+      earliestAssumed: 'year',
+      date: '2026-01-01',
+    });
+    expect(alertsOf(first('V7'))).toContain('end_of_life_passed');
+  });
+  it('V8 : Non utilisable, un mousqueton immobilisé', () => {
+    const [setCode, boltCode] = scenario('V8').equipmentCodes;
+    expect(verdictOf(setCode ?? '').restrictions).toEqual([
+      { kind: 'component_not_usable', components: [{ code: boltCode, title: 'immobilized' }] },
+    ]);
+  });
+
+  it('la démonstration montre les neuf titres de bandeau', () => {
+    const titles = new Set(data.equipment.map((e) => verdictOf(e.internalCode).title));
+    expect([...titles].sort()).toEqual([...VERDICT_TITLES].sort());
+  });
+
+  it('et toutes les alertes de la phase B', () => {
+    const present = new Set([
+      ...data.equipment.flatMap((e) => alertsOf(e.internalCode)),
+      ...data.loans
+        .filter((l) => l.status === 'open')
+        .flatMap((l) => loanAlerts(l, today, settings)),
+      ...(data.anomalies.some((a) => a.status === 'open') ? (['open_anomaly'] as const) : []),
+    ]);
+    const expected = ALERT_TYPES.filter((t) => t !== 'inspection_soon' || present.has(t));
+    expect([...present].sort()).toEqual([...expected].sort());
+  });
+});
+
+describe('Dates limites (Q42)', () => {
+  it('DVA et raquettes n’ont pas de date limite ; les mousquetons sont illimités', () => {
+    for (const eq of data.equipment) {
+      const code = typeOf(eq).type.code;
+      if (code === 'DVA' || code === 'RAQ')
+        expect(eq.endOfLife).toEqual({ kind: 'none', reason: 'not_ppe' });
+      if (code === 'MOU') expect(eq.endOfLife).toMatchObject({ kind: 'none', reason: 'unlimited' });
+    }
+  });
+});

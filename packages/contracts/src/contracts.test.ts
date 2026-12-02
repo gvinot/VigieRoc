@@ -1,0 +1,93 @@
+import {
+  SAFETY_STATUSES,
+  AVAILABILITIES,
+  LOAN_MODES,
+  evaluateVerdict,
+  isoDate,
+  type EndOfLife,
+  type EquipmentState,
+} from '@app/domain';
+import { describe, expect, it } from 'vitest';
+import {
+  DateTimeSchema,
+  EndOfLifeSchema,
+  EquipmentListQuerySchema,
+  InternalCodeSchema,
+  IsoDateSchema,
+  ROUTES,
+  VerdictSchema,
+  route,
+} from './index';
+
+describe('Conventions', () => {
+  it('dates calendaires et instants', () => {
+    expect(IsoDateSchema.safeParse('2026-12-02').success).toBe(true);
+    expect(IsoDateSchema.safeParse('2026-02-30').success).toBe(false);
+    expect(DateTimeSchema.safeParse('2026-12-02T09:30:00.000Z').success).toBe(true);
+    expect(DateTimeSchema.safeParse('2026-12-02').success).toBe(false);
+  });
+  it('identifiants internes (D-24)', () => {
+    expect(InternalCodeSchema.safeParse('BAU-00042').success).toBe(true);
+    expect(InternalCodeSchema.safeParse('bau-42').success).toBe(false);
+  });
+  it('routes', () => {
+    expect(route(ROUTES.scan, { code: 'BAU-00042' })).toBe('/v1/scan/BAU-00042');
+    expect(() => route(ROUTES.equipment)).toThrow(/manquant/);
+  });
+  it('filtres de l’inventaire : booléens et limites', () => {
+    expect(EquipmentListQuerySchema.parse({ includeDisposed: 'true', limit: '20' })).toMatchObject({
+      includeDisposed: true,
+      limit: 20,
+    });
+    expect(EquipmentListQuerySchema.parse({})).toMatchObject({ limit: 50 });
+    expect(EquipmentListQuerySchema.safeParse({ limit: '500' }).success).toBe(false);
+  });
+});
+
+describe('Le verdict du domaine passe la validation du contrat', () => {
+  const today = isoDate('2026-11-28');
+  const ends: EndOfLife[] = [
+    { kind: 'known', date: isoDate('2026-12-10'), boundBy: 'manufacture', earliestAssumed: 'year' },
+    {
+      kind: 'known',
+      date: isoDate('2026-01-01'),
+      boundBy: 'component',
+      componentCode: 'SAN-00301',
+    },
+    { kind: 'undetermined', missing: ['manufacture_date'] },
+    { kind: 'none', reason: 'unlimited', ruleId: 'r' },
+  ];
+  it('sur toutes les combinaisons de statut, disponibilité, modalité et date limite', () => {
+    for (const recordedStatus of SAFETY_STATUSES)
+      for (const availability of AVAILABILITIES)
+        for (const loanMode of LOAN_MODES)
+          for (const endOfLife of ends) {
+            const eq: EquipmentState = {
+              code: 'DEG-00040',
+              safety: {
+                recordedStatus,
+                inspectionRequired: true,
+                nextInspectionDueOn: isoDate('2026-10-12'),
+              },
+              endOfLife,
+              availability,
+              loanEnabled: true,
+              loanMode,
+              components: [
+                {
+                  code: 'MOU-00041',
+                  parentCode: 'DEG-00040',
+                  safety: { recordedStatus: 'immobilized', inspectionRequired: false },
+                  endOfLife: { kind: 'none', reason: 'unlimited' },
+                  availability,
+                  loanEnabled: true,
+                  loanMode: 'not_loanable',
+                },
+              ],
+            };
+            expect(EndOfLifeSchema.safeParse(endOfLife).success).toBe(true);
+            const parsed = VerdictSchema.safeParse(evaluateVerdict(eq, today));
+            expect(parsed.error).toBeUndefined();
+          }
+  });
+});

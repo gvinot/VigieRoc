@@ -1,0 +1,336 @@
+/**
+ * Les lignes du jeu fictif, au plus près des tables de la phase C (noms en camelCase).
+ * Seules les colonnes utiles au prototype sont présentes.
+ */
+import type {
+  AccessMode,
+  Availability,
+  DatePrecision,
+  EndOfLife,
+  EventType,
+  FirstUseStatus,
+  IsoDate,
+  LifespanRule,
+  LoanKind,
+  LoanMode,
+  PhysicalCondition,
+  PpeQualification,
+  Role,
+  SafetyStatus,
+} from '@app/domain';
+
+/** Instant ISO 8601, par exemple 2026-12-02T09:30:00.000Z. */
+export type DateTime = string;
+
+export interface ClubSettingsRow {
+  readonly clubName: string;
+  /** Mois de début d'exercice : 10 pour octobre (phase B, glossaire). */
+  readonly fiscalYearStartMonth: number;
+  readonly participationAmountCents: number;
+  readonly obsolescenceN1Months: number;
+  readonly obsolescenceN2Months: number;
+  readonly inspectionSoonDays: number;
+  /** RM-20 : valeur de démonstration, à fixer par le club (Q44). */
+  readonly longLoanDays: number;
+  readonly reminderDaysBeforeDue: number;
+  readonly nearEndOfLifeDays: number;
+  readonly scanRequired: boolean;
+  readonly borrowerRetentionYears: number;
+}
+
+export interface CategoryRow {
+  readonly id: string;
+  readonly name: string;
+  readonly order: number;
+}
+
+export interface EquipmentTypeRow {
+  readonly id: string;
+  readonly categoryId: string;
+  readonly code: string;
+  readonly name: string;
+  readonly isPpe: boolean;
+  readonly unit: 'piece' | 'pair';
+  readonly loanMode: LoanMode;
+  readonly tracksLength: boolean;
+  readonly inspectionTemplateId?: string;
+}
+
+export interface ManufacturerRow {
+  readonly id: string;
+  readonly name: string;
+  readonly country: string;
+}
+
+export interface ModelRow {
+  readonly id: string;
+  readonly manufacturerId: string;
+  readonly typeId: string;
+  readonly reference: string;
+  readonly name: string;
+  /** RM-28 : modalité ajustée pour ce modèle. */
+  readonly loanModeOverride?: LoanMode;
+  readonly lengthM?: number;
+  readonly replacementPriceCents?: number;
+}
+
+export interface ModelComponentRow {
+  readonly setModelId: string;
+  readonly componentModelId: string;
+  readonly quantity: number;
+}
+
+export interface LifespanRuleRow extends LifespanRule {
+  /** D'où vient la règle, en clair. */
+  readonly sourceLabel: string;
+}
+
+export interface InspectionTemplateRow {
+  readonly id: string;
+  readonly name: string;
+  readonly version: number;
+  readonly periodMonths: number;
+  readonly sourceLabel: string;
+  readonly items: readonly { readonly order: number; readonly label: string }[];
+}
+
+export interface SiteRow {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface LocationRow {
+  readonly id: string;
+  readonly siteId: string;
+  readonly name: string;
+}
+
+export interface UserRow {
+  readonly id: string;
+  readonly displayName: string;
+  readonly email: string;
+  readonly roles: readonly Role[];
+  readonly qualifications: readonly PpeQualification[];
+  /** Ce que ce profil permet de montrer en démonstration. */
+  readonly demoDescription: string;
+}
+
+export interface BorrowerRow {
+  readonly id: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly kind: 'member' | 'instructor';
+  readonly email?: string;
+  readonly emailInformedOn?: IsoDate;
+}
+
+export interface ParticipationRow {
+  readonly id: string;
+  readonly borrowerId: string;
+  /** Année de début de l'exercice : 2026 pour l'exercice 2026-2027. */
+  readonly fiscalYear: number;
+  readonly paidOn: IsoDate;
+  readonly amountCents: number;
+  readonly recordedBy: string;
+}
+
+export interface OutingRow {
+  readonly id: string;
+  readonly title: string;
+  readonly startOn: IsoDate;
+  readonly endOn: IsoDate;
+  readonly place: string;
+  readonly leaderBorrowerId: string;
+  /** Validation par le président (qui, quand). */
+  readonly approvedByName?: string;
+  readonly approvedOn?: IsoDate;
+  readonly status: 'planned' | 'approved' | 'done';
+}
+
+export interface ReservationRow {
+  readonly id: string;
+  readonly outingId?: string;
+  readonly borrowerId?: string;
+  readonly siteId: string;
+  readonly startOn: IsoDate;
+  readonly endOn: IsoDate;
+  readonly status: 'active' | 'fulfilled' | 'cancelled';
+  readonly createdBy: string;
+  readonly lines: readonly { readonly typeId: string; readonly quantity: number }[];
+}
+
+export interface LoanLineRow {
+  readonly equipmentId: string;
+  returnedOn?: IsoDate;
+  receivedBy?: string;
+}
+
+export interface LoanRow {
+  readonly id: string;
+  readonly kind: LoanKind;
+  readonly outingId?: string;
+  readonly borrowerId: string;
+  readonly pickedUpByName?: string;
+  readonly handedOverBy: string;
+  readonly loanedOn: IsoDate;
+  readonly dueOn?: IsoDate;
+  status: 'open' | 'closed';
+  readonly lines: LoanLineRow[];
+}
+
+export type InspectionItemResult = 'compliant' | 'watch' | 'non_compliant';
+
+export interface InspectionRow {
+  readonly id: string;
+  readonly equipmentId: string;
+  readonly templateId: string;
+  readonly kind: 'periodic' | 'commissioning' | 'after_anomaly' | 'after_repair';
+  readonly inspectorId: string;
+  readonly inspectedOn: IsoDate;
+  readonly result: 'compliant' | 'non_compliant';
+  readonly physicalCondition: PhysicalCondition;
+  readonly notes?: string;
+  readonly nextDueOn?: IsoDate;
+  readonly results: readonly {
+    readonly item: string;
+    readonly result: InspectionItemResult;
+    readonly comment?: string;
+  }[];
+}
+
+/** [PROPOSITION Q39] Mineure, majeure, critique : grille en attente de validation. */
+export type AnomalySeverity = 'minor' | 'major' | 'critical';
+
+export interface AnomalyRow {
+  readonly id: string;
+  readonly equipmentId: string;
+  readonly reportedBy: string;
+  readonly reportedOn: IsoDate;
+  readonly description: string;
+  readonly severity?: AnomalySeverity;
+  readonly immobilizing: boolean;
+  status: 'open' | 'decided';
+  decision?:
+    'returned_to_service' | 'component_replaced' | 'sent_to_maintenance' | 'disposal_proposed';
+  decidedBy?: string;
+  decidedOn?: IsoDate;
+  note?: string;
+}
+
+export interface DisposalRow {
+  readonly id: string;
+  readonly equipmentId: string;
+  readonly proposedBy: string;
+  readonly proposedOn: IsoDate;
+  readonly reason: string;
+  status: 'proposed' | 'approved' | 'refused' | 'cancelled';
+  approvedBy?: string;
+  approvedOn?: IsoDate;
+}
+
+export interface EquipmentRow {
+  readonly id: string;
+  /** D-24 : immuable. */
+  readonly internalCode: string;
+  readonly modelId: string;
+  readonly manufacturerId: string;
+  parentEquipmentId?: string;
+  readonly serialNumber?: string;
+  readonly serialMissingReason?: 'not_provided' | 'illegible' | 'to_enter';
+  readonly lotNumber?: string;
+  readonly manufacturedOn?: IsoDate;
+  readonly manufacturedOnPrecision: DatePrecision;
+  readonly purchasedOn?: IsoDate;
+  firstUseStatus: FirstUseStatus;
+  firstUsedOn?: IsoDate;
+  lengthM?: number;
+  siteId: string;
+  locationId?: string;
+  physicalCondition: PhysicalCondition;
+  safetyStatus: SafetyStatus;
+  availability: Availability;
+  isLoanable: boolean;
+  /** Cache de la date limite (D-22), avec son état (Q42). */
+  endOfLife: EndOfLife;
+  nextInspectionDueOn?: IsoDate;
+  readonly purchasePriceCents?: number;
+  notes?: string;
+  readonly createdAt: DateTime;
+  version: number;
+}
+
+export interface EventRow {
+  readonly id: string;
+  readonly equipmentId: string;
+  readonly eventType: EventType;
+  readonly occurredAt: DateTime;
+  readonly recordedAt: DateTime;
+  readonly actorUserId?: string;
+  readonly reason?: string;
+  readonly accessMode?: AccessMode;
+  readonly payload: Readonly<Record<string, unknown>>;
+  readonly loanId?: string;
+  readonly inspectionId?: string;
+  readonly anomalyId?: string;
+  readonly disposalId?: string;
+}
+
+/** Les quinze scénarios de la phase C, et les cas du composant Verdict ajoutés pour la démo. */
+export type ScenarioId =
+  | 'S1'
+  | 'S2'
+  | 'S3'
+  | 'S4'
+  | 'S5'
+  | 'S6'
+  | 'S7'
+  | 'S8'
+  | 'S9'
+  | 'S10'
+  | 'S11'
+  | 'S12'
+  | 'S13'
+  | 'S14'
+  | 'S15'
+  | 'V2'
+  | 'V7'
+  | 'V8';
+
+export interface Scenario {
+  readonly id: ScenarioId;
+  readonly title: string;
+  /** Parcours et règles illustrés. */
+  readonly illustrates: string;
+  readonly equipmentCodes: readonly string[];
+  readonly borrowerIds?: readonly string[];
+  readonly userIds?: readonly string[];
+  readonly outingIds?: readonly string[];
+  readonly loanIds?: readonly string[];
+}
+
+export interface DemoDataset {
+  /** La date du jour qui a servi à construire le jeu : toutes les dates en dépendent. */
+  readonly today: IsoDate;
+  readonly settings: ClubSettingsRow;
+  readonly categories: readonly CategoryRow[];
+  readonly types: readonly EquipmentTypeRow[];
+  readonly manufacturers: readonly ManufacturerRow[];
+  readonly models: readonly ModelRow[];
+  readonly modelComponents: readonly ModelComponentRow[];
+  readonly lifespanRules: readonly LifespanRuleRow[];
+  readonly inspectionTemplates: readonly InspectionTemplateRow[];
+  readonly sites: readonly SiteRow[];
+  readonly locations: readonly LocationRow[];
+  readonly users: readonly UserRow[];
+  readonly borrowers: readonly BorrowerRow[];
+  readonly participations: readonly ParticipationRow[];
+  readonly outings: readonly OutingRow[];
+  readonly reservations: readonly ReservationRow[];
+  readonly loans: readonly LoanRow[];
+  readonly inspections: readonly InspectionRow[];
+  readonly anomalies: readonly AnomalyRow[];
+  readonly disposals: readonly DisposalRow[];
+  readonly equipment: readonly EquipmentRow[];
+  readonly events: readonly EventRow[];
+  readonly scenarios: Readonly<Record<ScenarioId, Scenario>>;
+}

@@ -250,6 +250,19 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(vite@8.4.0)
 
+  packages/fixtures:
+    dependencies:
+      '@app/domain':
+        specifier: workspace:*
+        version: link:../domain
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(vite@8.4.0)
+
 packages:
 
   '@cacheable/memory@2.2.0':
