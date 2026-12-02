@@ -24,7 +24,12 @@ docs/           documentation qui suit le code
 
 ## Commandes
 
-Prérequis : Node.js 22.12 ou plus (26 en intégration continue) et pnpm, activé par `corepack enable`.
+Prérequis : Node.js 26 LTS (22.12 au minimum) et pnpm, dans la version fixée par `packageManager`. Depuis Node.js 25, Corepack n'est plus livré avec Node.js : il s'installe une fois.
+
+```sh
+npm install -g corepack
+corepack enable
+```
 
 ```sh
 pnpm install
