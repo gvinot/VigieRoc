@@ -9,7 +9,8 @@ export const DEFAULT_INSPECTION_PERIOD_MONTHS = 12;
 
 /**
  * RM-30 : prochaine échéance = date du contrôle conforme + périodicité du modèle de contrôle.
- * L'équipement reste en règle le jour de l'échéance, et passe « à contrôler » le lendemain.
+ * L'équipement reste en règle le jour de l'échéance, et passe « à contrôler » le lendemain
+ * (H1, VALIDÉ le 02/12).
  */
 export function nextInspectionDue(
   compliantInspectionOn: IsoDate,

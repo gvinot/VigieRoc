@@ -3,7 +3,7 @@ import { isoDate as d } from './dates';
 import {
   combineEndOfLife,
   computeEndOfLife,
-  selectLifespanRule,
+  selectLifespanRules,
   type EndOfLife,
   type LifespanDates,
   type LifespanRule,
@@ -11,8 +11,8 @@ import {
 } from './lifespan';
 
 const harness: LifespanSubject = {
-  modelId: 'model-hirundos',
-  manufacturerId: 'petzl',
+  modelId: 'model-bau-m',
+  manufacturerId: 'fab-a',
   typeId: 'type-bau',
   categoryId: 'cat-escalade',
 };
@@ -24,6 +24,7 @@ function rule(
 ): LifespanRule {
   return {
     id,
+    source: 'manufacturer',
     scope,
     durations: { fromManufactureMonths: 120 },
     validFrom: d('2000-01-01'),
@@ -31,15 +32,17 @@ function rule(
   };
 }
 
-describe('RM-09 : la règle la plus spécifique s’applique', () => {
+const ids = (rules: readonly LifespanRule[]) => rules.map((r) => r.id);
+
+describe('RM-09 : la règle la plus spécifique de chaque source', () => {
   const category = rule('categorie', { level: 'category', categoryId: 'cat-escalade' });
   const type = rule('type', { level: 'type', typeId: 'type-bau' });
   const manufacturerType = rule('fabricant-type', {
     level: 'manufacturer_type',
-    manufacturerId: 'petzl',
+    manufacturerId: 'fab-a',
     typeId: 'type-bau',
   });
-  const model = rule('modele', { level: 'model', modelId: 'model-hirundos' });
+  const model = rule('modele', { level: 'model', modelId: 'model-bau-m' });
   const otherModel = rule('autre-modele', { level: 'model', modelId: 'model-autre' });
   const today = d('2026-12-02');
 
@@ -48,30 +51,46 @@ describe('RM-09 : la règle la plus spécifique s’applique', () => {
     [[category, type, manufacturerType], 'fabricant-type'],
     [[category, type], 'type'],
     [[category, otherModel], 'categorie'],
-  ] as const)('parmi %#, choisit %s', (rules, expected) => {
-    expect(selectLifespanRule(rules, harness, today)?.id).toBe(expected);
+  ] as const)('parmi les règles du fabricant n° %#, choisit %s', (rules, expected) => {
+    expect(ids(selectLifespanRules(rules, harness, today))).toEqual([expected]);
+  });
+
+  it('Q43 : garde la plus spécifique de la norme et celle du fabricant', () => {
+    const standardCategory = rule('norme-categorie', category.scope, { source: 'standard' });
+    const standardType = rule('norme-type', type.scope, { source: 'standard' });
+    expect(
+      ids(selectLifespanRules([standardCategory, standardType, model, type], harness, today)),
+    ).toEqual(['norme-type', 'modele']);
   });
 
   it('ne retient aucune règle qui ne correspond pas', () => {
-    expect(selectLifespanRule([otherModel], harness, today)).toBeUndefined();
+    expect(selectLifespanRules([otherModel], harness, today)).toEqual([]);
   });
 
-  it('prend la version valide à la date du calcul, dernier jour inclus', () => {
-    const v1 = rule('v1', { level: 'type', typeId: 'type-bau' }, { validUntil: d('2026-06-30') });
-    const v2 = rule('v2', { level: 'type', typeId: 'type-bau' }, { validFrom: d('2026-07-01') });
-    expect(selectLifespanRule([v1, v2], harness, d('2026-06-30'))?.id).toBe('v1');
-    expect(selectLifespanRule([v1, v2], harness, d('2026-07-01'))?.id).toBe('v2');
-    expect(selectLifespanRule([v2], harness, d('2026-06-30'))).toBeUndefined();
+  it('H3 : prend la version valide à la date du calcul, dernier jour inclus', () => {
+    const v1 = rule('v1', type.scope, { validUntil: d('2026-06-30') });
+    const v2 = rule('v2', type.scope, { validFrom: d('2026-07-01') });
+    expect(ids(selectLifespanRules([v1, v2], harness, d('2026-06-30')))).toEqual(['v1']);
+    expect(ids(selectLifespanRules([v1, v2], harness, d('2026-07-01')))).toEqual(['v2']);
+    expect(selectLifespanRules([v2], harness, d('2026-06-30'))).toEqual([]);
   });
 
-  it('signale deux versions de même portée valides le même jour (données incohérentes)', () => {
-    expect(() => selectLifespanRule([type, { ...type, id: 'type-bis' }], harness, today)).toThrow(
+  it('signale deux versions de même source et de même portée valides le même jour', () => {
+    expect(() => selectLifespanRules([type, { ...type, id: 'type-bis' }], harness, today)).toThrow(
       /en double/,
     );
   });
+
+  it('accepte une norme et un fabricant de même portée', () => {
+    const standardType = rule('norme-type', type.scope, { source: 'standard' });
+    expect(ids(selectLifespanRules([type, standardType], harness, today))).toEqual([
+      'norme-type',
+      'type',
+    ]);
+  });
 });
 
-describe('RM-08 et RM-32 : calcul de la date limite', () => {
+describe('RM-08 et RM-32 : calcul de la date limite selon une règle', () => {
   const tenYears = rule('r', { level: 'type', typeId: 'type-bau' });
   const inService: LifespanDates = {
     manufacturedOn: d('2020-03-15'),
@@ -79,8 +98,8 @@ describe('RM-08 et RM-32 : calcul de la date limite', () => {
     firstUsedOn: d('2021-05-01'),
   };
 
-  it('compte la durée depuis la fabrication', () => {
-    expect(computeEndOfLife(inService, tenYears, { isPpe: true })).toEqual({
+  it('H1 : compte la durée depuis la fabrication, même quantième', () => {
+    expect(computeEndOfLife(inService, [tenYears], { isPpe: true })).toEqual({
       kind: 'known',
       date: '2030-03-15',
       boundBy: 'manufacture',
@@ -92,7 +111,7 @@ describe('RM-08 et RM-32 : calcul de la date limite', () => {
     const r = rule('r', tenYears.scope, {
       durations: { fromManufactureMonths: 120, fromFirstUseMonths: 60 },
     });
-    expect(computeEndOfLife(inService, r, { isPpe: true })).toMatchObject({
+    expect(computeEndOfLife(inService, [r], { isPpe: true })).toMatchObject({
       date: '2026-05-01',
       boundBy: 'first_use',
     });
@@ -106,17 +125,17 @@ describe('RM-08 et RM-32 : calcul de la date limite', () => {
       manufacturedOn: d('2020-03-15'),
       firstUseStatus: 'never_used',
     };
-    expect(computeEndOfLife(neverUsed, r, { isPpe: true })).toMatchObject({
+    expect(computeEndOfLife(neverUsed, [r], { isPpe: true })).toMatchObject({
       date: '2025-03-15',
       boundBy: 'storage',
     });
   });
 
-  it('[H2] n’applique plus la durée de stockage une fois en service', () => {
+  it('H2 : n’applique plus la durée de stockage une fois en service', () => {
     const r = rule('r', tenYears.scope, {
       durations: { fromManufactureMonths: 120, storageMonths: 60 },
     });
-    expect(computeEndOfLife(inService, r, { isPpe: true })).toMatchObject({
+    expect(computeEndOfLife(inService, [r], { isPpe: true })).toMatchObject({
       date: '2030-03-15',
       boundBy: 'manufacture',
     });
@@ -127,7 +146,7 @@ describe('RM-08 et RM-32 : calcul de la date limite', () => {
       durations: { fromManufactureMonths: 120, fromFirstUseMonths: 60 },
     });
     expect(
-      computeEndOfLife({ manufacturedOn: d('2020-03-15'), firstUseStatus: 'never_used' }, r, {
+      computeEndOfLife({ manufacturedOn: d('2020-03-15'), firstUseStatus: 'never_used' }, [r], {
         isPpe: true,
       }),
     ).toMatchObject({ date: '2030-03-15', boundBy: 'manufacture' });
@@ -140,7 +159,7 @@ describe('RM-08 et RM-32 : calcul de la date limite', () => {
       firstUseStatus: 'in_service',
       firstUsedOn: d('2016-09-01'),
     };
-    expect(computeEndOfLife(dates, tenYears, { isPpe: true })).toEqual({
+    expect(computeEndOfLife(dates, [tenYears], { isPpe: true })).toEqual({
       kind: 'known',
       date: '2026-01-01',
       boundBy: 'manufacture',
@@ -155,7 +174,7 @@ describe('RM-08 et RM-32 : calcul de la date limite', () => {
       manufacturedOnPrecision: 'month',
       firstUseStatus: 'never_used',
     };
-    expect(computeEndOfLife(dates, tenYears, { isPpe: true })).toMatchObject({
+    expect(computeEndOfLife(dates, [tenYears], { isPpe: true })).toMatchObject({
       date: '2030-03-01',
       earliestAssumed: 'month',
     });
@@ -171,14 +190,14 @@ describe('RM-08 et RM-32 : calcul de la date limite', () => {
       firstUseStatus: 'in_service',
       firstUsedOn: d('2025-01-10'),
     };
-    const result = computeEndOfLife(dates, r, { isPpe: true });
+    const result = computeEndOfLife(dates, [r], { isPpe: true });
     expect(result).toMatchObject({ date: '2026-01-10', boundBy: 'first_use' });
     expect(result).not.toHaveProperty('earliestAssumed');
   });
 
   it('RM-08 : date de fabrication inconnue, date limite indéterminée', () => {
     expect(
-      computeEndOfLife({ firstUseStatus: 'in_service', firstUsedOn: d('2021-05-01') }, tenYears, {
+      computeEndOfLife({ firstUseStatus: 'in_service', firstUsedOn: d('2021-05-01') }, [tenYears], {
         isPpe: true,
       }),
     ).toEqual({ kind: 'undetermined', missing: ['manufacture_date'], ruleId: 'r' });
@@ -189,7 +208,7 @@ describe('RM-08 et RM-32 : calcul de la date limite', () => {
       durations: { fromManufactureMonths: 120, fromFirstUseMonths: 60 },
     });
     expect(
-      computeEndOfLife({ manufacturedOn: d('2020-03-15'), firstUseStatus: 'in_service' }, r, {
+      computeEndOfLife({ manufacturedOn: d('2020-03-15'), firstUseStatus: 'in_service' }, [r], {
         isPpe: true,
       }),
     ).toEqual({ kind: 'undetermined', missing: ['first_use_date'], ruleId: 'r' });
@@ -199,10 +218,8 @@ describe('RM-08 et RM-32 : calcul de la date limite', () => {
     expect(
       computeEndOfLife(
         { manufacturedOn: d('2020-03-15'), firstUseStatus: 'in_service' },
-        tenYears,
-        {
-          isPpe: true,
-        },
+        [tenYears],
+        { isPpe: true },
       ),
     ).toMatchObject({ kind: 'known', date: '2030-03-15' });
   });
@@ -210,31 +227,94 @@ describe('RM-08 et RM-32 : calcul de la date limite', () => {
   it('règle comptée seulement depuis la première utilisation, équipement jamais utilisé', () => {
     const r = rule('r', tenYears.scope, { durations: { fromFirstUseMonths: 60 } });
     expect(
-      computeEndOfLife({ manufacturedOn: d('2020-03-15'), firstUseStatus: 'never_used' }, r, {
+      computeEndOfLife({ manufacturedOn: d('2020-03-15'), firstUseStatus: 'never_used' }, [r], {
         isPpe: true,
       }),
     ).toEqual({ kind: 'none', reason: 'not_in_service', ruleId: 'r' });
   });
+});
 
-  describe('[PROPOSITION Q42] sans règle, ou règle « illimitée »', () => {
-    it('un EPI sans règle a une date limite indéterminée', () => {
-      expect(computeEndOfLife(inService, undefined, { isPpe: true })).toEqual({
-        kind: 'undetermined',
-        missing: ['lifespan_rule'],
-      });
+describe('Q43 : entre norme et fabricant, la date la plus proche', () => {
+  const dates: LifespanDates = {
+    manufacturedOn: d('2020-03-15'),
+    firstUseStatus: 'in_service',
+    firstUsedOn: d('2021-05-01'),
+  };
+  const standard = (durations: LifespanRule['durations']) =>
+    rule('norme', { level: 'type', typeId: 'type-bau' }, { source: 'standard', durations });
+  const maker = (durations: LifespanRule['durations']) =>
+    rule('fabricant', { level: 'model', modelId: 'model-bau-m' }, { durations });
+
+  it.each([
+    ['la norme est plus courte', 120, 144, '2030-03-15', 'norme'],
+    ['le fabricant est plus court', 120, 96, '2028-03-15', 'fabricant'],
+  ] as const)('%s', (_label, standardMonths, makerMonths, date, ruleId) => {
+    expect(
+      computeEndOfLife(
+        dates,
+        [
+          standard({ fromManufactureMonths: standardMonths }),
+          maker({ fromManufactureMonths: makerMonths }),
+        ],
+        { isPpe: true },
+      ),
+    ).toMatchObject({ kind: 'known', date, ruleId });
+  });
+
+  it('un fabricant « illimité » ne lève pas la limite de la norme', () => {
+    expect(
+      computeEndOfLife(dates, [standard({ fromManufactureMonths: 120 }), maker('unlimited')], {
+        isPpe: true,
+      }),
+    ).toMatchObject({ kind: 'known', date: '2030-03-15', ruleId: 'norme' });
+  });
+
+  it('deux règles « illimitées » : pas de date limite', () => {
+    expect(
+      computeEndOfLife(dates, [standard('unlimited'), maker('unlimited')], { isPpe: true }),
+    ).toEqual({ kind: 'none', reason: 'unlimited', ruleId: 'norme' });
+  });
+
+  it('une règle à la date indéterminée rend la date limite indéterminée', () => {
+    const inServiceUnknown: LifespanDates = {
+      manufacturedOn: d('2020-03-15'),
+      firstUseStatus: 'in_service',
+    };
+    expect(
+      computeEndOfLife(
+        inServiceUnknown,
+        [standard({ fromFirstUseMonths: 60 }), maker({ fromManufactureMonths: 120 })],
+        { isPpe: true },
+      ),
+    ).toEqual({ kind: 'undetermined', missing: ['first_use_date'], ruleId: 'norme' });
+  });
+});
+
+describe('Q42 : sans règle, ou règle « illimitée »', () => {
+  const inService: LifespanDates = {
+    manufacturedOn: d('2020-03-15'),
+    firstUseStatus: 'in_service',
+    firstUsedOn: d('2021-05-01'),
+  };
+
+  it('un EPI sans règle a une date limite indéterminée', () => {
+    expect(computeEndOfLife(inService, [], { isPpe: true })).toEqual({
+      kind: 'undetermined',
+      missing: ['lifespan_rule'],
     });
-    it('un équipement qui n’est pas un EPI, sans règle, n’a pas de date limite', () => {
-      expect(computeEndOfLife(inService, undefined, { isPpe: false })).toEqual({
-        kind: 'none',
-        reason: 'not_ppe',
-      });
+  });
+  it('un équipement qui n’est pas un EPI, sans règle, n’a pas de date limite', () => {
+    expect(computeEndOfLife(inService, [], { isPpe: false })).toEqual({
+      kind: 'none',
+      reason: 'not_ppe',
     });
-    it('une règle « illimitée » ne donne pas de date limite', () => {
-      expect(
-        computeEndOfLife(inService, rule('metal', tenYears.scope, { durations: 'unlimited' }), {
-          isPpe: true,
-        }),
-      ).toEqual({ kind: 'none', reason: 'unlimited', ruleId: 'metal' });
+  });
+  it('une règle « illimitée » ne donne pas de date limite', () => {
+    const metal = rule('metal', { level: 'type', typeId: 'type-mou' }, { durations: 'unlimited' });
+    expect(computeEndOfLife(inService, [metal], { isPpe: true })).toEqual({
+      kind: 'none',
+      reason: 'unlimited',
+      ruleId: 'metal',
     });
   });
 });
@@ -277,7 +357,7 @@ describe('RM-10 : date limite d’un ensemble', () => {
     });
   });
 
-  it('devient indéterminée si un composant l’est', () => {
+  it('H5 : devient indéterminée si un composant l’est', () => {
     expect(
       combineEndOfLife(undefined, [
         sling,

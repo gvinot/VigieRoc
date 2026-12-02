@@ -2,8 +2,8 @@
  * Date limite d'un équipement : RM-08, RM-09, RM-10 et RM-32.
  *
  * La date limite est la date au-delà de laquelle l'équipement ne doit plus servir : il reste
- * utilisable ce jour-là, et ne l'est plus le lendemain. Elle est calculée ici, une seule fois,
- * puis gardée en cache en base (D-22).
+ * utilisable ce jour-là, et ne l'est plus le lendemain (H1, VALIDÉ le 02/12). Elle est calculée
+ * ici, une seule fois, puis gardée en cache en base (D-22).
  */
 import {
   addMonths,
@@ -37,12 +37,17 @@ export interface LifespanDurations {
   readonly fromFirstUseMonths?: number;
 }
 
+/** Q43 [VALIDÉ le 02/12] : chaque règle dit d'où elle vient, une norme ou un fabricant. */
+export const LIFESPAN_SOURCES = ['standard', 'manufacturer'] as const;
+export type LifespanSource = (typeof LIFESPAN_SOURCES)[number];
+
 export interface LifespanRule {
   readonly id: string;
+  readonly source: LifespanSource;
   readonly scope: LifespanScope;
   /**
-   * Durées de la règle, ou « unlimited » quand la source indique une durée de vie illimitée.
-   * [PROPOSITION Q42] La phase C n'a pas encore de moyen d'écrire « illimitée » : à valider.
+   * Durées de la règle, ou « unlimited » quand la notice annonce une durée de vie illimitée
+   * (Q42, VALIDÉ le 02/12).
    */
   readonly durations: LifespanDurations | 'unlimited';
   /** Premier jour de validité de cette version. */
@@ -79,31 +84,43 @@ function isValidOn(rule: LifespanRule, date: IsoDate): boolean {
 
 /**
  * RM-09 : la règle la plus spécifique s'applique (modèle, puis fabricant et type, puis type,
- * puis catégorie), parmi les versions valides à la date du calcul.
+ * puis catégorie) ; entre norme et fabricant, la plus contraignante.
  *
- * La seconde moitié de RM-09, « entre norme et fabricant, la plus contraignante », n'est pas
- * encore traduite : sa lecture est soumise à validation (Q43).
+ * Q43 [VALIDÉ le 02/12] : on retient la plus spécifique de chaque source, norme et fabricant.
+ * computeEndOfLife garde ensuite la date la plus proche des deux.
  *
- * Deux règles de même portée valides le même jour sont impossibles en base (contrainte
- * d'exclusion, RM-09) : si cela arrive, c'est une erreur de données, signalée comme telle.
+ * H3 [VALIDÉ le 02/12] : seules comptent les versions valides à la date du calcul.
+ *
+ * Deux règles de même source et de même portée valides le même jour sont une erreur de données
+ * (contrainte d'exclusion en base) : elle est signalée comme telle.
  */
-export function selectLifespanRule(
+export function selectLifespanRules(
   rules: readonly LifespanRule[],
   subject: LifespanSubject,
   onDate: IsoDate,
-): LifespanRule | undefined {
-  for (const level of SCOPE_LEVELS) {
-    const found = rules.filter(
-      (r) => r.scope.level === level && matches(r.scope, subject) && isValidOn(r, onDate),
-    );
-    if (found.length > 1) {
-      throw new Error(
-        `Règles de durée de vie en double au niveau ${level} : ${found.map((r) => r.id).join(', ')}`,
+): LifespanRule[] {
+  const selected: LifespanRule[] = [];
+  for (const source of LIFESPAN_SOURCES) {
+    for (const level of SCOPE_LEVELS) {
+      const found = rules.filter(
+        (r) =>
+          r.source === source &&
+          r.scope.level === level &&
+          matches(r.scope, subject) &&
+          isValidOn(r, onDate),
       );
+      if (found.length > 1) {
+        throw new Error(
+          `Règles de durée de vie en double (${source}, ${level}) : ${found.map((r) => r.id).join(', ')}`,
+        );
+      }
+      if (found[0]) {
+        selected.push(found[0]);
+        break;
+      }
     }
-    if (found[0]) return found[0];
   }
-  return undefined;
+  return selected;
 }
 
 /** Les dates de l'équipement qui entrent dans le calcul. */
@@ -151,27 +168,56 @@ export interface ComputeEndOfLifeOptions {
 }
 
 /**
- * RM-08 : la date limite est la plus proche des dates issues de la règle ; une donnée manquante
+ * RM-08 : la date limite est la plus proche des dates issues des règles ; une donnée manquante
  * la rend indéterminée. RM-32 : une date de fabrication imprécise est ramenée au plus tôt.
  *
- * - Durée depuis la fabrication : toujours.
- * - Durée de stockage : seulement tant que l'équipement n'a jamais servi. [HYPOTHÈSE H2]
- * - Durée depuis la première utilisation : seulement une fois en service.
- * - Date de fabrication inconnue : date limite indéterminée (phase C, valeurs inconnues).
- *
- * Sans règle applicable : indéterminée pour un EPI ; aucune date limite pour un équipement qui
- * n'est pas un EPI. [PROPOSITION Q42]
+ * - Les règles sont celles de selectLifespanRules : au plus une norme et un fabricant (Q43).
+ * - Une règle à la date indéterminée rend la date limite indéterminée : on ne peut pas savoir
+ *   laquelle est la plus proche.
+ * - Sans règle applicable : indéterminée pour un EPI ; aucune date limite pour un équipement
+ *   qui n'est pas un EPI (Q42, VALIDÉ le 02/12).
  */
 export function computeEndOfLife(
   dates: LifespanDates,
-  rule: LifespanRule | undefined,
+  rules: readonly LifespanRule[],
   options: ComputeEndOfLifeOptions,
 ): EndOfLife {
-  if (rule === undefined) {
+  if (rules.length === 0) {
     return options.isPpe
       ? { kind: 'undetermined', missing: ['lifespan_rule'] }
       : { kind: 'none', reason: 'not_ppe' };
   }
+  const results = rules.map((rule) => endOfLifeForRule(dates, rule));
+
+  const undetermined = results.filter((r) => r.kind === 'undetermined');
+  const first = undetermined[0];
+  if (first) {
+    const missing = [...new Set(undetermined.flatMap((r) => r.missing))];
+    return first.ruleId === undefined
+      ? { kind: 'undetermined', missing }
+      : { kind: 'undetermined', missing, ruleId: first.ruleId };
+  }
+
+  let best: Extract<EndOfLife, { kind: 'known' }> | undefined;
+  for (const r of results) {
+    if (r.kind === 'known' && (!best || compareDates(r.date, best.date) < 0)) best = r;
+  }
+  if (best) return best;
+  // Plus que des « sans date limite » : results compte au moins un élément.
+  return results[0] ?? { kind: 'undetermined', missing: ['lifespan_rule'] };
+}
+
+/**
+ * La date limite selon une seule règle.
+ *
+ * - Durée depuis la fabrication : toujours.
+ * - Durée de stockage : seulement tant que l'équipement n'a jamais servi (H2, VALIDÉ le 02/12).
+ * - Durée depuis la première utilisation : seulement une fois en service.
+ * - Date de fabrication inconnue : date limite indéterminée (phase C, valeurs inconnues).
+ * - Le résultat tombe le même quantième que la date de départ, ou le dernier jour du mois
+ *   s'il n'existe pas (H1, VALIDÉ le 02/12).
+ */
+function endOfLifeForRule(dates: LifespanDates, rule: LifespanRule): EndOfLife {
   const ruleId = rule.id;
   if (rule.durations === 'unlimited') return { kind: 'none', reason: 'unlimited', ruleId };
 
@@ -232,8 +278,8 @@ export interface ComponentEndOfLife {
 
 /**
  * RM-10 : la date limite d'un ensemble est la plus proche de celles de ses composants (et de la
- * sienne, s'il en a une). Un composant à la date indéterminée rend celle de l'ensemble
- * indéterminée : on ne peut pas savoir quelle date est la plus proche.
+ * sienne, s'il en a une). H5 [VALIDÉ le 02/12] : un composant à la date indéterminée rend celle
+ * de l'ensemble indéterminée, car on ne peut pas savoir quelle date est la plus proche.
  */
 export function combineEndOfLife(
   own: EndOfLife | undefined,

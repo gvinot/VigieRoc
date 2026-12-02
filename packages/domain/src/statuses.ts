@@ -31,7 +31,7 @@ export type FirstUseStatus = (typeof FIRST_USE_STATUSES)[number];
  * RM-17 : modalité d'emprunt, portée par le type et ajustable par modèle (RM-28).
  * - not_loanable : non empruntable ;
  * - official_outing : sorties officielles seulement ;
- * - personal_allowed : sortie perso autorisée, donc aussi les sorties officielles.
+ * - personal_allowed : sortie perso autorisée, donc aussi les sorties officielles (H4, VALIDÉ le 02/12).
  */
 export const LOAN_MODES = ['not_loanable', 'official_outing', 'personal_allowed'] as const;
 export type LoanMode = (typeof LOAN_MODES)[number];

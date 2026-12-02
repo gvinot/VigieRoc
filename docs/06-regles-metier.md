@@ -13,7 +13,7 @@ Les règles viennent de la [phase B](https://claude.ai/artifact/JszQZQmrCkyfycnF
 | RM-03 : Prêtable                                      | `evaluateVerdict` → `loanable`, `loanBlockers`         | `verdict.ts`                |
 | RM-04 : l'automatisme ne peut que restreindre         | `evaluateVerdict`, vérifié sur 34 560 combinaisons     | `verdict.ts`                |
 | RM-08 : date limite la plus proche, ou indéterminée   | `computeEndOfLife`                                     | `lifespan.ts`               |
-| RM-09 : règle la plus spécifique (première moitié)    | `selectLifespanRule`                                   | `lifespan.ts`               |
+| RM-09 : règle la plus spécifique de chaque source     | `selectLifespanRules`, puis `computeEndOfLife` (Q43)   | `lifespan.ts`               |
 | RM-10 : ensemble et composants                        | `combineEndOfLife`, restriction `component_not_usable` | `lifespan.ts`, `verdict.ts` |
 | RM-17 : modalité d'emprunt                            | `isLoanModeCompatible`                                 | `statuses.ts`               |
 | RM-28 : modalité ajustée par modèle                   | `effectiveLoanMode`                                    | `statuses.ts`               |
@@ -35,30 +35,17 @@ Les neuf cas du composant Verdict du design system sont repris tels quels dans `
 - Identifiants et unité voisine : RM-11, RM-12, D-24, OPS-02.
 - Journal et conservation, côté API : RM-07, RM-14.
 
-## Hypothèses de lecture
+## Choix de lecture validés le 02/12
 
-Ces choix ne sont écrits nulle part dans les phases B et C. Ils sont à confirmer.
+Ces choix n'étaient écrits ni en phase B ni en phase C. Guillaume les a validés le 02/12/2026.
 
 - **H1.** La date limite est le dernier jour d'utilisation. Elle tombe le même quantième que la date de départ, par exemple 15/03/2016 + 10 ans = 15/03/2026. L'équipement reste utilisable ce jour-là et ne l'est plus le lendemain. Même chose pour l'échéance de contrôle : on est en règle le jour de l'échéance, et « à contrôler » le lendemain. Quand ce jour n'existe pas dans le mois d'arrivée, on prend le dernier jour du mois, au plus tôt.
 - **H2.** La durée de stockage ne s'applique qu'à un équipement jamais utilisé. Elle se compte depuis la fabrication.
 - **H3.** On retient la version de règle valide à la date du calcul, puisqu'une nouvelle version déclenche un recalcul (phase C). Le dernier jour de validité est inclus.
 - **H4.** « Sortie perso autorisée » vaut aussi pour les sorties officielles. Sur une fiche, sans prêt précis, toute modalité empruntable suffit pour être prêtable. Au prêt perso, seule « sortie perso autorisée » passe.
 - **H5.** Si un composant a une date limite indéterminée, celle de l'ensemble l'est aussi : on ne peut pas savoir quelle date est la plus proche.
-
-## Questions ouvertes
-
-- **Q42. Matériel sans date limite.**
-  - Dans la phase C, une date limite vide veut dire « indéterminée » : l'équipement est alors À compléter, ni utilisable ni prêtable. Or certains matériels n'ont pas de date limite du tout :
-    - le matériel qui n'est pas un EPI, comme les raquettes ;
-    - certains produits métalliques, si leur notice annonce une durée de vie illimitée (à vérifier sur les notices du club).
-  - Proposition :
-    - une règle de durée de vie peut dire « illimitée », sur la foi de la notice ;
-    - un type qui n'est pas un EPI et qui n'a pas de règle n'a pas de date limite.
-  - La base devra distinguer « sans date limite » de « indéterminée ». Le code suit déjà cette proposition (`kind: 'none'`), marquée `[PROPOSITION Q42]`.
-- **Q43. RM-09, « entre norme et fabricant, la plus contraignante ».**
-  - En base, deux règles de même portée ne peuvent pas être valides le même jour. Une règle « norme » et une règle « fabricant » ont donc forcément des portées différentes, par exemple le type et le modèle, et « la plus spécifique » choisirait toujours celle du fabricant.
-  - Proposition : chaque règle indique sa source (norme ou fabricant). On retient la plus spécifique de chaque source, puis la date la plus proche des deux.
-  - Ce n'est pas encore codé.
+- **Q42. Matériel sans date limite.** Une règle de durée de vie peut dire « illimitée », sur la foi de la notice. Un type qui n'est pas un EPI et qui n'a pas de règle n'a pas de date limite. La base distingue « sans date limite » (`kind: 'none'`) de « indéterminée » (`kind: 'undetermined'`) : la phase C reçoit une colonne d'état de la date limite, et une règle peut ne porter aucune durée si elle est « illimitée ».
+- **Q43. RM-09, « entre norme et fabricant, la plus contraignante ».** Chaque règle indique sa source, norme ou fabricant (`LifespanRule.source`). On retient la plus spécifique de chaque source, puis la date la plus proche des deux. Un fabricant « illimité » ne lève pas la limite d'une norme.
 
 ## Libellés de l'interface
 
