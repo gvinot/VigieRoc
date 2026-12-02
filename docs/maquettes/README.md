@@ -1,6 +1,6 @@
 # Maquettes du noyau
 
-> Copie des maquettes de la phase E (40 écrans), exportée le 2 décembre 2026. Source : [canvas en ligne](https://claude.ai/artifact/JCxjhdPb9uA1TmmCGTqbF5). Les chiffres et les noms y sont fictifs et ne correspondent pas aux données fictives du dépôt ; le nom EasyPI est l'ancien nom de travail.
+> Copie des maquettes de la phase E (45 écrans), exportée le 2 décembre 2026. Source : [canvas en ligne](https://claude.ai/artifact/JCxjhdPb9uA1TmmCGTqbF5). Les chiffres et les noms y sont fictifs et ne correspondent pas aux données fictives du dépôt ; le nom EasyPI est l'ancien nom de travail.
 
 Téléphone : 390 px de large. Ordinateur : 1440 px. Chaque image porte en haut le parcours et l'écran.
 
@@ -181,3 +181,31 @@ Téléphone : 390 px de large. Ordinateur : 1440 px. Chaque image porte en haut 
 ### INV-01 · Inventaire filtré, sélection pour agir
 
 ![INV-01 · Inventaire filtré, sélection pour agir](InventaireSelectionMobile.png)
+
+## P1 · Accueil sur téléphone
+
+Ajouté le 02/12, à valider : sur téléphone, les 11 alertes tiennent sur un écran, sans leur condition ; les indicateurs suivent, sur deux colonnes.
+
+### TDB-01 · Accueil sur téléphone
+
+![TDB-01 · Accueil sur téléphone](AccueilMobile.png)
+
+### TDB-01 · Accueil, plus bas : les indicateurs
+
+![TDB-01 · Accueil, plus bas : les indicateurs](AccueilIndicateursMobile.png)
+
+## Reprise du registre Excel · INV-06 Import
+
+Ajouté le 02/12, à valider. L'étape 1 (choisir le fichier) n'est pas dessinée. Les règles de l'import qui ne sont pas encore écrites sont listées dans [06-regles-metier.md](../06-regles-metier.md) : H8, Q46 et deux propositions.
+
+### INV-06 · Étape 2 : correspondance des colonnes
+
+![INV-06 · Étape 2 : correspondance des colonnes](ImportColonnes.png)
+
+### INV-06 · Étape 3 : aperçu avant l'import
+
+![INV-06 · Étape 3 : aperçu avant l'import](ImportApercu.png)
+
+### INV-06 · Import terminé : le rapport
+
+![INV-06 · Import terminé : le rapport](ImportRapport.png)
