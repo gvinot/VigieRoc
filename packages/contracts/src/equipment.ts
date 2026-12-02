@@ -1,0 +1,168 @@
+/**
+ * Équipements : liste filtrée (INV-01), fiche (INV-02, OPS-02), scan (OPS-01), unités voisines.
+ */
+import {
+  ALERT_TYPES,
+  AVAILABILITIES,
+  DATE_PRECISIONS,
+  FIRST_USE_STATUSES,
+  LOAN_KINDS,
+  LOAN_MODES,
+  PHYSICAL_CONDITIONS,
+  SAFETY_STATUSES,
+  VERDICT_TITLES,
+} from '@app/domain';
+import { z } from 'zod';
+import {
+  CentsSchema,
+  IdSchema,
+  InternalCodeSchema,
+  IsoDateSchema,
+  PageQuerySchema,
+  PersonRefSchema,
+  QueryBooleanSchema,
+  pageSchema,
+} from './common';
+import { EndOfLifeSchema, TraceDecisionSchema, VerdictBriefSchema, VerdictSchema } from './verdict';
+
+export const AlertTypeSchema = z.enum(ALERT_TYPES);
+
+/** Une ligne de l'inventaire. */
+export const EquipmentSummarySchema = z.object({
+  id: IdSchema,
+  code: InternalCodeSchema,
+  typeId: IdSchema,
+  typeCode: z.string(),
+  typeName: z.string(),
+  modelName: z.string(),
+  siteId: IdSchema,
+  siteName: z.string(),
+  locationName: z.string().optional(),
+  safetyStatus: z.enum(SAFETY_STATUSES),
+  availability: z.enum(AVAILABILITIES),
+  verdict: VerdictBriefSchema,
+  endOfLifeOn: IsoDateSchema.optional(),
+  nextInspectionDueOn: IsoDateSchema.optional(),
+  alerts: z.array(AlertTypeSchema),
+});
+export type EquipmentSummary = z.infer<typeof EquipmentSummarySchema>;
+
+export const EquipmentPageSchema = pageSchema(EquipmentSummarySchema);
+
+/** Filtres de l'inventaire ; les rebutés sont exclus sauf demande (phase B section 5). */
+export const EquipmentListQuerySchema = PageQuerySchema.extend({
+  q: z.string().trim().min(1).optional(),
+  typeId: IdSchema.optional(),
+  categoryId: IdSchema.optional(),
+  siteId: IdSchema.optional(),
+  safetyStatus: z.enum(SAFETY_STATUSES).optional(),
+  availability: z.enum(AVAILABILITIES).optional(),
+  verdict: z.enum(VERDICT_TITLES).optional(),
+  alert: AlertTypeSchema.optional(),
+  includeDisposed: QueryBooleanSchema,
+});
+export type EquipmentListQuery = z.infer<typeof EquipmentListQuerySchema>;
+
+/** Emprunt en cours vu depuis la fiche. Le nom de l'emprunteur demande borrower.read. */
+const CurrentLoanSchema = z.object({
+  loanId: IdSchema,
+  kind: z.enum(LOAN_KINDS),
+  loanedOn: IsoDateSchema,
+  dueOn: IsoDateSchema.optional(),
+  borrowerName: z.string().optional(),
+  outingId: IdSchema.optional(),
+  outingTitle: z.string().optional(),
+});
+
+/** Anomalie ouverte, sans décision. */
+const OpenAnomalySchema = z.object({
+  id: IdSchema,
+  reportedOn: IsoDateSchema,
+  reportedBy: PersonRefSchema,
+  description: z.string(),
+  /** [PROPOSITION Q39] Mineure, majeure, critique : grille en attente de validation. */
+  severity: z.enum(['minor', 'major', 'critical']).optional(),
+});
+
+const ComponentSchema = z.object({
+  id: IdSchema,
+  code: InternalCodeSchema,
+  typeName: z.string(),
+  verdictTitle: z.enum(VERDICT_TITLES),
+});
+
+/** La fiche d'un équipement : tout ce que montrent la fiche rapide et la fiche complète. */
+export const EquipmentDetailSchema = EquipmentSummarySchema.omit({ verdict: true }).extend({
+  categoryName: z.string(),
+  isPpe: z.boolean(),
+  manufacturerName: z.string(),
+  modelReference: z.string().optional(),
+  serialNumber: z.string().optional(),
+  serialMissingReason: z.enum(['not_provided', 'illegible', 'to_enter']).optional(),
+  lotNumber: z.string().optional(),
+  manufacturedOn: IsoDateSchema.optional(),
+  manufacturedOnPrecision: z.enum(DATE_PRECISIONS),
+  purchasedOn: IsoDateSchema.optional(),
+  firstUseStatus: z.enum(FIRST_USE_STATUSES),
+  firstUsedOn: IsoDateSchema.optional(),
+  tracksLength: z.boolean(),
+  lengthM: z.number().positive().optional(),
+  physicalCondition: z.enum(PHYSICAL_CONDITIONS),
+  loanEnabled: z.boolean(),
+  loanMode: z.enum(LOAN_MODES),
+  endOfLife: EndOfLifeSchema,
+  parent: z.object({ id: IdSchema, code: InternalCodeSchema }).optional(),
+  components: z.array(ComponentSchema),
+  currentLoan: CurrentLoanSchema.optional(),
+  openAnomalies: z.array(OpenAnomalySchema),
+  verdict: VerdictSchema,
+  /** Une à trois décisions humaines qui expliquent le verdict, la plus récente d'abord. */
+  trace: z.array(TraceDecisionSchema).max(3),
+  notes: z.string().optional(),
+  /** Visible avec finance.read seulement. */
+  purchasePriceCents: CentsSchema.optional(),
+  /** Verrouillage optimiste : à renvoyer avec toute modification. */
+  version: z.number().int().positive(),
+});
+export type EquipmentDetail = z.infer<typeof EquipmentDetailSchema>;
+
+/** Actions proposées sur la fiche, selon l'état et les droits. L'API vérifie de nouveau. */
+export const ACTION_CODES = [
+  'loan',
+  'return',
+  'inspect',
+  'report_anomaly',
+  'decide_anomaly',
+  'approve_disposal',
+  'move',
+] as const;
+export const ActionCodeSchema = z.enum(ACTION_CODES);
+export type ActionCode = z.infer<typeof ActionCodeSchema>;
+
+/** GET /scan/{code} : l'équipement, son verdict et les actions permises (OPS-01). */
+export const ScanResponseSchema = z.object({
+  equipment: EquipmentDetailSchema,
+  actions: z.array(ActionCodeSchema),
+});
+export type ScanResponse = z.infer<typeof ScanResponseSchema>;
+
+/** GET /equipment/{id}/neighbors : options de la série (OPS-02). */
+export const NeighborsQuerySchema = z.object({
+  /** Site d'où part la série ; celui de l'équipement par défaut. */
+  originSiteId: IdSchema.optional(),
+  includeOtherSites: QueryBooleanSchema,
+  showDisposed: QueryBooleanSchema,
+});
+
+const NeighborRefSchema = z.object({
+  id: IdSchema,
+  code: InternalCodeSchema,
+  siteName: z.string(),
+});
+
+export const NeighborsResponseSchema = z.object({
+  previous: NeighborRefSchema.optional(),
+  next: NeighborRefSchema.optional(),
+  otherSitesAvailable: z.boolean(),
+});
+export type NeighborsResponse = z.infer<typeof NeighborsResponseSchema>;

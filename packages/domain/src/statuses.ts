@@ -54,3 +54,35 @@ export function isLoanModeCompatible(mode: LoanMode, kind?: LoanKind): boolean {
   if (kind === 'personal') return mode === 'personal_allowed';
   return true;
 }
+
+/** Les 23 types d'événements du journal (phase C, table events). */
+export const EVENT_TYPES = [
+  'created', // création
+  'updated', // modification
+  'put_into_service', // mise en service
+  'inspected', // contrôle
+  'anomaly_reported', // anomalie signalée
+  'immobilized', // immobilisation
+  'returned_to_service', // remise en service
+  'loaned', // emprunt
+  'returned', // retour
+  'moved', // mouvement
+  'component_attached', // composant rattaché
+  'component_detached', // composant détaché
+  'component_replaced', // composant remplacé
+  'length_changed', // longueur modifiée (coupe)
+  'sent_to_maintenance', // départ en maintenance
+  'back_from_maintenance', // retour de maintenance
+  'declared_missing', // déclaré introuvable
+  'found', // retrouvé
+  'disposal_proposed', // rebut proposé
+  'disposal_approved', // rebut approuvé
+  'disposal_cancelled', // rebut annulé
+  'end_of_life_recalculated', // date limite recalculée
+  'corrected', // correction
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+/** R22 et OPS-02 : comment la fiche a été ouverte, noté dans le journal des actions qui suivent. */
+export const ACCESS_MODES = ['scan', 'swipe', 'search'] as const;
+export type AccessMode = (typeof ACCESS_MODES)[number];
