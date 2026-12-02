@@ -1,0 +1,543 @@
+# Phase B — Architecture fonctionnelle
+
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 94, exportée le 2 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+
+25 novembre 2026 · @Guillaume
+
+Ce document décrit ce que l'application fait, écran par écran et règle par règle, sans préjuger de la technique. Il prend appui sur le [cadrage v1](01-cadrage.md) et se valide au jalon J2.
+
+## Statut et lecture
+
+Jalon J2 atteint le 24 novembre 2026 : tous les points de la section 10 sont validés, avec une précision sur le cumul des rôles (section 7).
+
+**Mise à jour du 25/11** : seul le noyau défini dans le [cadrage v2](01-cadrage.md) est construit. Ce document reste la référence fonctionnelle complète, y compris pour les fonctions reportées.
+
+Ce document deviendra `docs/02-fonctionnel` et `docs/06-regles-metier` dans le dépôt. Les propositions qui comptent le plus :
+
+1. **Dix parcours** (P1 à P10) au lieu de huit : la sortie officielle se décline en réservation (P3) et en remise du matériel (P4).
+2. **Réservation par quantité** de type, par site et par période. Les unités ne sont affectées qu'au moment de la remise.
+3. **Modalité d'emprunt portée par le type**, c'est-à-dire la « désignation » du club, et ajustable par modèle.
+4. **Un équipement neuf démarre « À contrôler »** et n'est autorisé qu'après un contrôle de mise en service.
+5. **Un rôle prédéfini « Trésorier »** pour l'accès à la finance ; les lecteurs ne voient ni prix ni données personnelles.
+
+## 1. Glossaire
+
+Chaque terme a un seul sens dans l'interface, la documentation et le code. Le glossaire doit être relu par le club, car il fixe les mots affichés à l'écran.
+
+### Objets
+
+| Terme                  | Définition                                                                                                                                                                               | À ne pas confondre avec    |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Équipement             | Objet physique du club, suivi à l'unité, avec un identifiant interne et une fiche de vie                                                                                                 | Modèle                     |
+| Ensemble, composant    | Un ensemble est un équipement composé d'autres équipements, ses composants. Exemple : une dégaine compte 2 mousquetons et 1 sangle. Un composant appartient à un seul ensemble à la fois | —                          |
+| Modèle                 | Référence commerciale d'un fabricant. Porte les caractéristiques communes, la notice, la composition type et la règle de durée de vie                                                    | Type                       |
+| Type                   | Famille d'équipement telle que le club la nomme (baudrier, corde à simple, DVA) ; c'est la « désignation » du fichier Excel. Porte la modalité d'emprunt et la checklist de contrôle     | Modèle                     |
+| Catégorie, sous-type   | Niveau au-dessus du type (par exemple « neige et avalanche ») et niveau facultatif en dessous                                                                                            | Type                       |
+| Site, emplacement      | Le site est un lieu de stockage (Louis Blanc, Aplemont) ; l'emplacement est une position dans un site (armoire, bac)                                                                     | —                          |
+| Identifiant interne    | Code unique, généré, jamais modifié ; format fixé en phase C                                                                                                                             | N° de série                |
+| QR du club             | Étiquette qui encode le code court de l'équipement ; indépendante du QR du fabricant                                                                                                     | QR fabricant               |
+| N° de série, n° de lot | Numéros du fabricant. Le n° de série est unique par fabricant ; le n° de lot peut être partagé par plusieurs unités                                                                      | Identifiant interne        |
+| Fiche de vie           | Histoire complète d'un équipement : identification, contrôles, incidents, composants remplacés, emprunts, rebut. Exportable                                                              | Fiche équipement (l'écran) |
+| Registre EPI           | Ensemble des fiches de vie des EPI et des notices des fabricants                                                                                                                         | Inventaire                 |
+
+### États et verdicts
+
+| Terme                 | Définition                                                                                              | À ne pas confondre avec |
+| --------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------- |
+| État physique         | Constat sur l'objet : neuf, bon, usé, endommagé, hors d'usage, plus une liste de défauts                | Statut de sécurité      |
+| Statut de sécurité    | Décision sur l'usage : autorisé, à contrôler, immobilisé, rebuté                                        | État physique           |
+| Disponibilité         | Situation logistique : disponible, réservé, emprunté, en maintenance, introuvable                       | Prêtable                |
+| Utilisable            | Verdict calculé : autorisé, date limite non dépassée, contrôle non échu, composants utilisables (RM-02) | Disponible              |
+| Prêtable              | Verdict calculé : utilisable, disponible et empruntable selon sa modalité (RM-03)                       | Utilisable              |
+| Date limite           | Date au-delà de laquelle l'équipement ne doit plus servir, calculée par les règles de durée de vie      | Échéance de contrôle    |
+| Échéance de contrôle  | Date du prochain contrôle périodique                                                                    | Date limite             |
+| Obsolescence N-2, N-1 | Date limite atteinte dans 13 à 24 mois (N-2) ou dans 12 mois ou moins (N-1) ; horizons paramétrables    | Date limite dépassée    |
+
+### Opérations
+
+| Terme                             | Définition                                                                                      | À ne pas confondre avec |
+| --------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------- |
+| Contrôle périodique               | Vérification complète, annuelle, par une personne habilitée, selon la checklist du type         | Contrôle de routine     |
+| Contrôle ponctuel                 | Vérification hors calendrier : mise en service, après une anomalie, après une réparation        | Contrôle périodique     |
+| Contrôle de routine               | Vérification par l'utilisateur avant et après usage. Non enregistrée dans l'application         | —                       |
+| Anomalie                          | Défaut signalé sur un équipement, ouvert jusqu'à une décision                                   | Immobilisation          |
+| Immobilisation, remise en service | Passage au statut « immobilisé » ; retour au statut « autorisé » après un contrôle conforme     | —                       |
+| Mise en service                   | Première utilisation ; sa date déclenche les durées « après première utilisation »              | Achat                   |
+| Rebut                             | Décision définitive de retrait ; la fiche reste consultable au moins 3 ans                      | Immobilisation          |
+| Sortie officielle                 | Sortie à l'agenda du club, validée par le président, avec un responsable de sortie              | Sortie perso            |
+| Emprunt                           | Remise d'équipements à un emprunteur, pour une sortie officielle ou une sortie perso            | Réservation             |
+| Réservation                       | Engagement de quantités d'un type, sur un site, pour une période                                | Emprunt                 |
+| Participation annuelle            | Contribution d'un adhérent qui l'autorise à emprunter pour ses sorties perso pendant l'exercice | Cotisation              |
+| Exercice                          | Période du 1er octobre au 30 septembre                                                          | Année civile            |
+
+### Personnes
+
+| Terme                 | Définition                                                                                  | À ne pas confondre avec |
+| --------------------- | ------------------------------------------------------------------------------------------- | ----------------------- |
+| Utilisateur           | Bénévole qui a un compte dans l'application                                                 | Emprunteur              |
+| Emprunteur            | Adhérent ou encadrant majeur qui emprunte ; sans compte en V1                               | Utilisateur             |
+| Responsable de sortie | Emprunteur de tout le matériel d'une sortie officielle                                      | Personne qui retire     |
+| Personne qui retire   | Personne qui vient chercher le matériel à la place du responsable                           | Responsable de sortie   |
+| Habilitation EPI      | Compétence datée d'une personne, exigée pour enregistrer un contrôle ou remettre en service | Rôle                    |
+
+## 2. Espaces, navigation et écrans
+
+L'application compte 38 écrans répartis en 4 espaces métier, plus les paramètres. Depuis le 25 novembre, le prototype s'en tient au noyau du cadrage v2 : 13 écrans complets et 12 simplifiés ; les 13 autres restent conçus mais ne sont pas construits.
+
+### Navigation
+
+- **Mobile** : une barre en bas avec Tableau de bord, Inventaire, un bouton central Scanner, Opérations et Plus (Finance, Paramètres, Profil). Le scan est toujours à un pouce.
+- **Ordinateur** : un menu latéral avec les 4 espaces, une recherche globale (identifiant, n° de série, nom) dans l'en-tête, et les paramètres et le profil dans le menu utilisateur.
+- **Droits** : un écran ou une action sans permission n'apparaît pas, plutôt que d'être affiché puis refusé.
+
+### Inventaire des écrans
+
+Colonne Prototype : C = complet, S = simplifié ou en lecture seule, — = hors prototype. Mises à jour des 25 et 26/11 : l'import passe en complet, cinq écrans sortent du prototype (TDB-03, INV-04, FIN-01, FIN-03, NOT-01) et les paramètres du club (PAR-09) entrent en version simplifiée pour la durée de conservation des emprunteurs.
+
+| ID     | Écran                      | Contenu et actions principales                                                                                                     | Permission                                 | Appareil         | Prototype |
+| ------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------- | --------- |
+| TDB-01 | Synthèse                   | Indicateurs, alertes par gravité, filtres par site et catégorie                                                                    | `dashboard.read` (valeur : `finance.read`) | Tous             | C         |
+| TDB-02 | Échéances                  | Contrôles et dates limites à 30, 60 et 90 jours ; obsolescence N-1 et N-2                                                          | `dashboard.read`                           | Ordinateur       | S         |
+| TDB-03 | Statistiques d'emprunt     | Emprunts par type, site et exercice ; taux d'utilisation                                                                           | `dashboard.read`                           | Ordinateur       | —         |
+| INV-01 | Liste des équipements      | Recherche simple et multicritère, tri, vues enregistrées, export CSV, actions groupées                                             | `equipment.read`                           | Tous             | C         |
+| INV-02 | Fiche équipement           | Bandeau des statuts et du verdict, onglets, actions selon l'état, export de la fiche de vie                                        | `equipment.read`                           | Tous             | C         |
+| INV-03 | Création et modification   | Formulaire, héritage du modèle, champs personnalisés, contrôle des doublons de n° de série                                         | `equipment.write`                          | Ordinateur       | S         |
+| INV-04 | Création en série          | Modèle, quantité, site, dates communes, n° de série à la chaîne                                                                    | `equipment.write`                          | Ordinateur       | —         |
+| INV-05 | Catalogue des modèles      | Fabricant, référence, type, composition type, règle de durée de vie, notice                                                        | `equipment.read`                           | Ordinateur       | S         |
+| INV-06 | Import                     | Fichier, correspondance des colonnes, aperçu, rapport d'erreurs                                                                    | `equipment.write`                          | Ordinateur       | C         |
+| INV-07 | Étiquettes QR              | Sélection, gabarit, planche imprimable                                                                                             | `equipment.write`                          | Ordinateur       | S         |
+| OPS-01 | Scanner                    | Caméra, saisie manuelle du code, mode unitaire ou en rafale                                                                        | Selon l'action                             | Mobile           | C         |
+| OPS-02 | Fiche rapide               | Verdict en grand, 3 statuts, localisation, emprunt en cours, actions possibles                                                     | `equipment.read`                           | Mobile           | C         |
+| OPS-03 | Emprunt                    | Sortie officielle ou perso, sortie ou adhérent, scans, blocages, personne qui retire, photo, date de retour                        | `loan.write`                               | Mobile           | C         |
+| OPS-04 | Retour                     | Scans en rafale, rattachement aux emprunts, manquants, état au retour                                                              | `loan.write`                               | Mobile           | C         |
+| OPS-05 | Sorties                    | Liste et fiche sortie : date, lieu, responsable, validation, matériel réservé et remis                                             | `outing.write`                             | Tous             | S         |
+| OPS-06 | Réservations               | Quantités par type et site, période, contrôle de disponibilité                                                                     | `reservation.write`                        | Tous             | S         |
+| OPS-07 | Contrôle                   | Checklist du type, état physique, photos, verdict, prochaine échéance                                                              | `inspection.record` et habilitation        | Mobile, tablette | C         |
+| OPS-08 | Signalement d'anomalie     | Description, gravité, photo, immobilisation immédiate ou non                                                                       | `anomaly.report`                           | Mobile           | C         |
+| OPS-09 | Traitement d'anomalie      | Remise en service, remplacement de composant, maintenance, rebut proposé                                                           | `inspection.record`, `disposal.propose`    | Tous             | C         |
+| OPS-10 | Mouvement                  | Changement de site ou d'emplacement, unitaire ou en rafale ; déclaration « introuvable »                                           | `movement.write`                           | Mobile           | S         |
+| OPS-11 | Files de travail           | Contrôles à faire, anomalies ouvertes, emprunts en cours et en retard, rebuts à valider, fiches à compléter                        | Selon la file                              | Tous             | C         |
+| OPS-12 | Journal                    | Événements filtrés par équipement, type, auteur, période                                                                           | `equipment.read`                           | Ordinateur       | S         |
+| OPS-13 | Emprunteurs                | Annuaire, participation de l'exercice, emprunts en cours et passés                                                                 | `borrower.read`                            | Tous             | C         |
+| FIN-01 | Valeur du parc             | Valeur d'achat par catégorie, type et site                                                                                         | `finance.read`                             | Ordinateur       | —         |
+| FIN-02 | Achats et fournisseurs     | Achats, factures, équipements créés                                                                                                | `finance.write`                            | Ordinateur       | —         |
+| FIN-03 | Renouvellements            | Par exercice : équipements en fin de vie et coût estimé ; export CSV                                                               | `finance.read`                             | Ordinateur       | —         |
+| FIN-04 | Budget                     | Montant prévu et engagé par catégorie et par exercice                                                                              | `finance.write`                            | Ordinateur       | —         |
+| PAR-01 | Utilisateurs               | Comptes, rôles, habilitations EPI                                                                                                  | `users.manage`                             | Ordinateur       | S         |
+| PAR-02 | Rôles et permissions       | Matrice paramétrable                                                                                                               | `users.manage`                             | Ordinateur       | —         |
+| PAR-03 | Taxonomie                  | Catégories, types, sous-types ; modalité d'emprunt et checklist par type                                                           | `settings.write`                           | Ordinateur       | —         |
+| PAR-04 | Fabricants et fournisseurs | Listes de référence                                                                                                                | `settings.write`                           | Ordinateur       | —         |
+| PAR-05 | Règles de durée de vie     | Portée, durées, source, version                                                                                                    | `settings.write`                           | Ordinateur       | S         |
+| PAR-06 | Modèles de contrôle        | Checklists par type, périodicité                                                                                                   | `settings.write`                           | Ordinateur       | —         |
+| PAR-07 | Sites et emplacements      | Hiérarchie, créneaux d'accès                                                                                                       | `settings.write`                           | Ordinateur       | —         |
+| PAR-08 | Champs personnalisés       | Définitions par type                                                                                                               | `settings.write`                           | Ordinateur       | —         |
+| PAR-09 | Paramètres du club         | Exercice, participation, horizons d'obsolescence, délai d'emprunt long, codes couleur, durée de conservation des emprunteurs (Q28) | `settings.write`                           | Ordinateur       | S         |
+| PAR-10 | Mon profil                 | Préférences de notification, aide à l'installation sur l'écran d'accueil                                                           | Tous                                       | Tous             | S         |
+| NOT-01 | Notifications              | Liste des notifications reçues, lien vers l'objet concerné                                                                         | Tous                                       | Tous             | —         |
+
+### La fiche équipement (INV-02)
+
+- **Bandeau** : toujours visible, il montre les 3 dimensions séparément, puis le verdict « Utilisable » ou « Non utilisable » avec sa raison, et la date limite.
+- **Onglets** : Synthèse, Identification, Caractéristiques, Composition, Sécurité et contrôles, Cycle de vie, Logistique et emprunts, Finance (avec `finance.read`), Documents, Historique.
+- **Actions selon l'état** : un équipement emprunté propose « Enregistrer le retour » ; un équipement immobilisé propose « Traiter l'anomalie » ; seules les actions permises par le statut et les droits apparaissent.
+- **Composants** : la fiche d'une dégaine liste ses 3 composants avec leurs dates. Un composant n'a pas de fiche séparée dans la navigation courante, mais reste consultable depuis l'ensemble.
+
+## 3. Parcours utilisateurs
+
+Les huit parcours du cadrage deviennent dix : le processus d'emprunt du club ajoute la réservation d'une sortie (P3) et la remise du matériel au responsable de sortie (P4).
+
+| Parcours                                         | Ancien n° (D-02) | Priorité proposée |
+| ------------------------------------------------ | ---------------- | ----------------- |
+| P1. Piloter depuis une alerte                    | 1                | Complète          |
+| P2. Retrouver un équipement et sa fiche de vie   | 2                | Complète          |
+| P3. Préparer une sortie officielle               | Nouveau          | Simplifiée        |
+| P4. Remettre le matériel d'une sortie officielle | Nouveau          | Complète          |
+| P5. Prêter pour une sortie perso                 | 3                | Complète          |
+| P6. Enregistrer un retour                        | 4                | Complète          |
+| P7. Contrôler un équipement                      | 5                | Complète          |
+| P8. Décider après une anomalie                   | 6                | Complète          |
+| P9. Enregistrer du matériel neuf                 | 7                | Simplifiée        |
+| P10. Anticiper les renouvellements               | 8                | Simplifiée        |
+
+**Mise à jour du 25/11** : le noyau construit P1 à P8, réservations comprises (Q31, 26/11). P9 et P10 restent conçus mais sont reportés ; la création unitaire d'un équipement (INV-03) et l'obsolescence N-1 et N-2 (TDB-02) restent disponibles. Le club pilote dira après la démonstration si les réservations peuvent être retirées.
+
+### P1. Piloter depuis une alerte
+
+Acteur : responsable matériel. Écrans : TDB-01, INV-01, INV-02.
+
+1. Il ouvre le tableau de bord ; les alertes sont triées par gravité, la sécurité d'abord.
+2. Il clique « 12 contrôles échus » : la liste s'ouvre déjà filtrée.
+3. Il ouvre une fiche ; le bandeau donne le verdict et sa raison.
+4. Il lance le contrôle (P7) ou exporte la liste.
+
+Règles : RM-02, RM-22. Aucun événement écrit.
+
+### P2. Retrouver un équipement et sa fiche de vie
+
+Acteur : tout utilisateur. Écrans : INV-01, INV-02.
+
+1. Il cherche par identifiant, n° de série ou nom, ou combine des filtres (type, site, statut, disponibilité, dates).
+2. Il enregistre la combinaison comme vue, par exemple « Baudriers d'Aplemont à contrôler ».
+3. Il ouvre la fiche et consulte l'historique.
+4. Il exporte la fiche de vie en PDF.
+
+Règles : RM-07, RM-14. Aucun événement écrit.
+
+### P3. Préparer une sortie officielle
+
+Acteur : responsable matériel, à la demande du responsable de sortie. Écrans : OPS-05, OPS-06.
+
+1. Il crée la sortie : dates, lieu, responsable, validation par le président (qui, quand).
+2. Il réserve des quantités par type et par site, par exemple 6 cordes à simple et 24 dégaines à Aplemont.
+3. L'application vérifie la disponibilité sur la période et signale les manques.
+4. Le responsable de sortie reçoit un récapitulatif par email si son email est connu.
+
+Règles : RM-16, RM-19, RM-27. Événements : sortie créée, réservation.
+
+### P4. Remettre le matériel d'une sortie officielle
+
+Acteur : responsable matériel. Écrans : OPS-05, OPS-01 en rafale, OPS-03.
+
+1. Il ouvre la sortie ; la réservation s'affiche comme une liste à compléter.
+2. Il scanne chaque équipement ; chaque scan répond aussitôt : vert si l'équipement est prêtable, rouge avec la raison sinon.
+3. Un équipement non prêtable est refusé ; l'application indique combien d'unités prêtables du même type restent sur le site.
+4. Il indique la personne qui retire si ce n'est pas le responsable de sortie, et photographie le matériel remis.
+5. Il valide : un emprunt rattaché à la sortie, avec la fin de sortie comme date de retour, modifiable.
+
+Règles : RM-03, RM-17, RM-19. Événement : emprunt, pour chaque équipement.
+
+### P5. Prêter pour une sortie perso
+
+Acteur : responsable matériel. Écrans : OPS-01, OPS-03, OPS-13.
+
+1. Il scanne le matériel.
+2. Il choisit l'adhérent ou le crée (nom, prénom, email facultatif).
+3. Sans participation enregistrée pour l'exercice, l'emprunt est bloqué ; il peut l'enregistrer sur place si l'adhérent vient de payer.
+4. Un matériel réservé aux sorties officielles est refusé.
+5. Date de retour facultative, photo, validation.
+
+Règles : RM-03, RM-17, RM-18, RM-20, RM-24. Événements : participation éventuelle, emprunt.
+
+### P6. Enregistrer un retour
+
+Acteur : responsable matériel. Écrans : OPS-01 en rafale, OPS-04.
+
+1. Il scanne les équipements rendus, dans n'importe quel ordre ; l'application les rattache à leurs emprunts.
+2. Chaque équipement est « sans remarque » par défaut ; un geste suffit pour signaler un problème (P8).
+3. L'écran affiche ce qui manque, par exemple 11 dégaines rendues sur 12.
+4. Il valide : les équipements rendus redeviennent disponibles, les manquants restent empruntés.
+
+Règles : RM-21. Événements : retour, anomalie éventuelle.
+
+### P7. Contrôler un équipement
+
+Acteur : personne habilitée EPI. Écrans : OPS-11, OPS-07.
+
+1. Elle ouvre la file des contrôles à faire, ou scanne l'équipement.
+2. La checklist du type s'affiche (critères FFME dans le prototype, Q22). Chaque point vaut conforme, à surveiller ou non conforme.
+3. Elle note l'état physique et ses observations, et ajoute des photos.
+4. Conforme : l'équipement passe « autorisé » et la prochaine échéance est calculée. Non conforme : il passe « immobilisé » et une anomalie est créée.
+5. Pour une dégaine, la checklist couvre ses 3 composants.
+
+Règles : RM-04, RM-05, RM-10, RM-30. Événements : contrôle, immobilisation éventuelle.
+
+### P8. Décider après une anomalie
+
+Acteur : personne habilitée EPI ; un administrateur valide les rebuts. Écrans : OPS-11, OPS-09.
+
+1. Elle ouvre l'anomalie : description, photos, historique.
+2. Elle choisit : remettre en service (contrôle conforme requis), remplacer un composant, envoyer en maintenance, ou proposer le rebut avec un motif.
+3. Un composant retiré est rebuté ou réaffecté, et la date limite de l'ensemble est recalculée.
+4. Un rebut proposé attend la validation d'un administrateur ; la fiche reste ensuite consultable.
+
+Règles : RM-05, RM-06, RM-15. Événements : remise en service, remplacement de composant, maintenance, rebut.
+
+### P9. Enregistrer du matériel neuf
+
+Acteur : éditeur. Écrans : INV-05, INV-04, INV-07.
+
+1. Il choisit un modèle du catalogue, ou le crée (fabricant, référence, type, notice).
+2. Il saisit la quantité, le site, les dates d'achat et de fabrication, le prix et le fournisseur.
+3. Il saisit les n° de série, en scannant le QR du fabricant si possible, ou les déclare « non fournis ».
+4. Les fiches sont créées avec le statut « à contrôler », en attente du contrôle de mise en service.
+5. Il imprime la planche d'étiquettes QR.
+
+Règles : RM-08, RM-11, RM-12, RM-26. Événement : création, pour chaque équipement.
+
+### P10. Anticiper les renouvellements
+
+Acteur : administrateur ou trésorier. Écran : FIN-03.
+
+1. Il ouvre la prévision par exercice : 2026-2027, 2027-2028, 2028-2029.
+2. Il voit, par type, les équipements qui atteignent leur date limite et le coût de remplacement estimé à partir du prix des modèles.
+3. Il exporte le tableau en CSV pour préparer le budget.
+
+Règles : RM-13, RM-22. Aucun événement écrit.
+
+## 4. Statuts et transitions
+
+Le statut de sécurité ne revient à « autorisé » que par un contrôle conforme d'une personne habilitée. Tout le reste peut seulement restreindre (RM-04).
+
+> Schéma « statut de sécurité · 4 états, 7 transitions » : à voir dans le document en ligne.
+
+Les couleurs suivent le sens du statut : vert pour autorisé, orange pour à contrôler, rouge pour immobilisé. Le détail des transitions est dans le tableau ci-dessous.
+
+### Statut de sécurité
+
+| De                    | Vers             | Déclencheur                                                                            | Qui                                    |
+| --------------------- | ---------------- | -------------------------------------------------------------------------------------- | -------------------------------------- |
+| (création)            | À contrôler      | Création d'un équipement (RM-26)                                                       | Éditeur                                |
+| À contrôler           | Autorisé         | Contrôle conforme                                                                      | Habilité EPI                           |
+| Autorisé              | À contrôler      | Échéance atteinte (calculée), ou événement déclaré (chute importante, doute au retour) | Système ou éditeur                     |
+| Autorisé, À contrôler | Immobilisé       | Anomalie avec immobilisation, ou contrôle non conforme                                 | Éditeur, habilité EPI                  |
+| Immobilisé            | Autorisé         | Contrôle conforme après réparation ou remplacement de composant                        | Habilité EPI                           |
+| Tout statut           | Rebuté           | Rebut proposé puis validé                                                              | Éditeur propose, administrateur valide |
+| Rebuté                | Statut précédent | Annulation motivée                                                                     | Administrateur                         |
+
+Le statut affiché est le **statut effectif** : le plus restrictif entre le statut enregistré et ce que les échéances imposent (D-09). Une échéance dépassée affiche donc « à contrôler » sans écrire de transition. Une date limite dépassée rend l'équipement non utilisable, mais seul un humain décide le rebut.
+
+### Disponibilité
+
+| De                  | Vers           | Déclencheur                                          | Qui     |
+| ------------------- | -------------- | ---------------------------------------------------- | ------- |
+| Disponible          | Réservé        | Unité affectée à une réservation (facultatif, RM-27) | Éditeur |
+| Disponible, Réservé | Emprunté       | Emprunt d'un équipement prêtable (RM-03)             | Éditeur |
+| Emprunté            | Disponible     | Retour scanné (RM-21)                                | Éditeur |
+| Disponible          | En maintenance | Envoi en réparation ou chez le fabricant             | Éditeur |
+| En maintenance      | Disponible     | Retour de maintenance ; contrôle requis si EPI       | Éditeur |
+| Tout statut         | Introuvable    | Déclaration après recherche ou non-retour            | Éditeur |
+| Introuvable         | Disponible     | Équipement retrouvé et scanné                        | Éditeur |
+
+Un composant suit la disponibilité de son ensemble (RM-29). Un équipement emprunté ne change pas de site tant qu'il n'est pas rendu.
+
+### État physique
+
+L'état physique n'a pas de transitions imposées : c'est un constat, mis à jour lors d'un contrôle, d'un retour ou d'un signalement. Chaque changement est historisé, avec les défauts constatés.
+
+## 5. Tableau de bord : indicateurs et alertes
+
+Chaque indicateur a une définition unique, affichée au survol, et ouvre au clic la liste filtrée des équipements concernés. Les rebutés sont exclus partout, sauf mention contraire.
+
+### Indicateurs
+
+| Indicateur             | Définition                                                                                                                                                      | Filtres                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| En service             | Équipements non rebutés                                                                                                                                         | Site, catégorie, type       |
+| Utilisables            | Verdict « Utilisable » (RM-02)                                                                                                                                  | Site, catégorie, type       |
+| Non utilisables        | Non rebutés et non utilisables, ventilés par raison : immobilisé, à contrôler, contrôle échu, date limite dépassée, date indéterminée, composant non utilisable | Site, catégorie, type       |
+| Prêtables              | Verdict « Prêtable » (RM-03), moins les quantités réservées aujourd'hui                                                                                         | Site, type, modalité        |
+| Empruntés              | Disponibilité « emprunté », dont en retard (date dépassée) et longs (sans date, délai dépassé)                                                                  | Site, type, sortie ou perso |
+| Réservés               | Quantités réservées sur les 30 prochains jours                                                                                                                  | Site, type                  |
+| Contrôles à venir      | Échéance dans les 30 jours (paramétrable) ; les échus sont comptés dans « non utilisables »                                                                     | Site, type                  |
+| Obsolescence           | Date limite dans 12 mois ou moins (N-1), dans 13 à 24 mois (N-2), ou dépassée                                                                                   | Site, type                  |
+| Introuvables           | Disponibilité « introuvable »                                                                                                                                   | Site, type                  |
+| Anomalies ouvertes     | Anomalies sans décision                                                                                                                                         | Gravité                     |
+| Fiches à compléter     | Donnée obligatoire manquante, dont la date limite indéterminée                                                                                                  | Type                        |
+| Valeur d'achat du parc | Somme des prix d'achat ; visible avec `finance.read` uniquement                                                                                                 | Site, catégorie             |
+| Emprunts de l'exercice | Nombre d'emprunts par type, comparé à l'exercice précédent                                                                                                      | Site, type, sortie ou perso |
+| Taux d'utilisation     | Pour un type : jours empruntés divisés par jours prêtables sur la période                                                                                       | Site, type, période         |
+
+### Alertes, par gravité
+
+| Gravité  | Alerte                                    | Condition                                                        |
+| -------- | ----------------------------------------- | ---------------------------------------------------------------- |
+| Critique | Équipement emprunté devenu non utilisable | Une échéance ou la date limite tombe pendant l'emprunt (RM-31)   |
+| Critique | Date limite dépassée                      | Équipement non rebuté au-delà de sa date limite                  |
+| Haute    | Contrôle échu                             | Échéance de contrôle dépassée                                    |
+| Haute    | Anomalie ouverte                          | Anomalie sans décision                                           |
+| Haute    | Emprunt en retard                         | Date de retour dépassée                                          |
+| Moyenne  | Contrôle à venir                          | Échéance dans les 30 jours                                       |
+| Moyenne  | Obsolescence N-1                          | Date limite dans 12 mois ou moins                                |
+| Moyenne  | Emprunt long                              | Sans date de retour, délai paramétrable dépassé (RM-20)          |
+| Moyenne  | Introuvable                               | Disponibilité « introuvable »                                    |
+| Basse    | Obsolescence N-2                          | Date limite dans 13 à 24 mois                                    |
+| Basse    | Fiche à compléter                         | Donnée obligatoire manquante ou date limite indéterminée (RM-08) |
+
+Les alertes sont calculées à la volée en V1, sans état « vue » ou « traitée » : une alerte disparaît quand sa condition n'est plus vraie. L'alerte « stock insuffisant » du brief est retirée (RM-22).
+
+## 6. Règles métier v1
+
+Ce tableau est désormais la référence des règles : les 31 règles sont validées (J2). Chacune sera testée unitairement dès la phase F.
+
+| ID    | Règle                                                                                                                                                                           | Statut |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| RM-01 | État physique, statut de sécurité et disponibilité sont trois champs indépendants.                                                                                              | VALIDÉ |
+| RM-02 | Utilisable = autorisé, date limite non dépassée, contrôle non échu, composants utilisables. Calculé, jamais saisi.                                                              | VALIDÉ |
+| RM-03 | Prêtable = utilisable, disponible, empruntable selon sa modalité. Tout emprunt d'un équipement non prêtable est bloqué.                                                         | VALIDÉ |
+| RM-04 | L'automatisme ne peut que restreindre. Toute levée de restriction est un acte humain, nominatif et motivé.                                                                      | VALIDÉ |
+| RM-05 | La remise en service exige un contrôle conforme enregistré par une personne habilitée.                                                                                          | VALIDÉ |
+| RM-06 | Le rebut est terminal ; seul un administrateur peut l'annuler, avec motif.                                                                                                      | VALIDÉ |
+| RM-07 | Le journal est en ajout seul ; une erreur se corrige par un événement d'annulation.                                                                                             | VALIDÉ |
+| RM-08 | Date limite = la plus proche des dates issues des règles. Une donnée manquante la rend « indéterminée » et déclenche une alerte.                                                | VALIDÉ |
+| RM-09 | La règle de durée de vie la plus spécifique s'applique ; entre norme et fabricant, la plus contraignante.                                                                       | VALIDÉ |
+| RM-10 | Le statut d'un ensemble est le plus restrictif de ses composants ; sa date limite, la plus proche.                                                                              | VALIDÉ |
+| RM-11 | N° de série unique par fabricant s'il est renseigné ; absent, il vaut NULL avec un motif. N° de lot séparé, non unique.                                                         | VALIDÉ |
+| RM-12 | Identifiant interne obligatoire, généré, immuable ; le QR du club encode un code court opaque.                                                                                  | VALIDÉ |
+| RM-13 | Durée de vie technique et amortissement sont deux calculs sans lien.                                                                                                            | VALIDÉ |
+| RM-14 | Aucune suppression physique ; une fiche reste consultable au moins 3 ans après le rebut.                                                                                        | VALIDÉ |
+| RM-15 | Un ensemble garde son identité quand un composant est remplacé ; le remplacement est daté, le composant retiré est rebuté ou réaffecté.                                         | VALIDÉ |
+| RM-16 | La disponibilité d'un type se compte en unités prêtables par site ; le statut de sécurité reste porté par chaque unité.                                                         | VALIDÉ |
+| RM-17 | Modalité d'emprunt : sortie officielle, sortie perso autorisée ou non empruntable. Un emprunt contraire est bloqué.                                                             | VALIDÉ |
+| RM-18 | Un emprunt perso exige une participation enregistrée pour l'exercice ; montant et exercice paramétrables.                                                                       | VALIDÉ |
+| RM-19 | Un emprunt de sortie officielle est rattaché à une sortie validée ; la personne qui retire est tracée.                                                                          | VALIDÉ |
+| RM-20 | Date de retour facultative ; sans date, alerte « emprunt long » après un délai paramétrable.                                                                                    | VALIDÉ |
+| RM-21 | Tout retour est enregistré par un bénévole habilité, par scan.                                                                                                                  | VALIDÉ |
+| RM-22 | Alertes d'obsolescence à N-2 et N-1, horizons paramétrables ; pas d'alerte de stock.                                                                                            | VALIDÉ |
+| RM-23 | La longueur d'une corde est suivie ; une coupe la réduit sans changer l'identité de la corde.                                                                                   | VALIDÉ |
+| RM-24 | En V1, tout emprunt est validé par un bénévole habilité ; l'emprunt autonome viendra avec les comptes adhérents.                                                                | VALIDÉ |
+| RM-25 | Notifications de l'application et emails pour les comptes ; rappels par email à tout emprunteur dont l'email est connu.                                                         | VALIDÉ |
+| RM-26 | Un équipement créé démarre « à contrôler ». À l'import, le statut se déduit de la date du dernier contrôle connu : non échu, autorisé ; sinon, à contrôler.                     | VALIDÉ |
+| RM-27 | Une réservation porte sur des quantités par type, site et période ; les unités sont affectées à la remise. La disponibilité déduit les réservations qui chevauchent la période. | VALIDÉ |
+| RM-28 | La modalité d'emprunt est définie sur le type et peut être ajustée par modèle.                                                                                                  | VALIDÉ |
+| RM-29 | Un composant suit la disponibilité de son ensemble et ne peut pas être emprunté seul tant qu'il y est rattaché.                                                                 | VALIDÉ |
+| RM-30 | Prochaine échéance = date du contrôle conforme + périodicité du modèle de contrôle (12 mois par défaut).                                                                        | VALIDÉ |
+| RM-31 | Un équipement qui devient non utilisable pendant un emprunt déclenche une alerte critique, sans action automatique sur l'emprunt.                                               | VALIDÉ |
+
+### Mise à jour du 28/11 : deux demandes du club pilote
+
+Le club pilote a demandé deux évolutions le 28/11/2026 ; le besoin est confirmé. Les réponses de Guillaume du 29/11 aux questions Q34 à Q38 sont intégrées ci-dessous, et RM-33 et OPS-02 sont validées telles qu'écrites le 29/11.
+
+**RM-33. Fin de vie proche** [VALIDÉ le 29/11]
+
+- Un équipement prêtable dont la date limite tombe dans 15 jours ou moins, aujourd'hui compris, affiche le verdict « Fin de vie proche ».
+- C'est une information, pas une restriction : l'équipement reste utilisable et prêtable (RM-04 inchangée).
+- Le délai de 15 jours est un paramètre du club (PAR-09), 15 par défaut, à côté du délai « contrôle à venir ».
+- La date limite est celle de RM-08, calculée au plus prudent si une date est imprécise (RM-32).
+- Sur un équipement Utilisable mais pas prêtable (déjà emprunté, par exemple), le titre reste Utilisable et la date limite proche s'ajoute à la trace du verdict.
+- Au prêt, si la date de retour prévue tombe après la date limite, un avertissement simple s'affiche, sans blocage [VALIDÉ le 29/11, Q34].
+- Pas de verdict « Contrôle proche » pour l'instant : les alertes « contrôle à venir » suffisent [VALIDÉ le 29/11, Q35].
+
+**OPS-02. Passer à l'unité voisine en glissant** [VALIDÉ le 29/11]
+
+- Sur la fiche rapide, glisser vers la gauche ouvre l'unité suivante (BAU-00143), glisser vers la droite la précédente (BAU-00141) [VALIDÉ le 29/11, Q36].
+- Unité voisine : même code de type, numéro immédiatement inférieur ou supérieur parmi les équipements existants. La numérotation étant unique pour tout le parc (D-24), BAU-00143 peut ne pas exister : le glissement va alors au baudrier suivant, par exemple BAU-00150.
+- Par défaut, le glissement reste sur le site de l'équipement et n'affiche pas les rebutés [VALIDÉ le 29/11, Q37].
+- Deux options élargissent la série : « Inclure les autres sites » et « Tout voir », qui montre aussi les rebutés [VALIDÉ le 29/11, Q37]. À la fin de la série du site, s'il reste des unités sur d'autres sites, la fiche propose de continuer sur ces sites. Les options valent jusqu'à la sortie de la série, sans être mémorisées [VALIDÉ le 29/11].
+- Au premier et au dernier de la série, le glissement s'arrête.
+- Deux boutons sous l'en-tête, « BAU-00141 » et « BAU-00143 », font la même chose sans geste, pour l'accessibilité.
+- Une fiche ouverte par glissement porte la mention « Non scannée ». Le journal note si une action suit un scan ou un glissement.
+- Aucun scan n'est exigé avant d'agir depuis une fiche non scannée [VALIDÉ le 29/11, Q38]. Un paramètre du club (PAR-09), désactivé par défaut, pourra l'exiger par précaution avant un contrôle ou un prêt.
+
+[RISQUE] R22 : agir sur une fiche voisine en tenant un autre équipement, par exemple enregistrer un contrôle conforme sur BAU-00143 en tenant BAU-00142. La mention « Non scannée » et la trace du mode d'accès réduisent ce risque ; le paramètre « scan exigé » permet de l'éliminer si le club le souhaite.
+
+[VALIDÉ le 29/11] Réponses de Guillaume :
+
+- Q34 : au prêt, une date de retour prévue après la date limite donne un avertissement simple, sans blocage.
+- Q35 : pas de verdict « Contrôle proche » pour l'instant.
+- Q36 : oui, glisser vers la gauche ouvre l'unité suivante.
+- Q37 : les rebutés n'apparaissent pas, sauf avec l'option « Tout voir ». Le glissement reste sur le même site, avec une option pour continuer sur les autres sites s'il y a des unités à la suite.
+- Q38 : pas de scan exigé pour le moment ; un paramètre pourra l'exiger par précaution.
+
+Questions soulevées par les maquettes du 29/11, et réponses de Guillaume du 29/11 :
+
+- Q39 : le club n'utilise pas aujourd'hui de niveaux de gravité, mais les juge utiles. Ils sont à définir de façon pertinente ou à reprendre d'une grille officielle : voir la proposition ci-dessous.
+- Q40 : un point « à surveiller » laisse le contrôle conforme ; seul un point non conforme le rend non conforme [VALIDÉ le 29/11].
+
+**Gravité d'une anomalie (Q39)** [PROPOSITION du 29/11]
+
+Les recommandations EPI de la FFME (janvier 2009) classent les défauts en deux catégories : « mise en retrait » (examen complémentaire, remise en service possible si l'équipement est réparable) et « mise au rebut ». La proposition reprend ces deux catégories et ajoute un niveau mineur, aligné sur l'état « à surveiller » des grilles de contrôle.
+
+- Mineure : défaut sans effet sur la sécurité. L'équipement reste utilisable ; la personne peut quand même l'immobiliser.
+- Majeure : doute sur la sécurité, l'équipement est mis en retrait. Immobilisation immédiate ; une personne habilitée décide de la suite (P8).
+- Critique : défaut qui met la sécurité en jeu, sans réparation envisageable. Immobilisation immédiate ; le traitement (P8) propose le rebut en premier choix, sans le décider (RM-06).
+- Une anomalie majeure ou critique immobilise toujours : c'est une restriction, permise par RM-04.
+- La file des anomalies (OPS-11) se trie par gravité, puis par date de signalement.
+
+[RISQUE] Le document FFME date de 2009 et ne dit pas s'il est toujours en vigueur. À vérifier avec la personne habilitée EPI du club avant de figer la grille.
+
+[VALIDÉ le 29/11] Q41 : une remise de sortie officielle incomplète peut être validée, par exemple 44 équipements sur 46 réservés. Les manques restent notés sur la sortie, comme ils l'ont été à la réservation (P3).
+
+## 7. Droits et permissions
+
+Les droits reposent sur 19 permissions, regroupées en 4 rôles prédéfinis, cumulables et modifiables par l'administrateur (D-11). Contrôler et remettre en service exigent en plus une habilitation EPI, quel que soit le rôle.
+
+### Permissions par rôle
+
+Le rôle « Trésorier » est nouveau : c'est un lecteur qui accède à la finance. Les codes sont en anglais, comme le reste du code.
+
+| Permission          | Description                                                   | Lecteur | Éditeur     | Trésorier | Administrateur |
+| ------------------- | ------------------------------------------------------------- | ------- | ----------- | --------- | -------------- |
+| `dashboard.read`    | Voir le tableau de bord, hors valeur du parc                  | Oui     | Oui         | Oui       | Oui            |
+| `equipment.read`    | Consulter l'inventaire, les fiches et le journal              | Oui     | Oui         | Oui       | Oui            |
+| `anomaly.report`    | Signaler une anomalie                                         | Oui     | Oui         | Oui       | Oui            |
+| `equipment.write`   | Créer, modifier, importer, imprimer les étiquettes            | Non     | Oui         | Non       | Oui            |
+| `loan.write`        | Enregistrer emprunts et retours                               | Non     | Oui         | Non       | Oui            |
+| `reservation.write` | Créer et modifier des réservations (Q14)                      | Non     | Oui         | Non       | Oui            |
+| `outing.write`      | Créer des sorties et noter leur validation                    | Non     | Oui         | Non       | Oui            |
+| `movement.write`    | Déplacer, déclarer introuvable                                | Non     | Oui         | Non       | Oui            |
+| `safety.restrict`   | Immobiliser                                                   | Non     | Oui         | Non       | Oui            |
+| `inspection.record` | Enregistrer un contrôle, remettre en service                  | Non     | Si habilité | Non       | Si habilité    |
+| `disposal.propose`  | Proposer un rebut                                             | Non     | Oui         | Non       | Oui            |
+| `disposal.approve`  | Valider ou annuler un rebut                                   | Non     | Non         | Non       | Oui            |
+| `borrower.read`     | Voir l'annuaire des emprunteurs (données personnelles)        | Non     | Oui         | Oui       | Oui            |
+| `borrower.write`    | Créer un emprunteur, enregistrer une participation            | Non     | Oui         | Oui       | Oui            |
+| `finance.read`      | Voir prix, valeur du parc, prévisions                         | Non     | Non         | Oui       | Oui            |
+| `finance.write`     | Gérer achats, fournisseurs, budget                            | Non     | Non         | Oui       | Oui            |
+| `settings.write`    | Paramétrer taxonomie, règles, lieux, checklists, champs, club | Non     | Non         | Non       | Oui            |
+| `users.manage`      | Gérer comptes, rôles et habilitations                         | Non     | Non         | Non       | Oui            |
+| `loan.self`         | Emprunt autonome par un adhérent autorisé (après la V1)       | Non     | Non         | Non       | Non            |
+
+- **Lecteur et signalement** : un lecteur peut signaler une anomalie, écart assumé avec le brief, parce que toute personne qui voit un défaut doit pouvoir le remonter.
+- **Données personnelles** : un lecteur ne voit ni l'annuaire ni le nom des emprunteurs ; une fiche lui montre seulement « emprunté jusqu'au 12 décembre ».
+- **Habilitation EPI** : attribuée par un administrateur, datée, avec un justificatif facultatif. Son absence masque les actions de contrôle.
+- **Vérification** : toutes les permissions sont vérifiées côté serveur ; l'interface ne fait que masquer.
+
+**Cumul de rôles (VALIDÉ au J2)** : un utilisateur peut avoir plusieurs rôles, par exemple trésorier et éditeur. Ses permissions sont l'union de celles de ses rôles ; aucun rôle ne retire une permission accordée par un autre.
+
+## 8. Notifications
+
+Les utilisateurs reçoivent des notifications dans l'application et par email, selon leurs préférences ; les emprunteurs sans compte reçoivent seulement des emails, si leur adresse est connue (RM-25).
+
+| Événement                                 | Destinataires                       | Canal                                       |
+| ----------------------------------------- | ----------------------------------- | ------------------------------------------- |
+| Rappel 2 jours avant la date de retour    | Emprunteur                          | Email si renseigné                          |
+| Emprunt en retard                         | Responsable matériel ; emprunteur   | Application et email ; email si renseigné   |
+| Emprunt long sans date de retour          | Responsable matériel                | Application                                 |
+| Anomalie signalée                         | Responsable matériel, habilités EPI | Application et email                        |
+| Équipement emprunté devenu non utilisable | Responsable matériel                | Application et email, immédiat              |
+| Contrôles à faire dans les 30 jours       | Habilités EPI                       | Récapitulatif hebdomadaire                  |
+| Rebut proposé                             | Administrateurs                     | Application                                 |
+| Obsolescence N-1 et N-2                   | Administrateurs, trésorier          | Récapitulatif en début d'exercice (octobre) |
+| Réservation d'une sortie                  | Responsable de sortie               | Email si renseigné                          |
+
+- Chaque utilisateur choisit ses canaux par type de notification dans son profil (PAR-10). Les récapitulatifs évitent un flot de messages.
+- Contrainte technique : sur iPhone, une application web doit être ajoutée à l'écran d'accueil pour recevoir des notifications (iOS 16.4 ou plus). Le profil expliquera comment faire.
+- [RISQUE] Un email à un emprunteur sans compte suppose de l'informer de l'usage de son adresse (RGPD). Une mention sera prévue au moment de la saisie.
+
+## 9. Prototype : ce qui est réel, ce qui est simulé
+
+Le prototype est le vrai frontend, branché sur une API simulée (D-01). Un bandeau « Démonstration » reste visible en permanence, et cette liste est remise au club avec la démo.
+
+| Fonction                                             | Dans le prototype                                                                                              | Ensuite                         |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Navigation, écrans, recherche, filtres               | Réel                                                                                                           | Inchangé                        |
+| Calcul des statuts, verdicts, dates limites, alertes | Réel : module de règles métier testé                                                                           | Réutilisé tel quel côté serveur |
+| Scan QR par la caméra                                | Réel                                                                                                           | Inchangé                        |
+| Étiquettes QR                                        | Réel : planche imprimable                                                                                      | Inchangé                        |
+| Export de la fiche de vie                            | Réel : impression du navigateur en PDF                                                                         | Génération côté serveur         |
+| Enregistrement des données                           | Simulé : API simulée, données dans le navigateur, bouton de réinitialisation                                   | Base PostgreSQL                 |
+| Connexion                                            | Simulée : choix d'un profil (lecteur, éditeur, trésorier, administrateur, habilité ou non)                     | Authentification réelle         |
+| Notifications                                        | Reportées : le centre de notifications sort du noyau (cadrage v2) ; les alertes restent sur le tableau de bord | Notifications push et emails    |
+| Emails                                               | Non envoyés : aperçu du message                                                                                | Envoi réel                      |
+| Photos                                               | Prises et affichées, perdues à la réinitialisation                                                             | Stockage objet                  |
+| Import Excel                                         | Simulé avec un fichier exemple                                                                                 | Réel, sur le fichier du club    |
+
+### Données fictives
+
+Un jeu d'environ 150 équipements sur les 2 sites, construit pour que chaque parcours rencontre une situation réelle : contrôle échu, baudrier en obsolescence N-1, corde coupée, dégaine à sangle remplacée, emprunt en retard, adhérent sans participation, matériel réservé aux sorties officielles. Le détail des scénarios sera produit en phase C, avec le modèle de données.
+
+## 10. Points à valider pour le jalon J2
+
+J2 atteint le 24 novembre 2026 : tous les points sont validés. Suite au jalon J3 : [P](03-modele-donnees.md)[hase](03-modele-donnees.md)[ C ](03-modele-donnees.md)[— Modèle de ](03-modele-donnees.md)[données](03-modele-donnees.md) et [Phase D — Architecture technique](04-architecture-technique.md).
+
+- [x] Glossaire, à faire relire aussi par le club, car il fixe les mots affichés (section 1)
+- [x] Navigation sur mobile et sur ordinateur (section 2)
+- [x] Inventaire des écrans et périmètre du prototype : 12 complets, 17 simplifiés (section 2)
+- [x] Dix parcours et leurs priorités, dont P3 et P4, nouveaux (section 3)
+- [x] Transitions de statut, dont le départ à « à contrôler » (section 4, RM-26)
+- [x] Définition des indicateurs, gravité des alertes, horizons N-1 et N-2 (section 5)
+- [x] RM-15, RM-16 et RM-17 reformulées ; RM-24 et RM-25 tirées de tes réponses (section 6)
+- [x] Nouvelles règles RM-26 à RM-31, dont la réservation par quantité (RM-27) et la modalité portée par le type (RM-28)
+- [x] Rôle « Trésorier », matrice des permissions, signalement ouvert aux lecteurs (section 7)
+- [x] Notifications, récapitulatifs et rappel 2 jours avant le retour (section 8)
+- [x] Liste de ce qui est réel et simulé dans le prototype (section 9)
