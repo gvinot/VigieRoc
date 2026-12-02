@@ -1,0 +1,76 @@
+# Données fictives et API simulée
+
+Le prototype est le vrai frontend, branché sur une API simulée (D-01). Les données sont fictives : aucune donnée réelle du club n'entre dans le prototype (phase C).
+
+## Le jeu de données (`packages/fixtures`)
+
+`buildDemoDataset(today)` construit le jeu opération par opération, comme le fera le service de l'API : chaque opération change l'état courant et écrit son événement au journal (D-09). Les dates limites et les échéances de contrôle sont calculées par `packages/domain`, jamais écrites à la main.
+
+- **Volumes (phase C).** 120 équipements principaux sur Louis Blanc et Aplemont, 40 dégaines et leurs 120 composants, 25 emprunteurs, 3 sorties, deux ans d'historique, 6 profils d'utilisateur.
+- **Dates relatives.** Toutes les dates partent du jour de construction. La démonstration montre les mêmes situations quel que soit le jour où on l'ouvre, et le même jour donne toujours le même jeu. Les codes des équipements ne changent pas d'un jour à l'autre.
+- **Rien de réel.** Les fabricants s'appellent « Fabricant A » à « Fabricant D » et leurs règles de durée de vie sont marquées « données de démonstration ». Les adresses email finissent en `.invalid`. Les noms des emprunteurs sont inventés.
+- **Checklists.** Celle du baudrier reprend les cinq points des maquettes (Sangles, Coutures, Boucles et réglages, Pontet, Marquage lisible). Les autres restent vides en attendant la grille FFME (Q22).
+
+### Scénarios
+
+| #   | Situation                                                          | Parcours et règles    | Équipements                       |
+| --- | ------------------------------------------------------------------ | --------------------- | --------------------------------- |
+| S1  | Baudriers d'Aplemont au contrôle annuel échu                       | P1, P7 ; RM-02        | BAU-00011 à BAU-00016             |
+| S2  | Casque dont la date limite tombe dans 8 mois                       | P10 ; RM-22           | CAS-00023                         |
+| S3  | Corde de 70 m coupée à 66 m                                        | P2 ; RM-23            | COR-00035                         |
+| S4  | Dégaine à la sangle remplacée l'an dernier, date limite recalculée | P8 ; RM-15            | DEG-00047 (SAN-00050 → SAN-00225) |
+| S5  | Dégaine au mousqueton non conforme, ensemble immobilisé            | P7 ; RM-10            | DEG-00059, MOU-00061              |
+| S6  | Raquettes prêtées en perso, en retard, emprunteur avec email       | P6 ; RM-25            | RAQ-00213, Hugo Lambert           |
+| S7  | Adhérent sans participation pour l'exercice en cours               | P5 ; RM-18            | Inès Robin                        |
+| S8  | Sortie falaise validée : 6 cordes et 24 dégaines réservées         | P3, P4 ; RM-19, RM-27 | Aplemont, dans 4 jours            |
+| S9  | Corde empruntée dont l'échéance est passée pendant l'emprunt       | P1 ; RM-31            | COR-00043                         |
+| S10 | Baudrier réservé aux sorties officielles, refusé en prêt perso     | P5 ; RM-17, RM-28     | BAU-00230, BAU-00231              |
+| S11 | Baudrier importé sans date de fabrication                          | P1 ; RM-08            | BAU-00003                         |
+| S12 | Rebut proposé en attente d'un administrateur                       | P8 ; RM-06            | CAS-00024                         |
+| S13 | Dix casques neufs à contrôler avant mise en service                | P9 ; RM-26            | CAS-00232 à CAS-00241             |
+| S14 | DVA introuvable après la sortie raquettes                          | P1                    | DVA-00209                         |
+| S15 | Trésorier et éditeur, sans habilitation EPI                        | Droits                | Profil B. Morel                   |
+| V2  | Fin de vie proche : date limite dans 12 jours                      | Verdict ; RM-33       | BAU-00001                         |
+| V7  | Fin de vie : seule l'année de fabrication est connue               | Verdict ; RM-32       | BAU-00002                         |
+| V8  | Non utilisable : un mousqueton de la dégaine est immobilisé        | Verdict ; RM-10       | DEG-00063, MOU-00064              |
+
+V2, V7 et V8 complètent la phase C pour que la démonstration montre les neuf bandeaux du composant Verdict. Les tests de `packages/fixtures` vérifient chaque scénario, les neuf titres et toutes les alertes de la phase B.
+
+Autres situations présentes : la sortie couenne rendue en retard (12 dégaines et 2 cordes), un DVA prêté sans date de retour depuis 45 jours (emprunt long), des raquettes en maintenance, une corde réservée à l'encadrement (prêt désactivé), une anomalie mineure sans immobilisation, un baudrier rebuté il y a six mois.
+
+### Profils de démonstration
+
+| Profil    | Rôles                              | Pour montrer                                    |
+| --------- | ---------------------------------- | ----------------------------------------------- |
+| A. Roux   | Éditeur, habilité EPI              | Le responsable du matériel : profil par défaut  |
+| C. Martin | Éditeur, habilité EPI              | Contrôles et décisions après une anomalie       |
+| L. Petit  | Éditeur, habilité EPI              | Immobilisations                                 |
+| A. Leroy  | Administrateur                     | Validation des rebuts                           |
+| J. Durand | Lecteur                            | Signalement ; ni emprunteurs ni prix            |
+| B. Morel  | Trésorier et éditeur, non habilité | S15 : prête et voit la finance, ne contrôle pas |
+
+## L'API simulée (`apps/web/src/mock`)
+
+`MockStore` garde le jeu en mémoire et le lit à travers les règles de `packages/domain`. `createHandlers(store)` sert les routes du contrat v0 avec MSW, dans le navigateur comme dans les tests. Chaque réponse est validée contre `packages/contracts` avant de partir.
+
+Routes de lecture servies aujourd'hui :
+
+| Route                                                     | Écrans                                               |
+| --------------------------------------------------------- | ---------------------------------------------------- |
+| `GET /v1/scan/{code}`                                     | Scanner, fiche rapide (OPS-01, OPS-02)               |
+| `GET /v1/equipment`                                       | Inventaire filtré (INV-01, P1, P2)                   |
+| `GET /v1/equipment/{id}`                                  | Fiche complète (INV-02)                              |
+| `GET /v1/equipment/{id}/events`                           | Historique (OPS-12)                                  |
+| `GET /v1/equipment/{id}/neighbors`                        | Glissement (OPS-02)                                  |
+| `GET /v1/dashboard/summary`, `GET /v1/alerts`             | Tableau de bord (TDB-01, P1)                         |
+| `GET /v1/sites`, `GET /v1/equipment-types`                | Filtres                                              |
+| `GET /v1/me`                                              | Droits de l'utilisateur                              |
+| `/v1/demo/profiles`, `/v1/demo/profile`, `/v1/demo/reset` | Démonstration seulement : profil et réinitialisation |
+
+La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02. Les routes d'écriture (prêt, retour, contrôle, anomalie, sortie, réservation) viendront parcours par parcours, avec les règles du domaine qu'elles appliquent.
+
+Choix de présentation :
+
+- Les composants rattachés n'apparaissent ni dans l'inventaire ni dans les compteurs : ils se consultent depuis leur ensemble (phase B, fiche équipement).
+- Les alertes se comptent en équipements, comme « 12 contrôles échus » dans P1. L'anomalie ouverte d'un composant compte sur son ensemble.
+- Sans `borrower.read`, la fiche montre « emprunté jusqu'au … » sans le nom ; sans `finance.read`, ni prix ni valeur du parc (phase B section 7).
