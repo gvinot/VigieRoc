@@ -9,6 +9,8 @@ import {
   AnomalyDecidedSchema,
   AnomalyDecisionSchema,
   AnomalyDetailSchema,
+  AvailabilityQuerySchema,
+  AvailabilitySchema,
   BorrowerSearchQuerySchema,
   BorrowerSearchResultSchema,
   DashboardQuerySchema,
@@ -28,6 +30,8 @@ import {
   EquipmentTypeListSchema,
   EventListQuerySchema,
   EventPageSchema,
+  HandoverPreviewRequestSchema,
+  HandoverPreviewSchema,
   IDEMPOTENCY_KEY_HEADER,
   IdempotencyKeySchema,
   InspectionCreateSchema,
@@ -37,15 +41,23 @@ import {
   InspectionTemplateQuerySchema,
   InspectionTemplateSchema,
   InspectionsDueSchema,
+  LoanCreateSchema,
   LoanCreatedSchema,
   MeSchema,
   ModelListSchema,
   NeighborsQuerySchema,
   NeighborsResponseSchema,
+  OfficialLoanCreatedSchema,
+  OutingApprovalSchema,
+  OutingCreateSchema,
+  OutingCreatedSchema,
+  OutingSchema,
+  OutingsSchema,
   ParticipationCreateSchema,
   ParticipationSchema,
-  PersonalLoanCreateSchema,
   ROUTES,
+  ReservationCreateSchema,
+  ReservationCreatedSchema,
   ReturnCreateSchema,
   ReturnPreviewRequestSchema,
   ReturnPreviewSchema,
@@ -243,14 +255,74 @@ export function createHandlers(store: MockStore) {
       guarded(store, 'equipment.read', () => ok(EquipmentTypeListSchema, store.equipmentTypes())),
     ),
 
-    // P5 : emprunt perso, avec l'emprunteur et la participation saisis sur place.
+    // P5 : emprunt perso, avec l'emprunteur et la participation saisis sur place ; P4 : emprunt
+    // d'une sortie officielle, rattaché à la sortie (RM-19).
     http.post(anyOrigin(ROUTES.loans), async ({ request }) => {
       const body: unknown = await request.json().catch(() => undefined);
       return guarded(store, 'loan.write', () => {
         const key = idempotencyKey(request);
-        const input = parsed(PersonalLoanCreateSchema, body);
-        return created(LoanCreatedSchema, store.recordPersonalLoan(input, key));
+        const input = parsed(LoanCreateSchema, body);
+        return input.kind === 'personal'
+          ? created(LoanCreatedSchema, store.recordPersonalLoan(input, key))
+          : created(OfficialLoanCreatedSchema, store.recordOfficialLoan(input, key));
       });
+    }),
+
+    // P3, P4 : les sorties à venir, une sortie.
+    http.get(anyOrigin(ROUTES.outings), () =>
+      guarded(store, 'equipment.read', () => ok(OutingsSchema, store.listOutings())),
+    ),
+
+    http.get(anyOrigin(ROUTES.outing), ({ params }) =>
+      guarded(store, 'equipment.read', () => ok(OutingSchema, store.outing(param(params['id'])))),
+    ),
+
+    // P3, étape 1 : créer une sortie, avec sa validation par le président (RM-19).
+    http.post(anyOrigin(ROUTES.outings), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'outing.write', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(OutingCreateSchema, body);
+        return created(OutingCreatedSchema, store.createOuting(input, key));
+      });
+    }),
+
+    // Phase D : noter la validation par le président (RM-19).
+    http.post(anyOrigin(ROUTES.outingApproval), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'outing.write', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(OutingApprovalSchema, body);
+        return ok(OutingCreatedSchema, store.approveOuting(param(params['id']), input, key));
+      });
+    }),
+
+    // P3 : la disponibilité par type, site et période (RM-16, RM-27).
+    http.get(anyOrigin(ROUTES.availability), ({ request }) =>
+      guarded(store, 'equipment.read', () =>
+        ok(AvailabilitySchema, store.availability(parsed(AvailabilityQuerySchema, query(request)))),
+      ),
+    ),
+
+    // P3, étapes 2 à 4 : réserver, avec les manques et le récapitulatif (RM-27).
+    http.post(anyOrigin(ROUTES.reservations), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'reservation.write', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(ReservationCreateSchema, body);
+        return created(ReservationCreatedSchema, store.reserve(input, key));
+      });
+    }),
+
+    // P4, OPS-01 en rafale : le verdict de chaque code scanné, sans rien écrire.
+    http.post(anyOrigin(ROUTES.outingHandoverPreview), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'loan.write', () =>
+        ok(
+          HandoverPreviewSchema,
+          store.previewHandover(param(params['id']), parsed(HandoverPreviewRequestSchema, body)),
+        ),
+      );
     }),
 
     // P6 : retour d'une liste de codes scannés (RM-21), avec les problèmes signalés.

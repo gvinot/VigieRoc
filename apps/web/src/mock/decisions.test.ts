@@ -22,6 +22,7 @@ import { isoDate, type EventType } from '@app/domain';
 import type { AnomalyRow, EquipmentRow } from '@app/fixtures';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { verdictTrace } from '../fiche/verdictText';
 import { createHandlers } from './handlers';
 import { MockStore } from './store';
 
@@ -601,6 +602,49 @@ describe('Valider, refuser ou annuler un rebut : l’administrateur (RM-06)', ()
     expect(equipment(S12).safetyStatus).toBe('immobilized');
     expect(result.events.map((e) => e.eventType)).toEqual(['disposal_cancelled']);
   });
+
+  it.each([
+    [
+      'refusé',
+      () => approval({ decision: 'refuse', reason: 'Coque à changer : réparable.' }),
+      'refused',
+      'Coque à changer : réparable.',
+      'rebut refusé',
+    ],
+    [
+      'annulé',
+      async () => {
+        await approval({ decision: 'approve' });
+        return cancellation({ reason: 'Rebuté par erreur : mauvais casque.' });
+      },
+      'cancelled',
+      'Rebuté par erreur : mauvais casque.',
+      'rebut annulé',
+    ],
+  ])(
+    'H47 : %s, l’événement porte la nature, l’auteur et le motif, et la fiche l’affiche',
+    async (_label, act, outcome, reason, phrase) => {
+      const result = DisposalDecidedSchema.parse((await act()).json);
+      expect(result.events[0]).toMatchObject({
+        eventType: 'disposal_cancelled',
+        payload: { outcome },
+        actor: { displayName: 'A. Leroy' },
+        reason,
+      });
+      // La trace du verdict, sur la fiche : la nature, l'auteur et le motif.
+      expect(
+        result.equipment.trace.find((t) => t.eventType === 'disposal_cancelled'),
+      ).toMatchObject({ outcome, note: reason, actor: { displayName: 'A. Leroy' } });
+      const lines = verdictTrace(result.equipment).map((l) =>
+        `${l.who ?? ''} · ${l.text}`.replaceAll(' ', ' ').replaceAll(' ', ' '),
+      );
+      expect(
+        lines.some((l) => l.startsWith(`A. Leroy · ${phrase} le `) && l.endsWith(` : ${reason}`)),
+      ).toBe(true);
+      // Le rebut proposé n'est plus montré : c'est son issue qui compte.
+      expect(result.equipment.trace.map((t) => t.eventType)).not.toContain('disposal_proposed');
+    },
+  );
 
   it.each([
     [

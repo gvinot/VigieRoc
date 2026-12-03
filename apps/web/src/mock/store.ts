@@ -14,6 +14,9 @@ import type {
   AnomalyDecisionRequest,
   AnomalyDetail,
   AnomalySummary,
+  Availability,
+  AvailabilityItem,
+  AvailabilityQuery,
   BorrowerSearchQuery,
   BorrowerSearchResult,
   EmailPreview,
@@ -30,6 +33,8 @@ import type {
   EquipmentListQuery,
   EquipmentSummary,
   EventDto,
+  HandoverPreview,
+  HandoverPreviewRequest,
   InspectionCreate,
   InspectionDueItem,
   InspectionPoint,
@@ -46,9 +51,18 @@ import type {
   Me,
   NewBorrower,
   NeighborsResponse,
+  OfficialLoanCreate,
+  OfficialLoanCreated,
+  Outing,
+  OutingApproval,
+  OutingCreate,
+  OutingHandover,
+  Outings,
   ParticipationCreate,
   ParticipationDto,
   PersonalLoanCreate,
+  ReservationCreate,
+  ReservationCreated,
   ReturnAnomaly,
   ReturnCreate,
   ReturnItem,
@@ -67,7 +81,13 @@ import {
   ROLE_PERMISSIONS,
   anomalyImmobilizes,
   addDays,
+  availableQuantity,
   checklistGaps,
+  handoverProgress,
+  isLoanModeCompatible,
+  missingQuantity,
+  outingRefusal,
+  reservedQuantity,
   combineEndOfLife,
   compareDates,
   computeEndOfLife,
@@ -113,7 +133,10 @@ import {
   type EventType,
   type IsoDate,
   type LoanKind,
+  type OutingRefusal,
+  type Period,
   type Permission,
+  type ReservationClaim,
   type Verdict,
 } from '@app/domain';
 import {
@@ -128,7 +151,9 @@ import {
   type InspectionRow,
   type InspectionTemplateRow,
   type LoanRow,
+  type OutingRow,
   type ParticipationRow,
+  type ReservationRow,
   type UserRow,
 } from '@app/fixtures';
 import { formatDate } from '../format';
@@ -186,6 +211,8 @@ type StoreData = Omit<
   | 'disposals'
   | 'events'
   | 'equipment'
+  | 'outings'
+  | 'reservations'
 > & {
   equipment: EquipmentRow[];
   borrowers: BorrowerRow[];
@@ -195,6 +222,8 @@ type StoreData = Omit<
   anomalies: AnomalyRow[];
   disposals: DisposalRow[];
   events: EventRow[];
+  outings: OutingRow[];
+  reservations: ReservationRow[];
 };
 
 function storeData(today: IsoDate): StoreData {
@@ -208,6 +237,8 @@ function storeData(today: IsoDate): StoreData {
     anomalies: [...d.anomalies],
     disposals: [...d.disposals],
     events: [...d.events],
+    outings: [...d.outings],
+    reservations: [...d.reservations],
     equipment: [...d.equipment],
   };
 }
@@ -548,6 +579,14 @@ export class MockStore {
     const latest = (type: EventType, test: (e: EventRow) => boolean = () => true) =>
       events.filter((e) => e.eventType === type && test(e)).at(-1);
     const compliant = (e: EventRow) => e.payload['result'] === 'compliant';
+    // H47 : le dernier mot d'un rebut, proposé, validé, refusé ou annulé.
+    const lastDisposal = events
+      .filter((e) =>
+        ['disposal_proposed', 'disposal_approved', 'disposal_cancelled'].includes(e.eventType),
+      )
+      .at(-1);
+    const disposalEnded =
+      lastDisposal?.eventType === 'disposal_cancelled' ? lastDisposal : undefined;
 
     const picked: (EventRow | undefined)[] = [];
     switch (verdict.title) {
@@ -571,7 +610,11 @@ export class MockStore {
         picked.push(latest('created'));
         break;
       case 'immobilized':
-        picked.push(latest('immobilized'), latest('anomaly_reported'), latest('disposal_proposed'));
+        picked.push(
+          latest('immobilized'),
+          latest('anomaly_reported'),
+          disposalEnded ?? latest('disposal_proposed'),
+        );
         break;
       case 'disposed':
         picked.push(latest('disposal_approved'));
@@ -580,6 +623,8 @@ export class MockStore {
       case 'not_usable':
         break;
     }
+    // Un rebut refusé ou annulé explique pourquoi l'équipement est encore là.
+    if (disposalEnded && !picked.includes(disposalEnded)) picked.push(disposalEnded);
 
     return picked
       .filter((e): e is EventRow => e !== undefined)
@@ -590,12 +635,17 @@ export class MockStore {
         if (!actor) throw new Error(`Auteur inconnu : ${e.id}`);
         const description = e.payload['description'];
         const note = typeof description === 'string' ? description : e.reason;
+        const outcome = e.payload['outcome'];
         return {
           eventId: e.id,
           eventType: e.eventType,
           actor,
           occurredAt: e.occurredAt,
           ...(note ? { note } : {}),
+          ...(e.eventType === 'disposal_cancelled' &&
+          (outcome === 'refused' || outcome === 'cancelled')
+            ? { outcome }
+            : {}),
         };
       });
   }
@@ -2633,6 +2683,504 @@ export class MockStore {
     });
   }
 
+  // --- P3, P4 · Sorties officielles (OPS-05, OPS-06, OPS-01 en rafale, OPS-03) ----------------
+
+  private outingById(id: string): OutingRow {
+    const outing = this.data.outings.find((o) => o.id === id);
+    if (!outing) throw new NotFoundError('outing.not_found', `Aucune sortie ${id}`);
+    return outing;
+  }
+
+  /** Les lignes de la phase C sont figées : une sortie modifiée remplace l'ancienne. */
+  private replaceOuting(row: OutingRow): OutingRow {
+    this.data.outings = this.data.outings.map((o) => (o.id === row.id ? row : o));
+    return row;
+  }
+
+  private typeName(typeId: string): string {
+    return this.data.types.find((t) => t.id === typeId)?.name ?? '';
+  }
+
+  /** Les réservations d'une sortie, hors annulées. */
+  private reservationsOf(outing: OutingRow): ReservationRow[] {
+    return this.data.reservations.filter(
+      (r) => r.outingId === outing.id && r.status !== 'cancelled',
+    );
+  }
+
+  /** RM-27 : les réservations actives, comme le domaine les compte. */
+  private reservationClaims(): ReservationClaim[] {
+    return this.data.reservations
+      .filter((r) => r.status === 'active')
+      .flatMap((r) =>
+        r.lines.map((l) => ({
+          outingId: r.outingId,
+          siteId: r.siteId,
+          typeId: l.typeId,
+          quantity: l.quantity,
+          period: { startOn: r.startOn, endOn: r.endOn },
+        })),
+      );
+  }
+
+  private outingDto(o: OutingRow): Outing {
+    const leader = this.borrowerById(o.leaderBorrowerId);
+    const reservations = this.reservationsOf(o);
+    const first = reservations[0];
+    const reservedBy = this.person(first?.createdBy);
+    const loan = this.data.loans.find((l) => l.outingId === o.id);
+    const createdBy = this.person(o.createdBy);
+    return {
+      id: o.id,
+      title: o.title,
+      startOn: o.startOn,
+      endOn: o.endOn,
+      place: o.place,
+      leader: {
+        id: leader.id,
+        displayName: `${leader.firstName.charAt(0)}. ${leader.lastName}`,
+        hasEmail: leader.email !== undefined,
+      },
+      ...(o.approvedByName && o.approvedOn
+        ? { approval: { approvedByName: o.approvedByName, approvedOn: o.approvedOn } }
+        : {}),
+      status: o.status,
+      ...(createdBy ? { createdBy } : {}),
+      ...(o.createdAt ? { createdAt: o.createdAt } : {}),
+      reservations: reservations.flatMap((r) =>
+        r.lines.map((l) => ({
+          typeId: l.typeId,
+          typeName: this.typeName(l.typeId),
+          siteId: r.siteId,
+          siteName: this.siteName(r.siteId),
+          quantity: l.quantity,
+          missing: l.missing ?? 0,
+        })),
+      ),
+      ...(first?.createdAt ? { reservedOn: first.createdAt } : {}),
+      ...(reservedBy ? { reservedBy } : {}),
+      ...(loan ? { handover: this.handoverDto(o, loan, leader) } : {}),
+    };
+  }
+
+  private handoverDto(o: OutingRow, loan: LoanRow, leader: BorrowerRow): OutingHandover {
+    const handedOverBy = this.person(loan.handedOverBy);
+    const loaned = this.data.events.find((e) => e.loanId === loan.id && e.eventType === 'loaned');
+    if (!handedOverBy || !loaned) throw new Error(`Remise incomplète : ${loan.id}`);
+    return {
+      loanId: loan.id,
+      loanedOn: loan.loanedOn,
+      recordedAt: loaned.recordedAt,
+      handedOverBy,
+      pickedUpByName: loan.pickedUpByName ?? `${leader.firstName} ${leader.lastName}`,
+      dueOn: loan.dueOn ?? o.endOn,
+      count: loan.lines.length,
+      shortages: (o.shortages ?? []).map((s) => ({
+        typeId: s.typeId,
+        typeName: this.typeName(s.typeId),
+        quantity: s.quantity,
+      })),
+    };
+  }
+
+  /** GET /outings : les sorties qui ne sont pas finies, la plus proche d'abord. */
+  listOutings(): Outings {
+    return {
+      items: this.data.outings
+        .filter((o) => compareDates(o.endOn, this.today) >= 0)
+        .sort((a, b) => compareDates(a.startOn, b.startOn))
+        .map((o) => this.outingDto(o)),
+    };
+  }
+
+  outing(id: string): Outing {
+    return this.outingDto(this.outingById(id));
+  }
+
+  private refuseOuting(refusal: OutingRefusal): never {
+    const messages: Readonly<Record<OutingRefusal, string>> = {
+      end_before_start: 'La fin de la sortie ne peut pas précéder son début',
+      approval_in_future: 'La validation par le président se note une fois donnée',
+    };
+    throw new RefusedError(422, `outing.${refusal}`, messages[refusal]);
+  }
+
+  /** P3, étape 1 : la sortie, validée ou non par le président (RM-19). */
+  createOuting(input: OutingCreate, key: string): { outing: Outing } {
+    return this.idempotent(key, 'outings', input, () => {
+      this.require('outing.write');
+      const refusal = outingRefusal(
+        {
+          period: { startOn: input.startOn, endOn: input.endOn },
+          approvedOn: input.approval?.approvedOn,
+        },
+        this.today,
+      );
+      if (refusal) this.refuseOuting(refusal);
+      this.borrowerById(input.leaderBorrowerId);
+      const row: OutingRow = {
+        id: this.newId(),
+        title: input.title,
+        startOn: input.startOn,
+        endOn: input.endOn,
+        place: input.place,
+        leaderBorrowerId: input.leaderBorrowerId,
+        ...(input.approval
+          ? {
+              approvedByName: input.approval.approvedByName,
+              approvedOn: input.approval.approvedOn,
+            }
+          : {}),
+        status: input.approval ? 'approved' : 'planned',
+        createdBy: this.user.id,
+        createdAt: this.clock().toISOString(),
+      };
+      this.data.outings.push(row);
+      return { outing: this.outingDto(row) };
+    });
+  }
+
+  /** Phase D, /outings/{id}/approval : noter la validation par le président (RM-19). */
+  approveOuting(id: string, input: OutingApproval, key: string): { outing: Outing } {
+    return this.idempotent(key, 'outingApproval', { id, ...input }, () => {
+      this.require('outing.write');
+      const outing = this.outingById(id);
+      if (outing.approvedOn) {
+        throw new RefusedError(
+          409,
+          'outing.already_approved',
+          `${outing.title} est déjà validée, par ${outing.approvedByName ?? ''}`,
+        );
+      }
+      const refusal = outingRefusal(
+        { period: { startOn: outing.startOn, endOn: outing.endOn }, approvedOn: input.approvedOn },
+        this.today,
+      );
+      if (refusal) this.refuseOuting(refusal);
+      const row = this.replaceOuting({
+        ...outing,
+        approvedByName: input.approvedByName,
+        approvedOn: input.approvedOn,
+        status: 'approved',
+      });
+      return { outing: this.outingDto(row) };
+    });
+  }
+
+  /**
+   * RM-16, RM-27 : par site, les types qu'une sortie officielle peut emprunter (RM-17, RM-28), et
+   * leur disponibilité sur la période. Une unité prêtable l'est selon son verdict pour une sortie
+   * officielle, aujourd'hui ([HYPOTHÈSE H50]).
+   */
+  private availabilityItems(period: Period, outingId: string | undefined): AvailabilityItem[] {
+    const claims = this.reservationClaims();
+    const items: AvailabilityItem[] = [];
+    for (const site of this.data.sites) {
+      const units = this.browsable(false).filter((eq) => eq.siteId === site.id);
+      for (const type of this.data.types) {
+        const ofType = units.filter(
+          (eq) =>
+            this.typeOf(eq).id === type.id &&
+            isLoanModeCompatible(
+              effectiveLoanMode(type.loanMode, this.modelOf(eq).loanModeOverride),
+              'official_outing',
+            ),
+        );
+        if (ofType.length === 0) continue;
+        const loanable = ofType.filter((eq) => this.verdictOf(eq, 'official_outing').loanable);
+        const request = { siteId: site.id, typeId: type.id, period, outingId };
+        items.push({
+          siteId: site.id,
+          siteName: site.name,
+          typeId: type.id,
+          typeName: type.name,
+          loanable: loanable.length,
+          reserved: reservedQuantity(claims, request),
+          available: availableQuantity(loanable.length, claims, request),
+        });
+      }
+    }
+    return items;
+  }
+
+  availability(query: AvailabilityQuery): Availability {
+    const refusal = outingRefusal(
+      { period: { startOn: query.startOn, endOn: query.endOn } },
+      this.today,
+    );
+    if (refusal) this.refuseOuting(refusal);
+    if (query.outingId) this.outingById(query.outingId);
+    return {
+      startOn: query.startOn,
+      endOn: query.endOn,
+      items: this.availabilityItems(query, query.outingId),
+    };
+  }
+
+  /**
+   * P3, étapes 2 à 4 : des quantités par type et par site, sur la période de la sortie (RM-27).
+   * Une réservation avec manque s'enregistre : les manques sont signalés et notés (Q41). Le
+   * récapitulatif part au responsable de sortie si son email est connu (phase B, section 8).
+   */
+  reserve(input: ReservationCreate, key: string): ReservationCreated {
+    return this.idempotent(key, 'reservations', input, () => {
+      this.require('reservation.write');
+      const outing = this.outingById(input.outingId);
+      // [HYPOTHÈSE H51] Une réservation par sortie : la modifier viendra avec un autre parcours.
+      if (this.reservationsOf(outing).length > 0) {
+        throw new RefusedError(
+          409,
+          'reservation.already_made',
+          `${outing.title} a déjà sa réservation`,
+        );
+      }
+      const period = { startOn: outing.startOn, endOn: outing.endOn };
+      const items = this.availabilityItems(period, outing.id);
+      const lines = input.lines.map((l) => {
+        const item = items.find((i) => i.typeId === l.typeId && i.siteId === l.siteId);
+        if (!item) {
+          throw new RefusedError(
+            422,
+            'reservation.type_not_loanable',
+            `${this.typeName(l.typeId) || 'Ce type'} : une sortie officielle ne l'emprunte pas à ${this.siteName(l.siteId) || 'ce site'} (RM-17)`,
+          );
+        }
+        return { ...l, item, missing: missingQuantity(l.quantity, item.available) };
+      });
+
+      // Tout est vérifié : une réservation par site.
+      const createdAt = this.clock().toISOString();
+      const siteIds = [...new Set(lines.map((l) => l.siteId))];
+      for (const siteId of siteIds) {
+        this.data.reservations.push({
+          id: this.newId(),
+          outingId: outing.id,
+          siteId,
+          startOn: outing.startOn,
+          endOn: outing.endOn,
+          status: 'active',
+          createdBy: this.user.id,
+          createdAt,
+          lines: lines
+            .filter((l) => l.siteId === siteId)
+            .map((l) => ({
+              typeId: l.typeId,
+              quantity: l.quantity,
+              ...(l.missing > 0 ? { missing: l.missing } : {}),
+            })),
+        });
+      }
+
+      const shortages = lines
+        .filter((l) => l.missing > 0)
+        .map((l) => ({
+          typeId: l.typeId,
+          typeName: l.item.typeName,
+          siteId: l.siteId,
+          siteName: l.item.siteName,
+          requested: l.quantity,
+          available: l.item.available,
+          missing: l.missing,
+          elsewhere: items
+            .filter((i) => i.typeId === l.typeId && i.siteId !== l.siteId && i.available > 0)
+            .map((i) => ({ siteName: i.siteName, available: i.available })),
+        }));
+
+      const leader = this.borrowerById(outing.leaderBorrowerId);
+      const email = leader.email
+        ? this.queueEmail([], {
+            to: leader.email,
+            subject: `${this.data.settings.clubName} : matériel réservé, ${outing.title}`,
+            greeting: `Bonjour ${leader.firstName},`,
+            intro: `Voici le matériel réservé pour « ${outing.title} », du ${formatDate(outing.startOn)} au ${formatDate(outing.endOn)} :`,
+            items: lines.map((l) => ({
+              quantity: l.quantity,
+              designation: `${l.item.typeName}, ${l.item.siteName}${
+                l.missing > 0 ? ` (il en manque ${String(l.missing)})` : ''
+              }`,
+            })),
+          })
+        : null;
+
+      return { outing: this.outingDto(outing), shortages, email };
+    });
+  }
+
+  /**
+   * P4, OPS-01 en rafale : chaque code scanné reçoit le verdict d'evaluateVerdict pour une sortie
+   * officielle. Un refusé donne les unités prêtables du même type qui restent sur son site :
+   * hors celles déjà scannées et celles que réservent d'autres sorties sur la période. Rien
+   * n'est écrit.
+   */
+  previewHandover(outingId: string, input: HandoverPreviewRequest): HandoverPreview {
+    const outing = this.outingById(outingId);
+    const scanned = input.codes.map((code) => {
+      const eq = this.data.equipment.find((e) => e.internalCode === code);
+      if (!eq) {
+        throw new NotFoundError('scan.unknown_code', `Aucun équipement ${code} dans l'inventaire`);
+      }
+      return { eq, type: this.typeOf(eq), verdict: this.verdictOf(eq, 'official_outing') };
+    });
+    const accepted = scanned.filter((s) => s.verdict.loanable);
+    const acceptedIds = new Set(accepted.map((s) => s.eq.id));
+    const claims = this.reservationClaims();
+    const period = { startOn: outing.startOn, endOn: outing.endOn };
+
+    const remainingOnSite = (eq: EquipmentRow, typeId: string) => {
+      const loanable = this.browsable(false).filter(
+        (u) =>
+          u.siteId === eq.siteId &&
+          !acceptedIds.has(u.id) &&
+          this.typeOf(u).id === typeId &&
+          this.verdictOf(u, 'official_outing').loanable,
+      ).length;
+      return availableQuantity(loanable, claims, {
+        siteId: eq.siteId,
+        typeId,
+        period,
+        outingId: outing.id,
+      });
+    };
+
+    const reserved = this.reservationsOf(outing).flatMap((r) => r.lines);
+    return {
+      items: scanned.map(({ eq, type, verdict }) => ({
+        code: eq.internalCode,
+        equipmentId: eq.id,
+        typeId: type.id,
+        typeName: type.name,
+        modelName: this.modelOf(eq).name,
+        siteName: this.siteName(eq.siteId),
+        verdict,
+        ...(verdict.loanable ? {} : { remainingOnSite: remainingOnSite(eq, type.id) }),
+      })),
+      progress: handoverProgress(
+        reserved,
+        accepted.map((s) => s.type.id),
+      ).map((p) => ({ ...p, typeName: this.typeName(p.typeId) })),
+      reserved: reserved.reduce((n, l) => n + l.quantity, 0),
+      accepted: accepted.length,
+    };
+  }
+
+  /**
+   * P4, étape 5 : l'emprunt rattaché à une sortie validée, au nom du responsable de sortie, avec
+   * la personne qui retire (RM-19) et la fin de la sortie comme date de retour, modifiable. Une
+   * remise incomplète se valide : les manques sont notés sur la sortie (Q41).
+   */
+  recordOfficialLoan(input: OfficialLoanCreate, key: string): OfficialLoanCreated {
+    return this.idempotent(key, 'loans', input, () => {
+      const outing = this.outingById(input.outingId);
+      if (!outing.approvedOn) {
+        throw new RefusedError(
+          422,
+          'outing.not_approved',
+          `${outing.title} n'est pas validée par le président : elle ne reçoit pas de matériel (RM-19)`,
+        );
+      }
+      // [HYPOTHÈSE H52] Une remise par sortie.
+      if (this.data.loans.some((l) => l.outingId === outing.id)) {
+        throw new RefusedError(
+          409,
+          'outing.already_handed_over',
+          `Le matériel de ${outing.title} est déjà remis`,
+        );
+      }
+      const lines = input.lines.map((l) => {
+        const eq = this.equipmentById(l.equipmentId);
+        return { eq, accessMode: l.accessMode, verdict: this.verdictOf(eq, 'official_outing') };
+      });
+      const refused: LoanRefusedProblem['lines'] = lines
+        .filter((l) => !l.verdict.loanable)
+        .map((l) => ({ equipmentId: l.eq.id, code: l.eq.internalCode, verdict: l.verdict }));
+      if (refused.length > 0) {
+        throw new RefusedError(
+          422,
+          'loan.not_loanable',
+          `Non prêtable pour une sortie officielle : ${refused.map((r) => r.code).join(', ')}`,
+          { lines: refused },
+        );
+      }
+      const dueOn = input.dueOn ?? outing.endOn;
+      // [HYPOTHÈSE H9] Le retour prévu ne précède pas le prêt.
+      if (compareDates(dueOn, this.today) < 0) {
+        throw new RefusedError(
+          422,
+          'loan.due_before_loan',
+          'La date de retour ne peut pas précéder le jour du prêt',
+        );
+      }
+      const leader = this.borrowerById(outing.leaderBorrowerId);
+
+      // Tout est vérifié : on écrit.
+      const loan: LoanRow = {
+        id: this.newId(),
+        kind: 'official_outing',
+        outingId: outing.id,
+        borrowerId: leader.id,
+        pickedUpByName: input.pickedUpByName ?? `${leader.firstName} ${leader.lastName}`,
+        handedOverBy: this.user.id,
+        loanedOn: this.today,
+        dueOn,
+        status: 'open',
+        lines: lines.map((l) => ({ equipmentId: l.eq.id })),
+      };
+      this.data.loans.push(loan);
+      const events = lines.flatMap((l) => this.lend(l.eq, loan, l.accessMode, undefined));
+
+      // Q41 : ce qui manque à la remise reste noté sur la sortie ; la réservation est servie.
+      const reservations = this.reservationsOf(outing);
+      const progress = handoverProgress(
+        reservations.flatMap((r) => r.lines),
+        lines.map((l) => this.typeOf(l.eq).id),
+      );
+      this.data.reservations = this.data.reservations.map((r) =>
+        r.outingId === outing.id && r.status === 'active' ? { ...r, status: 'fulfilled' } : r,
+      );
+      const row = this.replaceOuting({
+        ...outing,
+        shortages: progress
+          .filter((p) => p.missing > 0)
+          .map((p) => ({ typeId: p.typeId, quantity: p.missing })),
+      });
+
+      // Phase B, section 8 : l'emprunt validé, à l'emprunteur, si son email est connu.
+      const email = leader.email
+        ? this.queueEmail([loan.id], {
+            to: leader.email,
+            subject: `${this.data.settings.clubName} : matériel emprunté le ${formatDate(loan.loanedOn)}`,
+            greeting: `Bonjour ${leader.firstName},`,
+            intro: `Voici le matériel emprunté le ${formatDate(loan.loanedOn)} pour « ${outing.title} » :`,
+            items: lines.map((l) => ({
+              code: l.eq.internalCode,
+              designation: this.typeOf(l.eq).name,
+            })),
+            outro: `Date de retour prévue : ${formatDate(dueOn)}.`,
+          })
+        : null;
+
+      const handedOverBy = this.person(loan.handedOverBy);
+      if (!handedOverBy) throw new Error(`Auteur inconnu : ${loan.id}`);
+      return {
+        loan: {
+          id: loan.id,
+          kind: 'official_outing',
+          borrowerId: leader.id,
+          outingId: outing.id,
+          pickedUpByName: loan.pickedUpByName ?? '',
+          handedOverBy,
+          loanedOn: loan.loanedOn,
+          dueOn,
+          lines: lines.map((l) => ({ equipmentId: l.eq.id, code: l.eq.internalCode })),
+        },
+        warnings: [],
+        events: events.map((e) => this.eventDto(e)),
+        email,
+        outing: this.outingDto(row),
+      };
+    });
+  }
+
   private writeBorrower(choice: NewBorrower): BorrowerRow {
     // P5 : un adhérent, avec nom, prénom et email facultatif.
     const row: BorrowerRow = {
@@ -2669,6 +3217,7 @@ export class MockStore {
         payload: {
           kind: loan.kind,
           ...(loan.dueOn ? { dueOn: loan.dueOn } : {}),
+          ...(loan.outingId ? { outingId: loan.outingId } : {}),
           // RM-18 modifiée le 03/12 : le prêt note que la participation manquait (H12).
           ...(participationMissingFor !== undefined
             ? { participationMissing: { fiscalYear: participationMissingFor } }
@@ -2758,7 +3307,11 @@ export class MockStore {
       message.greeting,
       '',
       message.intro,
-      ...message.items.map((i) => `- ${i.code} · ${i.designation}`),
+      ...message.items.map((i) =>
+        'code' in i
+          ? `- ${i.code} · ${i.designation}`
+          : `- ${String(i.quantity)} × ${i.designation}`,
+      ),
       ...(message.outro ? ['', message.outro] : []),
       '',
       this.data.settings.clubName,
