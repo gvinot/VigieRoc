@@ -359,7 +359,7 @@ describe('Emprunt perso : POST /v1/loans (P5)', () => {
       } else {
         expect(created.email?.text).not.toContain('Date de retour');
       }
-      expect(store.outbox.at(-1)).toMatchObject({ loanId: created.loan.id, ...created.email });
+      expect(store.outbox.at(-1)).toMatchObject({ loanIds: [created.loan.id], ...created.email });
     } else {
       expect(created.email).toBeNull();
     }

@@ -27,6 +27,10 @@ import {
   ParticipationSchema,
   PersonalLoanCreateSchema,
   ROUTES,
+  ReturnCreateSchema,
+  ReturnPreviewRequestSchema,
+  ReturnPreviewSchema,
+  ReturnRecordedSchema,
   ScanQuerySchema,
   ScanResponseSchema,
   SiteListSchema,
@@ -214,6 +218,24 @@ export function createHandlers(store: MockStore) {
         const input = parsed(PersonalLoanCreateSchema, body);
         return created(LoanCreatedSchema, store.recordPersonalLoan(input, key));
       });
+    }),
+
+    // P6 : retour d'une liste de codes scannés (RM-21), avec les problèmes signalés.
+    http.post(anyOrigin(ROUTES.returns), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'loan.write', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(ReturnCreateSchema, body);
+        return created(ReturnRecordedSchema, store.recordReturn(input, key));
+      });
+    }),
+
+    // P6, OPS-04 : rattachement des codes scannés, sans rien écrire ni clé d'idempotence.
+    http.post(anyOrigin(ROUTES.returnPreview), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'loan.write', () =>
+        ok(ReturnPreviewSchema, store.previewReturn(parsed(ReturnPreviewRequestSchema, body))),
+      );
     }),
 
     // OPS-03, étape 2 : recherche d'emprunteurs, avec leur participation de l'exercice.

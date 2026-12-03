@@ -1,0 +1,97 @@
+/**
+ * P6 · Enregistrer un retour (RM-21) : les scans rattachés à leurs emprunts, et l'anomalie d'un
+ * problème signalé au retour (OPS-08, phase B section 4, gravité Q39 validée le 03/12).
+ */
+import type { SafetyStatus } from './statuses';
+
+/**
+ * Gravité d'une anomalie (Q39, validée le 03/12), d'après les deux catégories des recommandations
+ * EPI de la FFME, plus un niveau mineur :
+ * - minor : défaut sans effet sur la sécurité, l'équipement reste utilisable ;
+ * - major : doute sur la sécurité, l'équipement est mis en retrait ;
+ * - critical : défaut qui met la sécurité en jeu, sans réparation envisageable.
+ */
+export const ANOMALY_SEVERITIES = ['minor', 'major', 'critical'] as const;
+export type AnomalySeverity = (typeof ANOMALY_SEVERITIES)[number];
+
+/** Q39 : une anomalie majeure ou critique immobilise toujours (restriction permise par RM-04). */
+export function isImmobilizationImposed(severity: AnomalySeverity): boolean {
+  return severity !== 'minor';
+}
+
+/**
+ * Q39 : l'anomalie immobilise-t-elle ? Imposé pour une gravité majeure ou critique ; pour une
+ * mineure, c'est la personne qui signale qui choisit.
+ */
+export function anomalyImmobilizes(severity: AnomalySeverity, requested: boolean): boolean {
+  return isImmobilizationImposed(severity) || requested;
+}
+
+/**
+ * Section 4 : « Autorisé, À contrôler → Immobilisé » par une anomalie avec immobilisation.
+ * [HYPOTHÈSE] Un équipement déjà immobilisé ou rebuté ne change pas : aucune transition n'en part
+ * pour une anomalie. Le résultat n'est jamais moins restrictif que le statut enregistré (RM-04).
+ */
+export function safetyStatusAfterAnomaly(
+  recorded: SafetyStatus,
+  immobilizing: boolean,
+): SafetyStatus {
+  if (!immobilizing) return recorded;
+  return recorded === 'authorized' || recorded === 'to_inspect' ? 'immobilized' : recorded;
+}
+
+/** Une ligne d'emprunt pas encore rendue. */
+export interface OpenLoanLine {
+  readonly loanId: string;
+  readonly code: string;
+}
+
+/** Un emprunt touché par le retour : ce qui revient, ce qui manque. */
+export interface ReturnedLoan {
+  readonly loanId: string;
+  /** Dans l'ordre des scans. */
+  readonly returned: string[];
+  /** Dans l'ordre des lignes de l'emprunt : ils restent empruntés. */
+  readonly missing: string[];
+}
+
+export interface ReturnPlan {
+  /** Dans l'ordre du premier scan de chaque emprunt. */
+  readonly loans: ReturnedLoan[];
+  /** Les codes qui ne sont sur aucune ligne ouverte. */
+  readonly notOnLoan: string[];
+}
+
+/**
+ * P6, étapes 1 et 3 : les équipements scannés dans n'importe quel ordre sont rattachés à leurs
+ * emprunts ; pour chaque emprunt touché, ce qui n'est pas scanné manque et reste emprunté. Un
+ * emprunt dont rien n'est scanné n'est pas touché. Un code scanné deux fois compte une fois.
+ */
+export function planReturn(
+  scanned: readonly string[],
+  openLines: readonly OpenLoanLine[],
+): ReturnPlan {
+  const loanOf = new Map(openLines.map((l) => [l.code, l.loanId]));
+  const loans = new Map<string, string[]>();
+  const notOnLoan: string[] = [];
+  for (const code of new Set(scanned)) {
+    const loanId = loanOf.get(code);
+    if (loanId === undefined) {
+      notOnLoan.push(code);
+      continue;
+    }
+    const returned = loans.get(loanId) ?? [];
+    returned.push(code);
+    loans.set(loanId, returned);
+  }
+  return {
+    loans: [...loans].map(([loanId, returned]) => ({
+      loanId,
+      returned,
+      missing: openLines
+        .filter((l) => l.loanId === loanId && !returned.includes(l.code))
+        .map((l) => l.code),
+    })),
+    notOnLoan,
+  };
+}

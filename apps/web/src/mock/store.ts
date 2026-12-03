@@ -26,10 +26,20 @@ import type {
   ParticipationCreate,
   ParticipationDto,
   PersonalLoanCreate,
+  ReturnAnomaly,
+  ReturnCreate,
+  ReturnItem,
+  ReturnLoan,
+  ReturnPreview,
+  ReturnPreviewRequest,
+  ReturnRecorded,
+  ReturnRefusal,
+  ReturnWarning,
 } from '@app/contracts';
 import {
   ALERT_SEVERITY,
   DEFAULT_ALERT_HORIZONS,
+  anomalyImmobilizes,
   addDays,
   combineEndOfLife,
   compareDates,
@@ -43,6 +53,8 @@ import {
   loanAlerts,
   normalizeTypedCode,
   participationFiscalYear,
+  planReturn,
+  safetyStatusAfterAnomaly,
   selectLifespanRules,
   sortAlerts,
   type AccessMode,
@@ -59,6 +71,7 @@ import {
 import {
   buildDemoDataset,
   uuidv7,
+  type AnomalyRow,
   type BorrowerRow,
   type DemoDataset,
   type EquipmentRow,
@@ -107,10 +120,14 @@ export class RefusedError extends Error {
 }
 
 /** Les tables que les écritures complètent : des copies, propres à cette instance. */
-type StoreData = Omit<DemoDataset, 'borrowers' | 'participations' | 'loans' | 'events'> & {
+type StoreData = Omit<
+  DemoDataset,
+  'borrowers' | 'participations' | 'loans' | 'anomalies' | 'events'
+> & {
   borrowers: BorrowerRow[];
   participations: ParticipationRow[];
   loans: LoanRow[];
+  anomalies: AnomalyRow[];
   events: EventRow[];
 };
 
@@ -121,18 +138,20 @@ function storeData(today: IsoDate): StoreData {
     borrowers: [...d.borrowers],
     participations: [...d.participations],
     loans: [...d.loans],
+    anomalies: [...d.anomalies],
     events: [...d.events],
   };
 }
 
 /**
  * Un email rangé dans la boîte d'envoi. Rien ne part : le prototype en montre l'aperçu (phase B,
- * section 9). Le retour s'en servira aussi, pour les manquants seulement.
+ * section 9). Il sert au prêt (le matériel emprunté) et au retour (les manquants seulement).
  */
 export interface OutboxMessage extends EmailPreview {
   readonly id: string;
   readonly queuedAt: string;
-  readonly loanId: string;
+  /** Les emprunts dont parle le message : un au prêt, un ou plusieurs au retour. */
+  readonly loanIds: readonly string[];
 }
 
 /** Une réponse d'écriture réussie, gardée sous sa clé d'idempotence. */
@@ -1020,7 +1039,7 @@ export class MockStore {
         this.lend(l.eq, loan, l.accessMode, participationMissing ? year : undefined),
       );
       const email = borrower.email
-        ? this.queueEmail(loan.id, {
+        ? this.queueEmail([loan.id], {
             to: borrower.email,
             subject: `${this.data.settings.clubName} : matériel emprunté le ${formatDate(loan.loanedOn)}`,
             greeting: `Bonjour ${borrower.firstName},`,
@@ -1050,6 +1069,260 @@ export class MockStore {
         warnings,
         events: events.map((e) => this.eventDto(e)),
         email,
+      };
+    });
+  }
+
+  // --- Écritures : P6, enregistrer un retour -------------------------------------------------
+
+  private equipmentByCode(code: string): EquipmentRow {
+    const eq = this.data.equipment.find((e) => e.internalCode === code);
+    if (!eq) {
+      throw new NotFoundError('equipment.not_found', `Aucun équipement ${code} dans l'inventaire`);
+    }
+    return eq;
+  }
+
+  /**
+   * P6 : les codes rattachés à leurs emprunts en cours (planReturn), et ceux qui ne peuvent pas
+   * être rendus. Un composant rattaché n'est sur aucune ligne : il suit son ensemble (RM-29).
+   */
+  private returnPlanOf(codes: readonly string[]) {
+    for (const code of codes) this.equipmentByCode(code);
+    const openLoans = this.data.loans.filter((l) => l.status === 'open');
+    const openLines = openLoans.flatMap((loan) =>
+      loan.lines
+        .filter((line) => line.returnedOn === undefined)
+        .map((line) => ({
+          loanId: loan.id,
+          code: this.equipmentById(line.equipmentId).internalCode,
+        })),
+    );
+    const plan = planReturn(codes, openLines);
+    const refused: ReturnRefusal[] = plan.notOnLoan.map((code) => {
+      const eq = this.equipmentByCode(code);
+      const set = eq.parentEquipmentId ? this.equipmentById(eq.parentEquipmentId) : undefined;
+      return set
+        ? { code, reason: 'attached_to_set', setCode: set.internalCode }
+        : { code, reason: 'not_on_loan' };
+    });
+    const loans = plan.loans.map((p) => {
+      const loan = openLoans.find((l) => l.id === p.loanId);
+      if (!loan) throw new Error(`Emprunt inconnu : ${p.loanId}`);
+      return {
+        loan,
+        returned: p.returned.map((c) => this.equipmentByCode(c)),
+        missing: p.missing.map((c) => this.equipmentByCode(c)),
+      };
+    });
+    return { loans, refused };
+  }
+
+  private returnItem(eq: EquipmentRow): ReturnItem {
+    return {
+      equipmentId: eq.id,
+      code: eq.internalCode,
+      typeName: this.typeOf(eq).name,
+      modelName: this.modelOf(eq).name,
+    };
+  }
+
+  private returnLoanDto(
+    loan: LoanRow,
+    returned: readonly EquipmentRow[],
+    missing: readonly EquipmentRow[],
+  ): ReturnLoan {
+    const borrower = this.borrowerById(loan.borrowerId);
+    const outing = this.data.outings.find((o) => o.id === loan.outingId);
+    return {
+      loanId: loan.id,
+      kind: loan.kind,
+      loanedOn: loan.loanedOn,
+      ...(loan.dueOn ? { dueOn: loan.dueOn } : {}),
+      borrowerId: borrower.id,
+      // Phase B, section 7 : le nom de l'emprunteur seulement avec borrower.read.
+      ...(this.can('borrower.read')
+        ? { borrowerName: `${borrower.firstName} ${borrower.lastName}` }
+        : {}),
+      ...(outing
+        ? { outing: { id: outing.id, title: outing.title, startOn: outing.startOn } }
+        : {}),
+      returned: returned.map((eq) => this.returnItem(eq)),
+      missing: missing.map((eq) => this.returnItem(eq)),
+    };
+  }
+
+  /** POST /returns/preview (OPS-04) : ce qui revient, ce qui manque ; rien n'est écrit. */
+  previewReturn(input: ReturnPreviewRequest): ReturnPreview {
+    const { loans, refused } = this.returnPlanOf(input.codes);
+    return {
+      loans: loans.map((l) => this.returnLoanDto(l.loan, l.returned, l.missing)),
+      refused,
+    };
+  }
+
+  /**
+   * POST /returns (P6, RM-21). Les codes sont rattachés à leurs emprunts ; tout est vérifié avant
+   * la première écriture, et un seul code qui n'est pas en cours d'emprunt refuse le retour entier.
+   *
+   * Puis, ensemble (D-09) : les rendus redeviennent disponibles avec leurs composants (section 4,
+   * RM-29) et chacun reçoit son événement « retour » ; les manquants restent empruntés ; un
+   * emprunt sans manquant est clos. Un problème signalé ouvre une anomalie liée à son emprunt,
+   * qui immobilise selon Q39 et la section 4. Pour chaque emprunteur touché : l'email de ses
+   * manquants s'il en a et si son adresse est connue (aucun email sans manquant), et l'alerte
+   * d'une participation toujours absente pour un prêt perso (RM-18).
+   */
+  recordReturn(input: ReturnCreate, key: string): ReturnRecorded {
+    return this.idempotent(key, 'returns', input, () => {
+      const { loans, refused } = this.returnPlanOf(input.lines.map((l) => l.code));
+      if (refused.length > 0) {
+        throw new RefusedError(
+          422,
+          'return.not_on_loan',
+          `Pas en cours d'emprunt : ${refused.map((r) => r.code).join(', ')}`,
+          { lines: refused },
+        );
+      }
+      const problems = input.lines.flatMap((l) =>
+        l.problem ? [{ ...l, problem: l.problem }] : [],
+      );
+      if (problems.length > 0) this.require('anomaly.report');
+      if (problems.some((p) => anomalyImmobilizes(p.problem.severity, p.problem.immobilize))) {
+        this.require('safety.restrict');
+      }
+
+      // Tout est vérifié : on écrit.
+      const events: EventRow[] = [];
+      for (const { loan, returned } of loans) {
+        for (const eq of returned) {
+          const line = loan.lines.find(
+            (l) => l.equipmentId === eq.id && l.returnedOn === undefined,
+          );
+          if (!line) throw new Error(`Ligne introuvable : ${eq.internalCode}`);
+          line.returnedOn = this.today;
+          line.receivedBy = this.user.id;
+          for (const row of [eq, ...this.componentsOf(eq)]) {
+            row.availability = 'available';
+            row.version += 1;
+          }
+          // RM-21 : par scan ; un code saisi à la main compte comme un scan (H7).
+          events.push(
+            this.appendEvent(eq, 'returned', { loanId: loan.id, accessMode: 'scan', payload: {} }),
+          );
+        }
+        if (loan.lines.every((l) => l.returnedOn !== undefined)) loan.status = 'closed';
+      }
+
+      const anomalies: ReturnAnomaly[] = problems.map(({ code, problem }) => {
+        const eq = this.equipmentByCode(code);
+        const loanId = loans.find((l) => l.returned.includes(eq))?.loan.id;
+        if (!loanId) throw new Error(`Emprunt introuvable : ${code}`);
+        const immobilizing = anomalyImmobilizes(problem.severity, problem.immobilize);
+        const anomaly: AnomalyRow = {
+          id: this.newId(),
+          equipmentId: eq.id,
+          reportedBy: this.user.id,
+          reportedOn: this.today,
+          description: problem.description,
+          severity: problem.severity,
+          immobilizing,
+          loanId,
+          status: 'open',
+        };
+        this.data.anomalies.push(anomaly);
+        events.push(
+          this.appendEvent(eq, 'anomaly_reported', {
+            loanId,
+            accessMode: 'scan',
+            anomalyId: anomaly.id,
+            payload: { description: problem.description, severity: problem.severity },
+          }),
+        );
+        // Section 4 : Autorisé ou À contrôler → Immobilisé ; rien ne change sinon (RM-04).
+        const after = safetyStatusAfterAnomaly(eq.safetyStatus, immobilizing);
+        if (after !== eq.safetyStatus) {
+          eq.safetyStatus = after;
+          eq.version += 1;
+          events.push(
+            this.appendEvent(eq, 'immobilized', {
+              loanId,
+              accessMode: 'scan',
+              anomalyId: anomaly.id,
+              reason: problem.description,
+              payload: {},
+            }),
+          );
+        }
+        return {
+          id: anomaly.id,
+          equipmentId: eq.id,
+          code: eq.internalCode,
+          typeName: this.typeOf(eq).name,
+          description: anomaly.description,
+          severity: problem.severity,
+          immobilizing,
+          loanId,
+        };
+      });
+
+      // Pour chaque emprunteur touché, dans l'ordre des scans.
+      const borrowerIds = [...new Set(loans.map((l) => l.loan.borrowerId))];
+      const warnings: ReturnWarning[] = [];
+      const emails: ReturnRecorded['emails'] = [];
+      for (const borrowerId of borrowerIds) {
+        const borrower = this.borrowerById(borrowerId);
+        const own = loans.filter((l) => l.loan.borrowerId === borrowerId);
+        const name = this.can('borrower.read')
+          ? { borrowerName: `${borrower.firstName} ${borrower.lastName}` }
+          : {};
+        // RM-18 : l'alerte au retour rappelle la participation de l'exercice du prêt perso.
+        const years = new Set(
+          own.flatMap(({ loan }) => {
+            const year = participationFiscalYear(
+              loan.kind,
+              loan.loanedOn,
+              this.data.settings.fiscalYearStartMonth,
+            );
+            return year === undefined || this.hasParticipation(borrowerId, year) ? [] : [year];
+          }),
+        );
+        for (const fiscalYear of years) {
+          warnings.push({ code: 'participation_missing', borrowerId, ...name, fiscalYear });
+        }
+        // Phase B, section 8 : la liste des manquants ; aucun email sans manquant.
+        const missing = own.flatMap((l) => l.missing);
+        if (missing.length > 0 && borrower.email) {
+          const email = this.queueEmail(
+            own.map((l) => l.loan.id),
+            {
+              to: borrower.email,
+              subject: `${this.data.settings.clubName} : matériel non rendu le ${formatDate(this.today)}`,
+              greeting: `Bonjour ${borrower.firstName},`,
+              intro: `Votre retour du ${formatDate(this.today)} est enregistré. Ce matériel n'a pas été rendu et reste emprunté à votre nom :`,
+              items: missing.map((eq) => ({
+                code: eq.internalCode,
+                designation: this.typeOf(eq).name,
+              })),
+            },
+          );
+          emails.push({ borrowerId, email });
+        }
+      }
+
+      const receivedBy = this.person(this.user.id);
+      if (!receivedBy) throw new Error('Utilisateur inconnu');
+      return {
+        returnedOn: this.today,
+        recordedAt: this.clock().toISOString(),
+        receivedBy,
+        loans: loans.map((l) => ({
+          ...this.returnLoanDto(l.loan, l.returned, l.missing),
+          closed: l.loan.status === 'closed',
+        })),
+        anomalies,
+        warnings,
+        emails,
+        events: events.map((e) => this.eventDto(e)),
       };
     });
   }
@@ -1110,7 +1383,13 @@ export class MockStore {
   private appendEvent(
     eq: EquipmentRow,
     eventType: EventType,
-    extra: { loanId: string; accessMode?: AccessMode; payload: Record<string, unknown> },
+    extra: {
+      loanId: string;
+      accessMode?: AccessMode;
+      reason?: string;
+      anomalyId?: string;
+      payload: Record<string, unknown>;
+    },
   ): EventRow {
     const at = this.clock().toISOString();
     const row: EventRow = {
@@ -1120,9 +1399,11 @@ export class MockStore {
       occurredAt: at,
       recordedAt: at,
       actorUserId: this.user.id,
+      ...(extra.reason ? { reason: extra.reason } : {}),
       ...(extra.accessMode ? { accessMode: extra.accessMode } : {}),
       payload: extra.payload,
       loanId: extra.loanId,
+      ...(extra.anomalyId ? { anomalyId: extra.anomalyId } : {}),
     };
     this.data.events.push(row);
     return row;
@@ -1152,7 +1433,7 @@ export class MockStore {
 
   /** Range un email dans la boîte d'envoi et en rend l'aperçu. Rien n'est envoyé. */
   private queueEmail(
-    loanId: string,
+    loanIds: readonly string[],
     message: {
       to: string;
       subject: string;
@@ -1182,7 +1463,7 @@ export class MockStore {
       ...preview,
       id: this.newId(),
       queuedAt: this.clock().toISOString(),
-      loanId,
+      loanIds,
     });
     return preview;
   }

@@ -76,14 +76,20 @@ Routes d'écriture servies aujourd'hui :
 | ---------------------------------------- | --------------------------------------------------------- |
 | `POST /v1/loans`                         | P5, emprunt perso : RM-03, RM-17, RM-18, RM-20, RM-24, H4 |
 | `POST /v1/borrowers/{id}/participations` | P5, OPS-13 : RM-18                                        |
+| `POST /v1/returns`                       | P6, retour : RM-18, RM-21, RM-29, section 4, Q39          |
+| `POST /v1/returns/preview`               | P6, OPS-04 : rattachement des codes, sans écriture        |
 
 - **Emprunt perso.** L'emprunteur est choisi ou créé sur place ; sa participation peut être jointe s'il vient de payer. Chaque équipement remis porte le mode d'accès à sa fiche (H7). L'API vérifie tout avant d'écrire, puis enregistre l'emprunteur, la participation, l'emprunt et les événements du journal ensemble (D-09) : un refus n'écrit rien.
 - **Participation manquante** (RM-18, modifiée le 03/12). Le prêt est enregistré quand même. La réponse porte l'avertissement `participation_missing` avec l'exercice, et l'événement « emprunt » de chaque équipement le note (H12).
-- **Email à l'emprunteur** (phase B, section 8). À la validation, si son adresse est connue, l'API range dans une boîte d'envoi un message avec le matériel emprunté (codes et désignations) et, quand elle est fixée, la date de retour (validé le 03/12). La réponse en donne l'aperçu, ou `null` sans adresse. Rien n'est envoyé (phase B, section 9), et la réinitialisation vide la boîte. Le retour réutilisera ce mécanisme, pour les manquants seulement.
+- **Email à l'emprunteur** (phase B, section 8). À la validation, si son adresse est connue, l'API range dans une boîte d'envoi un message avec le matériel emprunté (codes et désignations) et, quand elle est fixée, la date de retour (validé le 03/12). La réponse en donne l'aperçu, ou `null` sans adresse. Rien n'est envoyé (phase B, section 9), et la réinitialisation vide la boîte. Le retour s'en sert aussi, pour les manquants seulement.
 - **Refus.** En problem+json : `loan.not_loanable` avec le verdict de chaque équipement refusé, `participation.already_recorded` (409), `loan.due_before_loan` et `participation.paid_in_future` (H9).
 - **Clé d'idempotence.** L'en-tête `Idempotency-Key` (un uuid) est exigé. Si l'écran renvoie la même clé avec la même requête, il reçoit la réponse déjà donnée, et rien n'est écrit une deuxième fois. Avec une autre requête, la clé est refusée (`idempotency.key_reused`). Seules les réussites sont gardées : une requête refusée peut être corrigée puis renvoyée avec la même clé. La réinitialisation de la démonstration oublie les clés.
 
-Les autres routes d'écriture (retour, contrôle, anomalie, sortie, réservation) viendront parcours par parcours, avec les règles du domaine qu'elles appliquent.
+- **Retour** (P6). `POST /v1/returns` reçoit les codes scannés, dans n'importe quel ordre, chacun « sans remarque » ou avec un problème (description, gravité, immobilisation). L'API rattache chaque code à son emprunt (`planReturn`), puis enregistre ensemble les lignes rendues (date et bénévole), la disponibilité, un événement « retour » par équipement rendu, et les anomalies (H14). Un emprunt dont rien ne manque est clos ; les manquants restent empruntés. Clé d'idempotence comme au prêt.
+- **Rattachement avant validation.** `POST /v1/returns/preview` donne, pour les codes déjà scannés, les emprunts touchés, ce qui revient et ce qui manque, et les codes refusés avec leur raison (H16). Rien n'est écrit, sans clé d'idempotence. Cette route s'ajoute au contrat v0 de la phase D pour l'écran OPS-04, comme celle des unités voisines pour OPS-02.
+- **Après le retour**, pour chaque emprunteur touché : l'email de ses manquants s'il en a et si son adresse est connue, aucun sinon (H17) ; l'avertissement `participation_missing` si la participation de l'exercice du prêt perso manque toujours (RM-18, H13). Refus : `return.not_on_loan` avec les codes refusés, `equipment.not_found`, et `request.invalid` pour un problème majeur ou critique sans immobilisation (Q39).
+
+Les autres routes d'écriture (contrôle, anomalie, sortie, réservation) viendront parcours par parcours, avec les règles du domaine qu'elles appliquent.
 
 Choix de présentation :
 
