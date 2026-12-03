@@ -29,11 +29,13 @@ export class ApiError extends Error {
 export async function getJson<S extends z.ZodType>(
   schema: S,
   path: string,
-  params: Readonly<Record<string, string | boolean | undefined>> = {},
+  params: Readonly<Record<string, string | boolean | readonly string[] | undefined>> = {},
 ): Promise<z.output<S>> {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined) search.set(key, String(value));
+    // Plusieurs valeurs d'un filtre s'écrivent séparées par des virgules (alert).
+    if (typeof value === 'object') search.set(key, value.join(','));
+    else if (value !== undefined) search.set(key, String(value));
   }
   const query = search.size > 0 ? `?${search.toString()}` : '';
   const response = await fetch(`${path}${query}`, { headers: { Accept: 'application/json' } });

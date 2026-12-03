@@ -1,0 +1,243 @@
+/**
+ * Les filtres de l'inventaire sur téléphone (INV-01), d'après InventaireFiltresMobile. Ils vivent
+ * dans l'adresse, pour qu'une alerte de l'accueil ouvre la liste déjà filtrée (P1) et que le retour
+ * depuis une fiche la retrouve. Chaque groupe garde une seule valeur, sauf Échéances, dont l'API
+ * prend plusieurs alertes.
+ */
+import type { EquipmentSummary } from '@app/contracts';
+import {
+  ALERT_TYPES,
+  AVAILABILITIES,
+  SAFETY_STATUSES,
+  VERDICT_FILTERS,
+  VERDICT_TITLES,
+  type AlertType,
+  type Availability,
+  type VerdictFilter,
+  type SafetyStatus,
+  type VerdictTitle,
+} from '@app/domain';
+import { alertLabel, formatCount } from '../accueil/texte';
+import type { EquipmentListParams } from '../api/queries';
+import { formatDate } from '../format';
+import { AVAILABILITY_LABELS, SAFETY_STATUS_LABELS, VERDICT_LABELS } from '../labels';
+
+export interface InventoryFilters {
+  readonly q?: string;
+  readonly typeId?: string;
+  readonly categoryId?: string;
+  readonly siteId?: string;
+  /** Une ou plusieurs alertes : l'équipement en porte au moins une. */
+  readonly alert?: readonly AlertType[];
+  readonly verdict?: VerdictTitle;
+  /** [HYPOTHÈSE H33] Prêtable, Utilisable ou Non utilisable, calculé par l'API. */
+  readonly verdictFilter?: VerdictFilter;
+  readonly safetyStatus?: SafetyStatus;
+  readonly availability?: Availability;
+}
+
+const ID_KEYS = ['q', 'typeId', 'categoryId', 'siteId'] as const;
+
+const oneOf = <T extends string>(values: readonly T[], value: string | null): T | undefined =>
+  values.find((v) => v === value);
+
+/** Les filtres d'une adresse ; une valeur inconnue est ignorée. */
+export function readFilters(params: URLSearchParams): InventoryFilters {
+  const filters: Record<string, string> = {};
+  for (const key of ID_KEYS) {
+    const value = params.get(key)?.trim();
+    if (value) filters[key] = value;
+  }
+  const alert = [
+    ...new Set(
+      (params.get('alert') ?? '').split(',').flatMap((value) => oneOf(ALERT_TYPES, value) ?? []),
+    ),
+  ];
+  const verdict = oneOf(VERDICT_TITLES, params.get('verdict'));
+  const verdictFilter = oneOf(VERDICT_FILTERS, params.get('verdictFilter'));
+  const safetyStatus = oneOf(SAFETY_STATUSES, params.get('safetyStatus'));
+  const availability = oneOf(AVAILABILITIES, params.get('availability'));
+  return {
+    ...filters,
+    ...(alert.length > 0 ? { alert } : {}),
+    ...(verdict ? { verdict } : {}),
+    ...(verdictFilter ? { verdictFilter } : {}),
+    ...(safetyStatus ? { safetyStatus } : {}),
+    ...(availability ? { availability } : {}),
+  };
+}
+
+export function writeFilters(filters: InventoryFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (typeof value === 'string' && value !== '') params.set(key, value);
+    if (Array.isArray(value) && value.length > 0) params.set(key, value.join(','));
+  }
+  return params;
+}
+
+/** L'adresse de l'inventaire filtré, par exemple depuis une alerte de l'accueil. */
+export const inventoryHref = (filters: InventoryFilters): string => {
+  const search = writeFilters(filters).toString();
+  return search ? `/inventaire?${search}` : '/inventaire';
+};
+
+/** Phase B, section 5 : les rebutés sont exclus, sauf quand on les demande. */
+export function listParams(filters: InventoryFilters): EquipmentListParams {
+  const includeDisposed = filters.safetyStatus === 'disposed' || filters.verdict === 'disposed';
+  return { ...filters, includeDisposed };
+}
+
+/** Les filtres sans l'un d'eux. */
+export function withoutFilter(
+  filters: InventoryFilters,
+  key: keyof InventoryFilters,
+): InventoryFilters {
+  return Object.fromEntries(Object.entries(filters).filter(([k]) => k !== key));
+}
+
+/** Le groupe « Verdict » de la feuille ([HYPOTHÈSE H33]). */
+export const VERDICT_FILTER_LABELS: Readonly<Record<VerdictFilter, string>> = {
+  loanable: 'Prêtable',
+  usable: 'Utilisable',
+  not_usable: 'Non utilisable',
+};
+
+// --- Échéances --------------------------------------------------------------------------------
+
+/**
+ * Le groupe Échéances : les alertes de la phase B sur les dates, et le verdict « Fin de vie
+ * proche ». Plusieurs alertes se cochent ensemble, pour que la tuile Obsolescence de l'accueil
+ * ouvre N-1, N-2 et date limite dépassée (TDB-01) ; « Fin de vie proche », qui est un verdict, se
+ * coche seul.
+ */
+export const DEADLINES = [
+  { key: 'inspection_overdue', label: 'Contrôle échu' },
+  { key: 'inspection_soon', label: 'Contrôle à venir' },
+  { key: 'obsolescence_n1', label: 'Obsolescence N-1' },
+  { key: 'obsolescence_n2', label: 'Obsolescence N-2' },
+  { key: 'end_of_life_passed', label: 'Date limite dépassée' },
+  { key: 'end_of_life_near', label: 'Fin de vie proche' },
+] as const;
+export type Deadline = (typeof DEADLINES)[number]['key'];
+type DeadlineAlert = Exclude<Deadline, 'end_of_life_near'>;
+
+const isDeadlineAlert = (alert: AlertType): alert is DeadlineAlert =>
+  DEADLINES.some((d) => d.key === alert);
+
+/** Les échéances cochées ; une alerte venue de l'accueil qui n'en est pas une n'y figure pas. */
+export function deadlinesOf(filters: InventoryFilters): Deadline[] {
+  if (filters.verdict === 'end_of_life_near') return ['end_of_life_near'];
+  return (filters.alert ?? []).filter(isDeadlineAlert);
+}
+
+/**
+ * Cocher ou décocher une échéance. Une alerte s'ajoute aux autres échéances et retire l'alerte
+ * venue de l'accueil ; « Fin de vie proche » remplace les alertes, et l'inverse.
+ */
+export function toggleDeadline(filters: InventoryFilters, deadline: Deadline): InventoryFilters {
+  const rest = { ...filters };
+  delete rest.alert;
+  delete rest.verdict;
+  if (deadline === 'end_of_life_near') {
+    return filters.verdict === deadline ? rest : { ...rest, verdict: deadline };
+  }
+  const current = (filters.alert ?? []).filter(isDeadlineAlert);
+  const alert = current.includes(deadline)
+    ? current.filter((a) => a !== deadline)
+    : [...current, deadline];
+  return alert.length > 0 ? { ...rest, alert } : rest;
+}
+
+// --- Puces retirables ---------------------------------------------------------------------------
+
+export interface ReferenceNames {
+  readonly types: ReadonlyMap<string, string>;
+  readonly sites: ReadonlyMap<string, string>;
+  readonly categories: ReadonlyMap<string, string>;
+}
+
+export interface ActiveFilter {
+  /** Unique parmi les puces : une alerte a la sienne. */
+  readonly id: string;
+  readonly key: keyof InventoryFilters;
+  readonly label: string;
+  /** Les filtres sans celui-ci. */
+  readonly without: InventoryFilters;
+}
+
+/** Les filtres en cours, dans l'ordre de la feuille ; la recherche reste dans son champ. */
+export function activeFilters(filters: InventoryFilters, names: ReferenceNames): ActiveFilter[] {
+  const label = (key: keyof InventoryFilters): string | undefined => {
+    switch (key) {
+      case 'typeId':
+        return filters.typeId && (names.types.get(filters.typeId) ?? 'Type');
+      case 'categoryId':
+        return filters.categoryId && (names.categories.get(filters.categoryId) ?? 'Catégorie');
+      case 'siteId':
+        return filters.siteId && (names.sites.get(filters.siteId) ?? 'Site');
+      case 'verdict':
+        return filters.verdict && VERDICT_LABELS[filters.verdict];
+      case 'verdictFilter':
+        return filters.verdictFilter && VERDICT_FILTER_LABELS[filters.verdictFilter];
+      case 'safetyStatus':
+        return filters.safetyStatus && SAFETY_STATUS_LABELS[filters.safetyStatus];
+      case 'availability':
+        return filters.availability && AVAILABILITY_LABELS[filters.availability];
+      default:
+        return undefined;
+    }
+  };
+  const order: (keyof InventoryFilters)[] = [
+    'typeId',
+    'categoryId',
+    'siteId',
+    'verdictFilter',
+    'alert',
+    'verdict',
+    'safetyStatus',
+    'availability',
+  ];
+  return order.flatMap((key): ActiveFilter[] => {
+    if (key === 'alert') {
+      const alerts = filters.alert ?? [];
+      return alerts.map((alert) => {
+        const others = alerts.filter((a) => a !== alert);
+        return {
+          id: `alert:${alert}`,
+          key,
+          label: DEADLINES.find((d) => d.key === alert)?.label ?? alertLabel(alert, 1),
+          without:
+            others.length > 0 ? { ...filters, alert: others } : withoutFilter(filters, 'alert'),
+        };
+      });
+    }
+    const text = label(key);
+    if (!text) return [];
+    return [{ id: key, key, label: text, without: withoutFilter(filters, key) }];
+  });
+}
+
+// --- Textes de la liste ---------------------------------------------------------------------------
+
+/** « 1 612 équipements, hors rebutés » : le total que donne l'API. */
+export function countText(total: number, includeDisposed: boolean): string {
+  const text = `${formatCount(total)} équipement${total > 1 ? 's' : ''}`;
+  return includeDisposed ? text : `${text}, hors rebutés`;
+}
+
+/**
+ * La deuxième ligne : site et emplacement, la disponibilité si l'équipement n'est pas disponible,
+ * et la date échue quand la liste est filtrée sur « Contrôle échu ».
+ */
+export function placeText(item: EquipmentSummary, filters: InventoryFilters): string {
+  const parts: string[] = [item.siteName];
+  if (item.locationName) parts.push(item.locationName);
+  if (item.availability !== 'available') {
+    parts.push(AVAILABILITY_LABELS[item.availability].toLowerCase());
+  }
+  if (filters.alert?.includes('inspection_overdue') && item.nextInspectionDueOn) {
+    parts.push(`échu le ${formatDate(item.nextInspectionDueOn)}`);
+  }
+  return parts.join(' · ');
+}

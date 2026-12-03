@@ -1,0 +1,327 @@
+import type { EquipmentSummary } from '@app/contracts';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import {
+  ClipboardCheck,
+  ListChecks,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  SquareCheckBig,
+  X,
+} from 'lucide-react';
+import { useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { equipmentListQuery, useEquipmentTypes, useMe, useSites } from '../api/queries';
+import { controleHref } from '../controle/FileControles';
+import type { ControleSerie } from '../controle/serie';
+import { FAMILY_ICON } from '../fiche/Verdict';
+import { VERDICT_FAMILIES } from '../fiche/verdictText';
+import { VERDICT_LABELS } from '../labels';
+import { BarreNavigation } from '../ui/BarreNavigation';
+import { EnTete } from '../ui/EnTete';
+import { FiltresInventaire } from './FiltresInventaire';
+import {
+  activeFilters,
+  countText,
+  listParams,
+  placeText,
+  readFilters,
+  writeFilters,
+  type InventoryFilters,
+} from './filtres';
+
+export const NOUVEL_EQUIPEMENT_HREF = '/inventaire/nouveau';
+
+/** Le verdict réduit à son icône ; son libellé est lu par les lecteurs d'écran (maquettes, 03/12). */
+function VerdictIcone({ item }: { item: EquipmentSummary }) {
+  const family = VERDICT_FAMILIES[item.verdict.title];
+  const Icon = FAMILY_ICON[family];
+  return (
+    <span
+      className={`verdict-disque verdict-disque--${family}`}
+      role="img"
+      aria-label={VERDICT_LABELS[item.verdict.title]}
+    >
+      <Icon className="ep-icone" aria-hidden="true" />
+    </span>
+  );
+}
+
+/** Les deux lignes : l'identifiant et le modèle, puis le lieu. */
+function Textes({ item, filters }: { item: EquipmentSummary; filters: InventoryFilters }) {
+  return (
+    <span className="ep-ligne__textes">
+      <span className="ligne-inventaire__tete">
+        <span className="ep-ligne__code">{item.code}</span>{' '}
+        <span className="corps-fort">{item.modelName}</span>
+      </span>
+      <span className="legende texte-doux">{placeText(item, filters)}</span>
+    </span>
+  );
+}
+
+/**
+ * INV-01 · Inventaire sur téléphone, d'après InventaireMobile, InventaireFiltresMobile et
+ * InventaireSelectionMobile : la liste resserrée de l'API, deux lignes par équipement, le verdict
+ * réduit à son icône. Les filtres vivent dans l'adresse. Une action sans permission n'apparaît pas
+ * (phase B, section 2) : le + demande equipment.write, la sélection, qui ne propose encore que
+ * « Contrôler » (P7), demande inspection.record. Les autres actions attendent leurs parcours.
+ */
+export function InventaireScreen() {
+  const [params, setParams] = useSearchParams();
+  const filters = readFilters(params);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const me = useMe().data;
+  const canCreate = me?.permissions.includes('equipment.write') ?? false;
+  const canInspect = me?.permissions.includes('inspection.record') ?? false;
+  const types = useEquipmentTypes().data ?? [];
+  const sites = useSites().data ?? [];
+
+  const list = useInfiniteQuery(equipmentListQuery(listParams(filters)));
+  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const total = list.data?.pages[0]?.total;
+
+  const [search, setSearch] = useState(filters.q ?? '');
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  /** La sélection, dans l'ordre de la liste ; un équipement sorti de la liste n'y est plus. */
+  const chosen = items.filter((i) => selected.has(i.code));
+
+  const apply = (next: InventoryFilters) => {
+    setParams(writeFilters(next), { replace: true });
+  };
+  const chips = activeFilters(filters, {
+    types: new Map(types.map((t) => [t.id, t.name])),
+    sites: new Map(sites.map((s) => [s.id, s.name])),
+    categories: new Map(types.map((t) => [t.categoryId, t.categoryName])),
+  });
+
+  const toggle = (code: string) => {
+    const next = new Set(selected);
+    if (next.has(code)) next.delete(code);
+    else next.add(code);
+    setSelected(next);
+  };
+  const quitSelection = () => {
+    setSelecting(false);
+    setSelected(new Set());
+  };
+  const inspect = () => {
+    const [first] = chosen;
+    if (!first) return;
+    const series: ControleSerie = {
+      codes: chosen.map((i) => i.code),
+      returnTo: `${location.pathname}${location.search}`,
+    };
+    void navigate(controleHref(first.code), { state: { access: 'search', series } });
+  };
+
+  const header = selecting ? (
+    <header className="ep-entete">
+      <button
+        type="button"
+        className="ep-entete__bouton"
+        aria-label="Quitter la sélection"
+        onClick={quitSelection}
+      >
+        <X className="ep-icone" />
+      </button>
+      <h1 className="ep-entete__titre titre-section">
+        {`${String(chosen.length)} sélectionné${chosen.length > 1 ? 's' : ''}`}
+      </h1>
+      <button
+        type="button"
+        className="ep-entete__bouton"
+        aria-label="Tout sélectionner"
+        onClick={() => {
+          setSelected(
+            chosen.length === items.length ? new Set() : new Set(items.map((i) => i.code)),
+          );
+        }}
+      >
+        <SquareCheckBig className="ep-icone" />
+      </button>
+    </header>
+  ) : (
+    <EnTete
+      title="Inventaire"
+      {...(canInspect
+        ? {
+            action: (
+              <button
+                type="button"
+                className="ep-entete__bouton"
+                aria-label="Sélectionner"
+                onClick={() => {
+                  setSelecting(true);
+                }}
+              >
+                <ListChecks className="ep-icone" />
+              </button>
+            ),
+          }
+        : {})}
+    />
+  );
+
+  return (
+    <div className="ecran">
+      {header}
+      <main className="ecran__contenu">
+        {!selecting && (
+          <div className="recherche">
+            <div className="ep-champ__boite">
+              <Search className="ep-icone" aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Identifiant, n° de série ou nom"
+                placeholder="Identifiant, n° de série ou nom"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  const q = e.target.value.trim();
+                  const next = { ...filters };
+                  delete next.q;
+                  apply(q ? { ...next, q } : next);
+                }}
+              />
+            </div>
+            {/* InventaireMobile (03/12) : un seul bouton, à droite de la recherche, ouvre la feuille. */}
+            <button
+              type="button"
+              className="bouton-filtres"
+              aria-haspopup="dialog"
+              aria-label={
+                chips.length > 0
+                  ? `Filtres, ${String(chips.length)} actif${chips.length > 1 ? 's' : ''}`
+                  : 'Filtres'
+              }
+              onClick={() => {
+                setSheetOpen(true);
+              }}
+            >
+              <SlidersHorizontal className="ep-icone" aria-hidden="true" />
+              {chips.length > 0 && (
+                <span className="bouton-filtres__nombre" aria-hidden="true">
+                  {chips.length}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
+        {chips.length > 0 && (
+          <div className="ep-puces" role="group" aria-label="Filtres en cours">
+            {chips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                className="ep-puce"
+                aria-pressed="true"
+                aria-label={`Retirer le filtre ${chip.label}`}
+                onClick={() => {
+                  apply(chip.without);
+                }}
+              >
+                {chip.label}
+                <X className="ep-icone" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        )}
+
+        {list.error ? (
+          <div className="ep-message ep-message--stop" role="alert">
+            <p className="corps sans-marge">
+              L&apos;inventaire n&apos;a pas pu être chargé. Réessayez dans un instant.
+            </p>
+          </div>
+        ) : total === undefined ? (
+          <p className="corps texte-doux sans-marge" role="status">
+            Chargement de l&apos;inventaire…
+          </p>
+        ) : (
+          <>
+            <p className="legende texte-doux sans-marge" role="status">
+              {countText(total, listParams(filters).includeDisposed ?? false)}
+            </p>
+            {items.length > 0 && (
+              <ul className="liste-groupee" aria-label="Équipements">
+                {items.map((item) => (
+                  <li key={item.id}>
+                    {selecting ? (
+                      <label className="ep-ligne ligne-inventaire">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(item.code)}
+                          onChange={() => {
+                            toggle(item.code);
+                          }}
+                        />
+                        <Textes item={item} filters={filters} />
+                        <VerdictIcone item={item} />
+                      </label>
+                    ) : (
+                      <Link className="ep-ligne ligne-inventaire" to={`/fiche/${item.code}`}>
+                        <Textes item={item} filters={filters} />
+                        <VerdictIcone item={item} />
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {list.hasNextPage && (
+              <button
+                type="button"
+                className="ep-bouton ep-bouton--pleine corps-fort"
+                disabled={list.isFetchingNextPage}
+                onClick={() => void list.fetchNextPage()}
+              >
+                Afficher plus
+              </button>
+            )}
+          </>
+        )}
+      </main>
+
+      {canCreate && !selecting && (
+        <Link
+          className="bouton-flottant"
+          to={NOUVEL_EQUIPEMENT_HREF}
+          aria-label="Nouvel équipement"
+        >
+          <Plus className="ep-icone" />
+        </Link>
+      )}
+      {selecting ? (
+        <footer className="ecran__pied">
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+            disabled={chosen.length === 0}
+            onClick={inspect}
+          >
+            <ClipboardCheck className="ep-icone" />
+            {chosen.length > 0 ? `Contrôler ${String(chosen.length)}` : 'Contrôler'}
+          </button>
+        </footer>
+      ) : (
+        <BarreNavigation current="inventaire" />
+      )}
+      {sheetOpen && (
+        <FiltresInventaire
+          filters={filters}
+          onApply={(next) => {
+            setSheetOpen(false);
+            apply(next);
+          }}
+          onClose={() => {
+            setSheetOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}

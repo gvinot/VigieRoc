@@ -1,0 +1,294 @@
+// @vitest-environment jsdom
+/**
+ * TDB-01 · Accueil sur téléphone (P1), sur l'API simulée, d'après AccueilMobile et
+ * AccueilAlertesMobile : deux onglets, Indicateurs d'abord, les filtres Site et Catégorie communs
+ * aux deux, et chaque alerte qui ouvre l'inventaire déjà filtré. Chaque nombre affiché est celui de
+ * l'API.
+ */
+import { ROUTES, type DashboardSummary } from '@app/contracts';
+import { isoDate } from '@app/domain';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createQueryClient } from '../api/queries';
+import { createHandlers } from '../mock/handlers';
+import { MockStore } from '../mock/store';
+import { appRoutes } from '../routes';
+import { countText } from '../inventaire/filtres';
+import { alertLabel, formatCount } from './texte';
+
+const today = isoDate('2026-12-02');
+const store = new MockStore(today);
+const server = setupServer(...createHandlers(store));
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' });
+});
+beforeEach(() => {
+  store.reset(today);
+});
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+});
+afterAll(() => {
+  server.close();
+});
+
+function renderAt(path: string) {
+  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+/** Les espaces des nombres, normalisées comme le fait testing-library. */
+const plain = (text: string) => text.replace(/\s/g, ' ');
+
+const aplemont = () => store.dataset.sites.find((s) => s.name === 'Aplemont')?.id ?? '';
+
+/** La tuile qui porte ce libellé : le lien qui l'entoure. */
+async function tile(label: string): Promise<HTMLElement> {
+  const link = (await screen.findByText(label)).closest('a');
+  if (!link) throw new Error(`« ${label} » n'est pas dans un lien`);
+  return link;
+}
+
+/** Chaque tuile et le nombre de l'API qu'elle affiche. */
+const TILES: [string, (s: DashboardSummary) => number][] = [
+  ['Parc en service', (s) => s.inService],
+  ['Prêtables', (s) => s.loanable],
+  ['Empruntés', (s) => s.onLoan.total],
+  ['Réservés', (s) => s.reservedNext30Days],
+  ['Contrôles à venir', (s) => s.inspectionsSoon],
+  ['Anomalies ouvertes', (s) => s.openAnomalies],
+  ['Obsolescence', (s) => s.obsolescence.total],
+  ['Fiches à compléter', (s) => s.recordsIncomplete],
+];
+
+describe('Onglet Indicateurs', () => {
+  it('s’ouvre en premier, avec la rubrique Accueil dans la barre du bas', async () => {
+    renderAt('/accueil');
+    expect(await screen.findByRole('heading', { name: 'Accueil' })).toBeTruthy();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Indicateurs', 'Alertes']);
+    expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
+    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
+    expect(within(nav).getByRole('link', { name: 'Accueil' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+  });
+
+  it.each(TILES)('%s : le nombre de l’API', async (name, value) => {
+    renderAt('/accueil');
+    // Réservés n'est pas un lien (H29) : la tuile seule.
+    const box = (await screen.findByText(name)).closest<HTMLElement>('a, [role="group"]');
+    if (!box) throw new Error(`« ${name} » n'est pas une tuile`);
+    expect(
+      within(box).getByText(plain(formatCount(value(store.dashboardSummary({}))))),
+    ).toBeTruthy();
+  });
+
+  it('les sous-titres viennent aussi de l’API', async () => {
+    renderAt('/accueil');
+    const s = store.dashboardSummary({});
+    const park = await tile('Parc en service');
+    expect(park.textContent).toContain(plain(formatCount(s.inService)));
+    const legend = await screen.findAllByRole('link', { name: /utilisables$/ });
+    expect(legend.map((l) => plain(l.textContent))).toEqual([
+      `${plain(formatCount(s.usable))} utilisables`,
+      `${plain(formatCount(s.notUsable.total))} non utilisables`,
+    ]);
+    const loans = await tile('Empruntés');
+    expect(within(loans).getByText(`${String(s.onLoan.overdue)} en retard`)).toBeTruthy();
+    const anomalies = await tile('Anomalies ouvertes');
+    expect(within(anomalies).getByText('2 majeures, 1 mineure')).toBeTruthy();
+    const obsolescence = await tile('Obsolescence');
+    const { n1, n2, passed } = s.obsolescence;
+    expect(
+      within(obsolescence).getByText(
+        `N-1 : ${String(n1)} · N-2 : ${String(n2)} · dépassée : ${String(passed)}`,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('le filtre Site change les nombres et vaut aussi pour les alertes', async () => {
+    const user = userEvent.setup();
+    renderAt('/accueil');
+    await tile('Parc en service');
+    await user.selectOptions(screen.getByLabelText('Site'), 'Aplemont');
+    const scoped = store.dashboardSummary({ siteId: aplemont() });
+    const park = await tile('Parc en service');
+    expect(await within(park).findByText(plain(formatCount(scoped.inService)))).toBeTruthy();
+    expect(park.getAttribute('href')).toBe(`/inventaire?siteId=${aplemont()}`);
+
+    await user.click(screen.getByRole('tab', { name: 'Alertes' }));
+    expect(screen.getByLabelText<HTMLSelectElement>('Site').value).toBe(aplemont());
+    const expected = store.alerts({ siteId: aplemont() }).items;
+    const rows = await screen.findAllByRole('link', { name: /Critique|Haute|Moyenne|Basse/ });
+    expect(rows).toHaveLength(expected.length);
+  });
+
+  it('Contrôles à venir : l’horizon est le paramètre du club donné par l’API', async () => {
+    server.use(
+      http.get(`*${ROUTES.dashboardSummary}`, () =>
+        HttpResponse.json({ ...store.dashboardSummary({}), inspectionSoonDays: 45 }),
+      ),
+    );
+    renderAt('/accueil');
+    const soon = await tile('Contrôles à venir');
+    expect(within(soon).getByText('dans les 45 jours')).toBeTruthy();
+    expect(soon.textContent).not.toContain('30 jours');
+  });
+
+  it('le filtre Catégorie propose les catégories des types du parc', async () => {
+    renderAt('/accueil');
+    const names = [...new Set(store.equipmentTypes().map((t) => t.categoryName))];
+    await screen.findByRole('option', { name: names[0] ?? '' });
+    const select = screen.getByLabelText<HTMLSelectElement>('Catégorie');
+    expect([...select.options].map((o) => o.text)).toEqual(['Toutes', ...names]);
+  });
+});
+
+/**
+ * TDB-01 (phase B) : chaque indicateur ouvre la liste filtrée, et le nombre de la tuile est le
+ * total de cette liste. La tuile, ou l'entrée de légende, mène à l'inventaire au site et à la
+ * catégorie de l'accueil.
+ */
+const TILE_LINKS: [string, string][] = [
+  ['Parc en service', '/inventaire'],
+  ['utilisables', '/inventaire?verdictFilter=usable'],
+  ['non utilisables', '/inventaire?verdictFilter=not_usable'],
+  ['Prêtables', '/inventaire?verdictFilter=loanable'],
+  ['Empruntés', '/inventaire?availability=on_loan'],
+  ['Contrôles à venir', '/inventaire?alert=inspection_soon'],
+  ['Anomalies ouvertes', '/inventaire?alert=open_anomaly'],
+  ['Obsolescence', '/inventaire?alert=obsolescence_n1%2Cobsolescence_n2%2Cend_of_life_passed'],
+  ['Fiches à compléter', '/inventaire?alert=record_incomplete'],
+];
+
+/** Le nombre affiché par la tuile ou l'entrée de légende. */
+function shownNumber(link: HTMLElement): number {
+  const number = link.querySelector('.titre-ecran, .tuile-parc__nombre, strong')?.textContent;
+  return Number((number ?? '').replace(/\s/g, ''));
+}
+
+const baudriers = () => store.equipmentTypes().find((t) => t.name === 'Baudrier')?.categoryId ?? '';
+
+describe('Chaque tuile mène au bon filtre', () => {
+  it.each(TILE_LINKS)('%s → %s', async (label, href) => {
+    const user = userEvent.setup();
+    const router = renderAt('/accueil');
+    const link = await tile(label);
+    expect(link.getAttribute('href')).toBe(href);
+    await user.click(link);
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(href);
+  });
+
+  const scopes: [string, () => string][] = [
+    ['tout le parc', () => ''],
+    ['Aplemont, catégorie des baudriers', () => `?siteId=${aplemont()}&categoryId=${baudriers()}`],
+  ];
+  it.each<[string, string, () => string]>(
+    TILE_LINKS.flatMap(([label]) =>
+      scopes.map(([name, search]): [string, string, () => string] => [label, name, search]),
+    ),
+  )('%s, %s : le total de la liste est le nombre de la tuile', async (label, _scope, search) => {
+    const user = userEvent.setup();
+    const router = renderAt(`/accueil${search()}`);
+    const link = await tile(label);
+    // Attendre les nombres du site et de la catégorie choisis.
+    const scope = new URLSearchParams(search());
+    await within(document.querySelector('.tuile-parc') as HTMLElement).findByText(
+      plain(
+        formatCount(
+          store.dashboardSummary({
+            siteId: scope.get('siteId') ?? undefined,
+            categoryId: scope.get('categoryId') ?? undefined,
+          }).inService,
+        ),
+      ),
+    );
+    const shown = shownNumber(link);
+    await user.click(link);
+    expect(router.state.location.pathname).toBe('/inventaire');
+    expect(await screen.findByText(plain(countText(shown, false)))).toBeTruthy();
+  });
+
+  it('[HYPOTHÈSE H29] Réservés n’ouvre pas de liste : RM-27 réserve des quantités, pas des unités', async () => {
+    renderAt('/accueil');
+    const label = await screen.findByText('Réservés');
+    expect(label.closest('a')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Réservés' })).toBeTruthy();
+  });
+
+  it('les parts de la barre du parc mènent aux mêmes filtres que la légende, hors du clavier', async () => {
+    renderAt('/accueil');
+    await tile('Parc en service');
+    const parts = [...document.querySelectorAll<HTMLAnchorElement>('.tuile-parc .barre a')];
+    expect(parts.map((a) => a.getAttribute('href'))).toEqual([
+      '/inventaire?verdictFilter=usable',
+      '/inventaire?verdictFilter=not_usable',
+    ]);
+    expect(parts.every((a) => a.tabIndex === -1)).toBe(true);
+  });
+});
+
+describe('Onglet Alertes', () => {
+  it('chaque alerte : gravité, nombre et libellé, dans l’ordre de l’API', async () => {
+    const user = userEvent.setup();
+    renderAt('/accueil');
+    await user.click(await screen.findByRole('tab', { name: 'Alertes' }));
+    const expected = store.alerts({}).items;
+    const rows = await screen.findAllByRole('link', { name: /Critique|Haute|Moyenne|Basse/ });
+    expect(rows.map((r) => r.textContent)).toEqual(
+      expected.map(
+        (a) =>
+          `${{ critical: 'Critique', high: 'Haute', medium: 'Moyenne', low: 'Basse' }[a.severity]}${String(a.count)}${alertLabel(a.type, a.count)}`,
+      ),
+    );
+    // Sur téléphone, la condition ne s'affiche pas (maquettes, 03/12).
+    expect(document.querySelector('.ep-alerte__condition')).toBeNull();
+  });
+
+  it.each([
+    ['inspection_overdue', '/inventaire?alert=inspection_overdue'],
+    ['open_anomaly', '/inventaire?alert=open_anomaly'],
+    ['record_incomplete', '/inventaire?alert=record_incomplete'],
+  ] as const)('%s ouvre %s', async (type, href) => {
+    renderAt('/accueil?onglet=alertes');
+    const count = store.alerts({}).items.find((a) => a.type === type)?.count ?? 0;
+    const row = await screen.findByRole('link', {
+      name: new RegExp(`${String(count)}${alertLabel(type, count)}$`),
+    });
+    expect(row.getAttribute('href')).toBe(href);
+  });
+
+  it('P1 : l’alerte ouvre l’inventaire déjà filtré, avec le site choisi', async () => {
+    const user = userEvent.setup();
+    const router = renderAt(`/accueil?onglet=alertes&siteId=${aplemont()}`);
+    const count =
+      store.alerts({ siteId: aplemont() }).items.find((a) => a.type === 'inspection_overdue')
+        ?.count ?? 0;
+    await user.click(
+      await screen.findByRole('link', {
+        name: new RegExp(alertLabel('inspection_overdue', count)),
+      }),
+    );
+    expect(router.state.location.pathname).toBe('/inventaire');
+    expect(
+      await screen.findByRole('button', { name: 'Retirer le filtre Contrôle échu' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retirer le filtre Aplemont' })).toBeTruthy();
+    expect(
+      await screen.findByText(`${String(count)} équipement${count > 1 ? 's' : ''}, hors rebutés`),
+    ).toBeTruthy();
+  });
+});

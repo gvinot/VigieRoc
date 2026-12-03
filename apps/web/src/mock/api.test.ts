@@ -12,6 +12,7 @@ import {
   ScanResponseSchema,
   SiteListSchema,
   route,
+  type DashboardSummary,
 } from '@app/contracts';
 import { isoDate } from '@app/domain';
 import { setupServer } from 'msw/node';
@@ -283,12 +284,48 @@ describe('Inventaire (INV-01)', () => {
     ).toEqual([code]);
   });
 
-  it('refuse un filtre invalide', async () => {
-    expect(await failure(`${ROUTES.equipmentList}?verdict=peut-etre`)).toMatchObject({
-      status: 400,
-      body: { code: 'request.invalid' },
+  it.each([
+    ['loanable', (s: DashboardSummary) => s.loanable],
+    ['usable', (s: DashboardSummary) => s.usable],
+    ['not_usable', (s: DashboardSummary) => s.notUsable.total],
+  ] as const)(
+    '[HYPOTHÈSE H33] filtre Verdict %s : le total est le nombre de l’accueil',
+    async (verdictFilter, expected) => {
+      const page = await get(EquipmentPageSchema, ROUTES.equipmentList, {
+        verdictFilter,
+        limit: '1',
+      });
+      const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
+      expect(page.total).toBe(expected(s));
+    },
+  );
+
+  it('plusieurs alertes : l’équipement en porte au moins une (Obsolescence de l’accueil)', async () => {
+    const page = await get(EquipmentPageSchema, ROUTES.equipmentList, {
+      alert: 'obsolescence_n1,obsolescence_n2,end_of_life_passed',
+      limit: '200',
     });
+    const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
+    expect(page.total).toBe(s.obsolescence.total);
+    expect(page.total).toBeGreaterThan(s.obsolescence.n1);
+    expect(
+      page.items.every((i) =>
+        i.alerts.some((a) =>
+          ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'].includes(a),
+        ),
+      ),
+    ).toBe(true);
   });
+
+  it.each([['verdict=peut-etre'], ['alert=obsolescence_n1,peut-etre']])(
+    'refuse un filtre invalide : %s',
+    async (search) => {
+      expect(await failure(`${ROUTES.equipmentList}?${search}`)).toMatchObject({
+        status: 400,
+        body: { code: 'request.invalid' },
+      });
+    },
+  );
 });
 
 describe('Tableau de bord (TDB-01, P1)', () => {
@@ -310,6 +347,31 @@ describe('Tableau de bord (TDB-01, P1)', () => {
     expect(s.missing).toBe(1);
     expect(s.onLoan.overdue).toBeGreaterThanOrEqual(1);
     expect(s.onLoan.long).toBe(1);
+  });
+
+  it('l’API donne les totaux que l’accueil affiche : l’écran n’en calcule aucun', async () => {
+    const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
+    const { n1, n2, passed, total } = s.obsolescence;
+    expect(total).toBe(n1 + n2 + passed);
+    const { critical, major, minor } = s.openAnomaliesBySeverity;
+    expect(critical + major + minor).toBe(s.openAnomalies);
+  });
+
+  it.each([
+    ['critical', 0],
+    ['major', 2],
+    ['minor', 1],
+  ] as const)(
+    'anomalies ouvertes de gravité %s : %i (phase B, ventilées par gravité)',
+    async (severity, n) => {
+      const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
+      expect(s.openAnomaliesBySeverity[severity]).toBe(n);
+    },
+  );
+
+  it('l’horizon des contrôles à venir est le paramètre du club (PAR-09)', async () => {
+    const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
+    expect(s.inspectionSoonDays).toBe(store.dataset.settings.inspectionSoonDays);
   });
 
   it('la valeur du parc n’apparaît qu’avec finance.read', async () => {

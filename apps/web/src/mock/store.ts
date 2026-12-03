@@ -68,6 +68,7 @@ import {
   inspectionResult,
   isQualifiedOn,
   loanAlerts,
+  matchesVerdictFilter,
   nextInspectionDue,
   normalizeTypedCode,
   participationFiscalYear,
@@ -79,6 +80,7 @@ import {
   type AccessMode,
   type AlertSettings,
   type AlertType,
+  type AnomalySeverity,
   type EndOfLife,
   type EquipmentState,
   type EventType,
@@ -646,7 +648,12 @@ export class MockStore {
       })
       .map((eq) => this.summaryOf(eq))
       .filter((s) => !query.verdict || s.verdict.title === query.verdict)
-      .filter((s) => !query.alert || s.alerts.includes(query.alert))
+      .filter(
+        (s) =>
+          !query.verdictFilter ||
+          matchesVerdictFilter(s.verdict, s.availability, query.verdictFilter),
+      )
+      .filter((s) => !query.alert || query.alert.some((a) => s.alerts.includes(a)))
       .sort((a, b) => (a.code < b.code ? -1 : 1));
 
     const start = query.cursor ? Number(query.cursor) : 0;
@@ -759,6 +766,15 @@ export class MockStore {
     const scopedIds = new Set(
       rows.flatMap((eq) => [eq.id, ...this.componentsOf(eq).map((c) => c.id)]),
     );
+    const open = this.data.anomalies.filter(
+      (a) => a.status === 'open' && scopedIds.has(a.equipmentId),
+    );
+    const ofSeverity = (s: AnomalySeverity) => open.filter((a) => a.severity === s).length;
+    const obsolescence = {
+      n1: count((v) => v.alerts.includes('obsolescence_n1')),
+      n2: count((v) => v.alerts.includes('obsolescence_n2')),
+      passed: count((v) => v.alerts.includes('end_of_life_passed')),
+    };
 
     return {
       asOf: this.today,
@@ -790,15 +806,18 @@ export class MockStore {
       },
       reservedNext30Days: reservedQuantity(this.today, addDays(this.today, 30)),
       inspectionsSoon: count((v) => v.alerts.includes('inspection_soon')),
+      inspectionSoonDays: this.alertSettings.inspectionSoonDays,
       obsolescence: {
-        n1: count((v) => v.alerts.includes('obsolescence_n1')),
-        n2: count((v) => v.alerts.includes('obsolescence_n2')),
-        passed: count((v) => v.alerts.includes('end_of_life_passed')),
+        ...obsolescence,
+        total: obsolescence.n1 + obsolescence.n2 + obsolescence.passed,
       },
       missing: count((v) => v.eq.availability === 'missing'),
-      openAnomalies: this.data.anomalies.filter(
-        (a) => a.status === 'open' && scopedIds.has(a.equipmentId),
-      ).length,
+      openAnomalies: open.length,
+      openAnomaliesBySeverity: {
+        critical: ofSeverity('critical'),
+        major: ofSeverity('major'),
+        minor: ofSeverity('minor'),
+      },
       recordsIncomplete: count((v) => v.alerts.includes('record_incomplete')),
       ...(this.can('finance.read') && value > 0 ? { purchaseValueCents: value } : {}),
     };

@@ -50,12 +50,15 @@ export function ControleEnregistre({
   result,
   remaining,
   onNext,
+  queueLabel,
   onQueue,
 }: {
   result: InspectionRecorded;
   /** Les contrôles qui restent dans la file ; inconnu tant qu'elle n'est pas relue. */
   remaining: number | undefined;
   onNext: (() => void) | undefined;
+  /** « Retour à la file », ou à l'inventaire pour une série lancée depuis sa sélection. */
+  queueLabel: string;
   onQueue: () => void;
 }) {
   const anomalyId = useId();
@@ -100,7 +103,7 @@ export function ControleEnregistre({
           </button>
         )}
         <button type="button" className="ep-bouton ep-bouton--pleine corps-fort" onClick={onQueue}>
-          Retour à la file
+          {queueLabel}
         </button>
       </footer>
     </>

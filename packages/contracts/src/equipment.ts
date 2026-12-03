@@ -11,6 +11,7 @@ import {
   LOAN_MODES,
   PHYSICAL_CONDITIONS,
   SAFETY_STATUSES,
+  VERDICT_FILTERS,
   VERDICT_TITLES,
 } from '@app/domain';
 import { z } from 'zod';
@@ -59,7 +60,18 @@ export const EquipmentListQuerySchema = PageQuerySchema.extend({
   safetyStatus: z.enum(SAFETY_STATUSES).optional(),
   availability: z.enum(AVAILABILITIES).optional(),
   verdict: z.enum(VERDICT_TITLES).optional(),
-  alert: AlertTypeSchema.optional(),
+  /** [HYPOTHÈSE H33] Prêtable, Utilisable ou Non utilisable, par les réponses d'evaluateVerdict. */
+  verdictFilter: z.enum(VERDICT_FILTERS).optional(),
+  /**
+   * Une ou plusieurs alertes, séparées par des virgules : l'équipement en porte au moins une. Le
+   * groupe Échéances de l'inventaire en coche plusieurs, et la tuile Obsolescence de l'accueil ouvre
+   * N-1, N-2 et date limite dépassée ensemble (TDB-01).
+   */
+  alert: z
+    .string()
+    .transform((v) => v.split(','))
+    .pipe(z.array(AlertTypeSchema).min(1))
+    .optional(),
   includeDisposed: QueryBooleanSchema,
 });
 export type EquipmentListQuery = z.infer<typeof EquipmentListQuerySchema>;

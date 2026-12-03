@@ -34,11 +34,16 @@ export const DashboardSummarySchema = z.object({
   onLoan: z.object({ total: Count, overdue: Count, long: Count }),
   /** Quantités réservées sur les 30 prochains jours. */
   reservedNext30Days: Count,
-  /** Échéance dans les 30 jours ; les échus sont comptés dans notUsable. */
+  /** Échéance dans l'horizon du club ; les échus sont comptés dans notUsable. */
   inspectionsSoon: Count,
-  obsolescence: z.object({ n1: Count, n2: Count, passed: Count }),
+  /** L'horizon de « Contrôles à venir », en jours : paramètre du club (30 par défaut, PAR-09). */
+  inspectionSoonDays: z.number().int().positive(),
+  /** Le total est celui de l'API : l'écran n'additionne rien (TDB-01). */
+  obsolescence: z.object({ n1: Count, n2: Count, passed: Count, total: Count }),
   missing: Count,
   openAnomalies: Count,
+  /** Phase B, section 5 : les anomalies ouvertes, ventilées par gravité (Q39). */
+  openAnomaliesBySeverity: z.object({ critical: Count, major: Count, minor: Count }),
   recordsIncomplete: Count,
   /** Valeur d'achat du parc : visible avec finance.read seulement. */
   purchaseValueCents: CentsSchema.optional(),
