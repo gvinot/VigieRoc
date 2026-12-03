@@ -1,0 +1,440 @@
+// @vitest-environment jsdom
+/**
+ * P8 · Décider après une anomalie, sur l'API simulée : la file des anomalies (OPS-11), la décision
+ * (OPS-09) et ses quatre suites, la validation d'un rebut par l'administrateur, les droits, la
+ * confirmation avant de quitter une saisie et l'envoi répété. Le verdict affiché vient de l'API.
+ */
+import { IDEMPOTENCY_KEY_HEADER, ROUTES } from '@app/contracts';
+import { isoDate } from '@app/domain';
+import type { InspectionRow } from '@app/fixtures';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClient } from '../api/queries';
+import { createHandlers } from '../mock/handlers';
+import { MockStore } from '../mock/store';
+import { appRoutes } from '../routes';
+
+const today = isoDate('2026-12-02');
+const now = new Date('2026-12-02T17:10:00.000Z');
+const store = new MockStore(today, () => now);
+const server = setupServer(...createHandlers(store));
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' });
+  vi.useFakeTimers({ toFake: ['Date'], now });
+  Element.prototype.scrollIntoView = () => undefined;
+});
+beforeEach(() => {
+  store.reset(today);
+});
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+  server.events.removeAllListeners();
+});
+afterAll(() => {
+  vi.useRealTimers();
+  server.close();
+});
+
+/** V8 : le mousqueton MOU-00064 de la dégaine DEG-00063, immobilisé (anomalie majeure). */
+const V8_SET = 'DEG-00063';
+const V8_BOLT = 'MOU-00064';
+/** S5 : la dégaine immobilisée par un contrôle non conforme. */
+const S5_SET = 'DEG-00059';
+/** Anomalie mineure, sans immobilisation : étiquette presque illisible. */
+const MINOR = 'BAU-00019';
+/** S12 : le casque fêlé, rebut proposé par C. Martin. */
+const S12 = 'CAS-00024';
+/** Les deux mousquetons libres en réserve à Aplemont. */
+const FREE = 'MOU-00253';
+
+function equipment(code: string) {
+  const eq = store.dataset.equipment.find((e) => e.internalCode === code);
+  if (!eq) throw new Error(code);
+  return eq;
+}
+function anomalyOf(code: string) {
+  const eq = equipment(code);
+  const a = store.dataset.anomalies.find((x) => x.equipmentId === eq.id && x.status === 'open');
+  if (!a) throw new Error(`${code} sans anomalie ouverte`);
+  return a;
+}
+function disposalOf(code: string) {
+  const d = store.dataset.disposals.find((x) => x.equipmentId === equipment(code).id);
+  if (!d) throw new Error(`${code} sans rebut`);
+  return d;
+}
+function asUser(displayName: string) {
+  const user = store.dataset.users.find((u) => u.displayName === displayName);
+  if (!user) throw new Error(displayName);
+  store.setUser(user.id);
+}
+
+function renderAt(entries: readonly string[]) {
+  const router = createMemoryRouter(appRoutes, {
+    initialEntries: [...entries],
+    initialIndex: entries.length - 1,
+  });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const nav = () => screen.queryByRole('navigation', { name: 'Navigation principale' });
+const decisionPath = (code: string, step = '') =>
+  `/anomalies/${anomalyOf(code).id}${step ? `/${step}` : ''}`;
+
+/** Le contrôle lié à l'anomalie : « Conforme » partout, sauf le premier point si demandé. */
+async function inspect(user: UserEvent, nonCompliant = false) {
+  await screen.findByText(/Étape 1 sur 2/);
+  const groups = screen.getAllByRole('group').filter((g) => within(g).queryByText('Conforme'));
+  for (const [i, group] of groups.entries()) {
+    const choice = nonCompliant && i === 0 ? 'Non conforme' : 'Conforme';
+    await user.click(within(group).getByRole('button', { name: choice }));
+  }
+  await user.click(screen.getByRole('button', { name: 'Continuer' }));
+  await screen.findByText('Étape 2 sur 2 · État et résultat');
+  await user.click(screen.getByRole('button', { name: 'Bon' }));
+  // H43 : lié à l'anomalie, le contrôle n'en ouvre pas d'autre ; pas de gravité à choisir.
+  expect(screen.queryByText("Gravité de l'anomalie")).toBeNull();
+  await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
+}
+
+// --- La file (OPS-11) ------------------------------------------------------------------------
+
+describe('OPS-11 : la file des anomalies', () => {
+  it('les plus graves d’abord, avec la gravité en toutes lettres et l’ensemble d’un composant', async () => {
+    renderAt(['/operations/anomalies']);
+    const list = await screen.findByRole('list', { name: /Les plus graves/ });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.map((r) => r.textContent.slice(0, 9))).toEqual([S5_SET, V8_BOLT, MINOR]);
+    expect(rows[1]?.textContent).toContain('Majeure');
+    expect(rows[1]?.textContent).toContain('immobilisé · dans DEG-00063');
+    expect(rows[2]?.textContent).toContain('Mineure');
+    expect(rows[2]?.textContent).toContain('reste utilisable');
+    expect(nav()).not.toBeNull();
+  });
+
+  it.each([
+    ['A. Roux', ['Contrôles à faire', 'Anomalies']],
+    // RM-06 : la file des rebuts n'est que pour l'administrateur (H48).
+    ['A. Leroy', ['Contrôles à faire', 'Anomalies', 'Rebuts à valider']],
+  ])('%s : les files %o', async (name, files) => {
+    asUser(name);
+    renderAt(['/operations/anomalies']);
+    const group = await screen.findByRole('group', { name: 'Files de travail' });
+    await within(group).findByText('Anomalies');
+    const labels = within(group)
+      .getAllByRole('button')
+      .map((b) => b.firstChild?.textContent);
+    expect(labels).toEqual(files);
+  });
+
+  it('A. Leroy : la file des rebuts ouvre la validation', async () => {
+    asUser('A. Leroy');
+    const user = userEvent.setup();
+    renderAt(['/operations/anomalies']);
+    await user.click(await screen.findByRole('button', { name: /Rebuts à valider/ }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(S12) }));
+    expect(await screen.findByText('Le rebut est définitif')).toBeTruthy();
+  });
+
+  it('un lecteur voit la file, sans pouvoir ouvrir une anomalie', async () => {
+    asUser('J. Durand');
+    renderAt(['/operations/anomalies']);
+    await screen.findByText('Étiquette presque illisible');
+    expect(screen.queryByRole('button', { name: /Étiquette/ })).toBeNull();
+  });
+});
+
+// --- La décision (OPS-09) -------------------------------------------------------------------
+
+describe('OPS-09 : chaque décision n’apparaît qu’avec sa permission', () => {
+  it.each([
+    ['A. Roux', MINOR, ['Remettre en service', 'Envoyer en maintenance', 'Proposer le rebut']],
+    [
+      'A. Roux',
+      V8_BOLT,
+      ['Remettre en service', 'Remplacer un composant', 'Envoyer en maintenance'],
+    ],
+    // H45 : sans habilitation EPI, seul le rebut se propose.
+    ['B. Morel', MINOR, ['Proposer le rebut']],
+    ['J. Durand', MINOR, []],
+  ])('%s, %s : %o', async (name, code, labels) => {
+    asUser(name);
+    renderAt([decisionPath(code)]);
+    await screen.findByText(anomalyOf(code).description);
+    const radios = screen.queryAllByRole('radio');
+    expect(
+      radios.map((r) => r.closest('label')?.querySelector('.corps-fort')?.textContent),
+    ).toEqual(labels);
+    if (labels.length === 0) {
+      expect(screen.getByText(/Votre profil ne permet pas de décider/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Continuer' })).toBeNull();
+    }
+    expect(nav()).toBeNull();
+  });
+
+  it('Continuer sans choix : la suite est demandée', async () => {
+    const user = userEvent.setup();
+    renderAt([decisionPath(MINOR)]);
+    await user.click(await screen.findByRole('button', { name: 'Continuer' }));
+    expect(screen.getByRole('alert').textContent).toBe('Choisissez la suite à donner.');
+  });
+
+  it('« Traiter l’anomalie » depuis la fiche ouvre la décision', async () => {
+    renderAt([`/equipement/${MINOR}/anomalie`]);
+    expect(await screen.findByText('Étiquette presque illisible')).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: `Que faire de ${MINOR} ?` })).toBeTruthy();
+  });
+});
+
+// --- Remettre en service (RM-05) ------------------------------------------------------------
+
+describe('Remettre en service : la grille de P7, puis le motif', () => {
+  it('V8, contrôle conforme : la dégaine est remise en service', async () => {
+    const user = userEvent.setup();
+    renderAt(['/operations/anomalies', decisionPath(V8_BOLT)]);
+    await user.click(await screen.findByRole('radio', { name: /Remettre en service/ }));
+    await user.click(screen.getByRole('button', { name: 'Continuer' }));
+    expect(await screen.findByText('Contrôle conforme requis')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remettre en service' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: `Faire le contrôle de ${V8_SET}` }));
+    await inspect(user);
+
+    // Retour à la remise en service : le contrôle vient de l'API.
+    expect(await screen.findByText('Contrôle conforme')).toBeTruthy();
+    expect(screen.getByText(/A\. Roux · 02\/12\/2026 à/)).toBeTruthy();
+    expect(equipment(V8_BOLT).safetyStatus).toBe('immobilized');
+    expect(nav()).toBeNull();
+
+    // RM-04 : le motif est obligatoire.
+    await user.click(screen.getByRole('button', { name: 'Remettre en service' }));
+    expect(screen.getByText('Saisissez le motif de la remise en service.')).toBeTruthy();
+    await user.type(
+      screen.getByLabelText('Motif de la remise en service (obligatoire)'),
+      'Doigt changé, contrôle conforme.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Remettre en service' }));
+    expect(await screen.findByText(`${V8_SET} est remis en service`)).toBeTruthy();
+    expect(equipment(V8_BOLT).safetyStatus).toBe('authorized');
+    expect(anomalyOfId(V8_BOLT)?.status).toBe('decided');
+    // Le verdict est celui de l'API.
+    expect(screen.getByRole('region', { name: 'Verdict' })).toBeTruthy();
+  });
+
+  it('contrôle non conforme : l’anomalie reste ouverte, la remise n’est pas proposée', async () => {
+    const user = userEvent.setup();
+    renderAt(['/operations/anomalies', decisionPath(V8_BOLT), decisionPath(V8_BOLT, 'remise')]);
+    await user.click(await screen.findByRole('button', { name: `Faire le contrôle de ${V8_SET}` }));
+    await inspect(user, true);
+    // De retour sur la remise en service, avec le dernier contrôle que l'API a enregistré.
+    expect(
+      await screen.findByRole('button', { name: `Refaire le contrôle de ${V8_SET}` }),
+    ).toBeTruthy();
+    expect(screen.getByText('Contrôle non conforme')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remettre en service' })).toBeNull();
+    expect(anomalyOf(V8_BOLT).status).toBe('open');
+  });
+});
+
+/** Un contrôle conforme lié à l'anomalie, comme si la grille venait d'être enregistrée (H43). */
+function linkCompliantInspection(code: string) {
+  const model = store.dataset.inspections.find((i) => i.result === 'compliant');
+  if (!model) throw new Error('aucun contrôle conforme');
+  (store.dataset.inspections as InspectionRow[]).push({
+    ...model,
+    id: '01938bbb-0000-7000-8000-000000000001',
+    equipmentId: equipment(code).id,
+    anomalyId: anomalyOf(code).id,
+  });
+}
+
+/** L'anomalie d'un équipement, ouverte ou décidée. */
+function anomalyOfId(code: string) {
+  return store.dataset.anomalies.find((a) => a.equipmentId === equipment(code).id);
+}
+
+// --- Remplacer un composant (RM-15) ---------------------------------------------------------
+
+describe('Remplacer un composant : V8', () => {
+  it('MOU-00064 rebuté, remplacé par un mousqueton libre', async () => {
+    const user = userEvent.setup();
+    renderAt([decisionPath(V8_BOLT, 'composant')]);
+    const removed = await screen.findByRole('radiogroup', { name: 'Composant à remplacer' });
+    // Le composant en cause est choisi d'avance.
+    expect(within(removed).getByRole('radio', { name: new RegExp(V8_BOLT) })).toHaveProperty(
+      'checked',
+      true,
+    );
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le remplacement' }));
+    expect(screen.getByText('Choisissez le nouveau composant.')).toBeTruthy();
+    expect(screen.getByText(`Choisissez ce que devient ${V8_BOLT}.`)).toBeTruthy();
+
+    await user.click(screen.getByRole('radio', { name: new RegExp(FREE) }));
+    await user.click(screen.getByRole('button', { name: 'Rebuté' }));
+    expect(screen.getByText('Un administrateur devra valider le rebut.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le remplacement' }));
+    expect(await screen.findByText(`${V8_BOLT} remplacé par ${FREE}`)).toBeTruthy();
+    expect(equipment(FREE).parentEquipmentId).toBe(equipment(V8_SET).id);
+    expect(disposalOf(V8_BOLT).status).toBe('proposed');
+  });
+});
+
+// --- Maintenance et rebut (section 4, RM-06) -------------------------------------------------
+
+describe('Envoyer en maintenance, proposer le rebut : un motif obligatoire', () => {
+  it.each([
+    [
+      'maintenance',
+      S5_SET,
+      'maintenance',
+      "Motif de l'envoi (obligatoire)",
+      `Envoyer ${S5_SET} en maintenance`,
+      `${S5_SET} part en maintenance`,
+    ],
+    [
+      'rebut',
+      MINOR,
+      'rebut',
+      'Motif du rebut (obligatoire)',
+      `Proposer le rebut de ${MINOR}`,
+      `Rebut de ${MINOR} proposé`,
+    ],
+  ])('%s', async (_label, code, step, field, button, done) => {
+    const user = userEvent.setup();
+    renderAt([decisionPath(code, step)]);
+    await user.click(await screen.findByRole('button', { name: button }));
+    expect(screen.getByRole('textbox', { name: field }).getAttribute('aria-invalid')).toBe('true');
+    await user.type(screen.getByRole('textbox', { name: field }), 'Usure avancée.');
+    await user.click(screen.getByRole('button', { name: button }));
+    expect(await screen.findByText(done)).toBeTruthy();
+    expect(anomalyOfId(code)?.status).toBe('decided');
+  });
+
+  it('proposer le rebut montre le verdict de l’API', async () => {
+    renderAt([decisionPath(MINOR, 'rebut')]);
+    const verdict = await screen.findByRole('region', { name: 'Verdict' });
+    expect(verdict.textContent).toContain('Prêtable');
+  });
+
+  it.each([['maintenance'], ['rebut'], ['remise']])(
+    '%s : quitter avec un motif saisi demande confirmation, geste retour compris',
+    async (step) => {
+      const user = userEvent.setup();
+      const code = step === 'remise' ? MINOR : S5_SET;
+      if (step === 'remise') linkCompliantInspection(code);
+      const router = renderAt([decisionPath(code), decisionPath(code, step)]);
+      const field = await screen.findByRole('textbox', { name: /Motif/ });
+      await user.type(field, 'En cours');
+      await user.click(screen.getByRole('button', { name: 'Retour' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Quitter la saisie ?' });
+      await user.click(within(dialog).getByRole('button', { name: 'Continuer la saisie' }));
+      expect(screen.getByRole('textbox', { name: /Motif/ })).toHaveProperty('value', 'En cours');
+      await act(async () => {
+        await router.navigate(-1);
+      });
+      await screen.findByRole('dialog', { name: 'Quitter la saisie ?' });
+      await user.click(screen.getByRole('button', { name: 'Quitter sans enregistrer' }));
+      expect(await screen.findByRole('radiogroup', { name: /Que faire de/ })).toBeTruthy();
+    },
+  );
+});
+
+// --- L'administrateur (RM-06) ---------------------------------------------------------------
+
+describe('Valider un rebut : l’administrateur', () => {
+  const path = () => `/rebuts/${disposalOf(S12).id}`;
+
+  it('la proposition, son motif et son anomalie (maquette RebutValidation)', async () => {
+    asUser('A. Leroy');
+    renderAt([path()]);
+    expect(await screen.findByText('C. Martin, le 18/11/2026')).toBeTruthy();
+    expect(screen.getByText('Coque fêlée : casque non réparable')).toBeTruthy();
+    expect(screen.getByText(/^Critique, signalée le/)).toBeTruthy();
+    expect(screen.getByText('A. Leroy, vous')).toBeTruthy();
+  });
+
+  it.each([
+    ['valider', 'Valider le rebut de CAS-00024', undefined, 'Rebut validé', 'approved', 'disposed'],
+    [
+      'refuser',
+      "Refuser et rouvrir l'anomalie",
+      'Coque à changer : réparable.',
+      "Rebut refusé, l'anomalie est rouverte",
+      'refused',
+      'immobilized',
+    ],
+  ] as const)('%s', async (_label, button, reason, done, status, safety) => {
+    asUser('A. Leroy');
+    const user = userEvent.setup();
+    renderAt([path()]);
+    await user.click(await screen.findByRole('button', { name: button }));
+    if (reason) {
+      const sheet = await screen.findByRole('dialog', { name: 'Refuser le rebut' });
+      await user.type(within(sheet).getByRole('textbox'), reason);
+      await user.click(within(sheet).getByRole('button', { name: 'Refuser le rebut' }));
+    }
+    expect(await screen.findByText(done)).toBeTruthy();
+    expect(disposalOf(S12).status).toBe(status);
+    expect(equipment(S12).safetyStatus).toBe(safety);
+    if (status === 'refused') expect(anomalyOfId(S12)?.status).toBe('open');
+  });
+
+  it('annuler un rebut validé, avec un motif : le statut d’avant revient', async () => {
+    asUser('A. Leroy');
+    store.approveDisposal(disposalOf(S12).id, { decision: 'approve' }, crypto.randomUUID());
+    const user = userEvent.setup();
+    renderAt([path()]);
+    await user.click(await screen.findByRole('button', { name: 'Annuler le rebut' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Annuler le rebut' });
+    await user.click(within(sheet).getByRole('button', { name: 'Annuler le rebut' }));
+    expect(within(sheet).getByText('Saisissez le motif.')).toBeTruthy();
+    await user.type(within(sheet).getByRole('textbox'), 'Rebuté par erreur.');
+    await user.click(within(sheet).getByRole('button', { name: 'Annuler le rebut' }));
+    expect(await screen.findByText('Rebut annulé')).toBeTruthy();
+    expect(equipment(S12).safetyStatus).toBe('immobilized');
+  });
+
+  it('A. Roux, éditeur : la validation n’est pas proposée', async () => {
+    renderAt([path()]);
+    expect(await screen.findByText('Seul un administrateur valide un rebut.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Valider le rebut/ })).toBeNull();
+  });
+});
+
+// --- Envoi répété -----------------------------------------------------------------------------
+
+describe('Envoi répété : la même clé, une seule décision', () => {
+  it('après un échec réseau, le nouvel envoi garde sa clé', async () => {
+    const keys: (string | null)[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'POST') keys.push(request.headers.get(IDEMPOTENCY_KEY_HEADER));
+    });
+    server.use(http.post(`*${ROUTES.anomalyDecision}`, () => HttpResponse.error(), { once: true }));
+    const user = userEvent.setup();
+    renderAt([decisionPath(S5_SET, 'maintenance')]);
+    await user.type(await screen.findByRole('textbox', { name: /Motif/ }), 'Expertise.');
+    const send = screen.getByRole('button', { name: `Envoyer ${S5_SET} en maintenance` });
+    await user.click(send);
+    expect(await screen.findByText(/n'a pas pu être envoyée/)).toBeTruthy();
+    await user.click(send);
+    expect(await screen.findByText(`${S5_SET} part en maintenance`)).toBeTruthy();
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
+    expect(
+      store.dataset.events.filter(
+        (e) => e.eventType === 'sent_to_maintenance' && e.equipmentId === equipment(S5_SET).id,
+      ),
+    ).toHaveLength(1);
+  });
+});

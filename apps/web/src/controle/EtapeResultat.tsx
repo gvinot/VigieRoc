@@ -60,6 +60,7 @@ export function EtapeResultat({
   failure,
   pending,
   onSubmit,
+  forAnomaly = false,
 }: {
   code: string;
   modelName: string;
@@ -76,6 +77,11 @@ export function EtapeResultat({
   failure: string | undefined;
   pending: boolean;
   onSubmit: () => void;
+  /**
+   * Le contrôle d'une remise en service, lié à l'anomalie (P8, [HYPOTHÈSE H43]) : il n'ouvre pas
+   * d'autre anomalie, donc pas de gravité à choisir.
+   */
+  forAnomaly?: boolean;
 }) {
   const ids = {
     condition: useId(),
@@ -167,36 +173,42 @@ export function EtapeResultat({
                 {`${nonCompliantSentence(preview.nonCompliant)} ${immobilizedSentence(code, SAFETY_STATUS_LABELS[preview.safetyStatusAfter], preview.nonCompliant)}`}
               </p>
             </div>
-            <div className={`ep-champ${errors.severity ? ' ep-champ--erreur' : ''}`}>
-              <p id={ids.severity} className="ep-champ__libelle legende sans-marge">
-                Gravité de l&apos;anomalie
+            {forAnomaly ? (
+              <p className="corps sans-marge">
+                L&apos;anomalie reste ouverte : la remise en service sera refusée.
               </p>
-              <div
-                className="ep-selecteur"
-                role="group"
-                aria-labelledby={ids.severity}
-                aria-describedby={ids.severityHelp}
-              >
-                {SEVERITIES.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    aria-pressed={severity === s}
-                    onClick={() => {
-                      onSeverity(s);
-                    }}
-                  >
-                    {SEVERITY_LABELS[s]}
-                  </button>
-                ))}
+            ) : (
+              <div className={`ep-champ${errors.severity ? ' ep-champ--erreur' : ''}`}>
+                <p id={ids.severity} className="ep-champ__libelle legende sans-marge">
+                  Gravité de l&apos;anomalie
+                </p>
+                <div
+                  className="ep-selecteur"
+                  role="group"
+                  aria-labelledby={ids.severity}
+                  aria-describedby={ids.severityHelp}
+                >
+                  {SEVERITIES.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      aria-pressed={severity === s}
+                      onClick={() => {
+                        onSeverity(s);
+                      }}
+                    >
+                      {SEVERITY_LABELS[s]}
+                    </button>
+                  ))}
+                </div>
+                <p id={ids.severityHelp} className="ep-champ__aide legende sans-marge">
+                  {errors.severity ??
+                    (severity
+                      ? `${SEVERITY_LABELS[severity]}${COLON} ${SEVERITY_HELP[severity]}`
+                      : `Majeure ou critique${COLON} à choisir.`)}
+                </p>
               </div>
-              <p id={ids.severityHelp} className="ep-champ__aide legende sans-marge">
-                {errors.severity ??
-                  (severity
-                    ? `${SEVERITY_LABELS[severity]}${COLON} ${SEVERITY_HELP[severity]}`
-                    : `Majeure ou critique${COLON} à choisir.`)}
-              </p>
-            </div>
+            )}
           </>
         ) : (
           <>
@@ -257,7 +269,7 @@ export function EtapeResultat({
           disabled={pending || preview === undefined}
           onClick={onSubmit}
         >
-          {nonCompliant ? 'Enregistrer et immobiliser' : 'Enregistrer le contrôle'}
+          {nonCompliant && !forAnomaly ? 'Enregistrer et immobiliser' : 'Enregistrer le contrôle'}
         </button>
       </footer>
     </>

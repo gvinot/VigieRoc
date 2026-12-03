@@ -1,5 +1,11 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AVenir } from './AVenir';
+import { AnomalieDepuisFiche, AnomalieScreen } from './anomalie/AnomalieScreen';
+import { ComposantScreen } from './anomalie/ComposantScreen';
+import { FileAnomalies, FileRebuts } from './anomalie/FileAnomalies';
+import { MaintenanceScreen, RebutScreen } from './anomalie/MotifScreens';
+import { RebutValidation } from './anomalie/RebutValidation';
+import { RemiseScreen } from './anomalie/RemiseScreen';
 import { AccueilScreen } from './accueil/AccueilScreen';
 import { ControleScreen } from './controle/ControleScreen';
 import { FileControles } from './controle/FileControles';
@@ -43,6 +49,15 @@ export function App() {
       <Route path="/operations" element={<FileControles />} />
       <Route path="/controle" element={<ScanControle />} />
       <Route path="/equipement/:code/controle" element={<Controle />} />
+      <Route path="/operations/anomalies" element={<FileAnomalies />} />
+      <Route path="/operations/rebuts" element={<FileRebuts />} />
+      <Route path="/anomalies/:id" element={<AnomalieScreen />} />
+      <Route path="/anomalies/:id/remise" element={<RemiseScreen />} />
+      <Route path="/anomalies/:id/composant" element={<ComposantScreen />} />
+      <Route path="/anomalies/:id/maintenance" element={<MaintenanceScreen />} />
+      <Route path="/anomalies/:id/rebut" element={<RebutScreen />} />
+      <Route path="/equipement/:code/anomalie" element={<AnomalieDepuisFiche />} />
+      <Route path="/rebuts/:id" element={<RebutValidation />} />
       <Route path="*" element={<AVenir />} />
     </Routes>
   );

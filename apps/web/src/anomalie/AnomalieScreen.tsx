@@ -1,0 +1,147 @@
+import type { AnomalyDecision } from '@app/domain';
+import { useQuery } from '@tanstack/react-query';
+import { useId, useState } from 'react';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { anomalyQuery, useMe, useScan } from '../api/queries';
+import { EnTete } from '../ui/EnTete';
+import { Arret, Attente, CarteAnomalie, TitreEquipement } from './commun';
+import { FILE_ANOMALIES_HREF, anomalieHref, decidedLine, decisionChoices } from './texte';
+
+/**
+ * OPS-09 · Traiter une anomalie : choisir la suite (P8, étape 2), d'après la maquette
+ * AnomalieDecision. Chaque décision n'apparaît qu'avec sa permission ; une suite sans objet est
+ * expliquée en une ligne (design system, Choix). La photo n'est pas encore construite.
+ */
+export function AnomalieScreen() {
+  const { id = '' } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const anomaly = useQuery(anomalyQuery(id));
+  const me = useMe().data;
+  const [choice, setChoice] = useState<AnomalyDecision>();
+  const [error, setError] = useState<string>();
+  const questionId = useId();
+  const errorId = useId();
+
+  const back = () => {
+    if (location.key === 'default') void navigate(FILE_ANOMALIES_HREF);
+    else void navigate(-1);
+  };
+  const header = <EnTete title="Anomalie" onBack={back} />;
+  const detail = anomaly.data;
+  if (!detail || !me) {
+    return (
+      <div className="ecran">
+        {header}
+        <main className="ecran__contenu">
+          <Attente error={anomaly.error}>Chargement de l&apos;anomalie…</Attente>
+        </main>
+      </div>
+    );
+  }
+
+  const { equipment } = detail;
+  const decided = decidedLine(detail);
+  const { choices, notes } = decisionChoices(detail, me.permissions);
+  const selected = choices.find((c) => c.decision === choice);
+
+  return (
+    <div className="ecran">
+      {header}
+      <main className="ecran__contenu">
+        <TitreEquipement code={equipment.code} modelName={equipment.modelName} />
+        <CarteAnomalie detail={detail} />
+        {decided ? (
+          <p className="corps sans-marge" role="status">
+            {decided}
+          </p>
+        ) : choices.length === 0 ? (
+          <Arret title="Décision impossible">
+            Votre profil ne permet pas de décider de la suite d&apos;une anomalie.
+          </Arret>
+        ) : (
+          <>
+            <h3 id={questionId} className="surtitre capitales texte-doux sans-marge">
+              {`Que faire de ${equipment.code} ?`}
+            </h3>
+            <div
+              className="liste-choix"
+              role="radiogroup"
+              aria-labelledby={questionId}
+              aria-describedby={error ? errorId : undefined}
+            >
+              {choices.map((c) => (
+                <label key={c.decision} className="ep-choix">
+                  <input
+                    type="radio"
+                    name="decision"
+                    checked={choice === c.decision}
+                    onChange={() => {
+                      setChoice(c.decision);
+                      setError(undefined);
+                    }}
+                  />
+                  <span className="ep-choix__textes">
+                    <span className="corps-fort">{c.label}</span>
+                    <span className="ep-choix__aide legende">{c.help}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {error && (
+              <div className="ep-champ ep-champ--erreur">
+                <p id={errorId} className="ep-champ__aide legende sans-marge" role="alert">
+                  {error}
+                </p>
+              </div>
+            )}
+            {notes.map((n) => (
+              <p key={n} className="legende texte-doux sans-marge">
+                {n}
+              </p>
+            ))}
+          </>
+        )}
+      </main>
+      {!decided && choices.length > 0 && (
+        <footer className="ecran__pied">
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+            onClick={() => {
+              if (selected) void navigate(`${anomalieHref(detail.id)}/${selected.path}`);
+              else setError('Choisissez la suite à donner.');
+            }}
+          >
+            Continuer
+          </button>
+        </footer>
+      )}
+    </div>
+  );
+}
+
+/**
+ * « Traiter l'anomalie » depuis la fiche (phase B, fiche équipement) : l'anomalie ouverte de
+ * l'équipement, la plus ancienne ([HYPOTHÈSE H48]).
+ */
+export function AnomalieDepuisFiche() {
+  const { code = '' } = useParams();
+  const scan = useScan(code);
+  const open = scan.data?.equipment.openAnomalies[0];
+  if (open) return <Navigate to={anomalieHref(open.id)} replace />;
+  return (
+    <div className="ecran">
+      <EnTete title="Anomalie" />
+      <main className="ecran__contenu">
+        {scan.data ? (
+          <p className="corps sans-marge" role="status">
+            {`${code} n'a pas d'anomalie ouverte.`}
+          </p>
+        ) : (
+          <Attente error={scan.error}>Chargement de la fiche…</Attente>
+        )}
+      </main>
+    </div>
+  );
+}
