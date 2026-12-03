@@ -8,26 +8,29 @@ import { Feuille } from '../ui/Feuille';
 import {
   DEADLINES,
   VERDICT_FILTER_LABELS,
-  deadlineOf,
+  deadlinesOf,
   listParams,
-  withDeadline,
+  toggleDeadline,
   withoutFilter,
   type InventoryFilters,
 } from './filtres';
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'fr');
 
-/** Un groupe de puces : une seule valeur ; un second appui sur la puce choisie la retire. */
+/**
+ * Un groupe de puces. Un appui coche la puce, un second la décoche ; le groupe décide si une puce
+ * cochée remplace les autres.
+ */
 function Groupe<T extends string>({
   label,
   options,
-  value,
-  onChange,
+  selected,
+  onToggle,
 }: {
   label: string;
   options: readonly { value: T; label: string }[];
-  value: T | undefined;
-  onChange: (value: T | undefined) => void;
+  selected: readonly T[];
+  onToggle: (value: T) => void;
 }) {
   const id = useId();
   return (
@@ -41,9 +44,9 @@ function Groupe<T extends string>({
             key={o.value}
             type="button"
             className="ep-puce"
-            aria-pressed={value === o.value}
+            aria-pressed={selected.includes(o.value)}
             onClick={() => {
-              onChange(value === o.value ? undefined : o.value);
+              onToggle(o.value);
             }}
           >
             {o.label}
@@ -74,9 +77,17 @@ export function FiltresInventaire({
   const count = useQuery(equipmentCountQuery(listParams(draft))).data;
   const titleId = useId();
 
-  const set = (key: keyof InventoryFilters, value: string | undefined) => {
-    setDraft(value === undefined ? withoutFilter(draft, key) : { ...draft, [key]: value });
-  };
+  /** Les groupes à une seule valeur : la puce cochée remplace l'autre, ou se décoche. */
+  const single = <
+    K extends 'typeId' | 'siteId' | 'verdictFilter' | 'safetyStatus' | 'availability',
+  >(
+    key: K,
+  ) => ({
+    selected: draft[key] === undefined ? [] : [draft[key]],
+    onToggle: (value: string) => {
+      setDraft(draft[key] === value ? withoutFilter(draft, key) : { ...draft, [key]: value });
+    },
+  });
 
   return (
     <Feuille label="Filtres" onClose={onClose}>
@@ -97,50 +108,35 @@ export function FiltresInventaire({
       <Groupe
         label="Type"
         options={types.map((t) => ({ value: t.id, label: t.name }))}
-        value={draft.typeId}
-        onChange={(v) => {
-          set('typeId', v);
-        }}
+        {...single('typeId')}
       />
       <Groupe
         label="Site"
         options={sites.map((s) => ({ value: s.id, label: s.name }))}
-        value={draft.siteId}
-        onChange={(v) => {
-          set('siteId', v);
-        }}
+        {...single('siteId')}
       />
       <Groupe
         label="Échéances"
         options={DEADLINES.map((d) => ({ value: d.key, label: d.label }))}
-        value={deadlineOf(draft)}
-        onChange={(v) => {
-          setDraft(withDeadline(draft, v));
+        selected={deadlinesOf(draft)}
+        onToggle={(v) => {
+          setDraft(toggleDeadline(draft, v));
         }}
       />
       <Groupe
         label="Verdict"
         options={VERDICT_FILTERS.map((v) => ({ value: v, label: VERDICT_FILTER_LABELS[v] }))}
-        value={draft.verdictFilter}
-        onChange={(v) => {
-          set('verdictFilter', v);
-        }}
+        {...single('verdictFilter')}
       />
       <Groupe
         label="Statut de sécurité"
         options={SAFETY_STATUSES.map((s) => ({ value: s, label: SAFETY_STATUS_LABELS[s] }))}
-        value={draft.safetyStatus}
-        onChange={(v) => {
-          set('safetyStatus', v);
-        }}
+        {...single('safetyStatus')}
       />
       <Groupe
         label="Disponibilité"
         options={AVAILABILITIES.map((a) => ({ value: a, label: AVAILABILITY_LABELS[a] }))}
-        value={draft.availability}
-        onChange={(v) => {
-          set('availability', v);
-        }}
+        {...single('availability')}
       />
       <button
         type="button"

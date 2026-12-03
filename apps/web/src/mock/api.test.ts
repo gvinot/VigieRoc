@@ -13,7 +13,6 @@ import {
   SiteListSchema,
   route,
   type DashboardSummary,
-  type EquipmentSummary,
 } from '@app/contracts';
 import { isoDate } from '@app/domain';
 import { setupServer } from 'msw/node';
@@ -286,33 +285,47 @@ describe('Inventaire (INV-01)', () => {
   });
 
   it.each([
-    // Prêtables, sur l'accueil, retire les réservés du jour : on compte les verdicts de la liste.
-    [
-      'loanable',
-      (_s: DashboardSummary, all: EquipmentSummary[]) =>
-        all.filter((i) => i.verdict.loanable).length,
-    ],
+    ['loanable', (s: DashboardSummary) => s.loanable],
     ['usable', (s: DashboardSummary) => s.usable],
     ['not_usable', (s: DashboardSummary) => s.notUsable.total],
   ] as const)(
-    '[HYPOTHÈSE H33] filtre Verdict %s : par evaluateVerdict, comme l’accueil',
+    '[HYPOTHÈSE H33] filtre Verdict %s : le total est le nombre de l’accueil',
     async (verdictFilter, expected) => {
       const page = await get(EquipmentPageSchema, ROUTES.equipmentList, {
         verdictFilter,
         limit: '1',
       });
       const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
-      const all = (await get(EquipmentPageSchema, ROUTES.equipmentList, { limit: '200' })).items;
-      expect(page.total).toBe(expected(s, all));
+      expect(page.total).toBe(expected(s));
     },
   );
 
-  it('refuse un filtre invalide', async () => {
-    expect(await failure(`${ROUTES.equipmentList}?verdict=peut-etre`)).toMatchObject({
-      status: 400,
-      body: { code: 'request.invalid' },
+  it('plusieurs alertes : l’équipement en porte au moins une (Obsolescence de l’accueil)', async () => {
+    const page = await get(EquipmentPageSchema, ROUTES.equipmentList, {
+      alert: 'obsolescence_n1,obsolescence_n2,end_of_life_passed',
+      limit: '200',
     });
+    const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
+    expect(page.total).toBe(s.obsolescence.total);
+    expect(page.total).toBeGreaterThan(s.obsolescence.n1);
+    expect(
+      page.items.every((i) =>
+        i.alerts.some((a) =>
+          ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'].includes(a),
+        ),
+      ),
+    ).toBe(true);
   });
+
+  it.each([['verdict=peut-etre'], ['alert=obsolescence_n1,peut-etre']])(
+    'refuse un filtre invalide : %s',
+    async (search) => {
+      expect(await failure(`${ROUTES.equipmentList}?${search}`)).toMatchObject({
+        status: 400,
+        body: { code: 'request.invalid' },
+      });
+    },
+  );
 });
 
 describe('Tableau de bord (TDB-01, P1)', () => {

@@ -9,11 +9,12 @@ import { describe, expect, it } from 'vitest';
 import {
   activeFilters,
   countText,
-  deadlineOf,
+  deadlinesOf,
+  inventoryHref,
   listParams,
   placeText,
   readFilters,
-  withDeadline,
+  toggleDeadline,
   writeFilters,
   type InventoryFilters,
 } from './filtres';
@@ -22,7 +23,13 @@ describe('readFilters et writeFilters : l’adresse garde les filtres', () => {
   it.each<[string, InventoryFilters]>([
     ['', {}],
     ['?q=BAU-00118', { q: 'BAU-00118' }],
-    ['?alert=inspection_overdue&siteId=s1', { alert: 'inspection_overdue', siteId: 's1' }],
+    ['?alert=inspection_overdue&siteId=s1', { alert: ['inspection_overdue'], siteId: 's1' }],
+    // Plusieurs alertes, séparées par des virgules ; une valeur inconnue ou répétée est ignorée.
+    [
+      '?alert=obsolescence_n1,obsolescence_n2,end_of_life_passed',
+      { alert: ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'] },
+    ],
+    ['?alert=obsolescence_n1,peut-etre,obsolescence_n1', { alert: ['obsolescence_n1'] }],
     ['?verdict=end_of_life_near', { verdict: 'end_of_life_near' }],
     ['?verdictFilter=not_usable', { verdictFilter: 'not_usable' }],
     ['?verdictFilter=peut-etre', {}],
@@ -34,15 +41,22 @@ describe('readFilters et writeFilters : l’adresse garde les filtres', () => {
     // Une valeur inconnue est ignorée plutôt que d'envoyer une demande refusée.
     ['?alert=peut-etre&verdict=oui&safetyStatus=x&availability=y', {}],
     ['?q=%20%20', {}],
+    ['?alert=,', {}],
   ])('« %s »', (search, filters) => {
     const read = readFilters(new URLSearchParams(search));
     expect(read).toEqual(filters);
     expect(readFilters(writeFilters(read))).toEqual(filters);
   });
+
+  it('les alertes s’écrivent séparées par des virgules', () => {
+    expect(inventoryHref({ alert: ['obsolescence_n1', 'end_of_life_passed'] })).toBe(
+      '/inventaire?alert=obsolescence_n1%2Cend_of_life_passed',
+    );
+  });
 });
 
 describe('listParams : ce que l’API reçoit', () => {
-  it.each<[InventoryFilters, Record<string, string | boolean | undefined>]>([
+  it.each<[InventoryFilters, ReturnType<typeof listParams>]>([
     [{}, { includeDisposed: false }],
     [
       { q: 'casque', siteId: 's1' },
@@ -51,36 +65,52 @@ describe('listParams : ce que l’API reçoit', () => {
     // Phase B, section 5 : les rebutés sont exclus, sauf si on les demande.
     [{ safetyStatus: 'disposed' }, { safetyStatus: 'disposed', includeDisposed: true }],
     [{ verdict: 'disposed' }, { verdict: 'disposed', includeDisposed: true }],
-    [{ alert: 'open_anomaly' }, { alert: 'open_anomaly', includeDisposed: false }],
+    [{ alert: ['open_anomaly'] }, { alert: ['open_anomaly'], includeDisposed: false }],
     [{ verdictFilter: 'loanable' }, { verdictFilter: 'loanable', includeDisposed: false }],
   ])('%o', (filters, params) => {
     expect(listParams(filters)).toEqual(params);
   });
 });
 
-describe('Échéances : une puce, une alerte ou un verdict', () => {
-  it.each<[InventoryFilters, string | undefined]>([
-    [{}, undefined],
-    [{ alert: 'inspection_overdue' }, 'inspection_overdue'],
-    [{ alert: 'inspection_soon' }, 'inspection_soon'],
-    [{ alert: 'end_of_life_passed' }, 'end_of_life_passed'],
-    [{ verdict: 'end_of_life_near' }, 'end_of_life_near'],
+describe('Échéances : plusieurs alertes, ou le verdict « Fin de vie proche »', () => {
+  it.each<[InventoryFilters, string[]]>([
+    [{}, []],
+    [{ alert: ['inspection_overdue'] }, ['inspection_overdue']],
+    [
+      { alert: ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'] },
+      ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'],
+    ],
+    [{ verdict: 'end_of_life_near' }, ['end_of_life_near']],
     // Une alerte venue de l'accueil qui n'est pas une échéance.
-    [{ alert: 'open_anomaly' }, undefined],
-    [{ verdict: 'loanable' }, undefined],
-  ])('%o → %s', (filters, deadline) => {
-    expect(deadlineOf(filters)).toBe(deadline);
+    [{ alert: ['open_anomaly'] }, []],
+    [{ alert: ['open_anomaly', 'inspection_soon'] }, ['inspection_soon']],
+    [{ verdict: 'loanable' }, []],
+  ])('%o → %o', (filters, deadlines) => {
+    expect(deadlinesOf(filters)).toEqual(deadlines);
   });
 
-  it.each<[InventoryFilters, Parameters<typeof withDeadline>[1], InventoryFilters]>([
-    [{ siteId: 's1' }, 'inspection_overdue', { siteId: 's1', alert: 'inspection_overdue' }],
-    [{ alert: 'inspection_overdue' }, 'end_of_life_near', { verdict: 'end_of_life_near' }],
-    [{ verdict: 'end_of_life_near' }, 'inspection_soon', { alert: 'inspection_soon' }],
-    [{ alert: 'inspection_soon', typeId: 't1' }, undefined, { typeId: 't1' }],
-    // Choisir une échéance remplace l'alerte venue de l'accueil.
-    [{ alert: 'open_anomaly' }, 'end_of_life_passed', { alert: 'end_of_life_passed' }],
+  it.each<[InventoryFilters, Parameters<typeof toggleDeadline>[1], InventoryFilters]>([
+    [{ siteId: 's1' }, 'inspection_overdue', { siteId: 's1', alert: ['inspection_overdue'] }],
+    // Cocher une deuxième alerte l'ajoute ; la décocher la retire.
+    [
+      { alert: ['obsolescence_n1'] },
+      'obsolescence_n2',
+      { alert: ['obsolescence_n1', 'obsolescence_n2'] },
+    ],
+    [
+      { alert: ['obsolescence_n1', 'obsolescence_n2'] },
+      'obsolescence_n1',
+      { alert: ['obsolescence_n2'] },
+    ],
+    [{ alert: ['inspection_soon'], typeId: 't1' }, 'inspection_soon', { typeId: 't1' }],
+    // « Fin de vie proche » est un verdict : il remplace les alertes, et l'inverse.
+    [{ alert: ['inspection_overdue'] }, 'end_of_life_near', { verdict: 'end_of_life_near' }],
+    [{ verdict: 'end_of_life_near' }, 'inspection_soon', { alert: ['inspection_soon'] }],
+    [{ verdict: 'end_of_life_near' }, 'end_of_life_near', {}],
+    // Cocher une échéance retire l'alerte venue de l'accueil.
+    [{ alert: ['open_anomaly'] }, 'end_of_life_passed', { alert: ['end_of_life_passed'] }],
   ])('%o, puis %s → %o', (filters, deadline, next) => {
-    expect(withDeadline(filters, deadline)).toEqual(next);
+    expect(toggleDeadline(filters, deadline)).toEqual(next);
   });
 });
 
@@ -95,11 +125,16 @@ describe('activeFilters : les puces retirables, comme dans InventaireSelectionMo
     [{}, []],
     [{ q: 'casque' }, []],
     [
-      { typeId: 't1', siteId: 's1', alert: 'inspection_overdue' },
+      { typeId: 't1', siteId: 's1', alert: ['inspection_overdue'] },
       ['Baudrier', 'Aplemont', 'Contrôle échu'],
     ],
+    // Une puce par alerte.
+    [
+      { alert: ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'] },
+      ['Obsolescence N-1', 'Obsolescence N-2', 'Date limite dépassée'],
+    ],
     [{ categoryId: 'c1', verdict: 'end_of_life_near' }, ['EPI', 'Fin de vie proche']],
-    [{ alert: 'open_anomaly' }, ['Anomalie ouverte']],
+    [{ alert: ['open_anomaly'] }, ['Anomalie ouverte']],
     [{ verdict: 'loanable' }, ['Prêtable']],
     [{ verdictFilter: 'usable', siteId: 's1' }, ['Aplemont', 'Utilisable']],
     [{ verdictFilter: 'not_usable' }, ['Non utilisable']],
@@ -111,10 +146,20 @@ describe('activeFilters : les puces retirables, comme dans InventaireSelectionMo
   });
 
   it('retirer une puce enlève son filtre, et lui seul', () => {
-    const filters: InventoryFilters = { q: 'bau', typeId: 't1', alert: 'inspection_overdue' };
+    const filters: InventoryFilters = { q: 'bau', typeId: 't1', alert: ['inspection_overdue'] };
     const [type, deadline] = activeFilters(filters, names);
-    expect(type?.without).toEqual({ q: 'bau', alert: 'inspection_overdue' });
+    expect(type?.without).toEqual({ q: 'bau', alert: ['inspection_overdue'] });
     expect(deadline?.without).toEqual({ q: 'bau', typeId: 't1' });
+  });
+
+  it('retirer la puce d’une alerte garde les autres', () => {
+    const filters: InventoryFilters = { alert: ['obsolescence_n1', 'end_of_life_passed'] };
+    const chips = activeFilters(filters, names);
+    expect(chips.map((c) => c.without)).toEqual([
+      { alert: ['end_of_life_passed'] },
+      { alert: ['obsolescence_n1'] },
+    ]);
+    expect(new Set(chips.map((c) => c.id)).size).toBe(2);
   });
 });
 
@@ -157,7 +202,7 @@ describe('placeText : la deuxième ligne, d’après InventaireMobile et Inventa
     // Avec le filtre « Contrôle échu », la date échue.
     [
       { nextInspectionDueOn: isoDate('2026-10-12'), alerts: ['inspection_overdue'] },
-      { alert: 'inspection_overdue' },
+      { alert: ['inspection_overdue'] },
       'Aplemont · Armoire 2 · échu le 12/10/2026',
     ],
     [
