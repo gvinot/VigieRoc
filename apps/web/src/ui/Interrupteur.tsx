@@ -1,14 +1,19 @@
-/** Une option qui s'active ou se désactive (design system, Interrupteur). */
+/**
+ * Une option qui s'active ou se désactive (design system, Interrupteur). Quand une règle impose
+ * la valeur, l'interrupteur ne change plus et l'aide en donne la raison.
+ */
 export function Interrupteur({
   title,
   help,
   checked,
+  imposed = false,
   onChange,
 }: {
   title: string;
-  /** Ce qui se passe quand l'option est activée. */
+  /** Ce qui se passe quand l'option est activée, ou la raison d'une valeur imposée. */
   help: string;
   checked: boolean;
+  imposed?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
@@ -22,8 +27,9 @@ export function Interrupteur({
         role="switch"
         aria-checked={checked}
         aria-label={title}
+        {...(imposed ? { 'aria-disabled': true } : {})}
         onClick={() => {
-          onChange(!checked);
+          if (!imposed) onChange(!checked);
         }}
       />
     </div>

@@ -19,6 +19,13 @@ export const ROUTES = {
   borrowers: `${API_PREFIX}/borrowers`,
   /** P5, OPS-13 : POST, participation de l'exercice (RM-18). */
   borrowerParticipations: `${API_PREFIX}/borrowers/:id/participations`,
+  /** P6 : POST, retour d'une liste de codes scannés (RM-21). */
+  returns: `${API_PREFIX}/returns`,
+  /**
+   * P6, OPS-04 : POST, rattachement des codes scannés à leurs emprunts, sans rien écrire. Ajoutée
+   * au contrat v0 pour afficher ce qui revient et ce qui manque avant de valider.
+   */
+  returnPreview: `${API_PREFIX}/returns/preview`,
   sites: `${API_PREFIX}/sites`,
   equipmentTypes: `${API_PREFIX}/equipment-types`,
   me: `${API_PREFIX}/me`,

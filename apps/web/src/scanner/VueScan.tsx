@@ -1,15 +1,18 @@
 import { Flashlight, Keyboard, OctagonX } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { EnTete } from '../ui/EnTete';
 import { SaisieCode } from './SaisieCode';
 import { useQrCamera, type CameraStatus } from './useQrCamera';
 
-/** Le même QR refusé n'est pas relu en boucle tant qu'il reste devant la caméra. */
+/** Le même QR n'est pas relu en boucle tant qu'il reste devant la caméra. */
 const SAME_CODE_PAUSE_MS = 3000;
 
 /**
  * La caméra et la saisie du code (OPS-01), pour ouvrir une fiche ou ajouter un équipement à une
  * opération. `resolve` rend la raison d'un refus, ou rien si le code est accepté.
+ *
+ * En rafale, l'écran fournit lui-même la réponse à chaque scan (design system, RetourScan) et ce
+ * qui suit : `burst` remplace alors le message de refus.
  */
 export function VueScan({
   onBack,
@@ -18,6 +21,8 @@ export function VueScan({
   pendingText,
   failureTitle,
   submitLabel,
+  mode,
+  burst,
 }: {
   /** Absent sur l'écran racine du scanner. */
   onBack?: () => void;
@@ -28,6 +33,16 @@ export function VueScan({
   failureTitle: string;
   /** Le bouton de la saisie du code. */
   submitLabel: string;
+  /** Le choix du mode de scan, sous l'en-tête. */
+  mode?: ReactNode;
+  burst?: {
+    /** « 13 scannés », en haut du viseur. */
+    readonly counter?: string | undefined;
+    /** La réponse au dernier scan, au-dessus de la consigne. */
+    readonly feedback?: ReactNode;
+    /** L'action qui suit, sous la saisie du code. */
+    readonly action?: ReactNode;
+  };
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [manualOpen, setManualOpen] = useState(false);
@@ -52,7 +67,8 @@ export function VueScan({
       void resolve(value, false).then((message) => {
         setPending(false);
         setFailure(message);
-        lastRefused.current = message ? { value, at: Date.now() } : undefined;
+        // En rafale, un QR accepté reste aussi devant la caméra : il n'est pas relu aussitôt.
+        lastRefused.current = message || burst ? { value, at: Date.now() } : undefined;
       });
     },
   });
@@ -76,7 +92,13 @@ export function VueScan({
           )
         }
       />
+      {mode}
       <main className="viseur">
+        {burst?.counter && (
+          <p className="viseur__compteur ep-pastille etiquette sans-marge" aria-live="polite">
+            {burst.counter}
+          </p>
+        )}
         <video ref={videoRef} className="viseur__video" playsInline muted aria-hidden />
         <div className="viseur__cadre" aria-hidden="true">
           <span />
@@ -85,7 +107,8 @@ export function VueScan({
           <span />
         </div>
         <div className="viseur__bas">
-          {failure && (
+          {burst?.feedback}
+          {!burst && failure && (
             <div className="ep-message ep-message--stop" role="alert">
               <p className="ep-message__titre corps-fort sans-marge">
                 <OctagonX className="ep-icone" />
@@ -107,12 +130,18 @@ export function VueScan({
             <Keyboard className="ep-icone" />
             Saisir le code
           </button>
+          {burst?.action}
         </div>
       </main>
       {manualOpen && (
         <SaisieCode
           submitLabel={submitLabel}
-          onSubmit={(code) => resolve(code, true)}
+          onSubmit={async (code) => {
+            const message = await resolve(code, true);
+            // En rafale, l'écran reste : la saisie se ferme pour montrer la réponse au scan.
+            if (message === undefined && burst) setManualOpen(false);
+            return message;
+          }}
           onClose={() => {
             setManualOpen(false);
           }}

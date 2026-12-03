@@ -63,6 +63,23 @@ export async function postJson<S extends z.ZodType>(
   return read(schema, response);
 }
 
+/**
+ * POST qui n'écrit rien, par exemple le rattachement d'un retour avant validation : pas de clé
+ * d'idempotence.
+ */
+export async function postForRead<S extends z.ZodType>(
+  schema: S,
+  path: string,
+  body: unknown,
+): Promise<z.output<S>> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return read(schema, response);
+}
+
 /** Une clé d'idempotence : un uuid v4, tiré aussi hors d'un contexte sécurisé. */
 export function newIdempotencyKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));

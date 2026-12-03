@@ -8,6 +8,7 @@ import {
   formatFiscalYear,
   formatTime,
 } from '../format';
+import { ApercuEmail } from '../ui/ApercuEmail';
 import { Codes } from './Codes';
 
 /**
@@ -27,7 +28,6 @@ export function PretEnregistre({
   onDone: () => void;
 }) {
   const warningId = useId();
-  const emailId = useId();
   const { loan, participation, warnings, email } = result;
   const recordedAt = result.events[0]?.recordedAt;
   // Un seul avertissement pour l'instant : la participation manquante (RM-18).
@@ -85,28 +85,7 @@ export function PretEnregistre({
             </p>
           </div>
         )}
-        {email && (
-          <section className="apercu-email" aria-labelledby={emailId}>
-            <h3 id={emailId} className="titre-section sans-marge">
-              Email à l&apos;emprunteur
-            </h3>
-            <p className="legende texte-doux sans-marge">
-              Démonstration : rien n&apos;est envoyé. Voici le message rangé dans la boîte
-              d&apos;envoi.
-            </p>
-            <dl className="ep-liste">
-              <div className="ep-liste__ligne">
-                <dt className="ep-liste__libelle legende">À</dt>
-                <dd className="ep-liste__valeur etiquette">{email.to}</dd>
-              </div>
-              <div className="ep-liste__ligne">
-                <dt className="ep-liste__libelle legende">Objet</dt>
-                <dd className="ep-liste__valeur etiquette">{email.subject}</dd>
-              </div>
-            </dl>
-            <div className="apercu-email__texte corps">{email.text}</div>
-          </section>
-        )}
+        {email && <ApercuEmail title="Email à l'emprunteur" email={email} />}
       </main>
       <footer className="ecran__pied">
         <button

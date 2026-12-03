@@ -6,14 +6,17 @@ import {
   LoanCreatedSchema,
   NeighborsResponseSchema,
   ROUTES,
+  ReturnPreviewSchema,
+  ReturnRecordedSchema,
   ScanResponseSchema,
   SiteListSchema,
   route,
   type PersonalLoanCreate,
+  type ReturnCreate,
 } from '@app/contracts';
 import type { LoanKind } from '@app/domain';
 import { QueryClient, keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
-import { ApiError, getJson, postJson } from './client';
+import { ApiError, getJson, postForRead, postJson } from './client';
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -61,6 +64,21 @@ export const useBorrowerSearch = (q: string) =>
 /** POST /loans, emprunt perso (P5). */
 export const createPersonalLoan = (body: PersonalLoanCreate, idempotencyKey: string) =>
   postJson(LoanCreatedSchema, ROUTES.loans, body, idempotencyKey);
+
+/**
+ * P6, OPS-04 : les codes scannés rattachés à leurs emprunts, ce qui revient et ce qui manque.
+ * Toujours relu : un autre bénévole peut avoir enregistré un retour entre-temps.
+ */
+export const returnPreviewQuery = (codes: readonly string[]) =>
+  queryOptions({
+    queryKey: ['returns', 'preview', codes],
+    queryFn: () => postForRead(ReturnPreviewSchema, ROUTES.returnPreview, { codes }),
+    staleTime: 0,
+  });
+
+/** POST /returns (P6). */
+export const recordReturn = (body: ReturnCreate, idempotencyKey: string) =>
+  postJson(ReturnRecordedSchema, ROUTES.returns, body, idempotencyKey);
 
 export const useScan = (code: string | undefined) =>
   useQuery({ ...scanQuery(code ?? ''), enabled: code !== undefined });

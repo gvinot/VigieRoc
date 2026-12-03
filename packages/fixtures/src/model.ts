@@ -4,6 +4,7 @@
  */
 import type {
   AccessMode,
+  AnomalySeverity,
   Availability,
   DatePrecision,
   EndOfLife,
@@ -198,8 +199,8 @@ export interface InspectionRow {
   }[];
 }
 
-/** [PROPOSITION Q39] Mineure, majeure, critique : grille en attente de validation. */
-export type AnomalySeverity = 'minor' | 'major' | 'critical';
+/** Gravité Q39 (validée le 03/12) : mineure, majeure, critique, définie dans packages/domain. */
+export type { AnomalySeverity };
 
 export interface AnomalyRow {
   readonly id: string;
@@ -209,6 +210,8 @@ export interface AnomalyRow {
   readonly description: string;
   readonly severity?: AnomalySeverity;
   readonly immobilizing: boolean;
+  /** Emprunt de la ligne d'origine (phase C), pour un problème signalé au retour (P6). */
+  readonly loanId?: string;
   status: 'open' | 'decided';
   decision?:
     'returned_to_service' | 'component_replaced' | 'sent_to_maintenance' | 'disposal_proposed';

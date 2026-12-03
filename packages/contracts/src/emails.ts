@@ -2,7 +2,7 @@
  * Emails à l'emprunteur (phase B, section 8) : dans le prototype, ils ne partent pas. L'API
  * simulée les range dans une boîte d'envoi et renvoie un aperçu du message (phase B, section 9).
  *
- * Le même aperçu sert au prêt (le matériel emprunté) et servira au retour (les manquants).
+ * Le même aperçu sert au prêt (le matériel emprunté) et au retour (les manquants).
  */
 import { z } from 'zod';
 import { InternalCodeSchema } from './common';

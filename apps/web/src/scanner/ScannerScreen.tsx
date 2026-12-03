@@ -4,6 +4,7 @@ import { ApiError } from '../api/client';
 import { scanQuery } from '../api/queries';
 import { ficheHref, type FicheState } from '../fiche/FicheRapideScreen';
 import { BarreNavigation } from '../ui/BarreNavigation';
+import { ModeScan, RETOUR_HREF } from './ModeScan';
 import { VueScan } from './VueScan';
 
 /** La raison d'un code refusé, au scan comme à la saisie. */
@@ -22,7 +23,10 @@ export function scanFailureText(error: unknown, typed: boolean): string {
   return "La fiche n'a pas pu être chargée. Réessayez dans un instant.";
 }
 
-/** OPS-01 : scanner un QR du club, ou saisir le code, pour ouvrir la fiche rapide. */
+/**
+ * OPS-01 : scanner un QR du club, ou saisir le code, pour ouvrir la fiche rapide. En rafale, le
+ * scanner enregistre un retour (P6).
+ */
 export function ScannerScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -50,6 +54,14 @@ export function ScannerScreen() {
         pendingText="Ouverture de la fiche…"
         failureTitle="Fiche non ouverte"
         submitLabel="Ouvrir la fiche"
+        mode={
+          <ModeScan
+            mode="unitaire"
+            onChange={() => {
+              void navigate(RETOUR_HREF);
+            }}
+          />
+        }
       />
       <BarreNavigation />
     </div>

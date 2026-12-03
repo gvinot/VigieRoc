@@ -3,6 +3,7 @@
  */
 import {
   ALERT_TYPES,
+  ANOMALY_SEVERITIES,
   AVAILABILITIES,
   DATE_PRECISIONS,
   FIRST_USE_STATUSES,
@@ -80,8 +81,8 @@ const OpenAnomalySchema = z.object({
   reportedOn: IsoDateSchema,
   reportedBy: PersonRefSchema,
   description: z.string(),
-  /** [PROPOSITION Q39] Mineure, majeure, critique : grille en attente de validation. */
-  severity: z.enum(['minor', 'major', 'critical']).optional(),
+  /** Gravité Q39 (validée le 03/12) : mineure, majeure, critique. */
+  severity: z.enum(ANOMALY_SEVERITIES).optional(),
 });
 
 const ComponentSchema = z.object({

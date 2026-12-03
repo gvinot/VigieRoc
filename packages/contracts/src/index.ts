@@ -4,6 +4,7 @@ export * from './equipment';
 export * from './events';
 export * from './emails';
 export * from './loans';
+export * from './returns';
 export * from './dashboard';
 export * from './reference';
 export * from './routes';
