@@ -9,10 +9,21 @@
 import type {
   ActionCode,
   AlertsResponse,
+  Anomalies,
+  AnomalyDecided,
+  AnomalyDecisionRequest,
+  AnomalyDetail,
+  AnomalySummary,
   BorrowerSearchQuery,
   BorrowerSearchResult,
   EmailPreview,
   DashboardSummary,
+  Disposal,
+  DisposalApproval,
+  DisposalCancellation,
+  DisposalDecided,
+  DisposalDetail,
+  Disposals,
   EquipmentCreate,
   EquipmentCreated,
   EquipmentDetail,
@@ -50,6 +61,8 @@ import type {
 } from '@app/contracts';
 import {
   ALERT_SEVERITY,
+  DECISION_OUTCOMES,
+  DECISION_PERMISSION,
   DEFAULT_ALERT_HORIZONS,
   ROLE_PERMISSIONS,
   anomalyImmobilizes,
@@ -59,6 +72,12 @@ import {
   compareDates,
   computeEndOfLife,
   creationDateRefusal,
+  disposalTransition,
+  maintenanceRefusal,
+  replacementRefusal,
+  returnToServiceRefusal,
+  setStatusAfterReplacement,
+  statusAfterDisposalCancellation,
   firstUseOnCreation,
   initialSafetyStatus,
   nextInternalCode,
@@ -103,6 +122,7 @@ import {
   type AnomalyRow,
   type BorrowerRow,
   type DemoDataset,
+  type DisposalRow,
   type EquipmentRow,
   type EventRow,
   type InspectionRow,
@@ -158,7 +178,14 @@ export class RefusedError extends Error {
 /** Les tables que les écritures complètent : des copies, propres à cette instance. */
 type StoreData = Omit<
   DemoDataset,
-  'borrowers' | 'participations' | 'loans' | 'inspections' | 'anomalies' | 'events' | 'equipment'
+  | 'borrowers'
+  | 'participations'
+  | 'loans'
+  | 'inspections'
+  | 'anomalies'
+  | 'disposals'
+  | 'events'
+  | 'equipment'
 > & {
   equipment: EquipmentRow[];
   borrowers: BorrowerRow[];
@@ -166,6 +193,7 @@ type StoreData = Omit<
   loans: LoanRow[];
   inspections: InspectionRow[];
   anomalies: AnomalyRow[];
+  disposals: DisposalRow[];
   events: EventRow[];
 };
 
@@ -178,6 +206,7 @@ function storeData(today: IsoDate): StoreData {
     loans: [...d.loans],
     inspections: [...d.inspections],
     anomalies: [...d.anomalies],
+    disposals: [...d.disposals],
     events: [...d.events],
     equipment: [...d.equipment],
   };
@@ -1579,7 +1608,10 @@ export class MockStore {
    * P7 : la liste de points à appliquer, ou le refus du contrôle avec sa raison. Q22 : un type
    * sans liste de points est refusé ; l'API n'invente aucun critère.
    */
-  private inspectableTemplate(eq: EquipmentRow): {
+  private inspectableTemplate(
+    eq: EquipmentRow,
+    anomaly?: AnomalyRow,
+  ): {
     template: InspectionTemplateRow;
     checklist: ChecklistPoint[];
   } {
@@ -1590,6 +1622,13 @@ export class MockStore {
       checklistSize: checklist.length,
       isComponent: eq.parentEquipmentId !== undefined,
       recordedStatus: eq.safetyStatus,
+      // [HYPOTHÈSE H43] Lié à une anomalie, le contrôle porte sur l'équipement qu'elle vise, ou
+      // sur l'ensemble du composant qu'elle vise (P7, RM-29).
+      openAnomaly: anomaly
+        ? anomaly.status === 'open' && this.targetOf(anomaly).id === eq.id
+        : this.hasOpenAnomaly(eq),
+      forAnomaly: anomaly !== undefined,
+      disposalProposed: this.openDisposalOf(eq)?.status === 'proposed',
     });
     const code = eq.internalCode;
     const typeName = this.typeOf(eq).name;
@@ -1630,13 +1669,35 @@ export class MockStore {
           'inspection.immobilized',
           `${code} est immobilisé : sa remise en service passe par le traitement de l'anomalie (P8)`,
         );
+      case 'disposal_proposed':
+        throw new RefusedError(
+          422,
+          'inspection.disposal_proposed',
+          `Le rebut de ${code} est proposé : il attend la décision d'un administrateur (RM-06)`,
+        );
+      case 'anomaly_not_open':
+        throw new RefusedError(
+          409,
+          'inspection.anomaly_not_open',
+          `Cette anomalie n'est plus ouverte sur ${code} : le contrôle ne peut pas lui être lié`,
+        );
     }
   }
 
-  /** GET /equipment/{id}/inspection-template (OPS-07) : la liste de points, ou le refus. */
-  inspectionTemplateFor(eq: EquipmentRow): InspectionTemplate {
+  private anomalyById(id: string): AnomalyRow {
+    const anomaly = this.data.anomalies.find((a) => a.id === id);
+    if (!anomaly) throw new NotFoundError('anomaly.not_found', `Aucune anomalie ${id}`);
+    return anomaly;
+  }
+
+  /**
+   * GET /equipment/{id}/inspection-template (OPS-07) : la liste de points, ou le refus. Avec une
+   * anomalie, celle du contrôle d'une remise en service (P8, [HYPOTHÈSE H43]).
+   */
+  inspectionTemplateFor(eq: EquipmentRow, anomalyId?: string): InspectionTemplate {
     this.requireQualified();
-    const { template: t, checklist } = this.inspectableTemplate(eq);
+    const anomaly = anomalyId === undefined ? undefined : this.anomalyById(anomalyId);
+    const { template: t, checklist } = this.inspectableTemplate(eq, anomaly);
     return {
       id: t.id,
       name: t.name,
@@ -1655,7 +1716,8 @@ export class MockStore {
   private evaluateInspection(input: InspectionPreviewRequest) {
     this.requireQualified();
     const eq = this.equipmentById(input.equipmentId);
-    const { template, checklist } = this.inspectableTemplate(eq);
+    const anomaly = input.anomalyId === undefined ? undefined : this.anomalyById(input.anomalyId);
+    const { template, checklist } = this.inspectableTemplate(eq, anomaly);
     const typeName = this.typeOf(eq).name;
     if (template.id !== input.templateId) {
       throw new RefusedError(
@@ -1702,14 +1764,21 @@ export class MockStore {
     }));
     const nextDueOn =
       result === 'compliant' ? nextInspectionDue(this.today, template.periodMonths) : undefined;
+    const after = safetyStatusAfterInspection(
+      result,
+      components.map((c) => c.after),
+    );
     const preview: InspectionPreview = {
-      kind: inspectionKind(eq.nextInspectionDueOn),
+      kind: inspectionKind({
+        nextInspectionDueOn: eq.nextInspectionDueOn,
+        recordedStatus: eq.safetyStatus,
+        forAnomaly: anomaly !== undefined,
+      }),
       result,
       safetyStatusBefore: eq.safetyStatus,
-      safetyStatusAfter: safetyStatusAfterInspection(
-        result,
-        components.map((c) => c.after),
-      ),
+      // [HYPOTHÈSE H43] Lié à une anomalie, un contrôle conforme ne lève rien : c'est la décision
+      // motivée de remise en service qui le fait (RM-04, RM-05). Non conforme, il restreint.
+      safetyStatusAfter: anomaly && result === 'compliant' ? eq.safetyStatus : after,
       ...(nextDueOn ? { nextDueOn } : {}),
       watch: points.filter((p) => p.result === 'watch'),
       nonCompliant: points.filter((p) => p.result === 'non_compliant'),
@@ -1721,7 +1790,7 @@ export class MockStore {
           safetyStatus: after,
         })),
     };
-    return { eq, template, checklist, points, components, preview };
+    return { eq, anomaly, template, checklist, points, components, preview };
   }
 
   /** POST /inspections/preview (OPS-07) : le résultat avant l'enregistrement ; rien n'est écrit. */
@@ -1739,15 +1808,23 @@ export class MockStore {
    */
   recordInspection(input: InspectionCreate, key: string): InspectionRecorded {
     return this.idempotent(key, 'inspections', input, () => {
-      const { eq, template, checklist, points, components, preview } =
-        this.evaluateInspection(input);
+      const {
+        eq,
+        anomaly: linked,
+        template,
+        checklist,
+        points,
+        components,
+        preview,
+      } = this.evaluateInspection(input);
       const nonCompliant = preview.result === 'non_compliant';
       if (nonCompliant) {
-        this.require('anomaly.report');
+        if (!linked) this.require('anomaly.report');
         this.require('safety.restrict');
       }
       const severity = input.severity;
-      if (nonCompliant && severity === undefined) {
+      // [HYPOTHÈSE H43] Lié à une anomalie, un contrôle non conforme n'en ouvre pas d'autre.
+      if (nonCompliant && !linked && severity === undefined) {
         throw new Error('Q39 : le contrat exige une gravité pour un contrôle non conforme');
       }
 
@@ -1763,6 +1840,7 @@ export class MockStore {
         physicalCondition: input.physicalCondition,
         ...(input.notes ? { notes: input.notes } : {}),
         ...(preview.nextDueOn ? { nextDueOn: preview.nextDueOn } : {}),
+        ...(linked ? { anomalyId: linked.id } : {}),
         results: points.map((p, i) => {
           const component = checklist[i]?.component;
           return {
@@ -1784,7 +1862,11 @@ export class MockStore {
           label: p.label,
           ...(p.comment ? { comment: p.comment } : {}),
         }));
-      const access = { inspectionId: row.id, accessMode: input.accessMode };
+      const access = {
+        inspectionId: row.id,
+        accessMode: input.accessMode,
+        ...(linked ? { anomalyId: linked.id } : {}),
+      };
       const events: EventRow[] = [
         this.appendEvent(eq, 'inspected', {
           ...access,
@@ -1802,7 +1884,7 @@ export class MockStore {
       ];
 
       let anomaly: AnomalyRow | undefined;
-      if (nonCompliant && severity) {
+      if (nonCompliant && !linked && severity) {
         anomaly = {
           id: this.newId(),
           equipmentId: eq.id,
@@ -1834,15 +1916,20 @@ export class MockStore {
           this.appendEvent(component, 'immobilized', {
             ...access,
             ...(anomaly ? { anomalyId: anomaly.id } : {}),
-            reason: anomaly?.description ?? `Contrôle de ${eq.internalCode} non conforme`,
+            reason:
+              anomaly?.description ??
+              linked?.description ??
+              `Contrôle de ${eq.internalCode} non conforme`,
             payload: { setCode: eq.internalCode },
           }),
         );
       }
 
-      // Section 4 et RM-10. Seule une restriction s'écrit en événement : le passage d'À contrôler
-      // à Autorisé est l'acte nominatif et motivé du contrôle conforme lui-même (RM-04, RM-05).
+      // Section 4 et RM-10. Le passage d'À contrôler à Autorisé est l'acte nominatif et motivé du
+      // contrôle conforme lui-même (RM-04, RM-05) : seule une restriction s'écrit en événement, et
+      // la remise en service d'un immobilisé après réparation ([HYPOTHÈSE H44]).
       if (preview.safetyStatusAfter !== eq.safetyStatus) {
+        const before = eq.safetyStatus;
         eq.safetyStatus = preview.safetyStatusAfter;
         if (preview.safetyStatusAfter === 'immobilized') {
           events.push(
@@ -1851,8 +1938,18 @@ export class MockStore {
               ...(anomaly ? { anomalyId: anomaly.id } : {}),
               reason: anomaly
                 ? anomaly.description
-                : `RM-10 : l'ensemble suit son composant ${preview.restrictingComponents.map((c) => c.code).join(', ')}`,
+                : linked
+                  ? `Contrôle de remise en service non conforme : ${linked.description}`
+                  : `RM-10 : l'ensemble suit son composant ${preview.restrictingComponents.map((c) => c.code).join(', ')}`,
               payload: {},
+            }),
+          );
+        } else if (before === 'immobilized') {
+          events.push(
+            this.appendEvent(eq, 'returned_to_service', {
+              ...access,
+              reason: 'Contrôle conforme après réparation ou remplacement de composant (section 4)',
+              payload: { from: before, kind: preview.kind },
             }),
           );
         }
@@ -1894,10 +1991,23 @@ export class MockStore {
   /**
    * GET /inspections/due (OPS-11) : les équipements dont le statut effectif est « à contrôler »
    * (phase C), les plus anciennes échéances d'abord, puis ceux qui n'en ont pas, par code. Les
-   * rebutés, les immobilisés (file des anomalies) et les composants n'y sont pas.
+   * rebutés, les immobilisés (file des anomalies) et les composants n'y sont pas. Section 4 et
+   * [HYPOTHÈSE H44] : un immobilisé sans anomalie ouverte ni rebut en cours, présent au club,
+   * attend son contrôle après réparation.
    */
   inspectionsDue(): InspectionsDue {
     const items = this.browsable(false).flatMap((eq): InspectionDueItem[] => {
+      const item = (cause: InspectionDueItem['cause'], dueOn?: IsoDate): InspectionDueItem => ({
+        equipmentId: eq.id,
+        code: eq.internalCode,
+        typeName: this.typeOf(eq).name,
+        modelName: this.modelOf(eq).name,
+        siteName: this.siteName(eq.siteId),
+        cause,
+        ...(dueOn ? { dueOn } : {}),
+        checklistAvailable: this.checklistOf(eq).length > 0,
+      });
+      if (this.awaitsRepairInspection(eq)) return [item('after_repair')];
       const status = effectiveStatus(this.stateOf(eq).safety, this.today);
       if (status.status !== 'to_inspect') return [];
       // [HYPOTHÈSE H22] Jamais contrôlé conforme : le contrôle de mise en service.
@@ -1905,18 +2015,7 @@ export class MockStore {
         status.cause === 'recorded' && eq.nextInspectionDueOn === undefined
           ? 'commissioning'
           : status.cause;
-      return [
-        {
-          equipmentId: eq.id,
-          code: eq.internalCode,
-          typeName: this.typeOf(eq).name,
-          modelName: this.modelOf(eq).name,
-          siteName: this.siteName(eq.siteId),
-          cause,
-          ...(status.dueOn ? { dueOn: status.dueOn } : {}),
-          checklistAvailable: this.checklistOf(eq).length > 0,
-        },
-      ];
+      return [item(cause, status.dueOn)];
     });
     items.sort((a, b) => {
       if (a.dueOn && b.dueOn && a.dueOn !== b.dueOn) return compareDates(a.dueOn, b.dueOn);
@@ -1925,6 +2024,613 @@ export class MockStore {
       return a.code < b.code ? -1 : 1;
     });
     return { items };
+  }
+
+  // --- P8 · Décider après une anomalie (OPS-11, OPS-09) --------------------------------------
+
+  /**
+   * Ce qui se contrôle pour la remise en service et ce qui part en maintenance : l'équipement de
+   * l'anomalie, ou l'ensemble d'un composant rattaché (P7, RM-29).
+   */
+  private targetOf(anomaly: AnomalyRow): EquipmentRow {
+    const eq = this.equipmentById(anomaly.equipmentId);
+    return eq.parentEquipmentId ? this.equipmentById(eq.parentEquipmentId) : eq;
+  }
+
+  /** Le rebut en cours d'un équipement : proposé ou validé (RM-06). */
+  private openDisposalOf(eq: EquipmentRow): DisposalRow | undefined {
+    return this.data.disposals.find(
+      (d) => d.equipmentId === eq.id && (d.status === 'proposed' || d.status === 'approved'),
+    );
+  }
+
+  /** L'immobilisé qui attend son contrôle après réparation (section 4, [HYPOTHÈSE H44]). */
+  private awaitsRepairInspection(eq: EquipmentRow): boolean {
+    return (
+      eq.safetyStatus === 'immobilized' &&
+      eq.availability !== 'in_maintenance' &&
+      this.typeOf(eq).inspectionTemplateId !== undefined &&
+      !this.hasOpenAnomaly(eq) &&
+      this.openDisposalOf(eq) === undefined
+    );
+  }
+
+  private anomalySummary(a: AnomalyRow): AnomalySummary {
+    const eq = this.equipmentById(a.equipmentId);
+    const target = this.targetOf(a);
+    const reporter = this.person(a.reportedBy);
+    if (!reporter) throw new Error(`Auteur inconnu : ${a.id}`);
+    return {
+      id: a.id,
+      equipmentId: eq.id,
+      code: eq.internalCode,
+      typeName: this.typeOf(eq).name,
+      modelName: this.modelOf(eq).name,
+      description: a.description,
+      ...(a.severity ? { severity: a.severity } : {}),
+      reportedOn: a.reportedOn,
+      reportedBy: reporter,
+      immobilized: eq.safetyStatus === 'immobilized' || target.safetyStatus === 'immobilized',
+      ...(target !== eq ? { setCode: target.internalCode } : {}),
+    };
+  }
+
+  /**
+   * GET /anomalies (OPS-11) : les anomalies ouvertes, les plus graves d'abord (Q39), puis les plus
+   * anciennes. Une anomalie d'avant les gravités se range avec les mineures.
+   */
+  listAnomalies(): Anomalies {
+    const rank = { critical: 0, major: 1, minor: 2 } as const;
+    const items = this.data.anomalies
+      .filter((a) => a.status === 'open')
+      .filter((a) => this.equipmentById(a.equipmentId).safetyStatus !== 'disposed')
+      .map((a) => this.anomalySummary(a));
+    items.sort(
+      (a, b) =>
+        rank[a.severity ?? 'minor'] - rank[b.severity ?? 'minor'] ||
+        compareDates(a.reportedOn, b.reportedOn) ||
+        (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
+    );
+    return { items };
+  }
+
+  /**
+   * Les composants libres qui peuvent remplacer `removed` dans `set` (RM-15, [HYPOTHÈSE H44]) :
+   * même type, sans ensemble, autorisés, disponibles, sans rebut ni anomalie en cours.
+   */
+  private replacementCandidates(set: EquipmentRow, removed: EquipmentRow): EquipmentRow[] {
+    const typeId = this.typeOf(removed).id;
+    return this.data.equipment
+      .filter((c) => c.id !== removed.id && this.typeOf(c).id === typeId)
+      .filter(
+        (c) =>
+          replacementRefusal({ typeId, parentId: set.id }, set.id, this.candidateOf(c)) ===
+          undefined,
+      )
+      .sort((a, b) => (a.internalCode < b.internalCode ? -1 : 1));
+  }
+
+  private candidateOf(c: EquipmentRow) {
+    return {
+      typeId: this.typeOf(c).id,
+      ...(c.parentEquipmentId ? { parentId: c.parentEquipmentId } : {}),
+      safetyStatus: c.safetyStatus,
+      availability: c.availability,
+      disposalOpen: this.openDisposalOf(c) !== undefined,
+      openAnomaly: this.hasOpenAnomaly(c),
+    };
+  }
+
+  /** GET /anomalies/{id} (OPS-09) : l'anomalie, ce qui se contrôle, l'ensemble et le rebut. */
+  anomalyDetail(id: string): AnomalyDetail {
+    const a = this.anomalyById(id);
+    const eq = this.equipmentById(a.equipmentId);
+    const target = this.targetOf(a);
+    const reporter = this.person(a.reportedBy);
+    if (!reporter) throw new Error(`Auteur inconnu : ${a.id}`);
+    const decider = this.person(a.decidedBy);
+    const components = [...this.componentsOf(target)].sort((x, y) =>
+      x.internalCode < y.internalCode ? -1 : 1,
+    );
+    const disposal =
+      this.data.disposals.filter((d) => d.anomalyId === a.id).at(-1) ?? this.openDisposalOf(eq);
+    return {
+      id: a.id,
+      status: a.status,
+      description: a.description,
+      ...(a.severity ? { severity: a.severity } : {}),
+      reportedOn: a.reportedOn,
+      reportedBy: reporter,
+      duringReturn: a.loanId !== undefined,
+      ...(a.decision ? { decision: a.decision } : {}),
+      ...(decider ? { decidedBy: decider } : {}),
+      ...(a.decidedOn ? { decidedOn: a.decidedOn } : {}),
+      ...(a.note ? { note: a.note } : {}),
+      equipment: this.detailOf(eq),
+      target: { id: target.id, code: target.internalCode, modelName: this.modelOf(target).name },
+      inspections: this.data.inspections
+        .filter((i) => i.anomalyId === a.id)
+        .reverse()
+        .map((i) => {
+          const inspector = this.person(i.inspectorId);
+          if (!inspector) throw new Error(`Contrôleur inconnu : ${i.id}`);
+          const recorded = this.data.events.find(
+            (e) => e.inspectionId === i.id && e.eventType === 'inspected',
+          );
+          return {
+            id: i.id,
+            result: i.result,
+            inspectedOn: i.inspectedOn,
+            recordedAt: recorded?.recordedAt ?? `${i.inspectedOn}T00:00:00.000Z`,
+            inspector,
+          };
+        }),
+      ...(components.length > 0
+        ? {
+            set: {
+              code: target.internalCode,
+              modelName: this.modelOf(target).name,
+              typeName: this.typeOf(target).name,
+              components: components.map((c) => ({
+                code: c.internalCode,
+                typeName: this.typeOf(c).name,
+                modelName: this.modelOf(c).name,
+                safetyStatus: c.safetyStatus,
+                inCause: c.id === a.equipmentId,
+                candidates: this.replacementCandidates(target, c).map((x) => ({
+                  code: x.internalCode,
+                  modelName: this.modelOf(x).name,
+                  siteName: this.siteName(x.siteId),
+                })),
+              })),
+            },
+          }
+        : {}),
+      ...(disposal ? { disposal: { id: disposal.id, status: disposal.status } } : {}),
+    };
+  }
+
+  /**
+   * POST /anomalies/{id}/decision (P8). Tout est vérifié avant la première écriture : la
+   * permission de la décision ([HYPOTHÈSE H45]), l'anomalie ouverte, puis la règle de chaque suite.
+   * L'anomalie est close avec la décision, son auteur et sa date (phase C).
+   */
+  decideAnomaly(id: string, input: AnomalyDecisionRequest, key: string): AnomalyDecided {
+    return this.idempotent(key, 'anomaly-decision', { id, ...input }, () => {
+      const anomaly = this.anomalyById(id);
+      if (DECISION_PERMISSION[input.decision] === 'inspection.record') this.requireQualified();
+      else this.require(DECISION_PERMISSION[input.decision]);
+      if (anomaly.status !== 'open') {
+        throw new RefusedError(409, 'anomaly.not_open', 'Cette anomalie est déjà décidée');
+      }
+      const done = (() => {
+        switch (input.decision) {
+          case 'return_to_service':
+            return this.returnToService(anomaly, input.inspectionId, input.reason);
+          case 'replace_component':
+            return this.replaceComponent(anomaly, input);
+          case 'send_to_maintenance':
+            return this.sendToMaintenance(anomaly, input.reason);
+          case 'propose_disposal':
+            return this.proposeDisposal(anomaly, input.reason);
+        }
+      })();
+      anomaly.status = 'decided';
+      anomaly.decision = DECISION_OUTCOMES[input.decision];
+      anomaly.decidedBy = this.user.id;
+      anomaly.decidedOn = this.today;
+      anomaly.note = done.note;
+      return {
+        anomaly: this.anomalyDetail(anomaly.id),
+        equipment: this.detailOf(done.equipment),
+        events: done.events.map((e) => this.eventDto(e)),
+      };
+    });
+  }
+
+  /**
+   * RM-05 : le dernier contrôle lié à l'anomalie est conforme ([HYPOTHÈSE H43]). RM-04 : la levée
+   * est nominative et motivée, un événement par équipement remis en service : celui contrôlé, ses
+   * composants restreints et celui de l'anomalie.
+   */
+  private returnToService(anomaly: AnomalyRow, inspectionId: string, reason: string) {
+    const linked = this.data.inspections.filter((i) => i.anomalyId === anomaly.id);
+    const latest = linked.some((i) => i.id === inspectionId) ? linked.at(-1) : undefined;
+    const refusal = returnToServiceRefusal(latest?.result);
+    if (refusal === 'inspection_missing' || !latest) {
+      throw new RefusedError(
+        422,
+        'anomaly.inspection_missing',
+        'La remise en service demande un contrôle conforme lié à cette anomalie (RM-05)',
+      );
+    }
+    if (refusal === 'inspection_non_compliant') {
+      throw new RefusedError(
+        422,
+        'anomaly.inspection_non_compliant',
+        'Le dernier contrôle lié à cette anomalie est non conforme : elle reste ouverte (RM-05)',
+      );
+    }
+    const inspected = this.equipmentById(latest.equipmentId);
+    const anomalyEq = this.equipmentById(anomaly.equipmentId);
+    const scope = [...new Set([inspected, ...this.componentsOf(inspected), anomalyEq])];
+    const others = this.data.anomalies.filter(
+      (a) =>
+        a.status === 'open' && a.id !== anomaly.id && scope.some((e) => e.id === a.equipmentId),
+    );
+    if (others.length > 0) {
+      const codes = others.map((a) => this.equipmentById(a.equipmentId).internalCode);
+      throw new RefusedError(
+        422,
+        'anomaly.other_open',
+        `Une autre anomalie est ouverte sur ${codes.join(', ')} : décidez-la d'abord (RM-04)`,
+      );
+    }
+
+    const events: EventRow[] = [];
+    for (const row of scope) {
+      const from = row.safetyStatus;
+      const lifted = from === 'immobilized' || from === 'to_inspect';
+      if (lifted) {
+        row.safetyStatus = 'authorized';
+        row.version += 1;
+      }
+      if (lifted || row === anomalyEq) {
+        events.push(
+          this.appendEvent(row, 'returned_to_service', {
+            anomalyId: anomaly.id,
+            inspectionId: latest.id,
+            reason,
+            payload: { from },
+          }),
+        );
+      }
+    }
+    return { equipment: inspected, events, note: reason };
+  }
+
+  /**
+   * RM-15 : l'ensemble garde son identité ; le composant retiré est rebuté (rebut proposé, RM-06)
+   * ou réaffecté ; le nouveau vient des composants libres du même type. D-22 : la date limite de
+   * l'ensemble est recalculée. Section 4 et [HYPOTHÈSE H44] : l'ensemble attend son contrôle.
+   */
+  private replaceComponent(
+    anomaly: AnomalyRow,
+    input: Extract<AnomalyDecisionRequest, { decision: 'replace_component' }>,
+  ) {
+    const set = this.targetOf(anomaly);
+    if (this.componentsOf(set).length === 0) {
+      throw new RefusedError(
+        422,
+        'anomaly.not_a_set',
+        `${set.internalCode} n'a pas de composants : il n'y a rien à remplacer (RM-15)`,
+      );
+    }
+    const removed = this.equipmentByCode(input.removedCode);
+    const added = this.equipmentByCode(input.addedCode);
+    const refusal = replacementRefusal(
+      {
+        typeId: this.typeOf(removed).id,
+        ...(removed.parentEquipmentId ? { parentId: removed.parentEquipmentId } : {}),
+      },
+      set.id,
+      this.candidateOf(added),
+    );
+    if (refusal === 'not_attached') {
+      throw new RefusedError(
+        422,
+        'anomaly.component_not_attached',
+        `${removed.internalCode} n'est pas un composant de ${set.internalCode}`,
+      );
+    }
+    if (refusal) {
+      const why = {
+        other_type: `n'est pas un ${this.typeOf(removed).name.toLowerCase()}`,
+        attached: 'est rattaché à un autre ensemble',
+        not_authorized: 'n’est pas autorisé',
+        not_available: 'n’est pas disponible',
+        disposal_open: 'a un rebut en cours',
+        open_anomaly: 'a une anomalie ouverte',
+      }[refusal];
+      throw new RefusedError(
+        422,
+        'anomaly.replacement_unsuitable',
+        `${added.internalCode} ${why} : il ne peut pas entrer dans ${set.internalCode} (RM-15)`,
+        { reason: refusal },
+      );
+    }
+    if (input.removedOutcome === 'disposal') {
+      this.require('disposal.propose');
+      if (this.openDisposalOf(removed)) {
+        throw new RefusedError(
+          409,
+          'disposal.already_open',
+          `${removed.internalCode} a déjà un rebut en cours`,
+        );
+      }
+    }
+
+    // Tout est vérifié : on écrit.
+    const codes = { setCode: set.internalCode };
+    delete removed.parentEquipmentId;
+    removed.version += 1;
+    added.parentEquipmentId = set.id;
+    added.siteId = set.siteId;
+    if (set.locationId) added.locationId = set.locationId;
+    else delete added.locationId;
+    added.availability = set.availability;
+    added.version += 1;
+    set.version += 1;
+    const ids = { anomalyId: anomaly.id };
+    const events: EventRow[] = [
+      this.appendEvent(set, 'component_replaced', {
+        ...ids,
+        payload: {
+          removedCode: removed.internalCode,
+          addedCode: added.internalCode,
+          removedOutcome: input.removedOutcome,
+        },
+      }),
+      this.appendEvent(removed, 'component_detached', { ...ids, payload: codes }),
+      this.appendEvent(added, 'component_attached', { ...ids, payload: codes }),
+    ];
+    if (input.removedOutcome === 'disposal') {
+      const disposal = this.writeDisposal(
+        removed,
+        `Retiré de ${set.internalCode} : ${anomaly.description}`,
+        anomaly,
+      );
+      events.push(disposal.event);
+    }
+    const from = set.endOfLife;
+    set.endOfLife = this.endOfLifeOf(set);
+    events.push(
+      this.appendEvent(set, 'end_of_life_recalculated', {
+        ...ids,
+        payload: { from, to: set.endOfLife },
+      }),
+    );
+    const status = setStatusAfterReplacement(set.safetyStatus);
+    if (status !== set.safetyStatus) {
+      set.safetyStatus = status;
+      events.push(
+        this.appendEvent(set, 'immobilized', {
+          ...ids,
+          reason: `${removed.internalCode} remplacé par ${added.internalCode} : contrôle conforme attendu avant la remise en service (section 4)`,
+          payload: {},
+        }),
+      );
+    }
+    return {
+      equipment: set,
+      events,
+      note: `${removed.internalCode} remplacé par ${added.internalCode}`,
+    };
+  }
+
+  /** Section 4 : « Disponible → En maintenance », avec l'ensemble d'un composant (RM-29). */
+  private sendToMaintenance(anomaly: AnomalyRow, reason: string) {
+    const target = this.targetOf(anomaly);
+    if (maintenanceRefusal(target.availability)) {
+      throw new RefusedError(
+        409,
+        'anomaly.not_available',
+        `${target.internalCode} n'est pas disponible au club : il ne peut pas partir en maintenance`,
+      );
+    }
+    for (const row of [target, ...this.componentsOf(target)]) {
+      row.availability = 'in_maintenance';
+      row.version += 1;
+    }
+    const events = [
+      this.appendEvent(target, 'sent_to_maintenance', {
+        anomalyId: anomaly.id,
+        reason,
+        payload: {},
+      }),
+    ];
+    return { equipment: target, events, note: reason };
+  }
+
+  /**
+   * RM-06 : le rebut proposé attend un administrateur ; la fiche reste consultable. [HYPOTHÈSE
+   * H47] Un composant rattaché ne se rebute pas seul : on le remplace.
+   */
+  private proposeDisposal(anomaly: AnomalyRow, reason: string) {
+    const eq = this.equipmentById(anomaly.equipmentId);
+    if (eq.parentEquipmentId) {
+      const set = this.equipmentById(eq.parentEquipmentId);
+      throw new RefusedError(
+        422,
+        'anomaly.attached_component',
+        `${eq.internalCode} est un composant de ${set.internalCode} : remplacez-le, en le rebutant (RM-15)`,
+        { setCode: set.internalCode },
+      );
+    }
+    if (this.openDisposalOf(eq)) {
+      throw new RefusedError(
+        409,
+        'disposal.already_open',
+        `${eq.internalCode} a déjà un rebut en cours`,
+      );
+    }
+    const { event } = this.writeDisposal(eq, reason, anomaly);
+    return { equipment: eq, events: [event], note: reason };
+  }
+
+  private writeDisposal(eq: EquipmentRow, reason: string, anomaly: AnomalyRow) {
+    const row: DisposalRow = {
+      id: this.newId(),
+      equipmentId: eq.id,
+      anomalyId: anomaly.id,
+      proposedBy: this.user.id,
+      proposedOn: this.today,
+      reason,
+      status: 'proposed',
+    };
+    this.data.disposals.push(row);
+    const event = this.appendEvent(eq, 'disposal_proposed', {
+      anomalyId: anomaly.id,
+      disposalId: row.id,
+      reason,
+      payload: {},
+    });
+    return { row, event };
+  }
+
+  private disposalById(id: string): DisposalRow {
+    const d = this.data.disposals.find((x) => x.id === id);
+    if (!d) throw new NotFoundError('disposal.not_found', `Aucun rebut ${id}`);
+    return d;
+  }
+
+  private disposalDto(d: DisposalRow): Disposal {
+    const eq = this.equipmentById(d.equipmentId);
+    const anomaly = this.data.anomalies.find((a) => a.id === d.anomalyId);
+    const proposer = this.person(d.proposedBy);
+    if (!proposer) throw new Error(`Auteur inconnu : ${d.id}`);
+    const by = (userId: string | undefined, key: string) => {
+      const p = this.person(userId);
+      return p ? { [key]: p } : {};
+    };
+    return {
+      id: d.id,
+      status: d.status,
+      equipmentId: eq.id,
+      code: eq.internalCode,
+      typeName: this.typeOf(eq).name,
+      modelName: this.modelOf(eq).name,
+      proposedBy: proposer,
+      proposedOn: d.proposedOn,
+      reason: d.reason,
+      ...(anomaly
+        ? {
+            anomaly: {
+              id: anomaly.id,
+              ...(anomaly.severity ? { severity: anomaly.severity } : {}),
+              reportedOn: anomaly.reportedOn,
+            },
+          }
+        : {}),
+      ...by(d.approvedBy, 'approvedBy'),
+      ...(d.approvedOn ? { approvedOn: d.approvedOn } : {}),
+      ...by(d.refusedBy, 'refusedBy'),
+      ...(d.refusedOn ? { refusedOn: d.refusedOn } : {}),
+      ...(d.refusalReason ? { refusalReason: d.refusalReason } : {}),
+      ...by(d.cancelledBy, 'cancelledBy'),
+      ...(d.cancelledOn ? { cancelledOn: d.cancelledOn } : {}),
+      ...(d.cancellationReason ? { cancellationReason: d.cancellationReason } : {}),
+    };
+  }
+
+  /** GET /disposals (OPS-11) : les rebuts proposés, les plus anciens d'abord. */
+  listDisposals(): Disposals {
+    const items = this.data.disposals
+      .filter((d) => d.status === 'proposed')
+      .map((d) => this.disposalDto(d))
+      .sort((a, b) => compareDates(a.proposedOn, b.proposedOn) || (a.code < b.code ? -1 : 1));
+    return { items };
+  }
+
+  /** GET /disposals/{id} : la proposition, et la fiche avec son verdict. */
+  disposalDetail(id: string): DisposalDetail {
+    const d = this.disposalById(id);
+    return { ...this.disposalDto(d), equipment: this.detailOf(this.equipmentById(d.equipmentId)) };
+  }
+
+  /**
+   * POST /disposals/{id}/approval (RM-06, administrateur). Validé, l'équipement est rebuté ; le
+   * statut d'avant est noté pour une annulation. [HYPOTHÈSE H47] Refusé, avec un motif : l'anomalie
+   * dont vient la proposition est rouverte, à décider de nouveau.
+   */
+  approveDisposal(id: string, input: DisposalApproval, key: string): DisposalDecided {
+    return this.idempotent(key, 'disposal-approval', { id, ...input }, () => {
+      this.require('disposal.approve');
+      const d = this.disposalById(id);
+      const next = disposalTransition(d.status, input.decision);
+      if (!next) {
+        throw new RefusedError(
+          409,
+          'disposal.not_proposed',
+          'Ce rebut n’est plus proposé : il a déjà été validé, refusé ou annulé',
+        );
+      }
+      const eq = this.equipmentById(d.equipmentId);
+      const ids = { disposalId: d.id, ...(d.anomalyId ? { anomalyId: d.anomalyId } : {}) };
+      let event: EventRow;
+      if (input.decision === 'approve') {
+        d.previousSafetyStatus = eq.safetyStatus;
+        d.approvedBy = this.user.id;
+        d.approvedOn = this.today;
+        eq.safetyStatus = 'disposed';
+        event = this.appendEvent(eq, 'disposal_approved', {
+          ...ids,
+          payload: { from: d.previousSafetyStatus },
+        });
+      } else {
+        d.refusedBy = this.user.id;
+        d.refusedOn = this.today;
+        d.refusalReason = input.reason;
+        const anomaly = this.data.anomalies.find((a) => a.id === d.anomalyId);
+        if (anomaly?.decision === 'disposal_proposed') {
+          anomaly.status = 'open';
+          delete anomaly.decision;
+          delete anomaly.decidedBy;
+          delete anomaly.decidedOn;
+          delete anomaly.note;
+        }
+        event = this.appendEvent(eq, 'disposal_cancelled', {
+          ...ids,
+          reason: input.reason,
+          payload: { outcome: 'refused' },
+        });
+      }
+      d.status = next;
+      eq.version += 1;
+      return {
+        disposal: this.disposalDto(d),
+        equipment: this.detailOf(eq),
+        events: [this.eventDto(event)],
+      };
+    });
+  }
+
+  /**
+   * POST /disposals/{id}/cancellation : RM-06, seul un administrateur annule un rebut validé, avec
+   * motif. Section 4 : « Rebuté → statut précédent » ([HYPOTHÈSE H47]).
+   */
+  cancelDisposal(id: string, input: DisposalCancellation, key: string): DisposalDecided {
+    return this.idempotent(key, 'disposal-cancellation', { id, ...input }, () => {
+      this.require('disposal.approve');
+      const d = this.disposalById(id);
+      const next = disposalTransition(d.status, 'cancel');
+      if (!next) {
+        throw new RefusedError(
+          409,
+          'disposal.not_approved',
+          'Seul un rebut validé s’annule ; un rebut proposé se refuse',
+        );
+      }
+      const eq = this.equipmentById(d.equipmentId);
+      const restored = statusAfterDisposalCancellation(d.previousSafetyStatus);
+      d.status = next;
+      d.cancelledBy = this.user.id;
+      d.cancelledOn = this.today;
+      d.cancellationReason = input.reason;
+      eq.safetyStatus = restored;
+      eq.version += 1;
+      const event = this.appendEvent(eq, 'disposal_cancelled', {
+        disposalId: d.id,
+        ...(d.anomalyId ? { anomalyId: d.anomalyId } : {}),
+        reason: input.reason,
+        payload: { outcome: 'cancelled', to: restored },
+      });
+      return {
+        disposal: this.disposalDto(d),
+        equipment: this.detailOf(eq),
+        events: [this.eventDto(event)],
+      };
+    });
   }
 
   private writeBorrower(choice: NewBorrower): BorrowerRow {
@@ -1989,6 +2695,7 @@ export class MockStore {
       accessMode?: AccessMode;
       reason?: string;
       anomalyId?: string;
+      disposalId?: string;
       payload: Record<string, unknown>;
     },
   ): EventRow {
@@ -2006,6 +2713,7 @@ export class MockStore {
       ...(extra.loanId ? { loanId: extra.loanId } : {}),
       ...(extra.inspectionId ? { inspectionId: extra.inspectionId } : {}),
       ...(extra.anomalyId ? { anomalyId: extra.anomalyId } : {}),
+      ...(extra.disposalId ? { disposalId: extra.disposalId } : {}),
     };
     this.data.events.push(row);
     return row;

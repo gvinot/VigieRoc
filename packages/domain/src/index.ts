@@ -11,3 +11,4 @@ export * from './loan';
 export * from './returns';
 export * from './creation';
 export * from './verdictFilter';
+export * from './anomaly';

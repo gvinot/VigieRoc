@@ -5,12 +5,21 @@
  */
 import {
   AlertsResponseSchema,
+  AnomaliesSchema,
+  AnomalyDecidedSchema,
+  AnomalyDecisionSchema,
+  AnomalyDetailSchema,
   BorrowerSearchQuerySchema,
   BorrowerSearchResultSchema,
   DashboardQuerySchema,
   DashboardSummarySchema,
   DemoProfileChoiceSchema,
   DemoProfileListSchema,
+  DisposalApprovalSchema,
+  DisposalCancellationSchema,
+  DisposalDecidedSchema,
+  DisposalDetailSchema,
+  DisposalsSchema,
   EquipmentCreateSchema,
   EquipmentCreatedSchema,
   EquipmentDetailSchema,
@@ -25,6 +34,7 @@ import {
   InspectionPreviewRequestSchema,
   InspectionPreviewSchema,
   InspectionRecordedSchema,
+  InspectionTemplateQuerySchema,
   InspectionTemplateSchema,
   InspectionsDueSchema,
   LoanCreatedSchema,
@@ -268,13 +278,12 @@ export function createHandlers(store: MockStore) {
 
     // P7, OPS-07 : la liste de points d'un équipement, ou le refus du contrôle. L'habilitation
     // est vérifiée par le service, pour nommer ce qui manque (D-11).
-    http.get(anyOrigin(ROUTES.equipmentInspectionTemplate), ({ params }) =>
-      guarded(store, undefined, () =>
-        ok(
-          InspectionTemplateSchema,
-          store.inspectionTemplateFor(store.equipmentById(param(params['id']))),
-        ),
-      ),
+    http.get(anyOrigin(ROUTES.equipmentInspectionTemplate), ({ params, request }) =>
+      guarded(store, undefined, () => {
+        const { anomalyId } = parsed(InspectionTemplateQuerySchema, query(request));
+        const eq = store.equipmentById(param(params['id']));
+        return ok(InspectionTemplateSchema, store.inspectionTemplateFor(eq, anomalyId));
+      }),
     ),
 
     // P7, OPS-07 : le résultat du contrôle, sans rien écrire ni clé d'idempotence.
@@ -295,6 +304,60 @@ export function createHandlers(store: MockStore) {
         const key = idempotencyKey(request);
         const input = parsed(InspectionCreateSchema, body);
         return created(InspectionRecordedSchema, store.recordInspection(input, key));
+      });
+    }),
+
+    // P8, OPS-11 : les anomalies ouvertes, les plus graves d'abord (Q39).
+    http.get(anyOrigin(ROUTES.anomalies), () =>
+      guarded(store, 'equipment.read', () => ok(AnomaliesSchema, store.listAnomalies())),
+    ),
+
+    // P8, OPS-09 : une anomalie et ce qu'on peut en décider.
+    http.get(anyOrigin(ROUTES.anomaly), ({ params }) =>
+      guarded(store, 'equipment.read', () =>
+        ok(AnomalyDetailSchema, store.anomalyDetail(param(params['id']))),
+      ),
+    ),
+
+    // P8 : l'une des quatre décisions. La permission dépend de la décision : le service la
+    // vérifie, pour nommer ce qui manque (H45, D-11).
+    http.post(anyOrigin(ROUTES.anomalyDecision), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, undefined, () => {
+        const key = idempotencyKey(request);
+        const input = parsed(AnomalyDecisionSchema, body);
+        return ok(AnomalyDecidedSchema, store.decideAnomaly(param(params['id']), input, key));
+      });
+    }),
+
+    // P8, OPS-11 : les rebuts proposés, en attente d'un administrateur (RM-06).
+    http.get(anyOrigin(ROUTES.disposals), () =>
+      guarded(store, 'equipment.read', () => ok(DisposalsSchema, store.listDisposals())),
+    ),
+
+    http.get(anyOrigin(ROUTES.disposal), ({ params }) =>
+      guarded(store, 'equipment.read', () =>
+        ok(DisposalDetailSchema, store.disposalDetail(param(params['id']))),
+      ),
+    ),
+
+    // RM-06 : valider ou refuser un rebut proposé.
+    http.post(anyOrigin(ROUTES.disposalApproval), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'disposal.approve', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(DisposalApprovalSchema, body);
+        return ok(DisposalDecidedSchema, store.approveDisposal(param(params['id']), input, key));
+      });
+    }),
+
+    // RM-06 : annuler un rebut validé, avec motif.
+    http.post(anyOrigin(ROUTES.disposalCancellation), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'disposal.approve', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(DisposalCancellationSchema, body);
+        return ok(DisposalDecidedSchema, store.cancelDisposal(param(params['id']), input, key));
       });
     }),
 

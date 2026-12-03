@@ -1,0 +1,217 @@
+/**
+ * Parcours P8, décider après une anomalie (OPS-11, OPS-09) : RM-04, RM-05, RM-06, RM-10, RM-15,
+ * RM-29, section 4 de la phase B et Q39. Phase D : « /anomalies/{id}/decision pour décider » et
+ * « /disposals/{id}/approval pour valider un rebut ». Chaque écriture porte une clé d'idempotence.
+ *
+ * L'API décide de tout : ce qui est permis, les statuts, la date limite recalculée et le verdict.
+ * L'écran n'affiche que ce qu'elle renvoie.
+ */
+import {
+  ANOMALY_SEVERITIES,
+  DECISION_OUTCOMES,
+  DISPOSAL_STATUSES,
+  INSPECTION_RESULTS,
+  SAFETY_STATUSES,
+} from '@app/domain';
+import { z } from 'zod';
+import {
+  DateTimeSchema,
+  IdSchema,
+  InternalCodeSchema,
+  IsoDateSchema,
+  PersonRefSchema,
+} from './common';
+import { EquipmentDetailSchema } from './equipment';
+import { EventSchema } from './events';
+
+const OUTCOMES = Object.values(DECISION_OUTCOMES) as [
+  (typeof DECISION_OUTCOMES)[keyof typeof DECISION_OUTCOMES],
+  ...(typeof DECISION_OUTCOMES)[keyof typeof DECISION_OUTCOMES][],
+];
+
+/** Un motif saisi : obligatoire là où la règle le demande (RM-04, RM-06). */
+const ReasonSchema = z.string().trim().min(1);
+
+// --- File des anomalies (OPS-11) -------------------------------------------------------------------
+
+/** Une anomalie ouverte dans la file : l'équipement, ce qui a été vu, par qui, et sa gravité. */
+export const AnomalySummarySchema = z.object({
+  id: IdSchema,
+  equipmentId: IdSchema,
+  code: InternalCodeSchema,
+  typeName: z.string(),
+  modelName: z.string(),
+  description: z.string(),
+  /** Q39 ; absente pour une anomalie signalée avant les gravités. */
+  severity: z.enum(ANOMALY_SEVERITIES).optional(),
+  reportedOn: IsoDateSchema,
+  reportedBy: PersonRefSchema,
+  /** L'équipement est-il immobilisé aujourd'hui ? Sinon, il reste utilisable (Q39, mineure). */
+  immobilized: z.boolean(),
+  /** L'ensemble d'un composant rattaché : la dégaine d'un mousqueton. */
+  setCode: InternalCodeSchema.optional(),
+});
+export type AnomalySummary = z.infer<typeof AnomalySummarySchema>;
+
+/** GET /anomalies : les anomalies ouvertes, les plus graves d'abord, puis les plus anciennes (Q39). */
+export const AnomaliesSchema = z.object({ items: z.array(AnomalySummarySchema) });
+export type Anomalies = z.infer<typeof AnomaliesSchema>;
+
+// --- Une anomalie (OPS-09) -------------------------------------------------------------------------
+
+/** Un contrôle lié à l'anomalie, pour la remise en service (RM-05, [HYPOTHÈSE H43]). */
+export const AnomalyInspectionSchema = z.object({
+  id: IdSchema,
+  result: z.enum(INSPECTION_RESULTS),
+  inspectedOn: IsoDateSchema,
+  recordedAt: DateTimeSchema,
+  inspector: PersonRefSchema,
+});
+
+/** Un composant libre qui peut entrer dans l'ensemble (RM-15, [HYPOTHÈSE H44]). */
+export const ReplacementCandidateSchema = z.object({
+  code: InternalCodeSchema,
+  modelName: z.string(),
+  siteName: z.string(),
+});
+
+/** Un composant rattaché à l'ensemble, et ceux qui peuvent le remplacer. */
+export const SetComponentSchema = z.object({
+  code: InternalCodeSchema,
+  typeName: z.string(),
+  modelName: z.string(),
+  safetyStatus: z.enum(SAFETY_STATUSES),
+  /** L'anomalie porte sur ce composant. */
+  inCause: z.boolean(),
+  candidates: z.array(ReplacementCandidateSchema),
+});
+
+export const AnomalyDetailSchema = z.object({
+  id: IdSchema,
+  status: z.enum(['open', 'decided']),
+  description: z.string(),
+  severity: z.enum(ANOMALY_SEVERITIES).optional(),
+  reportedOn: IsoDateSchema,
+  reportedBy: PersonRefSchema,
+  /** Signalée pendant un retour (P6). */
+  duringReturn: z.boolean(),
+  decision: z.enum(OUTCOMES).optional(),
+  decidedBy: PersonRefSchema.optional(),
+  decidedOn: IsoDateSchema.optional(),
+  note: z.string().optional(),
+  /** L'équipement de l'anomalie, avec le verdict d'evaluateVerdict. */
+  equipment: EquipmentDetailSchema,
+  /**
+   * Ce qui se contrôle pour la remise en service, et ce qui part en maintenance : l'équipement, ou
+   * l'ensemble d'un composant rattaché (P7, RM-29).
+   */
+  target: z.object({ id: IdSchema, code: InternalCodeSchema, modelName: z.string() }),
+  /** Les contrôles liés à l'anomalie, le plus récent d'abord. */
+  inspections: z.array(AnomalyInspectionSchema),
+  /** RM-15 : présent pour un ensemble ou un composant rattaché ; « sans objet » sinon. */
+  set: z
+    .object({
+      code: InternalCodeSchema,
+      modelName: z.string(),
+      typeName: z.string(),
+      components: z.array(SetComponentSchema),
+    })
+    .optional(),
+  /** Le rebut en cours, proposé ou validé (RM-06). */
+  disposal: z.object({ id: IdSchema, status: z.enum(DISPOSAL_STATUSES) }).optional(),
+});
+export type AnomalyDetail = z.infer<typeof AnomalyDetailSchema>;
+
+// --- Décider (POST /anomalies/{id}/decision) -------------------------------------------------------
+
+/**
+ * Les quatre décisions de P8. RM-04 : la levée d'une restriction est motivée ; RM-05 : la remise
+ * en service cite le contrôle conforme lié à l'anomalie.
+ */
+export const AnomalyDecisionSchema = z.discriminatedUnion('decision', [
+  z.object({
+    decision: z.literal('return_to_service'),
+    inspectionId: IdSchema,
+    reason: ReasonSchema,
+  }),
+  z.object({
+    decision: z.literal('replace_component'),
+    removedCode: InternalCodeSchema,
+    addedCode: InternalCodeSchema,
+    /** RM-15 : le composant retiré est rebuté (rebut proposé, RM-06) ou réaffecté. */
+    removedOutcome: z.enum(['disposal', 'reassigned']),
+  }),
+  z.object({ decision: z.literal('send_to_maintenance'), reason: ReasonSchema }),
+  z.object({ decision: z.literal('propose_disposal'), reason: ReasonSchema }),
+]);
+export type AnomalyDecisionRequest = z.infer<typeof AnomalyDecisionSchema>;
+
+/** → 200 : l'anomalie après la décision, l'équipement concerné et le journal écrit. */
+export const AnomalyDecidedSchema = z.object({
+  anomaly: AnomalyDetailSchema,
+  /** L'équipement dont le verdict a changé : celui de l'anomalie, ou son ensemble. */
+  equipment: EquipmentDetailSchema,
+  events: z.array(EventSchema).min(1),
+});
+export type AnomalyDecided = z.infer<typeof AnomalyDecidedSchema>;
+
+// --- Rebuts (OPS-11, administrateur) ---------------------------------------------------------------
+
+export const DisposalSchema = z.object({
+  id: IdSchema,
+  status: z.enum(DISPOSAL_STATUSES),
+  equipmentId: IdSchema,
+  code: InternalCodeSchema,
+  typeName: z.string(),
+  modelName: z.string(),
+  proposedBy: PersonRefSchema,
+  proposedOn: IsoDateSchema,
+  reason: z.string(),
+  /** L'anomalie d'où vient la proposition. */
+  anomaly: z
+    .object({
+      id: IdSchema,
+      severity: z.enum(ANOMALY_SEVERITIES).optional(),
+      reportedOn: IsoDateSchema,
+    })
+    .optional(),
+  approvedBy: PersonRefSchema.optional(),
+  approvedOn: IsoDateSchema.optional(),
+  refusedBy: PersonRefSchema.optional(),
+  refusedOn: IsoDateSchema.optional(),
+  refusalReason: z.string().optional(),
+  cancelledBy: PersonRefSchema.optional(),
+  cancelledOn: IsoDateSchema.optional(),
+  cancellationReason: z.string().optional(),
+});
+export type Disposal = z.infer<typeof DisposalSchema>;
+
+/** GET /disposals : les rebuts proposés, en attente d'un administrateur, les plus anciens d'abord. */
+export const DisposalsSchema = z.object({ items: z.array(DisposalSchema) });
+export type Disposals = z.infer<typeof DisposalsSchema>;
+
+/** GET /disposals/{id} : le rebut et la fiche, avec son verdict. */
+export const DisposalDetailSchema = DisposalSchema.extend({ equipment: EquipmentDetailSchema });
+export type DisposalDetail = z.infer<typeof DisposalDetailSchema>;
+
+/**
+ * POST /disposals/{id}/approval : valider ou refuser (RM-06). [HYPOTHÈSE H47] Le refus a un motif ;
+ * la validation reprend celui de la proposition, comme la maquette RebutValidation.
+ */
+export const DisposalApprovalSchema = z.discriminatedUnion('decision', [
+  z.object({ decision: z.literal('approve') }),
+  z.object({ decision: z.literal('refuse'), reason: ReasonSchema }),
+]);
+export type DisposalApproval = z.infer<typeof DisposalApprovalSchema>;
+
+/** POST /disposals/{id}/cancellation : annuler un rebut validé, avec motif (RM-06). */
+export const DisposalCancellationSchema = z.object({ reason: ReasonSchema });
+export type DisposalCancellation = z.infer<typeof DisposalCancellationSchema>;
+
+/** → 200 : le rebut après l'opération, la fiche et le journal. */
+export const DisposalDecidedSchema = z.object({
+  disposal: DisposalSchema,
+  equipment: EquipmentDetailSchema,
+  events: z.array(EventSchema).min(1),
+});
+export type DisposalDecided = z.infer<typeof DisposalDecidedSchema>;

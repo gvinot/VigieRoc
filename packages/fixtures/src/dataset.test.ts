@@ -88,6 +88,17 @@ describe('Volumes de la phase C', () => {
       expect(data.equipment.filter((c) => c.parentEquipmentId === set.id)).toHaveLength(3);
     }
   });
+  it('deux mousquetons libres en réserve à Aplemont, pour remplacer un composant (P8, V8)', () => {
+    const free = data.equipment.filter(
+      (e) => typeOf(e).type.code === 'MOU' && e.parentEquipmentId === undefined,
+    );
+    expect(free).toHaveLength(2);
+    for (const c of free) {
+      expect(c.safetyStatus).toBe('authorized');
+      expect(c.availability).toBe('available');
+      expect(data.sites.find((s) => s.id === c.siteId)?.name).toBe('Aplemont');
+    }
+  });
   it('25 emprunteurs, 3 sorties, deux ans d’historique', () => {
     expect(data.borrowers).toHaveLength(25);
     expect(data.outings).toHaveLength(3);

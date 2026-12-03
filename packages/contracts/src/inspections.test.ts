@@ -9,6 +9,7 @@ import {
 
 const EQUIPMENT = '01938aaa-0000-7000-8000-000000000001';
 const TEMPLATE = '01938aaa-0000-7000-8000-000000000002';
+const ANOMALY = '01938aaa-0000-7000-8000-000000000003';
 
 /** Les cinq points du baudrier : conforme partout, sauf ce que le cas change. */
 const answers = (over: Record<number, string> = {}) =>
@@ -46,6 +47,12 @@ describe('Contrôle (P7) : corps de POST /v1/inspections', () => {
       'non conforme, gravité critique (Q39)',
       body({ answers: answers({ 1: 'non_compliant' }), severity: 'critical' }),
     ],
+    // P8 : le contrôle de la remise en service, lié à l'anomalie (RM-05, H43).
+    ['lié à une anomalie, conforme', body({ anomalyId: ANOMALY })],
+    [
+      'lié à une anomalie, non conforme : sans gravité, il n’en ouvre pas d’autre',
+      body({ anomalyId: ANOMALY, answers: answers({ 1: 'non_compliant' }) }),
+    ],
   ])('accepte : %s', (_, input) => {
     expect(InspectionCreateSchema.safeParse(input).error).toBeUndefined();
   });
@@ -71,6 +78,10 @@ describe('Contrôle (P7) : corps de POST /v1/inspections', () => {
     ],
     ['conforme avec une gravité : aucune anomalie à créer', body({ severity: 'major' })],
     ['un commentaire vide', body({ answers: [{ order: 1, result: 'watch', comment: ' ' }] })],
+    [
+      'lié à une anomalie, non conforme avec une gravité : l’anomalie existe déjà',
+      body({ anomalyId: ANOMALY, answers: answers({ 1: 'non_compliant' }), severity: 'major' }),
+    ],
   ])('refuse : %s', (_, input) => {
     expect(InspectionCreateSchema.safeParse(input).success).toBe(false);
   });

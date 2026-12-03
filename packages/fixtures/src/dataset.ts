@@ -680,7 +680,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     'disposal_proposed',
     'Coque fêlée : casque non réparable.',
   );
-  b.proposeDisposal(s12, dd(-14), u.martin.id, 'Coque fêlée : casque non réparable');
+  b.proposeDisposal(s12, dd(-14), u.martin.id, 'Coque fêlée : casque non réparable', s12Anomaly);
 
   // Anomalie mineure, sans immobilisation.
   const minor = apHarnesses[8];
@@ -732,6 +732,27 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     model: md.belayDevice,
     lastCompliant: addMonths(dd(-6), -12),
   });
+
+  // --- P8 : deux mousquetons neufs en réserve à Aplemont, pour remplacer un composant --------
+  // Créés en dernier : les codes d'avant ne bougent pas. Le type Mousqueton n'a pas de modèle de
+  // contrôle (H6) : ils sont autorisés dès leur création, et se contrôlent avec leur dégaine.
+  for (const model of [md.carabinerBolt, md.carabinerRope]) {
+    b.create({
+      type: typeOf(model),
+      model,
+      siteId: sites.aplemont.id,
+      locationId: loc.ap1.id,
+      createdOn: dd(-20),
+      createdBy: u.roux.id,
+      source: 'purchase',
+      manufacturedOn: m(-3),
+      purchasedOn: dd(-20),
+      firstUseStatus: 'never_used',
+      lotNumber: `L${String(b.int(1000, 9999))}`,
+      serialMissingReason: 'not_provided',
+      physicalCondition: 'new',
+    });
+  }
 
   b.finalize();
 

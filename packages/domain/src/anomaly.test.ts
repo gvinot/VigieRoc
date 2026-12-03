@@ -1,0 +1,168 @@
+/**
+ * P8 · Décider après une anomalie : les quatre décisions d'une personne habilitée (RM-05, RM-15,
+ * section 4, RM-06) et la validation du rebut par un administrateur. Tables de cas.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  ANOMALY_DECISIONS,
+  DECISION_OUTCOMES,
+  DECISION_PERMISSION,
+  disposalTransition,
+  maintenanceRefusal,
+  replacementRefusal,
+  returnToServiceRefusal,
+  setStatusAfterReplacement,
+  statusAfterDisposalCancellation,
+  type ReplacementCandidate,
+} from './anomaly';
+import { AVAILABILITIES, SAFETY_STATUSES } from './statuses';
+
+describe('Les quatre décisions (P8, étape 2)', () => {
+  it('remettre en service, remplacer un composant, envoyer en maintenance, proposer le rebut', () => {
+    expect(ANOMALY_DECISIONS).toEqual([
+      'return_to_service',
+      'replace_component',
+      'send_to_maintenance',
+      'propose_disposal',
+    ]);
+  });
+
+  it.each([
+    ['return_to_service', 'returned_to_service', 'inspection.record'],
+    // [HYPOTHÈSE H45] P8 : l'acteur est la personne habilitée EPI.
+    ['replace_component', 'component_replaced', 'inspection.record'],
+    ['send_to_maintenance', 'sent_to_maintenance', 'inspection.record'],
+    // Phase B, section 7 : proposer un rebut, permission de l'éditeur.
+    ['propose_disposal', 'disposal_proposed', 'disposal.propose'],
+  ] as const)('%s : décision notée %s, permission %s', (decision, outcome, permission) => {
+    expect(DECISION_OUTCOMES[decision]).toBe(outcome);
+    expect(DECISION_PERMISSION[decision]).toBe(permission);
+  });
+});
+
+describe('RM-05 : la remise en service exige un contrôle conforme', () => {
+  it.each([
+    ['aucun contrôle pour cette anomalie', undefined, 'inspection_missing'],
+    [
+      'le dernier contrôle est non conforme : l’anomalie reste ouverte',
+      'non_compliant',
+      'inspection_non_compliant',
+    ],
+    ['le dernier contrôle est conforme', 'compliant', undefined],
+  ] as const)('%s → %s', (_label, latest, expected) => {
+    expect(returnToServiceRefusal(latest)).toBe(expected);
+  });
+});
+
+describe('RM-15 : remplacer un composant de l’ensemble', () => {
+  const SET = 'deg-63';
+  const removed = { typeId: 'MOU', parentId: SET };
+  const free: ReplacementCandidate = {
+    typeId: 'MOU',
+    safetyStatus: 'authorized',
+    availability: 'available',
+    disposalOpen: false,
+    openAnomaly: false,
+  };
+
+  it.each<
+    [string, { typeId: string; parentId?: string }, ReplacementCandidate, string | undefined]
+  >([
+    ['un mousqueton libre, autorisé, disponible', removed, free, undefined],
+    [
+      'le composant retiré n’est pas dans cet ensemble',
+      { typeId: 'MOU', parentId: 'deg-64' },
+      free,
+      'not_attached',
+    ],
+    ['le composant retiré n’est rattaché à rien', { typeId: 'MOU' }, free, 'not_attached'],
+    ['le nouveau est d’un autre type', removed, { ...free, typeId: 'SAN' }, 'other_type'],
+    [
+      'le nouveau est rattaché à un autre ensemble',
+      removed,
+      { ...free, parentId: 'deg-64' },
+      'attached',
+    ],
+    // RM-04 : un composant restreint n'entre pas dans un ensemble.
+    [
+      'le nouveau est à contrôler',
+      removed,
+      { ...free, safetyStatus: 'to_inspect' },
+      'not_authorized',
+    ],
+    [
+      'le nouveau est immobilisé',
+      removed,
+      { ...free, safetyStatus: 'immobilized' },
+      'not_authorized',
+    ],
+    ['le nouveau est rebuté', removed, { ...free, safetyStatus: 'disposed' }, 'not_authorized'],
+    ['le nouveau est emprunté', removed, { ...free, availability: 'on_loan' }, 'not_available'],
+    [
+      'le nouveau est en maintenance',
+      removed,
+      { ...free, availability: 'in_maintenance' },
+      'not_available',
+    ],
+    ['un rebut du nouveau est proposé', removed, { ...free, disposalOpen: true }, 'disposal_open'],
+    ['le nouveau a une anomalie ouverte', removed, { ...free, openAnomaly: true }, 'open_anomaly'],
+  ])('%s → %s', (_label, from, to, expected) => {
+    expect(replacementRefusal(from, SET, to)).toBe(expected);
+  });
+
+  it.each([
+    // Section 4 : « contrôle conforme après remplacement de composant » ; RM-04, rien ne lève seul.
+    ['authorized', 'immobilized'],
+    ['to_inspect', 'immobilized'],
+    ['immobilized', 'immobilized'],
+    ['disposed', 'disposed'],
+  ] as const)('ensemble %s : après le remplacement, %s', (before, after) => {
+    expect(setStatusAfterReplacement(before)).toBe(after);
+  });
+
+  it('le résultat ne lève jamais une restriction (RM-04)', () => {
+    const rank = { authorized: 0, to_inspect: 1, immobilized: 2, disposed: 3 } as const;
+    for (const status of SAFETY_STATUSES) {
+      expect(rank[setStatusAfterReplacement(status)]).toBeGreaterThanOrEqual(rank[status]);
+    }
+  });
+});
+
+describe('Section 4 : envoyer en maintenance', () => {
+  it.each(AVAILABILITIES.map((a) => [a, a === 'available' ? undefined : 'not_available'] as const))(
+    'disponibilité %s → %s',
+    (availability, expected) => {
+      expect(maintenanceRefusal(availability)).toBe(expected);
+    },
+  );
+});
+
+describe('RM-06 : le rebut proposé, validé, refusé ou annulé', () => {
+  it.each([
+    ['proposed', 'approve', 'approved'],
+    ['proposed', 'refuse', 'refused'],
+    ['approved', 'cancel', 'cancelled'],
+    // Seul un rebut proposé se valide ou se refuse ; seul un rebut validé s'annule.
+    ['proposed', 'cancel', undefined],
+    ['approved', 'approve', undefined],
+    ['approved', 'refuse', undefined],
+    ['refused', 'approve', undefined],
+    ['refused', 'cancel', undefined],
+    ['cancelled', 'approve', undefined],
+    ['cancelled', 'cancel', undefined],
+  ] as const)('%s, puis %s → %s', (status, action, expected) => {
+    expect(disposalTransition(status, action)).toBe(expected);
+  });
+
+  it.each([
+    // Section 4 : « Rebuté → statut précédent », par annulation motivée.
+    ['immobilized', 'immobilized'],
+    ['authorized', 'authorized'],
+    ['to_inspect', 'to_inspect'],
+    // [HYPOTHÈSE H47] Statut précédent inconnu : immobilisé, le plus restrictif hors rebut (RM-04).
+    [undefined, 'immobilized'],
+    ['disposed', 'immobilized'],
+  ] as const)('annulé, statut avant le rebut %s → %s', (previous, expected) => {
+    expect(statusAfterDisposalCancellation(previous)).toBe(expected);
+  });
+});

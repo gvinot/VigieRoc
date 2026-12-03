@@ -41,6 +41,8 @@ export function dueText(item: InspectionDueItem): string {
         return 'Aucun contrôle enregistré';
       case 'recorded':
         return 'Contrôle demandé';
+      case 'after_repair':
+        return 'Contrôle après réparation';
     }
   })();
   // Q22 : le contrôle sera refusé tant que la liste de points du type manque.

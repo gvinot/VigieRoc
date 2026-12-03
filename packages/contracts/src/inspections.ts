@@ -93,6 +93,11 @@ export const InspectionPreviewRequestSchema = z.object({
   /** La version du modèle de contrôle lue : un contrôle garde la version appliquée (phase C). */
   templateId: IdSchema,
   answers: AnswersSchema,
+  /**
+   * P8 : le contrôle que demande la remise en service, lié à l'anomalie ouverte de l'équipement ou
+   * d'un de ses composants (RM-05, [HYPOTHÈSE H43]). Il ne change pas le statut lui-même.
+   */
+  anomalyId: IdSchema.optional(),
 });
 export type InspectionPreviewRequest = z.infer<typeof InspectionPreviewRequestSchema>;
 
@@ -114,10 +119,14 @@ export const InspectionCreateSchema = InspectionPreviewRequestSchema.extend({
    */
   severity: z.enum(ANOMALY_SEVERITIES).optional(),
 })
-  .refine((b) => isNonCompliant(b.answers) === (b.severity !== undefined), {
-    error: 'Q39 : la gravité accompagne un contrôle non conforme, et lui seul',
-    path: ['severity'],
-  })
+  .refine(
+    (b) => (isNonCompliant(b.answers) && b.anomalyId === undefined) === (b.severity !== undefined),
+    {
+      error:
+        'Q39 : la gravité accompagne un contrôle non conforme, et lui seul ; lié à une anomalie, il n’en ouvre pas d’autre',
+      path: ['severity'],
+    },
+  )
   .refine((b) => b.severity === undefined || isImmobilizationImposed(b.severity), {
     error: 'P7 et Q39 : un contrôle non conforme immobilise, gravité majeure ou critique',
     path: ['severity'],
@@ -190,6 +199,9 @@ export const InspectionRecordedSchema = InspectionPreviewSchema.extend({
 });
 export type InspectionRecorded = z.infer<typeof InspectionRecordedSchema>;
 
+/** GET /equipment/{id}/inspection-template : le contrôle d'une remise en service (P8). */
+export const InspectionTemplateQuerySchema = z.object({ anomalyId: IdSchema.optional() });
+
 /** Refus inspection.answers_incomplete : les points sans réponse, ou hors de la liste. */
 export const InspectionAnswersProblemSchema = ProblemSchema.extend({
   missing: z.array(InspectionTemplateItemSchema),
@@ -204,6 +216,8 @@ export const INSPECTION_DUE_CAUSES = [
   'commissioning',
   'inspection_missing',
   'recorded',
+  /** Section 4 : immobilisé sans anomalie ouverte, après un remplacement de composant (H44). */
+  'after_repair',
 ] as const;
 
 export const InspectionDueItemSchema = z.object({
