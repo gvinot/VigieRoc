@@ -40,9 +40,11 @@ Téléphone : 390 px de large. Ordinateur : 1440 px. Chaque image porte en haut 
 
 ![OPS-03 · Étape 2 : l'emprunteur](PretEmprunteur.png)
 
-### OPS-03 · Emprunt bloqué, participation manquante
+### OPS-03 · Participation manquante : alerte
 
-![OPS-03 · Emprunt bloqué, participation manquante](PretParticipation.png)
+Mise à jour le 03/12 (RM-18 modifiée) : l'emprunt reste possible.
+
+![OPS-03 · Participation manquante : alerte](PretParticipation.png)
 
 ### OPS-03 · Étape 3 : valider
 
