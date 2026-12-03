@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import {
+  IdempotencyKeySchema,
+  ParticipationCreateSchema,
+  PersonalLoanCreateSchema,
+  ROUTES,
+  route,
+} from './index';
+
+const ID_A = '01938aaa-0000-7000-8000-00000000000a';
+const ID_B = '01938aaa-0000-7000-8000-00000000000b';
+const BORROWER = '01938aaa-0000-7000-8000-0000000000bb';
+
+const line = (equipmentId: string, accessMode = 'scan') => ({ equipmentId, accessMode });
+const loan = (over: Record<string, unknown> = {}) => ({
+  kind: 'personal',
+  borrower: { mode: 'existing', id: BORROWER },
+  lines: [line(ID_A)],
+  ...over,
+});
+
+describe('Emprunt perso (P5) : corps de POST /v1/loans', () => {
+  it.each([
+    ['adhérent existant, une ligne scannée', loan()],
+    ['date de retour facultative (RM-20)', loan({ dueOn: '2026-12-14' })],
+    [
+      'lignes ouvertes par glissement ou recherche (R22)',
+      loan({ lines: [line(ID_A, 'swipe'), line(ID_B, 'search')] }),
+    ],
+    [
+      'adhérent créé sur place : nom, prénom, email facultatif',
+      loan({ borrower: { mode: 'new', firstName: 'Nina', lastName: 'Garnier' } }),
+    ],
+    [
+      'adhérent créé sur place avec email',
+      loan({
+        borrower: {
+          mode: 'new',
+          firstName: 'Nina',
+          lastName: 'Garnier',
+          email: 'nina@exemple.invalid',
+        },
+      }),
+    ],
+    ['participation enregistrée sur place', loan({ participation: { paidOn: '2026-12-02' } })],
+    [
+      'participation avec son montant',
+      loan({ participation: { paidOn: '2026-12-02', amountCents: 3000 } }),
+    ],
+  ])('accepte : %s', (_, body) => {
+    expect(PersonalLoanCreateSchema.safeParse(body).error).toBeUndefined();
+  });
+
+  it.each([
+    ['aucune ligne', loan({ lines: [] })],
+    ['le même équipement deux fois', loan({ lines: [line(ID_A), line(ID_A, 'swipe')] })],
+    ['mode d’accès absent', loan({ lines: [{ equipmentId: ID_A }] })],
+    ['mode d’accès inconnu', loan({ lines: [line(ID_A, 'telepathie')] })],
+    ['emprunt de sortie officielle (pas encore au contrat)', loan({ kind: 'official_outing' })],
+    ['emprunteur absent', loan({ borrower: undefined })],
+    ['emprunteur existant sans identifiant', loan({ borrower: { mode: 'existing' } })],
+    [
+      'nouvel emprunteur sans nom',
+      loan({ borrower: { mode: 'new', firstName: 'Nina', lastName: ' ' } }),
+    ],
+    [
+      'nouvel emprunteur à l’email invalide',
+      loan({ borrower: { mode: 'new', firstName: 'Nina', lastName: 'Garnier', email: 'nina' } }),
+    ],
+    ['date de retour invalide', loan({ dueOn: '2026-02-30' })],
+    ['participation sans date de paiement', loan({ participation: {} })],
+    ['montant nul', loan({ participation: { paidOn: '2026-12-02', amountCents: 0 } })],
+    ['montant en euros', loan({ participation: { paidOn: '2026-12-02', amountCents: 30.5 } })],
+  ])('refuse : %s', (_, body) => {
+    expect(PersonalLoanCreateSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('Participation (RM-18) : corps de POST /v1/borrowers/{id}/participations', () => {
+  it.each([
+    [{ paidOn: '2026-12-02' }, true],
+    [{ paidOn: '2026-12-02', amountCents: 3000 }, true],
+    [{}, false],
+    [{ paidOn: '02/12/2026' }, false],
+    [{ paidOn: '2026-12-02', amountCents: -3000 }, false],
+  ])('%o : %s', (body, valid) => {
+    expect(ParticipationCreateSchema.safeParse(body).success).toBe(valid);
+  });
+});
+
+describe('Clé d’idempotence et routes d’écriture', () => {
+  it.each([
+    [ID_A, true],
+    ['', false],
+    ['42', false],
+  ])('clé %o : %s', (key, valid) => {
+    expect(IdempotencyKeySchema.safeParse(key).success).toBe(valid);
+  });
+
+  it('routes', () => {
+    expect(ROUTES.loans).toBe('/v1/loans');
+    expect(route(ROUTES.borrowerParticipations, { id: BORROWER })).toBe(
+      `/v1/borrowers/${BORROWER}/participations`,
+    );
+  });
+});

@@ -9,6 +9,7 @@ import {
   addDays,
   addMonths,
   compareDates,
+  fiscalYearOf,
   isoDate,
   type DatePrecision,
   type IsoDate,
@@ -703,11 +704,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   b.finalize();
 
   // --- Participations (RM-18) : S7 n'a pas payé l'exercice en cours -------------------------
-  const fiscalYear = (date: IsoDate) => {
-    const [y, mo] = date.split('-').map(Number);
-    return (mo ?? 1) >= DEMO_SETTINGS.fiscalYearStartMonth ? (y ?? 0) : (y ?? 0) - 1;
-  };
-  const currentYear = fiscalYear(today);
+  const currentYear = fiscalYearOf(today, DEMO_SETTINGS.fiscalYearStartMonth);
   const yearStart = (year: number) =>
     isoDate(`${String(year)}-${String(DEMO_SETTINGS.fiscalYearStartMonth).padStart(2, '0')}-01`);
   const participations: ParticipationRow[] = [];

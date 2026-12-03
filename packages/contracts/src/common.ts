@@ -19,6 +19,14 @@ export const DateTimeSchema = z.iso.datetime({ offset: true });
 /** Identifiant technique : uuid v7 (D-20). */
 export const IdSchema = z.uuid();
 
+/**
+ * Opérations d'écriture : une clé d'idempotence, choisie par l'écran pour chaque opération, évite
+ * qu'un envoi répété sur un réseau instable n'enregistre deux fois la même chose (phase D).
+ * L'écran en tire une nouvelle à chaque opération, et garde la même pour la renvoyer.
+ */
+export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
+export const IdempotencyKeySchema = z.uuid();
+
 /** Identifiant interne, par exemple BAU-00042 (D-24). */
 export const InternalCodeSchema = z
   .string()

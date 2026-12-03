@@ -1,0 +1,565 @@
+/**
+ * P5 · Prêter pour une sortie perso : enregistrement de l'emprunt et de la participation par
+ * l'API simulée (RM-03, RM-17, RM-18, RM-20, RM-24 ; H4, H7). Tests par tables de cas.
+ */
+import {
+  EquipmentDetailSchema,
+  EventPageSchema,
+  IDEMPOTENCY_KEY_HEADER,
+  LoanCreatedSchema,
+  LoanRefusedProblemSchema,
+  ParticipationSchema,
+  ProblemSchema,
+  ROUTES,
+  route,
+} from '@app/contracts';
+import { addDays, evaluateVerdict, isoDate, type AccessMode } from '@app/domain';
+import { setupServer } from 'msw/node';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createHandlers } from './handlers';
+import { MockStore } from './store';
+
+const today = isoDate('2026-12-02');
+const now = new Date('2026-12-02T10:15:00.000Z');
+const store = new MockStore(today, () => now);
+const server = setupServer(...createHandlers(store));
+const BASE = 'http://demo.invalid';
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' });
+});
+afterAll(() => {
+  server.close();
+});
+beforeEach(() => {
+  store.reset(today);
+});
+
+// --- Données fictives ------------------------------------------------------------------------
+
+/** V2 : Fin de vie proche, prêtable en perso (RM-33). */
+const V2 = () => scenarioCode('V2');
+/** Baudrier neuf jamais utilisé, prêtable en perso : le prêt le met en service. */
+const NEVER_USED = 'BAU-00226';
+/** S10 : modalité « sorties officielles » ajustée sur le modèle (RM-17, RM-28). */
+const S10 = () => scenarioCode('S10');
+/** S6 : raquettes déjà empruntées. */
+const S6 = () => scenarioCode('S6');
+/** S1 : baudrier au contrôle échu, non utilisable. */
+const S1 = () => scenarioCode('S1');
+const UNKNOWN_ID = '01938aaa-0000-7000-8000-000000000000';
+
+function scenarioCode(id: keyof typeof store.dataset.scenarios): string {
+  const code = store.dataset.scenarios[id].equipmentCodes[0];
+  if (!code) throw new Error(id);
+  return code;
+}
+function equipment(code: string) {
+  const eq = store.dataset.equipment.find((e) => e.internalCode === code);
+  if (!eq) throw new Error(code);
+  return eq;
+}
+function borrowerId(name: string): string {
+  const b = store.dataset.borrowers.find((x) => `${x.firstName} ${x.lastName}` === name);
+  if (!b) throw new Error(name);
+  return b.id;
+}
+function asUser(displayName: string) {
+  const user = store.dataset.users.find((u) => u.displayName === displayName);
+  if (!user) throw new Error(displayName);
+  store.setUser(user.id);
+}
+
+let keyCounter = 0;
+const newKey = () => `01938aaa-0000-7000-8000-${String(++keyCounter).padStart(12, '0')}`;
+
+async function post(path: string, body: unknown, key: string | null = newKey()) {
+  const response = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    headers: {
+      'Content-Type': 'application/json',
+      ...(key === null ? {} : { [IDEMPOTENCY_KEY_HEADER]: key }),
+    },
+  });
+  const json: unknown = await response.json();
+  if (response.status >= 400) {
+    expect(response.headers.get('content-type')).toContain('application/problem+json');
+  }
+  return { status: response.status, json };
+}
+
+const NEW_BORROWER = { mode: 'new', firstName: 'Nina', lastName: 'Garnier' } as const;
+type Who = string | typeof NEW_BORROWER;
+
+function loanBody(spec: {
+  who: Who;
+  codes: readonly string[];
+  participation?: boolean;
+  dueOn?: string;
+  accessMode?: AccessMode;
+  equipmentIds?: readonly string[];
+}) {
+  return {
+    kind: 'personal',
+    borrower:
+      typeof spec.who === 'string'
+        ? { mode: 'existing', id: spec.who === 'inconnu' ? UNKNOWN_ID : borrowerId(spec.who) }
+        : spec.who,
+    lines: (spec.equipmentIds ?? spec.codes.map((c) => equipment(c).id)).map((equipmentId) => ({
+      equipmentId,
+      accessMode: spec.accessMode ?? 'scan',
+    })),
+    ...(spec.participation ? { participation: { paidOn: today } } : {}),
+    ...(spec.dueOn ? { dueOn: spec.dueOn } : {}),
+  };
+}
+
+/** Ce que l'enregistrement écrit : un refus ne doit rien laisser. */
+function counts() {
+  const d = store.dataset;
+  return {
+    loans: d.loans.length,
+    events: d.events.length,
+    borrowers: d.borrowers.length,
+    participations: d.participations.length,
+  };
+}
+
+const scan = async (code: string) => {
+  const response = await fetch(`${BASE}${route(ROUTES.scan, { code })}`);
+  return EquipmentDetailSchema.parse(((await response.json()) as { equipment: unknown }).equipment);
+};
+
+// --- Emprunt perso ---------------------------------------------------------------------------
+
+interface LoanCase {
+  readonly name: string;
+  readonly profile?: string;
+  readonly who: Who;
+  readonly codes: () => readonly string[];
+  readonly participation?: boolean;
+  readonly dueOn?: string;
+  readonly accessMode?: AccessMode;
+  readonly unknownEquipment?: boolean;
+  readonly expected:
+    | { readonly recorded: true; readonly putIntoService?: readonly string[] }
+    | {
+        readonly recorded: false;
+        readonly status: number;
+        readonly code: string;
+        /** Équipements refusés, avec le verdict d'evaluateVerdict. */
+        readonly refused?: () => string[];
+      };
+}
+
+const RECORDED = { recorded: true } as const;
+const refused = (status: number, code: string, codes?: () => string[]) =>
+  ({ recorded: false, status, code, ...(codes ? { refused: codes } : {}) }) as const;
+
+const LOAN_CASES: readonly LoanCase[] = [
+  {
+    name: 'prêt accepté : Fin de vie proche reste prêtable (RM-33), retour prévu',
+    who: 'Léa Bernard',
+    codes: () => [V2()],
+    dueOn: addDays(today, 10),
+    expected: RECORDED,
+  },
+  {
+    name: 'prêt accepté sans date de retour (RM-20), première utilisation, fiche ouverte par glissement',
+    who: 'Léa Bernard',
+    codes: () => [NEVER_USED, V2()],
+    accessMode: 'swipe',
+    expected: { recorded: true, putIntoService: [NEVER_USED] },
+  },
+  {
+    name: 'refus « sorties officielles » : modalité du modèle, même avec un autre équipement prêtable (S10, RM-17, H4)',
+    who: 'Léa Bernard',
+    codes: () => [S10(), V2()],
+    expected: refused(422, 'loan.not_loanable', () => [S10()]),
+  },
+  {
+    name: 'refus : équipement déjà emprunté (RM-03)',
+    who: 'Léa Bernard',
+    codes: () => [S6()],
+    expected: refused(422, 'loan.not_loanable', () => [S6()]),
+  },
+  {
+    name: 'refus : équipement non utilisable (RM-03)',
+    who: 'Léa Bernard',
+    codes: () => [S1()],
+    expected: refused(422, 'loan.not_loanable', () => [S1()]),
+  },
+  {
+    name: 'participation manquante pour l’exercice (S7, RM-18)',
+    who: 'Inès Robin',
+    codes: () => [V2()],
+    expected: refused(422, 'loan.participation_missing'),
+  },
+  {
+    name: 'participation enregistrée sur place avec l’emprunt (P5, étape 3)',
+    who: 'Inès Robin',
+    codes: () => [V2()],
+    participation: true,
+    expected: RECORDED,
+  },
+  {
+    name: 'participation déjà enregistrée pour l’exercice : pas de doublon',
+    who: 'Léa Bernard',
+    codes: () => [V2()],
+    participation: true,
+    expected: refused(409, 'participation.already_recorded'),
+  },
+  {
+    name: 'emprunteur créé sur place, avec sa participation (P5, étape 2)',
+    who: NEW_BORROWER,
+    codes: () => [V2()],
+    participation: true,
+    expected: RECORDED,
+  },
+  {
+    name: 'emprunteur créé sur place sans participation : rien n’est créé',
+    who: NEW_BORROWER,
+    codes: () => [V2()],
+    expected: refused(422, 'loan.participation_missing'),
+  },
+  {
+    name: 'un lecteur ne prête pas (RM-24)',
+    profile: 'J. Durand',
+    who: 'Léa Bernard',
+    codes: () => [V2()],
+    expected: refused(403, 'auth.forbidden'),
+  },
+  {
+    name: 'emprunteur inconnu',
+    who: 'inconnu',
+    codes: () => [V2()],
+    expected: refused(404, 'borrower.not_found'),
+  },
+  {
+    name: 'équipement inconnu',
+    who: 'Léa Bernard',
+    codes: () => [],
+    unknownEquipment: true,
+    expected: refused(404, 'equipment.not_found'),
+  },
+  {
+    name: '[HYPOTHÈSE H9] date de retour avant le jour du prêt',
+    who: 'Léa Bernard',
+    codes: () => [V2()],
+    dueOn: addDays(today, -1),
+    expected: refused(422, 'loan.due_before_loan'),
+  },
+];
+
+describe('Emprunt perso : POST /v1/loans (P5)', () => {
+  it.each(LOAN_CASES)('$name', async (c) => {
+    if (c.profile) asUser(c.profile);
+    const codes = c.codes();
+    const before = counts();
+    const availabilityBefore = codes.map((code) => equipment(code).availability);
+    const body = loanBody({
+      who: c.who,
+      codes,
+      ...(c.participation ? { participation: true } : {}),
+      ...(c.dueOn ? { dueOn: c.dueOn } : {}),
+      ...(c.accessMode ? { accessMode: c.accessMode } : {}),
+      ...(c.unknownEquipment ? { equipmentIds: [UNKNOWN_ID] } : {}),
+    });
+
+    const { status, json } = await post(ROUTES.loans, body);
+
+    if (!c.expected.recorded) {
+      // Un refus n'écrit rien : ni emprunteur, ni participation, ni emprunt, ni événement.
+      expect(status).toBe(c.expected.status);
+      expect(ProblemSchema.parse(json).code).toBe(c.expected.code);
+      expect(counts()).toEqual(before);
+      expect(codes.map((code) => equipment(code).availability)).toEqual(availabilityBefore);
+      if (c.expected.refused) {
+        const refusal = LoanRefusedProblemSchema.parse(json);
+        expect(refusal.lines.map((l) => l.code)).toEqual(c.expected.refused());
+      }
+      return;
+    }
+
+    expect(status).toBe(201);
+    const created = LoanCreatedSchema.parse(json);
+    const expectedPutIntoService = c.expected.putIntoService ?? [];
+    const name =
+      typeof c.who === 'string' ? c.who : `${NEW_BORROWER.firstName} ${NEW_BORROWER.lastName}`;
+
+    // L'emprunt, remis par le bénévole connecté (RM-24).
+    expect(created.loan).toMatchObject({
+      kind: 'personal',
+      loanedOn: today,
+      handedOverBy: { displayName: 'A. Roux' },
+      lines: codes.map((code) => ({ equipmentId: equipment(code).id, code })),
+    });
+    expect(created.loan.dueOn).toBe(c.dueOn);
+    if (typeof c.who === 'string') expect(created.loan.borrowerId).toBe(borrowerId(c.who));
+
+    // Les écritures : un emprunt, ses événements, l'emprunteur et la participation éventuels.
+    expect(counts()).toEqual({
+      loans: before.loans + 1,
+      events: before.events + codes.length + expectedPutIntoService.length,
+      borrowers: before.borrowers + (typeof c.who === 'string' ? 0 : 1),
+      participations: before.participations + (c.participation ? 1 : 0),
+    });
+    if (c.participation) {
+      expect(created.participation).toMatchObject({
+        borrowerId: created.loan.borrowerId,
+        fiscalYear: 2026,
+        paidOn: today,
+        amountCents: store.dataset.settings.participationAmountCents,
+        recordedBy: { displayName: 'A. Roux' },
+      });
+    } else {
+      expect(created.participation).toBeUndefined();
+    }
+
+    // Un événement « emprunt » par équipement, avec le mode d'accès de sa fiche (R22, H7).
+    for (const code of codes) {
+      const eq = equipment(code);
+      const loaned = created.events.filter(
+        (e) => e.equipmentId === eq.id && e.eventType === 'loaned',
+      );
+      expect(loaned).toHaveLength(1);
+      expect(loaned[0]).toMatchObject({
+        loanId: created.loan.id,
+        accessMode: c.accessMode ?? 'scan',
+        actor: { displayName: 'A. Roux' },
+        occurredAt: now.toISOString(),
+        payload: { kind: 'personal', ...(c.dueOn ? { dueOn: c.dueOn } : {}) },
+      });
+    }
+    expect(
+      created.events.filter((e) => e.eventType === 'put_into_service').map((e) => e.equipmentId),
+    ).toEqual(expectedPutIntoService.map((code) => equipment(code).id));
+
+    // Relu par la fiche : emprunté, au nom de l'emprunteur, le retour est proposé.
+    for (const code of codes) {
+      const detail = await scan(code);
+      expect(detail.availability).toBe('on_loan');
+      expect(detail.verdict.loanBlockers).toContainEqual({
+        kind: 'availability',
+        availability: 'on_loan',
+      });
+      expect(detail.currentLoan).toMatchObject({ loanId: created.loan.id, borrowerName: name });
+      const journal = EventPageSchema.parse(
+        await (await fetch(`${BASE}${route(ROUTES.equipmentEvents, { id: detail.id })}`)).json(),
+      );
+      expect(journal.items[0]?.loanId).toBe(created.loan.id);
+    }
+    for (const code of expectedPutIntoService) {
+      const detail = await scan(code);
+      expect(detail).toMatchObject({ firstUseStatus: 'in_service', firstUsedOn: today });
+    }
+  });
+
+  it('le verdict d’un refus est celui d’evaluateVerdict pour un prêt perso, sans autre calcul', async () => {
+    const eq = equipment(S10());
+    const expected = evaluateVerdict(store.stateOf(eq), today, {
+      loanKind: 'personal',
+      settings: { nearEndOfLifeDays: store.dataset.settings.nearEndOfLifeDays },
+    });
+    const { json } = await post(ROUTES.loans, loanBody({ who: 'Léa Bernard', codes: [S10()] }));
+    const refusal = LoanRefusedProblemSchema.parse(json);
+    expect(refusal.lines).toEqual([{ equipmentId: eq.id, code: S10(), verdict: expected }]);
+    // Sur sa fiche, sans prêt précis, le même équipement reste Prêtable (H4).
+    expect((await scan(S10())).verdict.title).toBe('loanable');
+  });
+
+  it('refuse un corps invalide sans rien écrire', async () => {
+    const before = counts();
+    const { status, json } = await post(ROUTES.loans, { kind: 'personal', lines: [] });
+    expect(status).toBe(400);
+    expect(ProblemSchema.parse(json).code).toBe('request.invalid');
+    expect(counts()).toEqual(before);
+  });
+});
+
+// --- Participation seule ---------------------------------------------------------------------
+
+interface ParticipationCase {
+  readonly name: string;
+  readonly profile?: string;
+  readonly who: string;
+  readonly body: Record<string, unknown>;
+  readonly expected: { readonly status: number; readonly code?: string };
+}
+
+const PARTICIPATION_CASES: readonly ParticipationCase[] = [
+  {
+    name: 'enregistrée pour l’exercice en cours, au montant du club (S7, RM-18)',
+    who: 'Inès Robin',
+    body: { paidOn: today },
+    expected: { status: 201 },
+  },
+  {
+    name: 'enregistrée par le trésorier, avec le montant déclaré',
+    profile: 'B. Morel',
+    who: 'Inès Robin',
+    body: { paidOn: addDays(today, -3), amountCents: 2500 },
+    expected: { status: 201 },
+  },
+  {
+    name: 'déjà enregistrée pour l’exercice',
+    who: 'Léa Bernard',
+    body: { paidOn: today },
+    expected: { status: 409, code: 'participation.already_recorded' },
+  },
+  {
+    name: 'un lecteur n’enregistre pas de participation',
+    profile: 'J. Durand',
+    who: 'Inès Robin',
+    body: { paidOn: today },
+    expected: { status: 403, code: 'auth.forbidden' },
+  },
+  {
+    name: 'emprunteur inconnu',
+    who: 'inconnu',
+    body: { paidOn: today },
+    expected: { status: 404, code: 'borrower.not_found' },
+  },
+  {
+    name: '[HYPOTHÈSE H9] paiement déclaré dans le futur',
+    who: 'Inès Robin',
+    body: { paidOn: addDays(today, 1) },
+    expected: { status: 422, code: 'participation.paid_in_future' },
+  },
+];
+
+describe('Participation : POST /v1/borrowers/{id}/participations (RM-18)', () => {
+  it.each(PARTICIPATION_CASES)('$name', async (c) => {
+    if (c.profile) asUser(c.profile);
+    const id = c.who === 'inconnu' ? UNKNOWN_ID : borrowerId(c.who);
+    const before = counts();
+    const { status, json } = await post(route(ROUTES.borrowerParticipations, { id }), c.body);
+    expect(status).toBe(c.expected.status);
+    if (status !== 201) {
+      expect(ProblemSchema.parse(json).code).toBe(c.expected.code);
+      expect(counts()).toEqual(before);
+      return;
+    }
+    const p = ParticipationSchema.parse(json);
+    expect(p).toMatchObject({
+      borrowerId: id,
+      fiscalYear: 2026,
+      paidOn: c.body['paidOn'],
+      amountCents: c.body['amountCents'] ?? store.dataset.settings.participationAmountCents,
+      recordedBy: { displayName: c.profile ?? 'A. Roux' },
+    });
+    expect(counts()).toEqual({ ...before, participations: before.participations + 1 });
+
+    // Le prêt perso qui était bloqué passe désormais.
+    asUser('A. Roux');
+    expect((await post(ROUTES.loans, loanBody({ who: c.who, codes: [V2()] }))).status).toBe(201);
+  });
+});
+
+// --- Envoi répété ----------------------------------------------------------------------------
+
+describe('Envoi répété : clé d’idempotence (phase D)', () => {
+  const lea = () => loanBody({ who: 'Léa Bernard', codes: [V2()] });
+  const nina = () => loanBody({ who: NEW_BORROWER, codes: [V2()], participation: true });
+  const ines = { who: 'Inès Robin', codes: () => [V2()] };
+
+  interface RepeatCase {
+    readonly name: string;
+    readonly first: () => { path: string; body: unknown };
+    readonly second: () => { path: string; body: unknown };
+    readonly expected: { readonly status: number; readonly code?: string; readonly same?: true };
+    readonly written: Partial<ReturnType<typeof counts>>;
+  }
+
+  const participationPath = () =>
+    route(ROUTES.borrowerParticipations, { id: borrowerId('Inès Robin') });
+
+  const REPEAT_CASES: readonly RepeatCase[] = [
+    {
+      name: 'emprunt renvoyé avec la même clé : même réponse, un seul emprunt',
+      first: () => ({ path: ROUTES.loans, body: lea() }),
+      second: () => ({ path: ROUTES.loans, body: lea() }),
+      expected: { status: 201, same: true },
+      written: { loans: 1, events: 1 },
+    },
+    {
+      name: 'emprunteur créé sur place, renvoyé : un seul emprunteur, une seule participation',
+      first: () => ({ path: ROUTES.loans, body: nina() }),
+      second: () => ({ path: ROUTES.loans, body: nina() }),
+      expected: { status: 201, same: true },
+      written: { loans: 1, events: 1, borrowers: 1, participations: 1 },
+    },
+    {
+      name: 'participation renvoyée : même réponse, pas de doublon',
+      first: () => ({ path: participationPath(), body: { paidOn: today } }),
+      second: () => ({ path: participationPath(), body: { paidOn: today } }),
+      expected: { status: 201, same: true },
+      written: { participations: 1 },
+    },
+    {
+      name: 'même clé pour un autre emprunt : refusé, rien de plus',
+      first: () => ({ path: ROUTES.loans, body: lea() }),
+      second: () => ({
+        path: ROUTES.loans,
+        body: loanBody({ who: 'Léa Bernard', codes: [NEVER_USED] }),
+      }),
+      expected: { status: 422, code: 'idempotency.key_reused' },
+      written: { loans: 1, events: 1 },
+    },
+    {
+      name: 'même clé sur une autre route : refusé',
+      first: () => ({ path: participationPath(), body: { paidOn: today } }),
+      second: () => ({ path: ROUTES.loans, body: lea() }),
+      expected: { status: 422, code: 'idempotency.key_reused' },
+      written: { participations: 1 },
+    },
+    {
+      name: 'un refus n’est pas mémorisé : corrigé et renvoyé avec la même clé, il passe',
+      first: () => ({ path: ROUTES.loans, body: loanBody({ ...ines, codes: ines.codes() }) }),
+      second: () => ({
+        path: ROUTES.loans,
+        body: loanBody({ ...ines, codes: ines.codes(), participation: true }),
+      }),
+      expected: { status: 201 },
+      written: { loans: 1, events: 1, participations: 1 },
+    },
+  ];
+
+  it.each(REPEAT_CASES)('$name', async (c) => {
+    const key = newKey();
+    const before = counts();
+    const first = c.first();
+    const r1 = await post(first.path, first.body, key);
+    const second = c.second();
+    const r2 = await post(second.path, second.body, key);
+    expect(r2.status).toBe(c.expected.status);
+    if (c.expected.code) expect(ProblemSchema.parse(r2.json).code).toBe(c.expected.code);
+    if (c.expected.same) expect(r2.json).toEqual(r1.json);
+    expect(counts()).toEqual({
+      loans: before.loans + (c.written.loans ?? 0),
+      events: before.events + (c.written.events ?? 0),
+      borrowers: before.borrowers + (c.written.borrowers ?? 0),
+      participations: before.participations + (c.written.participations ?? 0),
+    });
+  });
+
+  it.each([
+    ['sans clé', null, 'idempotency.key_missing'],
+    ['clé mal formée', 'abc', 'idempotency.key_invalid'],
+  ])('%s : refusé avant toute écriture', async (_, key, code) => {
+    const before = counts();
+    const { status, json } = await post(ROUTES.loans, lea(), key);
+    expect(status).toBe(400);
+    expect(ProblemSchema.parse(json).code).toBe(code);
+    expect(counts()).toEqual(before);
+  });
+
+  it('la réinitialisation de la démonstration oublie les clés', async () => {
+    const key = newKey();
+    expect((await post(ROUTES.loans, lea(), key)).status).toBe(201);
+    store.reset(today);
+    expect((await post(ROUTES.loans, lea(), key)).status).toBe(201);
+    expect(store.dataset.loans.filter((l) => l.loanedOn === today)).toHaveLength(1);
+  });
+});

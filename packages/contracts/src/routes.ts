@@ -1,6 +1,6 @@
 /**
- * Routes de lecture du contrat v0 (phase D, « Ressources du contrat v0 »). Les opérations
- * d'écriture s'ajoutent parcours par parcours.
+ * Routes du contrat v0 (phase D, « Ressources du contrat v0 »). Les opérations d'écriture
+ * s'ajoutent parcours par parcours ; elles exigent une clé d'idempotence.
  */
 import { API_PREFIX } from './common';
 
@@ -13,6 +13,10 @@ export const ROUTES = {
   /** OPS-02, ajoutée au contrat v0 le 02/12 pour le glissement. */
   equipmentNeighbors: `${API_PREFIX}/equipment/:id/neighbors`,
   scan: `${API_PREFIX}/scan/:code`,
+  /** P5 : POST, emprunt perso. */
+  loans: `${API_PREFIX}/loans`,
+  /** P5, OPS-13 : POST, participation de l'exercice (RM-18). */
+  borrowerParticipations: `${API_PREFIX}/borrowers/:id/participations`,
   sites: `${API_PREFIX}/sites`,
   equipmentTypes: `${API_PREFIX}/equipment-types`,
   me: `${API_PREFIX}/me`,

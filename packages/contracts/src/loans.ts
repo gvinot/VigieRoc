@@ -1,0 +1,119 @@
+/**
+ * Écritures du parcours P5, prêter pour une sortie perso (OPS-03, OPS-13) : l'emprunt et la
+ * participation. Règles : RM-03, RM-17, RM-18, RM-20, RM-24 ; H4, H7.
+ *
+ * Chaque écriture porte une clé d'idempotence (en-tête IDEMPOTENCY_KEY_HEADER). Le verdict de
+ * chaque équipement est celui d'evaluateVerdict pour un prêt perso, sans autre calcul.
+ */
+import { ACCESS_MODES } from '@app/domain';
+import { z } from 'zod';
+import {
+  CentsSchema,
+  IdSchema,
+  InternalCodeSchema,
+  IsoDateSchema,
+  PersonRefSchema,
+  ProblemSchema,
+} from './common';
+import { EventSchema } from './events';
+import { VerdictSchema } from './verdict';
+
+// --- Participation (RM-18) -------------------------------------------------------------------
+
+/**
+ * Une participation, toujours pour l'exercice en cours le jour de la saisie. Sans montant, celui
+ * fixé par le club (club_settings) s'applique.
+ */
+export const ParticipationCreateSchema = z.object({
+  /** Date de paiement déclarée (phase C). */
+  paidOn: IsoDateSchema,
+  amountCents: CentsSchema.optional(),
+});
+export type ParticipationCreate = z.infer<typeof ParticipationCreateSchema>;
+
+/** POST /borrowers/{id}/participations → 201. Une par emprunteur et par exercice. */
+export const ParticipationSchema = z.object({
+  id: IdSchema,
+  borrowerId: IdSchema,
+  /** Année de début de l'exercice : 2026 pour 2026-2027. */
+  fiscalYear: z.number().int(),
+  paidOn: IsoDateSchema,
+  amountCents: CentsSchema,
+  recordedBy: PersonRefSchema,
+});
+export type ParticipationDto = z.infer<typeof ParticipationSchema>;
+
+// --- Emprunt perso ---------------------------------------------------------------------------
+
+/** P5, étape 2 : un adhérent créé sur place (nom, prénom, email facultatif). */
+export const NewBorrowerSchema = z.object({
+  mode: z.literal('new'),
+  firstName: z.string().trim().min(1),
+  lastName: z.string().trim().min(1),
+  email: z.email().optional(),
+});
+export type NewBorrower = z.infer<typeof NewBorrowerSchema>;
+
+const BorrowerChoiceSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('existing'), id: IdSchema }),
+  NewBorrowerSchema,
+]);
+
+/** Un équipement remis, avec le mode d'accès à sa fiche avant l'action (R22, H7). */
+export const LoanLineCreateSchema = z.object({
+  equipmentId: IdSchema,
+  accessMode: z.enum(ACCESS_MODES),
+});
+
+/**
+ * POST /loans pour une sortie perso. L'emprunteur est choisi ou créé sur place ; sa participation
+ * peut être enregistrée sur place, dans la même opération, s'il vient de payer (P5, étape 3).
+ * Tout est enregistré ensemble, ou rien.
+ */
+export const PersonalLoanCreateSchema = z.object({
+  kind: z.literal('personal'),
+  borrower: BorrowerChoiceSchema,
+  participation: ParticipationCreateSchema.optional(),
+  lines: z
+    .array(LoanLineCreateSchema)
+    .min(1)
+    .refine(
+      (lines) => new Set(lines.map((l) => l.equipmentId)).size === lines.length,
+      'Un équipement ne figure qu’une fois dans un emprunt',
+    ),
+  /** RM-20 : facultative. */
+  dueOn: IsoDateSchema.optional(),
+});
+export type PersonalLoanCreate = z.infer<typeof PersonalLoanCreateSchema>;
+
+export const LoanSchema = z.object({
+  id: IdSchema,
+  kind: z.literal('personal'),
+  borrowerId: IdSchema,
+  /** RM-24 : le bénévole habilité qui a validé l'emprunt. */
+  handedOverBy: PersonRefSchema,
+  loanedOn: IsoDateSchema,
+  dueOn: IsoDateSchema.optional(),
+  lines: z.array(z.object({ equipmentId: IdSchema, code: InternalCodeSchema })).min(1),
+});
+export type LoanDto = z.infer<typeof LoanSchema>;
+
+/** POST /loans → 201 : l'emprunt, la participation saisie sur place, les événements écrits. */
+export const LoanCreatedSchema = z.object({
+  loan: LoanSchema,
+  participation: ParticipationSchema.optional(),
+  /** Le journal de chaque équipement : emprunt, et mise en service à la première utilisation. */
+  events: z.array(EventSchema).min(1),
+});
+export type LoanCreated = z.infer<typeof LoanCreatedSchema>;
+
+/**
+ * Refus loan.not_loanable (RM-03, RM-17) : les équipements non prêtables en perso et leur verdict,
+ * tel qu'evaluateVerdict le donne. Rien n'est enregistré.
+ */
+export const LoanRefusedProblemSchema = ProblemSchema.extend({
+  lines: z
+    .array(z.object({ equipmentId: IdSchema, code: InternalCodeSchema, verdict: VerdictSchema }))
+    .min(1),
+});
+export type LoanRefusedProblem = z.infer<typeof LoanRefusedProblemSchema>;
