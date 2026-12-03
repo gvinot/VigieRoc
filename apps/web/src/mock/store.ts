@@ -2,8 +2,9 @@
  * L'API simulée (D-01) : le jeu fictif en mémoire, lu à travers les règles de packages/domain.
  * Le frontend lui parle comme à la vraie API ; seul l'enregistrement est simulé.
  *
- * Les services de la vraie API (NestJS) suivront la même logique : ces fonctions de lecture sont
- * la référence de ce que chaque route renvoie.
+ * Les services de la vraie API (NestJS) suivront la même logique : ces fonctions sont la référence
+ * de ce que chaque route renvoie. Une écriture vérifie tout avant d'écrire, puis change l'état
+ * courant et ajoute ses événements au journal ensemble (D-09) : un refus n'écrit rien.
  */
 import type {
   ActionCode,
@@ -13,14 +14,22 @@ import type {
   EquipmentListQuery,
   EquipmentSummary,
   EventDto,
+  LoanCreated,
+  LoanRefusedProblem,
   Me,
+  NewBorrower,
   NeighborsResponse,
+  ParticipationCreate,
+  ParticipationDto,
+  PersonalLoanCreate,
 } from '@app/contracts';
 import {
   ALERT_SEVERITY,
   DEFAULT_ALERT_HORIZONS,
   addDays,
+  combineEndOfLife,
   compareDates,
+  computeEndOfLife,
   effectiveLoanMode,
   effectivePermissions,
   equipmentAlerts,
@@ -29,9 +38,13 @@ import {
   isQualifiedOn,
   loanAlerts,
   normalizeTypedCode,
+  requiredFiscalYear,
+  selectLifespanRules,
   sortAlerts,
+  type AccessMode,
   type AlertSettings,
   type AlertType,
+  type EndOfLife,
   type EquipmentState,
   type EventType,
   type IsoDate,
@@ -41,9 +54,13 @@ import {
 } from '@app/domain';
 import {
   buildDemoDataset,
+  uuidv7,
+  type BorrowerRow,
   type DemoDataset,
   type EquipmentRow,
   type EventRow,
+  type LoanRow,
+  type ParticipationRow,
   type UserRow,
 } from '@app/fixtures';
 
@@ -65,6 +82,52 @@ export class InvalidRequestError extends Error {
   }
 }
 
+export class ForbiddenError extends Error {
+  constructor(readonly permission: Permission) {
+    super(`Permission requise : ${permission}`);
+  }
+}
+
+/** Une règle métier refuse l'opération (422), ou elle est déjà enregistrée (409). */
+export class RefusedError extends Error {
+  constructor(
+    readonly status: 409 | 422,
+    readonly code: string,
+    message: string,
+    /** Membres d'extension du problem+json, par exemple les lignes refusées d'un emprunt. */
+    readonly extensions: Readonly<Record<string, unknown>> = {},
+  ) {
+    super(message);
+  }
+}
+
+/** Les tables que les écritures complètent : des copies, propres à cette instance. */
+type StoreData = Omit<DemoDataset, 'borrowers' | 'participations' | 'loans' | 'events'> & {
+  borrowers: BorrowerRow[];
+  participations: ParticipationRow[];
+  loans: LoanRow[];
+  events: EventRow[];
+};
+
+function storeData(today: IsoDate): StoreData {
+  const d = buildDemoDataset(today);
+  return {
+    ...d,
+    borrowers: [...d.borrowers],
+    participations: [...d.participations],
+    loans: [...d.loans],
+    events: [...d.events],
+  };
+}
+
+/** Une réponse d'écriture réussie, gardée sous sa clé d'idempotence. */
+interface Reply {
+  readonly operation: string;
+  readonly fingerprint: string;
+  readonly userId: string;
+  readonly result: unknown;
+}
+
 /** Filtres communs au tableau de bord et aux alertes. */
 interface ScopeFilter {
   siteId?: string | undefined;
@@ -72,19 +135,28 @@ interface ScopeFilter {
 }
 
 export class MockStore {
-  private data: DemoDataset;
+  private data: StoreData;
   private currentUserId: string;
+  private readonly replies = new Map<string, Reply>();
 
-  constructor(private today: IsoDate) {
-    this.data = buildDemoDataset(today);
+  /**
+   * @param today date du jour passée aux règles du domaine.
+   * @param clock instant d'enregistrement des événements ; fixé dans les tests.
+   */
+  constructor(
+    private today: IsoDate,
+    private readonly clock: () => Date = () => new Date(),
+  ) {
+    this.data = storeData(today);
     this.currentUserId = this.defaultUser().id;
   }
 
   /** Bouton de réinitialisation de la démonstration (phase B section 9). */
   reset(today: IsoDate = this.today): void {
     this.today = today;
-    this.data = buildDemoDataset(today);
+    this.data = storeData(today);
     this.currentUserId = this.defaultUser().id;
+    this.replies.clear();
   }
 
   get dataset(): DemoDataset {
@@ -514,30 +586,32 @@ export class MockStore {
       .filter((e) => e.equipmentId === eq.id)
       .slice()
       .reverse()
-      .map((e): EventDto => {
-        const actor = this.person(e.actorUserId);
-        return {
-          id: e.id,
-          equipmentId: e.equipmentId,
-          eventType: e.eventType,
-          occurredAt: e.occurredAt,
-          recordedAt: e.recordedAt,
-          ...(actor ? { actor } : {}),
-          ...(e.reason ? { reason: e.reason } : {}),
-          ...(e.accessMode ? { accessMode: e.accessMode } : {}),
-          payload: { ...e.payload },
-          ...(e.loanId ? { loanId: e.loanId } : {}),
-          ...(e.inspectionId ? { inspectionId: e.inspectionId } : {}),
-          ...(e.anomalyId ? { anomalyId: e.anomalyId } : {}),
-          ...(e.disposalId ? { disposalId: e.disposalId } : {}),
-        };
-      });
+      .map((e) => this.eventDto(e));
     const start = cursor ? Number(cursor) : 0;
     const end = start + limit;
     return {
       items: rows.slice(start, end),
       ...(end < rows.length ? { nextCursor: String(end) } : {}),
       total: rows.length,
+    };
+  }
+
+  private eventDto(e: EventRow): EventDto {
+    const actor = this.person(e.actorUserId);
+    return {
+      id: e.id,
+      equipmentId: e.equipmentId,
+      eventType: e.eventType,
+      occurredAt: e.occurredAt,
+      recordedAt: e.recordedAt,
+      ...(actor ? { actor } : {}),
+      ...(e.reason ? { reason: e.reason } : {}),
+      ...(e.accessMode ? { accessMode: e.accessMode } : {}),
+      payload: { ...e.payload },
+      ...(e.loanId ? { loanId: e.loanId } : {}),
+      ...(e.inspectionId ? { inspectionId: e.inspectionId } : {}),
+      ...(e.anomalyId ? { anomalyId: e.anomalyId } : {}),
+      ...(e.disposalId ? { disposalId: e.disposalId } : {}),
     };
   }
 
@@ -688,4 +762,305 @@ export class MockStore {
       inspectionRequired: t.inspectionTemplateId !== undefined,
     }));
   }
+
+  // --- Écritures : P5, prêter pour une sortie perso ------------------------------------------
+
+  /**
+   * Phase D : un envoi répété avec la même clé rend la réponse déjà donnée, sans rien écrire.
+   * La clé ne sert qu'une fois : pour une autre opération, un autre corps ou un autre
+   * utilisateur, elle est refusée. Seules les réussites sont gardées : un refus n'a rien écrit,
+   * et le renvoyer après correction le fait réexaminer.
+   */
+  private idempotent<T>(key: string, operation: string, input: unknown, run: () => T): T {
+    const fingerprint = JSON.stringify(input);
+    const known = this.replies.get(key);
+    if (known) {
+      if (
+        known.operation !== operation ||
+        known.fingerprint !== fingerprint ||
+        known.userId !== this.user.id
+      ) {
+        throw new RefusedError(
+          422,
+          'idempotency.key_reused',
+          'Cette clé d’idempotence a déjà servi pour une autre opération',
+        );
+      }
+      return known.result as T;
+    }
+    const result = run();
+    this.replies.set(key, { operation, fingerprint, userId: this.user.id, result });
+    return result;
+  }
+
+  private require(permission: Permission): void {
+    if (!this.can(permission)) throw new ForbiddenError(permission);
+  }
+
+  private borrowerById(id: string): BorrowerRow {
+    const borrower = this.data.borrowers.find((b) => b.id === id);
+    if (!borrower) throw new NotFoundError('borrower.not_found', `Aucun emprunteur ${id}`);
+    return borrower;
+  }
+
+  /** RM-18 : l'exercice exigé pour un prêt perso aujourd'hui. */
+  private get currentFiscalYear(): number {
+    const year = requiredFiscalYear(
+      'personal',
+      this.today,
+      this.data.settings.fiscalYearStartMonth,
+    );
+    if (year === undefined) throw new Error('RM-18 : un prêt perso exige un exercice');
+    return year;
+  }
+
+  private hasParticipation(borrowerId: string, fiscalYear: number): boolean {
+    return this.data.participations.some(
+      (p) => p.borrowerId === borrowerId && p.fiscalYear === fiscalYear,
+    );
+  }
+
+  /** Vérifie une participation à enregistrer ; rien n'est écrit. */
+  private checkParticipation(
+    borrower: { id: string; name: string } | undefined,
+    input: ParticipationCreate,
+  ): void {
+    const year = this.currentFiscalYear;
+    if (borrower && this.hasParticipation(borrower.id, year)) {
+      throw new RefusedError(
+        409,
+        'participation.already_recorded',
+        `${borrower.name} a déjà une participation enregistrée pour l'exercice ${fiscalYearLabel(year)}`,
+      );
+    }
+    // [HYPOTHÈSE H9] Un paiement déclaré ne peut pas être postérieur à sa saisie.
+    if (compareDates(input.paidOn, this.today) > 0) {
+      throw new RefusedError(
+        422,
+        'participation.paid_in_future',
+        'La date de paiement déclarée ne peut pas être dans le futur',
+      );
+    }
+  }
+
+  private writeParticipation(borrowerId: string, input: ParticipationCreate): ParticipationRow {
+    const row: ParticipationRow = {
+      id: this.newId(),
+      borrowerId,
+      fiscalYear: this.currentFiscalYear,
+      paidOn: input.paidOn,
+      // RM-18 : montant paramétrable ; sans montant déclaré, celui du club.
+      amountCents: input.amountCents ?? this.data.settings.participationAmountCents,
+      recordedBy: this.user.id,
+    };
+    this.data.participations.push(row);
+    return row;
+  }
+
+  private participationDto(row: ParticipationRow): ParticipationDto {
+    const recordedBy = this.person(row.recordedBy);
+    if (!recordedBy) throw new Error(`Auteur inconnu : ${row.id}`);
+    return {
+      id: row.id,
+      borrowerId: row.borrowerId,
+      fiscalYear: row.fiscalYear,
+      paidOn: row.paidOn,
+      amountCents: row.amountCents,
+      recordedBy,
+    };
+  }
+
+  /** POST /borrowers/{id}/participations (RM-18, OPS-13). */
+  recordParticipation(
+    borrowerId: string,
+    input: ParticipationCreate,
+    key: string,
+  ): ParticipationDto {
+    return this.idempotent(key, `participations:${borrowerId}`, input, () => {
+      const b = this.borrowerById(borrowerId);
+      this.checkParticipation({ id: b.id, name: `${b.firstName} ${b.lastName}` }, input);
+      return this.participationDto(this.writeParticipation(b.id, input));
+    });
+  }
+
+  /**
+   * POST /loans, sortie perso (P5). Dans l'ordre : l'emprunteur, le verdict de chaque équipement
+   * (evaluateVerdict pour un prêt perso, rien d'autre : RM-03, RM-17, H4), la date de retour,
+   * la participation de l'exercice (RM-18). Tout est vérifié avant la première écriture.
+   */
+  recordPersonalLoan(input: PersonalLoanCreate, key: string): LoanCreated {
+    return this.idempotent(key, 'loans', input, () => {
+      const choice = input.borrower;
+      if (choice.mode === 'new' || input.participation) this.require('borrower.write');
+      // L'emprunteur choisi, ou celui à créer sur place.
+      const who = choice.mode === 'existing' ? this.borrowerById(choice.id) : choice;
+      const existing = 'id' in who ? who : undefined;
+      const borrowerName = `${who.firstName} ${who.lastName}`;
+
+      const lines = input.lines.map((l) => {
+        const eq = this.equipmentById(l.equipmentId);
+        return { eq, accessMode: l.accessMode, verdict: this.verdictOf(eq, 'personal') };
+      });
+      const refused: LoanRefusedProblem['lines'] = lines
+        .filter((l) => !l.verdict.loanable)
+        .map((l) => ({ equipmentId: l.eq.id, code: l.eq.internalCode, verdict: l.verdict }));
+      if (refused.length > 0) {
+        throw new RefusedError(
+          422,
+          'loan.not_loanable',
+          `Non prêtable pour une sortie perso : ${refused.map((r) => r.code).join(', ')}`,
+          { lines: refused },
+        );
+      }
+
+      // [HYPOTHÈSE H9] Le retour prévu ne précède pas le prêt.
+      if (input.dueOn !== undefined && compareDates(input.dueOn, this.today) < 0) {
+        throw new RefusedError(
+          422,
+          'loan.due_before_loan',
+          'La date de retour ne peut pas précéder le jour du prêt',
+        );
+      }
+
+      const year = this.currentFiscalYear;
+      if (input.participation) {
+        this.checkParticipation(
+          existing ? { id: existing.id, name: borrowerName } : undefined,
+          input.participation,
+        );
+      } else if (!existing || !this.hasParticipation(existing.id, year)) {
+        throw new RefusedError(
+          422,
+          'loan.participation_missing',
+          `${borrowerName} n'a pas de participation enregistrée pour l'exercice ${fiscalYearLabel(year)}. Une sortie perso l'exige.`,
+        );
+      }
+
+      // Tout est vérifié : on écrit.
+      const borrower = 'id' in who ? who : this.writeBorrower(who);
+      const participation = input.participation
+        ? this.writeParticipation(borrower.id, input.participation)
+        : undefined;
+      const loan: LoanRow = {
+        id: this.newId(),
+        kind: 'personal',
+        borrowerId: borrower.id,
+        handedOverBy: this.user.id,
+        loanedOn: this.today,
+        ...(input.dueOn ? { dueOn: input.dueOn } : {}),
+        status: 'open',
+        lines: lines.map((l) => ({ equipmentId: l.eq.id })),
+      };
+      this.data.loans.push(loan);
+      const events = lines.flatMap((l) => this.lend(l.eq, loan, l.accessMode));
+
+      const handedOverBy = this.person(loan.handedOverBy);
+      if (!handedOverBy) throw new Error(`Auteur inconnu : ${loan.id}`);
+      return {
+        loan: {
+          id: loan.id,
+          kind: 'personal',
+          borrowerId: borrower.id,
+          handedOverBy,
+          loanedOn: loan.loanedOn,
+          ...(loan.dueOn ? { dueOn: loan.dueOn } : {}),
+          lines: lines.map((l) => ({ equipmentId: l.eq.id, code: l.eq.internalCode })),
+        },
+        ...(participation ? { participation: this.participationDto(participation) } : {}),
+        events: events.map((e) => this.eventDto(e)),
+      };
+    });
+  }
+
+  private writeBorrower(choice: NewBorrower): BorrowerRow {
+    // P5 : un adhérent, avec nom, prénom et email facultatif.
+    const row: BorrowerRow = {
+      id: this.newId(),
+      firstName: choice.firstName,
+      lastName: choice.lastName,
+      kind: 'member',
+      ...(choice.email ? { email: choice.email } : {}),
+    };
+    this.data.borrowers.push(row);
+    return row;
+  }
+
+  /**
+   * Un équipement remis : il passe « emprunté » avec ses composants (RM-29), et sa première
+   * utilisation le met en service, comme dans le jeu fictif. Renvoie les événements écrits.
+   */
+  private lend(eq: EquipmentRow, loan: LoanRow, accessMode: AccessMode): EventRow[] {
+    for (const row of [eq, ...this.componentsOf(eq)]) {
+      row.availability = 'on_loan';
+      row.version += 1;
+    }
+    const written = [
+      this.appendEvent(eq, 'loaned', {
+        loanId: loan.id,
+        accessMode,
+        payload: { kind: loan.kind, ...(loan.dueOn ? { dueOn: loan.dueOn } : {}) },
+      }),
+    ];
+    if (eq.firstUseStatus === 'never_used') {
+      eq.firstUseStatus = 'in_service';
+      eq.firstUsedOn = this.today;
+      // La date limite en cache (D-22) dépend de la mise en service.
+      eq.endOfLife = this.endOfLifeOf(eq);
+      written.push(this.appendEvent(eq, 'put_into_service', { loanId: loan.id, payload: {} }));
+    }
+    return written;
+  }
+
+  private appendEvent(
+    eq: EquipmentRow,
+    eventType: EventType,
+    extra: { loanId: string; accessMode?: AccessMode; payload: Record<string, unknown> },
+  ): EventRow {
+    const at = this.clock().toISOString();
+    const row: EventRow = {
+      id: this.newId(),
+      equipmentId: eq.id,
+      eventType,
+      occurredAt: at,
+      recordedAt: at,
+      actorUserId: this.user.id,
+      ...(extra.accessMode ? { accessMode: extra.accessMode } : {}),
+      payload: extra.payload,
+      loanId: extra.loanId,
+    };
+    this.data.events.push(row);
+    return row;
+  }
+
+  /** Même calcul que le jeu fictif : règles valides aujourd'hui, ensemble et composants (RM-10). */
+  private endOfLifeOf(eq: EquipmentRow): EndOfLife {
+    const type = this.typeOf(eq);
+    const model = this.modelOf(eq);
+    const rules = selectLifespanRules(
+      this.data.lifespanRules,
+      {
+        modelId: model.id,
+        manufacturerId: model.manufacturerId,
+        typeId: type.id,
+        categoryId: type.categoryId,
+      },
+      this.today,
+    );
+    const own = (): EndOfLife => computeEndOfLife(eq, rules, { isPpe: type.isPpe });
+    if (!this.data.modelComponents.some((mc) => mc.setModelId === model.id)) return own();
+    return combineEndOfLife(
+      rules.length > 0 ? own() : undefined,
+      this.componentsOf(eq).map((c) => ({ code: c.internalCode, endOfLife: c.endOfLife })),
+    );
+  }
+
+  /** uuid v7 (D-20), horodaté à l'instant de l'enregistrement. */
+  private newId(): string {
+    return uuidv7(this.clock().getTime(), Math.random);
+  }
+}
+
+/** « 2026-2027 » pour l'exercice 2026. */
+function fiscalYearLabel(year: number): string {
+  return `${String(year)}-${String(year + 1)}`;
 }

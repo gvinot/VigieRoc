@@ -67,7 +67,20 @@ Routes de lecture servies aujourd'hui :
 | `GET /v1/me`                                              | Droits de l'utilisateur                              |
 | `/v1/demo/profiles`, `/v1/demo/profile`, `/v1/demo/reset` | Démonstration seulement : profil et réinitialisation |
 
-La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02. Les routes d'écriture (prêt, retour, contrôle, anomalie, sortie, réservation) viendront parcours par parcours, avec les règles du domaine qu'elles appliquent.
+La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02.
+
+Routes d'écriture servies aujourd'hui :
+
+| Route                                    | Parcours et règles                                        |
+| ---------------------------------------- | --------------------------------------------------------- |
+| `POST /v1/loans`                         | P5, emprunt perso : RM-03, RM-17, RM-18, RM-20, RM-24, H4 |
+| `POST /v1/borrowers/{id}/participations` | P5, OPS-13 : RM-18                                        |
+
+- **Emprunt perso.** L'emprunteur est choisi ou créé sur place ; sa participation peut être jointe s'il vient de payer. Chaque équipement remis porte le mode d'accès à sa fiche (H7). L'API vérifie tout avant d'écrire, puis enregistre l'emprunteur, la participation, l'emprunt et les événements du journal ensemble (D-09) : un refus n'écrit rien.
+- **Refus.** En problem+json : `loan.not_loanable` avec le verdict de chaque équipement refusé, `loan.participation_missing`, `participation.already_recorded` (409), `loan.due_before_loan` et `participation.paid_in_future` (H9).
+- **Clé d'idempotence.** L'en-tête `Idempotency-Key` (un uuid) est exigé. Si l'écran renvoie la même clé avec la même requête, il reçoit la réponse déjà donnée, et rien n'est écrit une deuxième fois. Avec une autre requête, la clé est refusée (`idempotency.key_reused`). Seules les réussites sont gardées : une requête refusée peut être corrigée puis renvoyée avec la même clé. La réinitialisation de la démonstration oublie les clés.
+
+Les autres routes d'écriture (retour, contrôle, anomalie, sortie, réservation) viendront parcours par parcours, avec les règles du domaine qu'elles appliquent.
 
 Choix de présentation :
 

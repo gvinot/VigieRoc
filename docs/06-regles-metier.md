@@ -16,6 +16,7 @@ Les règles viennent de la [phase B](https://claude.ai/artifact/JszQZQmrCkyfycnF
 | RM-09 : règle la plus spécifique de chaque source      | `selectLifespanRules`, puis `computeEndOfLife` (Q43)            | `lifespan.ts`               |
 | RM-10 : ensemble et composants                         | `combineEndOfLife`, restriction `component_not_usable`          | `lifespan.ts`, `verdict.ts` |
 | RM-17 : modalité d'emprunt                             | `isLoanModeCompatible`                                          | `statuses.ts`               |
+| RM-18 : participation de l'exercice, prêt perso        | `fiscalYearOf`, `requiredFiscalYear`                            | `participation.ts`          |
 | RM-28 : modalité ajustée par modèle                    | `effectiveLoanMode`                                             | `statuses.ts`               |
 | RM-29 : composant rattaché, pas de prêt seul           | blocage `attached_to_set`                                       | `verdict.ts`                |
 | RM-30 : prochaine échéance de contrôle                 | `nextInspectionDue`                                             | `inspection.ts`             |
@@ -38,7 +39,8 @@ Les neuf cas du composant Verdict du design system sont repris tels quels dans `
 
 ## Règles des étapes suivantes
 
-- Emprunts et réservations : RM-16 à RM-21, RM-24, RM-27, avertissement de Q34.
+- Emprunt perso (P5) : enregistré par l'API simulée, sans écran. Le verdict de chaque équipement est celui d'`evaluateVerdict` pour un prêt perso (RM-03, RM-17, H4) ; l'API n'ajoute que RM-18 (participation), RM-20 (date de retour facultative) et RM-24 (`loan.write`).
+- Emprunts de sortie et réservations : RM-16, RM-19, RM-21, RM-27, avertissement de Q34.
 - Contrôles et anomalies : RM-05, RM-06, RM-15, RM-26, Q39 à Q41.
 - Indicateurs du tableau de bord : calculés pour l'instant par l'API simulée (`apps/web/src/mock/store.ts`).
 - Identifiants : RM-11 (n° de série unique par fabricant), RM-12 (QR), à la création d'un équipement.
@@ -62,6 +64,10 @@ Ces choix n'étaient écrits ni en phase B ni en phase C. Guillaume les a valid�
 
 - **H6. Types sans modèle de contrôle.** [HYPOTHÈSE] RM-26 fait démarrer un équipement créé « à contrôler », jusqu'au contrôle de mise en service. Un type qui n'a pas de modèle de contrôle (raquettes, DVA dans les données fictives) n'aurait jamais de contrôle possible : il démarre Autorisé. Les composants d'une dégaine n'ont pas de contrôle propre : ils sont contrôlés avec leur dégaine (P7).
 - **H7. Saisie manuelle du code et mention « Scannée » (OPS-01, OPS-02, R22).** [HYPOTHÈSE] Un code saisi à la main dans le scanner compte comme un scan : on le lit sur l'étiquette de l'équipement qu'on tient. La fiche porte « Scannée ». À l'inverse, une fiche ouverte sans scan connu (lien direct, page rechargée) porte « Non scannée », par prudence. Le mode d'accès est gardé par l'écran et sera joint aux opérations quand elles arriveront.
+- **H9. Dates d'un prêt et d'une participation (P5).** [HYPOTHÈSE] La date de retour prévue ne précède pas le jour du prêt (`loan.due_before_loan`). La date de paiement déclarée d'une participation n'est pas dans le futur (`participation.paid_in_future`).
+- **H10. Participation saisie (RM-18).** [HYPOTHÈSE] Une participation est toujours enregistrée pour l'exercice en cours le jour de la saisie. Sans montant déclaré, c'est le montant fixé par le club qui s'applique. On ne peut pas en enregistrer une deuxième pour le même exercice (contrainte de la phase C).
+- **H11. Un prêt refusé en entier.** [HYPOTHÈSE] Si un seul équipement n'est pas prêtable, l'API refuse tout l'emprunt et renvoie, pour chaque équipement refusé, le verdict d'`evaluateVerdict`. Comme dans la maquette de l'étape 1, l'écran retire l'équipement refusé avant de valider.
+- **H12. Journal et participation.** [HYPOTHÈSE] La phase B liste « participation éventuelle, emprunt » parmi les événements de P5, mais le journal de la phase C est la fiche de vie d'un équipement (`equipment_id` obligatoire). Le prêt écrit donc un événement « emprunt » par équipement, et « mise en service » à la première utilisation. La participation et l'emprunteur créé sur place n'ont pas d'équipement : leur trace, c'est leur propre ligne, avec l'auteur de la saisie.
 - **Q44. Délai d'emprunt long (RM-20).** [QUESTION] Les sources prévoient un paramètre du club, sans valeur par défaut. Les données fictives prennent 30 jours. Quelle valeur le club veut-il ?
 - **Q45. Le DVA est-il suivi comme un EPI ?** [QUESTION] Dans les données fictives, non : pas de date limite ni de contrôle. Si le club le suit comme un EPI, il lui faut une règle de durée de vie et une checklist.
 - **H8. Une ligne du registre, un équipement (INV-06).** [HYPOTHÈSE] Les maquettes de l'import supposent une ligne par unité, avec ses dates et son n° de série. Le cadrage parle d'environ 1 500 unités pour une cinquantaine de désignations, sans dire comment le fichier est tenu.

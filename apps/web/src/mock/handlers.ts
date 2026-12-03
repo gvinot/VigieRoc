@@ -1,6 +1,7 @@
 /**
- * Routes de lecture du contrat v0, servies par MSW. Chaque réponse est validée contre le
- * contrat avant de partir (phase D) : une divergence lève une erreur au lieu de passer en silence.
+ * Routes du contrat v0, servies par MSW. Chaque réponse est validée contre le contrat avant de
+ * partir (phase D) : une divergence lève une erreur au lieu de passer en silence. Les écritures
+ * exigent une clé d'idempotence.
  */
 import {
   AlertsResponseSchema,
@@ -14,9 +15,15 @@ import {
   EquipmentTypeListSchema,
   EventListQuerySchema,
   EventPageSchema,
+  IDEMPOTENCY_KEY_HEADER,
+  IdempotencyKeySchema,
+  LoanCreatedSchema,
   MeSchema,
   NeighborsQuerySchema,
   NeighborsResponseSchema,
+  ParticipationCreateSchema,
+  ParticipationSchema,
+  PersonalLoanCreateSchema,
   ROUTES,
   ScanResponseSchema,
   SiteListSchema,
@@ -25,21 +32,58 @@ import {
 import type { Permission } from '@app/domain';
 import { http, HttpResponse } from 'msw/http';
 import type { z } from 'zod';
-import { InvalidRequestError, NotFoundError, type MockStore } from './store';
+import {
+  ForbiddenError,
+  InvalidRequestError,
+  NotFoundError,
+  RefusedError,
+  type MockStore,
+} from './store';
 
 /** Toute origine : le même jeu de routes sert dans le navigateur et dans les tests Node. */
 const anyOrigin = (path: string) => `*${path}`;
 
-function problem(status: number, code: string, title: string, detail?: string) {
+function problem(
+  status: number,
+  code: string,
+  title: string,
+  detail?: string,
+  extensions: Readonly<Record<string, unknown>> = {},
+) {
   const body: Problem = { type: 'about:blank', title, status, code, ...(detail ? { detail } : {}) };
-  return HttpResponse.json(body, {
-    status,
-    headers: { 'Content-Type': 'application/problem+json' },
-  });
+  return HttpResponse.json(
+    { ...extensions, ...body },
+    {
+      status,
+      headers: { 'Content-Type': 'application/problem+json' },
+    },
+  );
 }
 
 function ok<S extends z.ZodType>(schema: S, data: z.input<S>) {
   return HttpResponse.json(schema.parse(data) as object);
+}
+
+function created<S extends z.ZodType>(schema: S, data: z.input<S>) {
+  return HttpResponse.json(schema.parse(data) as object, { status: 201 });
+}
+
+/** La clé d'idempotence de l'en-tête, exigée par toute écriture (phase D). */
+function idempotencyKey(request: Request): string {
+  const key = request.headers.get(IDEMPOTENCY_KEY_HEADER);
+  if (key === null) {
+    throw new InvalidRequestError(
+      'idempotency.key_missing',
+      `En-tête ${IDEMPOTENCY_KEY_HEADER} manquant`,
+    );
+  }
+  if (!IdempotencyKeySchema.safeParse(key).success) {
+    throw new InvalidRequestError(
+      'idempotency.key_invalid',
+      `${IDEMPOTENCY_KEY_HEADER} : uuid attendu`,
+    );
+  }
+  return key;
 }
 
 function query(request: Request): Record<string, string> {
@@ -67,6 +111,18 @@ function guarded(
   try {
     return run();
   } catch (error) {
+    if (error instanceof ForbiddenError) {
+      return problem(403, 'auth.forbidden', 'Action non permise', error.message);
+    }
+    if (error instanceof RefusedError) {
+      return problem(
+        error.status,
+        error.code,
+        'Opération refusée',
+        error.message,
+        error.extensions,
+      );
+    }
     if (error instanceof NotFoundError)
       return problem(404, error.code, 'Introuvable', error.message);
     if (error instanceof InvalidRequestError)
@@ -145,6 +201,29 @@ export function createHandlers(store: MockStore) {
     http.get(anyOrigin(ROUTES.equipmentTypes), () =>
       guarded(store, 'equipment.read', () => ok(EquipmentTypeListSchema, store.equipmentTypes())),
     ),
+
+    // P5 : emprunt perso, avec l'emprunteur et la participation saisis sur place.
+    http.post(anyOrigin(ROUTES.loans), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'loan.write', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(PersonalLoanCreateSchema, body);
+        return created(LoanCreatedSchema, store.recordPersonalLoan(input, key));
+      });
+    }),
+
+    // RM-18 : participation de l'exercice (OPS-13, P5).
+    http.post(anyOrigin(ROUTES.borrowerParticipations), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'borrower.write', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(ParticipationCreateSchema, body);
+        return created(
+          ParticipationSchema,
+          store.recordParticipation(param(params['id']), input, key),
+        );
+      });
+    }),
 
     http.get(anyOrigin(ROUTES.me), () => guarded(store, undefined, () => ok(MeSchema, store.me()))),
 
