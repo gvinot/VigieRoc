@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 95, exportée le 2 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 99, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -213,9 +213,9 @@ Acteur : responsable matériel. Écrans : OPS-01, OPS-03, OPS-13.
 
 1. Il scanne le matériel.
 2. Il choisit l'adhérent ou le crée (nom, prénom, email facultatif).
-3. Sans participation enregistrée pour l'exercice, l'emprunt est bloqué ; il peut l'enregistrer sur place si l'adhérent vient de payer.
+3. Sans participation enregistrée pour l'exercice, l'emprunt reste possible avec une alerte ; il peut l'enregistrer sur place si l'adhérent vient de payer (modifié le 03/12, à la demande du club).
 4. Un matériel réservé aux sorties officielles est refusé.
-5. Date de retour facultative, photo, validation.
+5. Date de retour facultative, photo, validation. L'emprunteur reçoit par email la liste du matériel emprunté, si son adresse est connue.
 
 Règles : RM-03, RM-17, RM-18, RM-20, RM-24. Événements : participation éventuelle, emprunt.
 
@@ -226,7 +226,7 @@ Acteur : responsable matériel. Écrans : OPS-01 en rafale, OPS-04.
 1. Il scanne les équipements rendus, dans n'importe quel ordre ; l'application les rattache à leurs emprunts.
 2. Chaque équipement est « sans remarque » par défaut ; un geste suffit pour signaler un problème (P8).
 3. L'écran affiche ce qui manque, par exemple 11 dégaines rendues sur 12.
-4. Il valide : les équipements rendus redeviennent disponibles, les manquants restent empruntés.
+4. Il valide : les équipements rendus redeviennent disponibles, les manquants restent empruntés. S'il en manque, l'emprunteur reçoit par email la liste des manquants, si son adresse est connue ; sans manquant, pas d'email. Une alerte rappelle une participation toujours absente pour l'exercice.
 
 Règles : RM-21. Événements : retour, anomalie éventuelle.
 
@@ -360,39 +360,39 @@ Les alertes sont calculées à la volée en V1, sans état « vue » ou « trait
 
 Ce tableau est désormais la référence des règles : les 31 règles sont validées (J2). Chacune sera testée unitairement dès la phase F.
 
-| ID    | Règle                                                                                                                                                                           | Statut |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| RM-01 | État physique, statut de sécurité et disponibilité sont trois champs indépendants.                                                                                              | VALIDÉ |
-| RM-02 | Utilisable = autorisé, date limite non dépassée, contrôle non échu, composants utilisables. Calculé, jamais saisi.                                                              | VALIDÉ |
-| RM-03 | Prêtable = utilisable, disponible, empruntable selon sa modalité. Tout emprunt d'un équipement non prêtable est bloqué.                                                         | VALIDÉ |
-| RM-04 | L'automatisme ne peut que restreindre. Toute levée de restriction est un acte humain, nominatif et motivé.                                                                      | VALIDÉ |
-| RM-05 | La remise en service exige un contrôle conforme enregistré par une personne habilitée.                                                                                          | VALIDÉ |
-| RM-06 | Le rebut est terminal ; seul un administrateur peut l'annuler, avec motif.                                                                                                      | VALIDÉ |
-| RM-07 | Le journal est en ajout seul ; une erreur se corrige par un événement d'annulation.                                                                                             | VALIDÉ |
-| RM-08 | Date limite = la plus proche des dates issues des règles. Une donnée manquante la rend « indéterminée » et déclenche une alerte.                                                | VALIDÉ |
-| RM-09 | La règle de durée de vie la plus spécifique s'applique ; entre norme et fabricant, la plus contraignante.                                                                       | VALIDÉ |
-| RM-10 | Le statut d'un ensemble est le plus restrictif de ses composants ; sa date limite, la plus proche.                                                                              | VALIDÉ |
-| RM-11 | N° de série unique par fabricant s'il est renseigné ; absent, il vaut NULL avec un motif. N° de lot séparé, non unique.                                                         | VALIDÉ |
-| RM-12 | Identifiant interne obligatoire, généré, immuable ; le QR du club encode un code court opaque.                                                                                  | VALIDÉ |
-| RM-13 | Durée de vie technique et amortissement sont deux calculs sans lien.                                                                                                            | VALIDÉ |
-| RM-14 | Aucune suppression physique ; une fiche reste consultable au moins 3 ans après le rebut.                                                                                        | VALIDÉ |
-| RM-15 | Un ensemble garde son identité quand un composant est remplacé ; le remplacement est daté, le composant retiré est rebuté ou réaffecté.                                         | VALIDÉ |
-| RM-16 | La disponibilité d'un type se compte en unités prêtables par site ; le statut de sécurité reste porté par chaque unité.                                                         | VALIDÉ |
-| RM-17 | Modalité d'emprunt : sortie officielle, sortie perso autorisée ou non empruntable. Un emprunt contraire est bloqué.                                                             | VALIDÉ |
-| RM-18 | Un emprunt perso exige une participation enregistrée pour l'exercice ; montant et exercice paramétrables.                                                                       | VALIDÉ |
-| RM-19 | Un emprunt de sortie officielle est rattaché à une sortie validée ; la personne qui retire est tracée.                                                                          | VALIDÉ |
-| RM-20 | Date de retour facultative ; sans date, alerte « emprunt long » après un délai paramétrable.                                                                                    | VALIDÉ |
-| RM-21 | Tout retour est enregistré par un bénévole habilité, par scan.                                                                                                                  | VALIDÉ |
-| RM-22 | Alertes d'obsolescence à N-2 et N-1, horizons paramétrables ; pas d'alerte de stock.                                                                                            | VALIDÉ |
-| RM-23 | La longueur d'une corde est suivie ; une coupe la réduit sans changer l'identité de la corde.                                                                                   | VALIDÉ |
-| RM-24 | En V1, tout emprunt est validé par un bénévole habilité ; l'emprunt autonome viendra avec les comptes adhérents.                                                                | VALIDÉ |
-| RM-25 | Notifications de l'application et emails pour les comptes ; rappels par email à tout emprunteur dont l'email est connu.                                                         | VALIDÉ |
-| RM-26 | Un équipement créé démarre « à contrôler ». À l'import, le statut se déduit de la date du dernier contrôle connu : non échu, autorisé ; sinon, à contrôler.                     | VALIDÉ |
-| RM-27 | Une réservation porte sur des quantités par type, site et période ; les unités sont affectées à la remise. La disponibilité déduit les réservations qui chevauchent la période. | VALIDÉ |
-| RM-28 | La modalité d'emprunt est définie sur le type et peut être ajustée par modèle.                                                                                                  | VALIDÉ |
-| RM-29 | Un composant suit la disponibilité de son ensemble et ne peut pas être emprunté seul tant qu'il y est rattaché.                                                                 | VALIDÉ |
-| RM-30 | Prochaine échéance = date du contrôle conforme + périodicité du modèle de contrôle (12 mois par défaut).                                                                        | VALIDÉ |
-| RM-31 | Un équipement qui devient non utilisable pendant un emprunt déclenche une alerte critique, sans action automatique sur l'emprunt.                                               | VALIDÉ |
+| ID    | Règle                                                                                                                                                                                                      | Statut |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| RM-01 | État physique, statut de sécurité et disponibilité sont trois champs indépendants.                                                                                                                         | VALIDÉ |
+| RM-02 | Utilisable = autorisé, date limite non dépassée, contrôle non échu, composants utilisables. Calculé, jamais saisi.                                                                                         | VALIDÉ |
+| RM-03 | Prêtable = utilisable, disponible, empruntable selon sa modalité. Tout emprunt d'un équipement non prêtable est bloqué.                                                                                    | VALIDÉ |
+| RM-04 | L'automatisme ne peut que restreindre. Toute levée de restriction est un acte humain, nominatif et motivé.                                                                                                 | VALIDÉ |
+| RM-05 | La remise en service exige un contrôle conforme enregistré par une personne habilitée.                                                                                                                     | VALIDÉ |
+| RM-06 | Le rebut est terminal ; seul un administrateur peut l'annuler, avec motif.                                                                                                                                 | VALIDÉ |
+| RM-07 | Le journal est en ajout seul ; une erreur se corrige par un événement d'annulation.                                                                                                                        | VALIDÉ |
+| RM-08 | Date limite = la plus proche des dates issues des règles. Une donnée manquante la rend « indéterminée » et déclenche une alerte.                                                                           | VALIDÉ |
+| RM-09 | La règle de durée de vie la plus spécifique s'applique ; entre norme et fabricant, la plus contraignante.                                                                                                  | VALIDÉ |
+| RM-10 | Le statut d'un ensemble est le plus restrictif de ses composants ; sa date limite, la plus proche.                                                                                                         | VALIDÉ |
+| RM-11 | N° de série unique par fabricant s'il est renseigné ; absent, il vaut NULL avec un motif. N° de lot séparé, non unique.                                                                                    | VALIDÉ |
+| RM-12 | Identifiant interne obligatoire, généré, immuable ; le QR du club encode un code court opaque.                                                                                                             | VALIDÉ |
+| RM-13 | Durée de vie technique et amortissement sont deux calculs sans lien.                                                                                                                                       | VALIDÉ |
+| RM-14 | Aucune suppression physique ; une fiche reste consultable au moins 3 ans après le rebut.                                                                                                                   | VALIDÉ |
+| RM-15 | Un ensemble garde son identité quand un composant est remplacé ; le remplacement est daté, le composant retiré est rebuté ou réaffecté.                                                                    | VALIDÉ |
+| RM-16 | La disponibilité d'un type se compte en unités prêtables par site ; le statut de sécurité reste porté par chaque unité.                                                                                    | VALIDÉ |
+| RM-17 | Modalité d'emprunt : sortie officielle, sortie perso autorisée ou non empruntable. Un emprunt contraire est bloqué.                                                                                        | VALIDÉ |
+| RM-18 | Un emprunt perso sans participation enregistrée pour l'exercice reste possible, avec une alerte au prêt et au retour ; montant et exercice paramétrables. Modifiée le 03/12 : l'emprunt n'est plus bloqué. | VALIDÉ |
+| RM-19 | Un emprunt de sortie officielle est rattaché à une sortie validée ; la personne qui retire est tracée.                                                                                                     | VALIDÉ |
+| RM-20 | Date de retour facultative ; sans date, alerte « emprunt long » après un délai paramétrable.                                                                                                               | VALIDÉ |
+| RM-21 | Tout retour est enregistré par un bénévole habilité, par scan.                                                                                                                                             | VALIDÉ |
+| RM-22 | Alertes d'obsolescence à N-2 et N-1, horizons paramétrables ; pas d'alerte de stock.                                                                                                                       | VALIDÉ |
+| RM-23 | La longueur d'une corde est suivie ; une coupe la réduit sans changer l'identité de la corde.                                                                                                              | VALIDÉ |
+| RM-24 | En V1, tout emprunt est validé par un bénévole habilité ; l'emprunt autonome viendra avec les comptes adhérents.                                                                                           | VALIDÉ |
+| RM-25 | Notifications de l'application et emails pour les comptes ; rappels par email à tout emprunteur dont l'email est connu.                                                                                    | VALIDÉ |
+| RM-26 | Un équipement créé démarre « à contrôler ». À l'import, le statut se déduit de la date du dernier contrôle connu : non échu, autorisé ; sinon, à contrôler.                                                | VALIDÉ |
+| RM-27 | Une réservation porte sur des quantités par type, site et période ; les unités sont affectées à la remise. La disponibilité déduit les réservations qui chevauchent la période.                            | VALIDÉ |
+| RM-28 | La modalité d'emprunt est définie sur le type et peut être ajustée par modèle.                                                                                                                             | VALIDÉ |
+| RM-29 | Un composant suit la disponibilité de son ensemble et ne peut pas être emprunté seul tant qu'il y est rattaché.                                                                                            | VALIDÉ |
+| RM-30 | Prochaine échéance = date du contrôle conforme + périodicité du modèle de contrôle (12 mois par défaut).                                                                                                   | VALIDÉ |
+| RM-31 | Un équipement qui devient non utilisable pendant un emprunt déclenche une alerte critique, sans action automatique sur l'emprunt.                                                                          | VALIDÉ |
 
 ### Mise à jour du 28/11 : deux demandes du club pilote
 
@@ -489,17 +489,19 @@ Le rôle « Trésorier » est nouveau : c'est un lecteur qui accède à la finan
 
 Les utilisateurs reçoivent des notifications dans l'application et par email, selon leurs préférences ; les emprunteurs sans compte reçoivent seulement des emails, si leur adresse est connue (RM-25).
 
-| Événement                                 | Destinataires                       | Canal                                       |
-| ----------------------------------------- | ----------------------------------- | ------------------------------------------- |
-| Rappel 2 jours avant la date de retour    | Emprunteur                          | Email si renseigné                          |
-| Emprunt en retard                         | Responsable matériel ; emprunteur   | Application et email ; email si renseigné   |
-| Emprunt long sans date de retour          | Responsable matériel                | Application                                 |
-| Anomalie signalée                         | Responsable matériel, habilités EPI | Application et email                        |
-| Équipement emprunté devenu non utilisable | Responsable matériel                | Application et email, immédiat              |
-| Contrôles à faire dans les 30 jours       | Habilités EPI                       | Récapitulatif hebdomadaire                  |
-| Rebut proposé                             | Administrateurs                     | Application                                 |
-| Obsolescence N-1 et N-2                   | Administrateurs, trésorier          | Récapitulatif en début d'exercice (octobre) |
-| Réservation d'une sortie                  | Responsable de sortie               | Email si renseigné                          |
+| Événement                                 | Destinataires                       | Canal                                                                   |
+| ----------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
+| Rappel 2 jours avant la date de retour    | Emprunteur                          | Email si renseigné                                                      |
+| Emprunt en retard                         | Responsable matériel ; emprunteur   | Application et email ; email si renseigné                               |
+| Emprunt long sans date de retour          | Responsable matériel                | Application                                                             |
+| Anomalie signalée                         | Responsable matériel, habilités EPI | Application et email                                                    |
+| Équipement emprunté devenu non utilisable | Responsable matériel                | Application et email, immédiat                                          |
+| Contrôles à faire dans les 30 jours       | Habilités EPI                       | Récapitulatif hebdomadaire                                              |
+| Rebut proposé                             | Administrateurs                     | Application                                                             |
+| Obsolescence N-1 et N-2                   | Administrateurs, trésorier          | Récapitulatif en début d'exercice (octobre)                             |
+| Réservation d'une sortie                  | Responsable de sortie               | Email si renseigné                                                      |
+| Emprunt validé (03/12)                    | Emprunteur                          | Email si renseigné : la liste du matériel emprunté                      |
+| Retour validé avec des manquants (03/12)  | Emprunteur                          | Email si renseigné : la liste des manquants ; aucun email sans manquant |
 
 - Chaque utilisateur choisit ses canaux par type de notification dans son profil (PAR-10). Les récapitulatifs évitent un flot de messages.
 - Contrainte technique : sur iPhone, une application web doit être ajoutée à l'écran d'accueil pour recevoir des notifications (iOS 16.4 ou plus). Le profil expliquera comment faire.
