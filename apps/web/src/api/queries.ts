@@ -6,6 +6,7 @@ import {
   AnomaliesSchema,
   AnomalyDecidedSchema,
   AnomalyDetailSchema,
+  AvailabilitySchema,
   BorrowerSearchResultSchema,
   DashboardSummarySchema,
   DisposalDecidedSchema,
@@ -14,6 +15,7 @@ import {
   EquipmentCreatedSchema,
   EquipmentPageSchema,
   EquipmentTypeListSchema,
+  HandoverPreviewSchema,
   InspectionPreviewSchema,
   InspectionRecordedSchema,
   InspectionTemplateSchema,
@@ -22,6 +24,11 @@ import {
   MeSchema,
   ModelListSchema,
   NeighborsResponseSchema,
+  OfficialLoanCreatedSchema,
+  OutingCreatedSchema,
+  OutingSchema,
+  OutingsSchema,
+  ReservationCreatedSchema,
   ROUTES,
   ReturnPreviewSchema,
   ReturnRecordedSchema,
@@ -35,7 +42,10 @@ import {
   type EquipmentListQuery,
   type InspectionCreate,
   type InspectionPreviewRequest,
+  type OfficialLoanCreate,
+  type OutingCreate,
   type PersonalLoanCreate,
+  type ReservationCreate,
   type ReturnCreate,
 } from '@app/contracts';
 import type { AlertType, LoanKind } from '@app/domain';
@@ -94,6 +104,60 @@ export const useBorrowerSearch = (q: string) =>
 /** POST /loans, emprunt perso (P5). */
 export const createPersonalLoan = (body: PersonalLoanCreate, idempotencyKey: string) =>
   postJson(LoanCreatedSchema, ROUTES.loans, body, idempotencyKey);
+
+/** P3, P4 : les sorties à venir, la plus proche d'abord. Toujours relue. */
+export const outingsQuery = () =>
+  queryOptions({
+    queryKey: ['outings'],
+    queryFn: () => getJson(OutingsSchema, ROUTES.outings),
+    staleTime: 0,
+  });
+
+/** Une sortie, sa réservation et sa remise. Toujours relue : la remise la change. */
+export const outingQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['outings', id],
+    queryFn: () => getJson(OutingSchema, route(ROUTES.outing, { id })),
+    staleTime: 0,
+  });
+
+/** P3, étape 2 : la disponibilité par type et par site sur la période (RM-16, RM-27). */
+export const availabilityQuery = (startOn: string, endOn: string) =>
+  queryOptions({
+    queryKey: ['availability', startOn, endOn],
+    queryFn: () => getJson(AvailabilitySchema, ROUTES.availability, { startOn, endOn }),
+    staleTime: 0,
+  });
+
+/** P3, étape 1 : les emprunteurs connus, pour choisir le responsable de sortie. */
+export const leadersQuery = () =>
+  queryOptions({
+    queryKey: ['borrowers', 'leaders'],
+    queryFn: () => getJson(BorrowerSearchResultSchema, ROUTES.borrowers, { limit: '50' }),
+  });
+
+/** POST /outings (P3, étape 1). */
+export const createOuting = (body: OutingCreate, idempotencyKey: string) =>
+  postJson(OutingCreatedSchema, ROUTES.outings, body, idempotencyKey);
+
+/** POST /reservations (P3, étapes 2 à 4). */
+export const reserve = (body: ReservationCreate, idempotencyKey: string) =>
+  postJson(ReservationCreatedSchema, ROUTES.reservations, body, idempotencyKey);
+
+/** P4 : le verdict de chaque code scanné pour la sortie, et l'avancement. Rien n'est écrit. */
+export const handoverPreviewQuery = (outingId: string, codes: readonly string[]) =>
+  queryOptions({
+    queryKey: ['outings', outingId, 'handover', codes],
+    queryFn: () =>
+      postForRead(HandoverPreviewSchema, route(ROUTES.outingHandoverPreview, { id: outingId }), {
+        codes,
+      }),
+    staleTime: 0,
+  });
+
+/** POST /loans, emprunt d'une sortie officielle (P4). */
+export const createOfficialLoan = (body: OfficialLoanCreate, idempotencyKey: string) =>
+  postJson(OfficialLoanCreatedSchema, ROUTES.loans, body, idempotencyKey);
 
 /**
  * P6, OPS-04 : les codes scannés rattachés à leurs emprunts, ce qui revient et ce qui manque.

@@ -15,6 +15,7 @@ const SAME_CODE_PAUSE_MS = 3000;
  * qui suit : `burst` remplace alors le message de refus.
  */
 export function VueScan({
+  title = 'Scanner',
   onBack,
   resolve,
   readyText,
@@ -24,6 +25,8 @@ export function VueScan({
   mode,
   burst,
 }: {
+  /** Le titre de l'en-tête, par exemple « Remise · Sortie falaise ». */
+  title?: string;
   /** Absent sur l'écran racine du scanner. */
   onBack?: () => void;
   resolve: (raw: string, typed: boolean) => Promise<string | undefined>;
@@ -76,7 +79,7 @@ export function VueScan({
   return (
     <>
       <EnTete
-        title="Scanner"
+        title={title}
         {...(onBack ? { onBack } : {})}
         action={
           camera.torchSupported && (

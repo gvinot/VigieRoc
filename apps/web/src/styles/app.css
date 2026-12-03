@@ -743,3 +743,33 @@ a.tuile,
 .pied__lien {
   align-self: center;
 }
+
+/* Sorties officielles (P3, P4) : la carte d'un manque, la validation, l'avancement sous le viseur. */
+.sortie-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+}
+.sortie-manque {
+  border: 2px solid var(--controle-texte);
+}
+.sortie-manque__texte {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--espace-1);
+  color: var(--controle-texte);
+}
+.sortie-manque__texte .ep-icone {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.sortie-validation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+  padding: var(--espace-3) var(--espace-4);
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon-md);
+  background: var(--surface);
+}

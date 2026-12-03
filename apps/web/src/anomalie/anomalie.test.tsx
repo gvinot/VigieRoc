@@ -125,9 +125,10 @@ describe('OPS-11 : la file des anomalies', () => {
   });
 
   it.each([
-    ['A. Roux', ['Contrôles à faire', 'Anomalies']],
+    // H53 : les sorties officielles ont leur file.
+    ['A. Roux', ['Contrôles à faire', 'Anomalies', 'Sorties']],
     // RM-06 : la file des rebuts n'est que pour l'administrateur (H48).
-    ['A. Leroy', ['Contrôles à faire', 'Anomalies', 'Rebuts à valider']],
+    ['A. Leroy', ['Contrôles à faire', 'Anomalies', 'Rebuts à valider', 'Sorties']],
   ])('%s : les files %o', async (name, files) => {
     asUser(name);
     renderAt(['/operations/anomalies']);

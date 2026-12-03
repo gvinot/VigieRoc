@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
-import { NavigationType, useBlocker } from 'react-router';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
+import { NavigationType, useBlocker, type BlockerFunction } from 'react-router';
 
 /** Ce que l'écran fait d'une sortie retenue, ou d'une sortie qu'il demande lui-même. */
 export interface Garde {
@@ -22,11 +22,24 @@ export function useGardeSaisie(
 ): Garde {
   const allowed = useRef(false);
   const gesture = useRef(false);
-  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => {
-    if (!active || allowed.current || currentLocation.key === nextLocation.key) return false;
-    gesture.current = historyAction === NavigationType.Pop;
-    return true;
-  });
+  // La garde suit l'écran dès qu'il est affiché : un geste retour juste après un scan est retenu.
+  // useBlocker n'enregistre une nouvelle fonction que dans un effet, qui peut venir après
+  // l'affichage ; la fonction reste donc la même et lit l'état noté au rendu.
+  const armed = useRef(active);
+  useLayoutEffect(() => {
+    armed.current = active;
+  }, [active]);
+  const shouldBlock = useCallback<BlockerFunction>(
+    ({ currentLocation, nextLocation, historyAction }) => {
+      if (!armed.current || allowed.current || currentLocation.key === nextLocation.key) {
+        return false;
+      }
+      gesture.current = historyAction === NavigationType.Pop;
+      return true;
+    },
+    [],
+  );
+  const blocker = useBlocker(shouldBlock);
 
   const garde: Garde = {
     stay: () => {
