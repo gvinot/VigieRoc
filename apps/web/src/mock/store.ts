@@ -1029,6 +1029,8 @@ export class MockStore {
               code: l.eq.internalCode,
               designation: this.typeOf(l.eq).name,
             })),
+            // Validé le 03/12 : la date de retour, quand elle est fixée (RM-20).
+            ...(loan.dueOn ? { outro: `Date de retour prévue : ${formatDate(loan.dueOn)}.` } : {}),
           })
         : null;
 
@@ -1157,6 +1159,8 @@ export class MockStore {
       greeting: string;
       intro: string;
       items: EmailPreview['items'];
+      /** Une phrase après la liste, par exemple la date de retour. */
+      outro?: string;
     },
   ): EmailPreview {
     const text = [
@@ -1164,6 +1168,7 @@ export class MockStore {
       '',
       message.intro,
       ...message.items.map((i) => `- ${i.code} · ${i.designation}`),
+      ...(message.outro ? ['', message.outro] : []),
       '',
       this.data.settings.clubName,
     ].join('\n');

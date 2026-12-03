@@ -27,6 +27,7 @@ import {
 } from '@app/domain';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { formatDate } from '../format';
 import { createHandlers } from './handlers';
 import { MockStore } from './store';
 
@@ -352,6 +353,12 @@ describe('Emprunt perso : POST /v1/loans (P5)', () => {
       });
       expect(created.email?.subject).toContain('02/12/2026');
       for (const code of codes) expect(created.email?.text).toContain(code);
+      // Validé le 03/12 : la date de retour, quand elle est fixée.
+      if (c.dueOn) {
+        expect(created.email?.text).toContain(`Date de retour prévue : ${formatDate(c.dueOn)}.`);
+      } else {
+        expect(created.email?.text).not.toContain('Date de retour');
+      }
       expect(store.outbox.at(-1)).toMatchObject({ loanId: created.loan.id, ...created.email });
     } else {
       expect(created.email).toBeNull();

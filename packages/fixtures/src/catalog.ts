@@ -33,7 +33,7 @@ export const DEMO_SETTINGS: ClubSettingsRow = {
   reminderDaysBeforeDue: 2,
   nearEndOfLifeDays: 15,
   scanRequired: false,
-  // Q28 : 3 ans par défaut [PROPOSITION].
+  // Q28 : 3 ans après le dernier emprunt par défaut, paramétrable [VALIDÉ le 03/12].
   borrowerRetentionYears: 3,
 };
 
