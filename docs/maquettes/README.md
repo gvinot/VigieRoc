@@ -1,6 +1,6 @@
 # Maquettes du noyau
 
-> Copie des maquettes de la phase E (45 écrans), exportée le 2 décembre 2026. Source : [canvas en ligne](https://claude.ai/artifact/JCxjhdPb9uA1TmmCGTqbF5). Les chiffres et les noms y sont fictifs et ne correspondent pas aux données fictives du dépôt ; le nom EasyPI est l'ancien nom de travail.
+> Copie des maquettes de la phase E (47 écrans), exportée le 2 décembre 2026. Source : [canvas en ligne](https://claude.ai/artifact/JCxjhdPb9uA1TmmCGTqbF5). Les chiffres et les noms y sont fictifs et ne correspondent pas aux données fictives du dépôt ; le nom EasyPI est l'ancien nom de travail.
 
 Téléphone : 390 px de large. Ordinateur : 1440 px. Chaque image porte en haut le parcours et l'écran.
 
@@ -174,7 +174,7 @@ Mise à jour le 03/12 (RM-18 modifiée) : l'emprunt reste possible.
 
 ### INV-01 · Inventaire sur téléphone
 
-Mise à jour le 03/12, à la demande du club : une liste resserrée remplace les cartes, ici et dans la sélection.
+Mise à jour le 03/12, à la demande du club : une liste resserrée remplace les cartes, ici et dans la sélection. Le verdict n'y est plus qu'une icône, dont le libellé reste lu par les lecteurs d'écran : les alertes restent dans Opérations. Le bouton + ouvre la création d'un équipement (INV-03).
 
 ![INV-01 · Inventaire sur téléphone](InventaireMobile.png)
 
@@ -186,17 +186,27 @@ Mise à jour le 03/12, à la demande du club : une liste resserrée remplace les
 
 ![INV-01 · Inventaire filtré, sélection pour agir](InventaireSelectionMobile.png)
 
+### INV-03 · Nouvel équipement
+
+Ajouté le 03/12, à la demande du club : un équipement se crée aussi sur téléphone, un par un.
+
+![INV-03 · Nouvel équipement](EquipementNouveauMobile.png)
+
+### INV-03 · Équipement créé
+
+![INV-03 · Équipement créé](EquipementCreeMobile.png)
+
 ## P1 · Accueil sur téléphone
 
-Ajouté le 02/12, à valider : sur téléphone, les 11 alertes tiennent sur un écran, sans leur condition. Mis à jour le 03/12 : le titre devient « Alertes », ici et sur ordinateur ; les indicateurs sont regroupés (parc en service, prêts, sécurité et échéances), avec des couleurs de statut réservées aux indicateurs de sécurité.
+Mis à jour le 03/12 : l'Accueil a deux onglets, Indicateurs d'abord, puis Alertes. Les filtres Site et Catégorie valent pour les deux. Sur téléphone, les alertes n'affichent pas leur condition.
 
-### TDB-01 · Accueil sur téléphone
+### TDB-01 · Accueil, onglet Indicateurs
 
-![TDB-01 · Accueil sur téléphone](AccueilMobile.png)
+![TDB-01 · Accueil, onglet Indicateurs](AccueilMobile.png)
 
-### TDB-01 · Accueil, plus bas : les indicateurs
+### TDB-01 · Accueil, onglet Alertes
 
-![TDB-01 · Accueil, plus bas : les indicateurs](AccueilIndicateursMobile.png)
+![TDB-01 · Accueil, onglet Alertes](AccueilAlertesMobile.png)
 
 ## Reprise du registre Excel · INV-06 Import
 
