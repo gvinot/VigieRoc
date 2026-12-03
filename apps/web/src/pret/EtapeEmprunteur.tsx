@@ -6,12 +6,13 @@ import { formatCents, formatFiscalYear } from '../format';
 import type { BorrowerDraft, FiscalInfo } from './brouillon';
 
 /**
- * [PROPOSITION] La mention d'information sous l'email d'un adhérent créé sur place (phase B,
+ * [VALIDÉ le 03/12] La mention d'information sous l'email d'un adhérent créé sur place (phase B,
  * section 8 ; phase D, RGPD) : l'écran rappelle à quoi sert l'adresse, le bénévole le dit à
- * l'adhérent, et la date de l'information est enregistrée avec l'adhérent.
+ * l'adhérent, et la date de l'information est enregistrée avec l'adhérent. La durée annoncée est
+ * celle de la conservation des emprunteurs (Q28, validée le 03/12).
  */
 export const EMAIL_NOTICE =
-  "Dites-le à l'adhérent : son adresse sert seulement à lui envoyer la liste du matériel emprunté et les rappels de retour. Le club ne s'en sert pas pour autre chose et ne la transmet à personne ; il l'efface sur simple demande.";
+  "Dites-le à l'adhérent : son adresse sert seulement à lui envoyer la liste du matériel emprunté et les rappels de retour. Le club ne s'en sert pas pour autre chose et ne la transmet à personne ; il l'efface sur simple demande, et au plus tard 3 ans après son dernier emprunt.";
 
 type FieldErrors = Partial<Record<'firstName' | 'lastName' | 'email' | 'selected', string>>;
 

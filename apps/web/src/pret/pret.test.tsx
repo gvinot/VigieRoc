@@ -190,6 +190,8 @@ describe('Étape 2 : participation manquante (RM-18, modifiée le 03/12)', () =>
     const email = screen.getByLabelText('Email (facultatif)');
     expect(email.getAttribute('aria-describedby')).toBeTruthy();
     expect(screen.getByText(/son adresse sert seulement/)).toBeTruthy();
+    // Q28, validée le 03/12 : la durée de conservation est annoncée.
+    expect(screen.getByText(/au plus tard 3 ans après son dernier emprunt\./)).toBeTruthy();
 
     await user.type(email, 'nina');
     await user.click(continueButton());
@@ -197,11 +199,17 @@ describe('Étape 2 : participation manquante (RM-18, modifiée le 03/12)', () =>
     await user.type(email, '.garnier@exemple.invalid');
     await user.click(screen.getByRole('button', { name: 'Enregistrer la participation' }));
     await user.click(continueButton());
-    await user.click(await screen.findByRole('button', { name: "Valider l'emprunt" }));
+    await screen.findByText('Étape 3 sur 3 · Valider');
+    fireEvent.change(screen.getByLabelText('Date de retour (facultative)'), {
+      target: { value: '2026-12-10' },
+    });
+    await user.click(screen.getByRole('button', { name: "Valider l'emprunt" }));
 
     expect(await screen.findByText('1 équipement prêté à Nina Garnier')).toBeTruthy();
     const preview = screen.getByRole('region', { name: "Email à l'emprunteur" });
     expect(within(preview).getByText('nina.garnier@exemple.invalid')).toBeTruthy();
+    // Validé le 03/12 : la date de retour fixée figure dans l'email.
+    expect(within(preview).getByText(/Date de retour prévue : 10\/12\/2026\./)).toBeTruthy();
     expect(store.dataset.borrowers.at(-1)).toMatchObject({ lastName: 'Garnier' });
   });
 });
