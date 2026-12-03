@@ -38,7 +38,7 @@ const FAMILY_CLASS: Readonly<Record<VerdictFamily, string>> = {
 };
 
 /** Une gravité, une forme (composant Icones). */
-const FAMILY_ICON: Readonly<Record<VerdictFamily, LucideIcon>> = {
+export const FAMILY_ICON: Readonly<Record<VerdictFamily, LucideIcon>> = {
   ok: CircleCheckBig,
   proche: Hourglass,
   neutre: CircleCheck,

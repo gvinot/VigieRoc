@@ -2,7 +2,11 @@
  * Lectures de l'API utilisées par les écrans, avec leur cache TanStack Query (phase D).
  */
 import {
+  AlertsResponseSchema,
   BorrowerSearchResultSchema,
+  DashboardSummarySchema,
+  EquipmentPageSchema,
+  EquipmentTypeListSchema,
   InspectionPreviewSchema,
   InspectionRecordedSchema,
   InspectionTemplateSchema,
@@ -16,13 +20,20 @@ import {
   ScanResponseSchema,
   SiteListSchema,
   route,
+  type EquipmentListQuery,
   type InspectionCreate,
   type InspectionPreviewRequest,
   type PersonalLoanCreate,
   type ReturnCreate,
 } from '@app/contracts';
 import type { LoanKind } from '@app/domain';
-import { QueryClient, keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
+import {
+  QueryClient,
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+  useQuery,
+} from '@tanstack/react-query';
 import { ApiError, getJson, postForRead, postJson } from './client';
 
 export function createQueryClient(): QueryClient {
@@ -156,4 +167,67 @@ export const useSites = () =>
     queryKey: ['sites'],
     queryFn: () => getJson(SiteListSchema, ROUTES.sites),
     staleTime: Infinity,
+  });
+
+export const useEquipmentTypes = () =>
+  useQuery({
+    queryKey: ['equipment-types'],
+    queryFn: () => getJson(EquipmentTypeListSchema, ROUTES.equipmentTypes),
+    staleTime: Infinity,
+  });
+
+/** Le site et la catégorie choisis sur l'accueil, communs aux deux onglets (TDB-01). */
+export interface DashboardScope {
+  readonly siteId?: string | undefined;
+  readonly categoryId?: string | undefined;
+}
+
+/** TDB-01 : les indicateurs. Toujours relus : chaque opération les change. */
+export const dashboardSummaryQuery = (scope: DashboardScope) =>
+  queryOptions({
+    queryKey: ['dashboard', 'summary', scope],
+    queryFn: () => getJson(DashboardSummarySchema, ROUTES.dashboardSummary, { ...scope }),
+    staleTime: 0,
+    placeholderData: keepPreviousData,
+  });
+
+/** TDB-01 : les alertes présentes, triées par gravité. Toujours relues. */
+export const alertsQuery = (scope: DashboardScope) =>
+  queryOptions({
+    queryKey: ['dashboard', 'alerts', scope],
+    queryFn: () => getJson(AlertsResponseSchema, ROUTES.alerts, { ...scope }),
+    staleTime: 0,
+    placeholderData: keepPreviousData,
+  });
+
+/** Les filtres de l'inventaire, tels que l'API les reçoit. */
+export type EquipmentListParams = Omit<EquipmentListQuery, 'cursor' | 'limit'>;
+
+/** [HYPOTHÈSE H28] 50 lignes par page, la valeur par défaut du contrat v0. */
+const INVENTORY_PAGE_SIZE = 50;
+
+/** INV-01 : l'inventaire filtré, page par page. Toujours relu : l'état d'un équipement change. */
+export const equipmentListQuery = (params: EquipmentListParams) =>
+  infiniteQueryOptions({
+    queryKey: ['equipment', 'list', params],
+    queryFn: ({ pageParam }) =>
+      getJson(EquipmentPageSchema, ROUTES.equipmentList, {
+        ...params,
+        limit: String(INVENTORY_PAGE_SIZE),
+        cursor: pageParam,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor,
+    staleTime: 0,
+    placeholderData: keepPreviousData,
+  });
+
+/** Le nombre d'équipements que donneraient ces filtres, avant de les appliquer. */
+export const equipmentCountQuery = (params: EquipmentListParams) =>
+  queryOptions({
+    queryKey: ['equipment', 'count', params],
+    queryFn: () => getJson(EquipmentPageSchema, ROUTES.equipmentList, { ...params, limit: '1' }),
+    select: (page) => page.total,
+    staleTime: 0,
+    placeholderData: keepPreviousData,
   });

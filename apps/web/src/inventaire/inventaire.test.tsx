@@ -1,0 +1,292 @@
+// @vitest-environment jsdom
+/**
+ * INV-01 · Inventaire sur téléphone, sur l'API simulée, d'après InventaireMobile,
+ * InventaireFiltresMobile et InventaireSelectionMobile : la liste resserrée, deux lignes par
+ * équipement, le verdict réduit à son icône ; les filtres ; la sélection, qui ne propose que
+ * « Contrôler » (P7). Le bouton + et la sélection n'apparaissent qu'avec leur permission.
+ */
+import type { EquipmentListQuery } from '@app/contracts';
+import { isoDate } from '@app/domain';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { setupServer } from 'msw/node';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClient } from '../api/queries';
+import { VERDICT_LABELS } from '../labels';
+import { createHandlers } from '../mock/handlers';
+import { MockStore } from '../mock/store';
+import { appRoutes } from '../routes';
+import { formatCount } from '../accueil/texte';
+import { countText } from './filtres';
+
+const today = isoDate('2026-12-02');
+const now = new Date('2026-12-02T17:10:00.000Z');
+const store = new MockStore(today, () => now);
+const server = setupServer(...createHandlers(store));
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' });
+  vi.useFakeTimers({ toFake: ['Date'], now });
+  Element.prototype.scrollIntoView = () => undefined;
+});
+beforeEach(() => {
+  store.reset(today);
+});
+afterEach(() => {
+  cleanup();
+});
+afterAll(() => {
+  vi.useRealTimers();
+  server.close();
+});
+
+function renderAt(path: string) {
+  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+function asUser(displayName: string) {
+  const user = store.dataset.users.find((u) => u.displayName === displayName);
+  if (!user) throw new Error(displayName);
+  store.setUser(user.id);
+}
+
+const list = (query: Partial<EquipmentListQuery> = {}) =>
+  store.listEquipment({ limit: 200, includeDisposed: false, ...query });
+
+const plain = (text: string) => text.replace(/\s/g, ' ');
+/** Le bouton de la feuille Filtres : « Voir 3 équipements ». */
+const see = (total: number) =>
+  plain(`Voir ${formatCount(total)} équipement${total > 1 ? 's' : ''}`);
+const siteId = (name: string) => store.dataset.sites.find((s) => s.name === name)?.id ?? '';
+const typeId = (code: string) => store.dataset.types.find((t) => t.code === code)?.id ?? '';
+
+describe('La liste resserrée', () => {
+  it('le total de l’API, puis une ligne par équipement, dans l’ordre des identifiants', async () => {
+    renderAt('/inventaire');
+    expect(await screen.findByRole('heading', { name: 'Inventaire' })).toBeTruthy();
+    const { total, items } = list();
+    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+    const rows = screen.getAllByRole('link', { name: /^[A-Z]{3}-\d{5}/ });
+    expect(rows.length).toBe(50);
+    expect(rows.map((r) => r.getAttribute('href'))).toEqual(
+      items.slice(0, 50).map((i) => `/fiche/${i.code}`),
+    );
+    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
+    expect(within(nav).getByRole('link', { name: 'Inventaire' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+  });
+
+  it('« Afficher plus » charge la page suivante de l’API', async () => {
+    const user = userEvent.setup();
+    renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Afficher plus' }));
+    const { items } = list();
+    expect(await screen.findByText(items[50]?.code ?? '')).toBeTruthy();
+  });
+
+  it.each(
+    // Une ligne par verdict présent dans le parc : l'icône seule, son libellé lu en aria-label.
+    [
+      ...new Map(list({ includeDisposed: true }).items.map((i) => [i.verdict.title, i])).values(),
+    ].map((i) => [VERDICT_LABELS[i.verdict.title], i.code, i.safetyStatus === 'disposed'] as const),
+  )('%s : l’icône du verdict de %s', async (label, code, disposed) => {
+    renderAt(disposed ? '/inventaire?safetyStatus=disposed' : `/inventaire?q=${code}`);
+    const row = await screen.findByRole('link', { name: new RegExp(`^${code}`) });
+    const icon = within(row).getByRole('img', { name: label });
+    expect(icon.textContent).toBe('');
+  });
+
+  it('la deuxième ligne : site, emplacement, et « emprunté » le cas échéant', async () => {
+    const loaned = list({ availability: 'on_loan' }).items[0];
+    if (!loaned) throw new Error('aucun emprunt');
+    renderAt(`/inventaire?q=${loaned.code}`);
+    const row = await screen.findByRole('link', { name: new RegExp(`^${loaned.code}`) });
+    expect(within(row).getByText(new RegExp(`${loaned.siteName}.*· emprunté$`))).toBeTruthy();
+  });
+
+  it('la recherche porte sur l’identifiant, le n° de série ou le nom', async () => {
+    const user = userEvent.setup();
+    renderAt('/inventaire');
+    const field = await screen.findByRole('searchbox', { name: 'Identifiant, n° de série ou nom' });
+    await user.type(field, 'casque');
+    const { total } = list({ q: 'casque' });
+    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+  });
+});
+
+describe('Les filtres', () => {
+  async function choose(user: UserEvent, group: string, chip: string) {
+    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+    const set = within(sheet).getByRole('group', { name: group });
+    await user.click(within(set).getByRole('button', { name: chip }));
+  }
+
+  it('la feuille compte avec l’API avant d’appliquer, comme la maquette', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    await choose(user, 'Type', 'Baudrier');
+    await choose(user, 'Site', 'Aplemont');
+    await choose(user, 'Échéances', 'Contrôle échu');
+    const { total, items } = list({
+      typeId: typeId('BAU'),
+      siteId: siteId('Aplemont'),
+      alert: 'inspection_overdue',
+    });
+    const apply = await screen.findByRole('button', { name: see(total) });
+    await user.click(apply);
+    expect(screen.queryByRole('dialog', { name: 'Filtres' })).toBeNull();
+    expect(router.state.location.search).toContain('alert=inspection_overdue');
+    const first = items[0];
+    if (!first?.nextInspectionDueOn) throw new Error('aucun contrôle échu');
+    const row = await screen.findByRole('link', { name: new RegExp(`^${first.code}`) });
+    expect(within(row).getByText(/· échu le \d\d\/\d\d\/\d{4}$/)).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /^BAU-/ })).toHaveLength(items.length);
+  });
+
+  it.each([
+    ['Statut de sécurité', 'Immobilisé', { safetyStatus: 'immobilized' }],
+    ['Disponibilité', 'Introuvable', { availability: 'missing' }],
+    ['Échéances', 'Fin de vie proche', { verdict: 'end_of_life_near' }],
+  ] as const)('%s, %s : la liste de l’API', async (group, chip, query) => {
+    const user = userEvent.setup();
+    renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    await choose(user, group, chip);
+    const { total } = list(query);
+    await user.click(await screen.findByRole('button', { name: see(total) }));
+    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+  });
+
+  it('Rebuté ramène les rebutés, exclus sinon (phase B, section 5)', async () => {
+    renderAt('/inventaire?safetyStatus=disposed');
+    const { total } = list({ safetyStatus: 'disposed', includeDisposed: true });
+    expect(await screen.findByText(plain(countText(total, true)))).toBeTruthy();
+  });
+
+  it('une puce retirée enlève son filtre ; « Effacer » les enlève tous', async () => {
+    const user = userEvent.setup();
+    renderAt(`/inventaire?alert=inspection_overdue&siteId=${siteId('Aplemont')}`);
+    await user.click(await screen.findByRole('button', { name: 'Retirer le filtre Aplemont' }));
+    const { total } = list({ alert: 'inspection_overdue' });
+    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await user.click(screen.getByRole('button', { name: 'Effacer' }));
+    await user.click(await screen.findByRole('button', { name: see(list().total) }));
+    expect(screen.queryByRole('button', { name: /^Retirer le filtre/ })).toBeNull();
+  });
+});
+
+describe('Droits : une action sans permission n’apparaît pas', () => {
+  it.each([
+    ['A. Roux', 'éditeur habilité EPI', true, true],
+    ['A. Leroy', 'administrateur, sans habilitation EPI', true, false],
+    ['J. Durand', 'lecteur', false, false],
+    ['B. Morel', 'trésorier et éditeur, sans habilitation EPI', true, false],
+  ] as const)('%s (%s) : + %s, sélection %s', async (name, _role, canCreate, canSelect) => {
+    asUser(name);
+    renderAt('/inventaire');
+    await screen.findAllByRole('link', { name: /^[A-Z]{3}-\d{5}/ });
+    // /me part avant la liste : quand la liste est là, les permissions sont lues.
+    await screen.findByText(/équipements, hors rebutés/);
+    expect(screen.queryByRole('link', { name: 'Nouvel équipement' }) !== null).toBe(canCreate);
+    expect(screen.queryByRole('button', { name: 'Sélectionner' }) !== null).toBe(canSelect);
+  });
+
+  it('le + mène à l’écran de création, encore vide', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/inventaire');
+    await user.click(await screen.findByRole('link', { name: 'Nouvel équipement' }));
+    expect(router.state.location.pathname).toBe('/inventaire/nouveau');
+    expect(await screen.findByRole('heading', { name: 'Nouvel équipement' })).toBeTruthy();
+  });
+});
+
+describe('La sélection, pour contrôler (P7)', () => {
+  async function select(user: UserEvent, codes: readonly string[]) {
+    await user.click(await screen.findByRole('button', { name: 'Sélectionner' }));
+    for (const code of codes) {
+      await user.click(screen.getByRole('checkbox', { name: new RegExp(`^${code}`) }));
+    }
+  }
+
+  const overdue = () =>
+    list({ typeId: typeId('BAU'), siteId: siteId('Aplemont'), alert: 'inspection_overdue' }).items;
+  const filtered = () =>
+    `/inventaire?typeId=${typeId('BAU')}&siteId=${siteId('Aplemont')}&alert=inspection_overdue`;
+
+  it('l’en-tête compte la sélection ; seule l’action « Contrôler » est proposée', async () => {
+    const user = userEvent.setup();
+    renderAt(filtered());
+    const [a, b] = overdue();
+    await select(user, [a?.code ?? '', b?.code ?? '']);
+    expect(screen.getByRole('heading', { name: '2 sélectionnés' })).toBeTruthy();
+    const footer = screen.getByRole('contentinfo');
+    expect(
+      within(footer)
+        .getAllByRole('button')
+        .map((x) => x.textContent),
+    ).toEqual(['Contrôler 2']);
+    expect(screen.queryByRole('navigation', { name: 'Navigation principale' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Nouvel équipement' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Tout sélectionner' }));
+    expect(
+      screen.getByRole('heading', { name: `${String(overdue().length)} sélectionnés` }),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Quitter la sélection' }));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Inventaire' })).toBeTruthy();
+  });
+
+  it('sans équipement coché, « Contrôler » attend', async () => {
+    const user = userEvent.setup();
+    renderAt(filtered());
+    await user.click(await screen.findByRole('button', { name: 'Sélectionner' }));
+    expect(screen.getByRole('button', { name: 'Contrôler' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('« Contrôler 2 » enchaîne les deux contrôles, puis revient à l’inventaire filtré', async () => {
+    const user = userEvent.setup();
+    const router = renderAt(filtered());
+    const [a, b] = overdue();
+    if (!a || !b) throw new Error('deux baudriers échus attendus');
+    await select(user, [a.code, b.code]);
+    await user.click(screen.getByRole('button', { name: 'Contrôler 2' }));
+
+    const inspect = async (code: string) => {
+      expect(await screen.findByText(code)).toBeTruthy();
+      await screen.findByText(/Étape 1 sur 2/);
+      for (const group of screen.getAllByRole('group', { name: /./ })) {
+        const yes = within(group).queryByRole('button', { name: 'Conforme' });
+        if (yes) await user.click(yes);
+      }
+      await user.click(screen.getByRole('button', { name: 'Continuer' }));
+      await user.click(await screen.findByRole('button', { name: 'Bon' }));
+      await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
+      await screen.findByRole('heading', { name: 'Contrôle enregistré' });
+    };
+
+    await inspect(a.code);
+    expect(router.state.location.pathname).toBe(`/equipement/${a.code}/controle`);
+    await user.click(screen.getByRole('button', { name: 'Contrôle suivant · 1 restant' }));
+    await inspect(b.code);
+    expect(screen.queryByRole('button', { name: /Contrôle suivant/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: "Retour à l'inventaire" }));
+    expect(router.state.location.pathname).toBe('/inventaire');
+    expect(router.state.location.search).toContain('alert=inspection_overdue');
+    // Contrôlés conformes, les deux baudriers ne sont plus échus.
+    await screen.findByText(plain(countText(overdue().length, false)));
+    expect(screen.queryByRole('link', { name: new RegExp(`^${a.code}`) })).toBeNull();
+  });
+});

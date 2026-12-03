@@ -1,0 +1,166 @@
+/**
+ * Les filtres de l'inventaire sur téléphone (INV-01), d'après InventaireFiltresMobile : lus dans
+ * l'adresse, envoyés à l'API tels quels, et rendus en puces retirables. L'API filtre ; l'écran ne
+ * décide d'aucun verdict.
+ */
+import type { EquipmentSummary } from '@app/contracts';
+import { isoDate } from '@app/domain';
+import { describe, expect, it } from 'vitest';
+import {
+  activeFilters,
+  countText,
+  deadlineOf,
+  listParams,
+  placeText,
+  readFilters,
+  withDeadline,
+  writeFilters,
+  type InventoryFilters,
+} from './filtres';
+
+describe('readFilters et writeFilters : l’adresse garde les filtres', () => {
+  it.each<[string, InventoryFilters]>([
+    ['', {}],
+    ['?q=BAU-00118', { q: 'BAU-00118' }],
+    ['?alert=inspection_overdue&siteId=s1', { alert: 'inspection_overdue', siteId: 's1' }],
+    ['?verdict=end_of_life_near', { verdict: 'end_of_life_near' }],
+    [
+      '?safetyStatus=disposed&availability=missing',
+      { safetyStatus: 'disposed', availability: 'missing' },
+    ],
+    ['?typeId=t1&categoryId=c1', { typeId: 't1', categoryId: 'c1' }],
+    // Une valeur inconnue est ignorée plutôt que d'envoyer une demande refusée.
+    ['?alert=peut-etre&verdict=oui&safetyStatus=x&availability=y', {}],
+    ['?q=%20%20', {}],
+  ])('« %s »', (search, filters) => {
+    const read = readFilters(new URLSearchParams(search));
+    expect(read).toEqual(filters);
+    expect(readFilters(writeFilters(read))).toEqual(filters);
+  });
+});
+
+describe('listParams : ce que l’API reçoit', () => {
+  it.each<[InventoryFilters, Record<string, string | boolean | undefined>]>([
+    [{}, { includeDisposed: false }],
+    [
+      { q: 'casque', siteId: 's1' },
+      { q: 'casque', siteId: 's1', includeDisposed: false },
+    ],
+    // Phase B, section 5 : les rebutés sont exclus, sauf si on les demande.
+    [{ safetyStatus: 'disposed' }, { safetyStatus: 'disposed', includeDisposed: true }],
+    [{ verdict: 'disposed' }, { verdict: 'disposed', includeDisposed: true }],
+    [{ alert: 'open_anomaly' }, { alert: 'open_anomaly', includeDisposed: false }],
+  ])('%o', (filters, params) => {
+    expect(listParams(filters)).toEqual(params);
+  });
+});
+
+describe('Échéances : une puce, une alerte ou un verdict', () => {
+  it.each<[InventoryFilters, string | undefined]>([
+    [{}, undefined],
+    [{ alert: 'inspection_overdue' }, 'inspection_overdue'],
+    [{ alert: 'inspection_soon' }, 'inspection_soon'],
+    [{ alert: 'end_of_life_passed' }, 'end_of_life_passed'],
+    [{ verdict: 'end_of_life_near' }, 'end_of_life_near'],
+    // Une alerte venue de l'accueil qui n'est pas une échéance.
+    [{ alert: 'open_anomaly' }, undefined],
+    [{ verdict: 'loanable' }, undefined],
+  ])('%o → %s', (filters, deadline) => {
+    expect(deadlineOf(filters)).toBe(deadline);
+  });
+
+  it.each<[InventoryFilters, Parameters<typeof withDeadline>[1], InventoryFilters]>([
+    [{ siteId: 's1' }, 'inspection_overdue', { siteId: 's1', alert: 'inspection_overdue' }],
+    [{ alert: 'inspection_overdue' }, 'end_of_life_near', { verdict: 'end_of_life_near' }],
+    [{ verdict: 'end_of_life_near' }, 'inspection_soon', { alert: 'inspection_soon' }],
+    [{ alert: 'inspection_soon', typeId: 't1' }, undefined, { typeId: 't1' }],
+    // Choisir une échéance remplace l'alerte venue de l'accueil.
+    [{ alert: 'open_anomaly' }, 'end_of_life_passed', { alert: 'end_of_life_passed' }],
+  ])('%o, puis %s → %o', (filters, deadline, next) => {
+    expect(withDeadline(filters, deadline)).toEqual(next);
+  });
+});
+
+const names = {
+  types: new Map([['t1', 'Baudrier']]),
+  sites: new Map([['s1', 'Aplemont']]),
+  categories: new Map([['c1', 'EPI']]),
+};
+
+describe('activeFilters : les puces retirables, comme dans InventaireSelectionMobile', () => {
+  it.each<[InventoryFilters, string[]]>([
+    [{}, []],
+    [{ q: 'casque' }, []],
+    [
+      { typeId: 't1', siteId: 's1', alert: 'inspection_overdue' },
+      ['Baudrier', 'Aplemont', 'Contrôle échu'],
+    ],
+    [{ categoryId: 'c1', verdict: 'end_of_life_near' }, ['EPI', 'Fin de vie proche']],
+    [{ alert: 'open_anomaly' }, ['Anomalie ouverte']],
+    [{ verdict: 'loanable' }, ['Prêtable']],
+    [{ safetyStatus: 'to_inspect', availability: 'on_loan' }, ['À contrôler', 'Emprunté']],
+    // Un identifiant que les référentiels ne connaissent pas encore reste retirable.
+    [{ typeId: 'inconnu' }, ['Type']],
+  ])('%o → %o', (filters, labels) => {
+    expect(activeFilters(filters, names).map((f) => f.label)).toEqual(labels);
+  });
+
+  it('retirer une puce enlève son filtre, et lui seul', () => {
+    const filters: InventoryFilters = { q: 'bau', typeId: 't1', alert: 'inspection_overdue' };
+    const [type, deadline] = activeFilters(filters, names);
+    expect(type?.without).toEqual({ q: 'bau', alert: 'inspection_overdue' });
+    expect(deadline?.without).toEqual({ q: 'bau', typeId: 't1' });
+  });
+});
+
+const NNBSP = String.fromCharCode(0x202f);
+
+describe('countText : le nombre que donne l’API', () => {
+  it.each<[number, boolean, string]>([
+    [1612, false, `1${NNBSP}612 équipements, hors rebutés`],
+    [1, false, '1 équipement, hors rebutés'],
+    [0, false, '0 équipement, hors rebutés'],
+    [3, true, '3 équipements'],
+  ])('%i, rebutés inclus : %s → %s', (total, includeDisposed, text) => {
+    expect(countText(total, includeDisposed)).toBe(text);
+  });
+});
+
+const item = (over: Partial<EquipmentSummary>): EquipmentSummary => ({
+  id: 'e1',
+  code: 'BAU-00118',
+  typeId: 't1',
+  typeCode: 'BAU',
+  typeName: 'Baudrier',
+  modelName: 'Baudrier réglable, taille M',
+  siteId: 's1',
+  siteName: 'Aplemont',
+  locationName: 'Armoire 2',
+  safetyStatus: 'authorized',
+  availability: 'available',
+  verdict: { title: 'loanable', usable: true, loanable: true },
+  alerts: [],
+  ...over,
+});
+
+describe('placeText : la deuxième ligne, d’après InventaireMobile et InventaireSelectionMobile', () => {
+  it.each<[Partial<EquipmentSummary>, InventoryFilters, string]>([
+    [{}, {}, 'Aplemont · Armoire 2'],
+    [{ locationName: undefined }, {}, 'Aplemont'],
+    [{ availability: 'on_loan' }, {}, 'Aplemont · Armoire 2 · emprunté'],
+    [{ availability: 'missing' }, {}, 'Aplemont · Armoire 2 · introuvable'],
+    // Avec le filtre « Contrôle échu », la date échue.
+    [
+      { nextInspectionDueOn: isoDate('2026-10-12'), alerts: ['inspection_overdue'] },
+      { alert: 'inspection_overdue' },
+      'Aplemont · Armoire 2 · échu le 12/10/2026',
+    ],
+    [
+      { nextInspectionDueOn: isoDate('2026-10-12'), alerts: ['inspection_overdue'] },
+      {},
+      'Aplemont · Armoire 2',
+    ],
+  ])('%o, filtres %o → %s', (over, filters, text) => {
+    expect(placeText(item(over), filters)).toBe(text);
+  });
+});

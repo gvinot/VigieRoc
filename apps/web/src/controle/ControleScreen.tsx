@@ -20,6 +20,7 @@ import { ControleEnregistre } from './ControleEnregistre';
 import { EtapeGrille, type Reponse } from './EtapeGrille';
 import { EtapeResultat, type ErreursResultat } from './EtapeResultat';
 import { FILE_HREF, controleHref } from './FileControles';
+import { readSerie, remainingAfter } from './serie';
 import { countPoints } from './texte';
 
 type Step = 'grille' | 'resultat' | 'enregistre';
@@ -55,6 +56,8 @@ export function ControleScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const access = readAccess(location.state);
+  /** Une série lancée depuis la sélection de l'inventaire ([HYPOTHÈSE H30]), sinon la file. */
+  const series = readSerie(location.state);
 
   const scan = useScan(code);
   const equipment = scan.data?.equipment;
@@ -93,7 +96,10 @@ export function ControleScreen() {
     ...inspectionPreviewQuery(previewBody),
     enabled: step === 'resultat' && items.length > 0 && answerList.length === items.length,
   });
-  const due = useQuery({ ...inspectionsDueQuery(), enabled: step === 'enregistre' });
+  const due = useQuery({
+    ...inspectionsDueQuery(),
+    enabled: step === 'enregistre' && series === undefined,
+  });
   const answeredCount = Object.keys(answers).length;
 
   const leave = () => {
@@ -190,6 +196,23 @@ export function ControleScreen() {
     />
   );
 
+  const remaining = series
+    ? remainingAfter(series, code)
+    : due.data?.items.filter((i) => i.code !== code).map((i) => i.code);
+  const nextCode = remaining?.[0];
+  const goNext = nextCode
+    ? () => {
+        void navigate(controleHref(nextCode), {
+          replace: true,
+          state: { access: 'search', ...(series ? { series } : {}) },
+        });
+      }
+    : undefined;
+  const queueLabel = series ? "Retour à l'inventaire" : 'Retour à la file';
+  const goQueue = () => {
+    void navigate(series?.returnTo ?? FILE_HREF, { replace: true });
+  };
+
   // L'équipement, puis sa liste de points : chargement, ou la raison du refus.
   const blocked = scan.error ?? template.error;
   if (!equipment || !template.data) {
@@ -222,12 +245,29 @@ export function ControleScreen() {
             </p>
           )}
         </main>
+        {blocked && series && (
+          <footer className="ecran__pied">
+            {goNext && remaining && (
+              <button
+                type="button"
+                className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+                onClick={goNext}
+              >
+                {`Contrôle suivant · ${String(remaining.length)} restant${remaining.length > 1 ? 's' : ''}`}
+              </button>
+            )}
+            <button
+              type="button"
+              className="ep-bouton ep-bouton--pleine corps-fort"
+              onClick={goQueue}
+            >
+              {queueLabel}
+            </button>
+          </footer>
+        )}
       </div>
     );
   }
-
-  const remaining = due.data?.items.filter((i) => i.code !== code);
-  const nextItem = remaining?.[0];
 
   return (
     <div className="ecran">
@@ -287,19 +327,9 @@ export function ControleScreen() {
         <ControleEnregistre
           result={result}
           remaining={remaining?.length}
-          onNext={
-            nextItem
-              ? () => {
-                  void navigate(controleHref(nextItem.code), {
-                    replace: true,
-                    state: { access: 'search' },
-                  });
-                }
-              : undefined
-          }
-          onQueue={() => {
-            void navigate(FILE_HREF, { replace: true });
-          }}
+          onNext={goNext}
+          queueLabel={queueLabel}
+          onQueue={goQueue}
         />
       )}
       {quit}

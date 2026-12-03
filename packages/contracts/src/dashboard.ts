@@ -36,9 +36,12 @@ export const DashboardSummarySchema = z.object({
   reservedNext30Days: Count,
   /** Échéance dans les 30 jours ; les échus sont comptés dans notUsable. */
   inspectionsSoon: Count,
-  obsolescence: z.object({ n1: Count, n2: Count, passed: Count }),
+  /** Le total est celui de l'API : l'écran n'additionne rien (TDB-01). */
+  obsolescence: z.object({ n1: Count, n2: Count, passed: Count, total: Count }),
   missing: Count,
   openAnomalies: Count,
+  /** Phase B, section 5 : les anomalies ouvertes, ventilées par gravité (Q39). */
+  openAnomaliesBySeverity: z.object({ critical: Count, major: Count, minor: Count }),
   recordsIncomplete: Count,
   /** Valeur d'achat du parc : visible avec finance.read seulement. */
   purchaseValueCents: CentsSchema.optional(),

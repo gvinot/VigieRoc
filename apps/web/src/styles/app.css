@@ -375,3 +375,244 @@ body,
 .pret-fait__icone--neutre {
   color: var(--encre);
 }
+
+/* Accueil (TDB-01) : onglets sur toute la largeur, filtres Site et Catégorie, tuiles. */
+.onglets-pleins {
+  background: var(--surface);
+}
+.onglets-pleins button {
+  flex: 1;
+}
+.filtres-accueil {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--espace-3);
+}
+.filtre-liste {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  min-height: var(--cible-min);
+  padding: 0 var(--espace-3);
+  border: 1px solid var(--trait-fort);
+  border-radius: var(--rayon-md);
+  background: var(--surface);
+}
+.filtre-liste:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.filtre-liste select {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--encre);
+}
+.indicateurs,
+.indicateurs__groupe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+}
+.indicateurs {
+  gap: var(--espace-4);
+}
+.tuiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--espace-2);
+}
+.tuiles--trois {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.tuile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-1);
+  padding: var(--espace-3);
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon-md);
+  background: var(--surface);
+  color: var(--encre);
+}
+.tuile__tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-2);
+}
+.tuile__icone,
+.tuile-parc__icone {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--rayon-pilule);
+  background: var(--brun-clair);
+  color: var(--encre);
+}
+.tuile__icone .ep-icone,
+.tuile-parc__icone .ep-icone {
+  width: 18px;
+  height: 18px;
+}
+.tuile__icone--attente {
+  background: var(--controle);
+  color: var(--controle-texte);
+}
+.tuile__icone--stop {
+  background: var(--immobilise);
+  color: var(--on-brun);
+}
+.tuile-parc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  padding: var(--espace-4);
+  border-radius: var(--rayon-md);
+  background: var(--brun);
+  color: var(--on-brun);
+}
+.tuile-parc__icone {
+  background: var(--brun-eleve);
+  color: var(--on-brun);
+}
+.tuile-parc__nombre {
+  font: 700 40px/44px var(--font-sans);
+}
+.tuile-parc__legende {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espace-3);
+}
+.puce-couleur {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--espace-1);
+  border-radius: 2px;
+}
+/* Une barre de proportions : chaque part grandit selon son nombre, sans pourcentage calculé. */
+.barre {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--rayon-pilule);
+  background: var(--trait);
+}
+.barre__part {
+  min-width: 4px;
+}
+.barre__part--ok {
+  background: var(--verdict-ok);
+}
+.barre__part--stop {
+  background: var(--immobilise);
+}
+.barre__part--n1 {
+  background: var(--brun-eleve);
+}
+.barre__part--n2 {
+  background: var(--trait-fort);
+}
+
+/* Une liste d'un seul tenant, lignes séparées d'un trait (alertes, inventaire resserré). */
+.liste-groupee {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon-md);
+  background: var(--surface);
+}
+.liste-groupee > li + li {
+  border-top: 1px solid var(--trait);
+}
+.liste-groupee .ep-alerte,
+.liste-groupee .ep-ligne,
+.liste-groupee .ep-ligne:has(input[type='checkbox']:checked) {
+  border: none;
+  border-radius: 0;
+}
+
+/* Inventaire (INV-01) : deux lignes par équipement, le verdict réduit à son icône. */
+.ligne-inventaire {
+  padding: var(--espace-2) var(--espace-4);
+}
+.ligne-inventaire__tete {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.verdict-disque {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--rayon-pilule);
+}
+.verdict-disque .ep-icone {
+  width: 20px;
+  height: 20px;
+}
+.verdict-disque--ok,
+.verdict-disque--proche {
+  background: var(--autorise-fond);
+  color: var(--autorise-texte);
+}
+.verdict-disque--neutre {
+  background: var(--brun-clair);
+  color: var(--encre);
+}
+.verdict-disque--attente {
+  background: var(--controle);
+  color: var(--controle-texte);
+}
+.verdict-disque--stop {
+  background: var(--immobilise);
+  color: var(--on-brun);
+}
+.verdict-disque--rebute {
+  background: var(--surface);
+  color: var(--rebute-texte);
+  box-shadow: inset 0 0 0 2px var(--rebute);
+}
+.bouton-flottant {
+  position: absolute;
+  right: var(--espace-5);
+  bottom: calc(var(--hauteur-nav) + var(--espace-4) + env(safe-area-inset-bottom, 0px));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--rayon-pilule);
+  background: var(--bleu);
+  color: var(--on-bleu);
+  box-shadow: var(--ombre-scanner);
+}
+.bouton-flottant:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.feuille__tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.feuille__tete .lien-action {
+  align-self: center;
+}
+/* Une feuille plus haute que l'écran défile, comme les filtres de l'inventaire. */
+.ep-voile > .ep-feuille {
+  max-height: calc(100% - var(--espace-6));
+  overflow-y: auto;
+}

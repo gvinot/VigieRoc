@@ -1,9 +1,12 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AVenir } from './AVenir';
+import { AccueilScreen } from './accueil/AccueilScreen';
 import { ControleScreen } from './controle/ControleScreen';
 import { FileControles } from './controle/FileControles';
 import { ScanControle } from './controle/ScanControle';
 import { FicheRapideScreen } from './fiche/FicheRapideScreen';
+import { EquipementNouveau } from './inventaire/EquipementNouveau';
+import { InventaireScreen } from './inventaire/InventaireScreen';
 import { PretScreen } from './pret/PretScreen';
 import { RetourScreen } from './retour/RetourScreen';
 import { ScannerScreen } from './scanner/ScannerScreen';
@@ -29,6 +32,9 @@ export function App() {
     <Routes>
       <Route path="/" element={<Navigate to="/scanner" replace />} />
       <Route path="/scanner" element={<ScannerScreen />} />
+      <Route path="/accueil" element={<AccueilScreen />} />
+      <Route path="/inventaire" element={<InventaireScreen />} />
+      <Route path="/inventaire/nouveau" element={<EquipementNouveau />} />
       <Route path="/fiche/:code" element={<FicheRapideScreen />} />
       <Route path="/equipement/:code/pret" element={<Pret />} />
       <Route path="/pret" element={<Pret />} />

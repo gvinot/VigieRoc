@@ -312,6 +312,26 @@ describe('Tableau de bord (TDB-01, P1)', () => {
     expect(s.onLoan.long).toBe(1);
   });
 
+  it('l’API donne les totaux que l’accueil affiche : l’écran n’en calcule aucun', async () => {
+    const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
+    const { n1, n2, passed, total } = s.obsolescence;
+    expect(total).toBe(n1 + n2 + passed);
+    const { critical, major, minor } = s.openAnomaliesBySeverity;
+    expect(critical + major + minor).toBe(s.openAnomalies);
+  });
+
+  it.each([
+    ['critical', 0],
+    ['major', 2],
+    ['minor', 1],
+  ] as const)(
+    'anomalies ouvertes de gravité %s : %i (phase B, ventilées par gravité)',
+    async (severity, n) => {
+      const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
+      expect(s.openAnomaliesBySeverity[severity]).toBe(n);
+    },
+  );
+
   it('la valeur du parc n’apparaît qu’avec finance.read', async () => {
     expect(
       (await get(DashboardSummarySchema, ROUTES.dashboardSummary)).purchaseValueCents,
