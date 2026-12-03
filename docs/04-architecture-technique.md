@@ -1,6 +1,6 @@
 # Phase D — Architecture technique
 
-> Copie du document de référence « Phase D, architecture technique », révision 40, exportée le 2 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/Cn7GbDxvzDTy1892zrjBE2). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase D, architecture technique », révision 41, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/Cn7GbDxvzDTy1892zrjBE2). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -147,7 +147,7 @@ La sécurité repose sur le serveur : l'interface masque ce qui n'est pas permis
 
 - **Minimisation** : pour un emprunteur, seulement le nom, la nature (adhérent ou encadrant), l'email facultatif et le n° de licence facultatif. Ni téléphone, ni date de naissance.
 - **Information** : au moment où un email est saisi, l'écran rappelle à quoi il sert ; la date d'information est enregistrée.
-- **Conservation** : anonymisation des emprunteurs inactifs après une durée paramétrable par le club (Q28, PAR-09), par défaut 3 ans après le dernier emprunt [PROPOSITION], sans toucher aux fiches de vie.
+- **Conservation** : anonymisation des emprunteurs inactifs après une durée paramétrable par le club (Q28, PAR-09), par défaut 3 ans après le dernier emprunt [VALIDÉ le 03/12], sans toucher aux fiches de vie.
 - **Hébergement** : données et sauvegardes dans l'Union européenne, sur un serveur en France (D-19).
 - **Club** : le club reste responsable du traitement ; je lui fournirai une description du traitement pour son registre. Ton entreprise, qui héberge les données pour le club, est en principe sous-traitant au sens du RGPD : il faut un contrat conforme à l'article 28, que la CNIL propose de bâtir sur ses clauses types (risque R21 du cadrage, à faire relire).
 

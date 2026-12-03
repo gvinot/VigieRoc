@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 99, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 103, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -215,7 +215,7 @@ Acteur : responsable matériel. Écrans : OPS-01, OPS-03, OPS-13.
 2. Il choisit l'adhérent ou le crée (nom, prénom, email facultatif).
 3. Sans participation enregistrée pour l'exercice, l'emprunt reste possible avec une alerte ; il peut l'enregistrer sur place si l'adhérent vient de payer (modifié le 03/12, à la demande du club).
 4. Un matériel réservé aux sorties officielles est refusé.
-5. Date de retour facultative, photo, validation. L'emprunteur reçoit par email la liste du matériel emprunté, si son adresse est connue.
+5. Date de retour facultative, photo, validation. L'emprunteur reçoit par email la liste du matériel emprunté et la date de retour si elle est fixée, si son adresse est connue.
 
 Règles : RM-03, RM-17, RM-18, RM-20, RM-24. Événements : participation éventuelle, emprunt.
 
@@ -434,7 +434,7 @@ Questions soulevées par les maquettes du 29/11, et réponses de Guillaume du 29
 - Q39 : le club n'utilise pas aujourd'hui de niveaux de gravité, mais les juge utiles. Ils sont à définir de façon pertinente ou à reprendre d'une grille officielle : voir la proposition ci-dessous.
 - Q40 : un point « à surveiller » laisse le contrôle conforme ; seul un point non conforme le rend non conforme [VALIDÉ le 29/11].
 
-**Gravité d'une anomalie (Q39)** [PROPOSITION du 29/11]
+**Gravité d'une anomalie (Q39)** [VALIDÉ le 03/12]
 
 Les recommandations EPI de la FFME (janvier 2009) classent les défauts en deux catégories : « mise en retrait » (examen complémentaire, remise en service possible si l'équipement est réparable) et « mise au rebut ». La proposition reprend ces deux catégories et ajoute un niveau mineur, aligné sur l'état « à surveiller » des grilles de contrôle.
 
@@ -444,7 +444,7 @@ Les recommandations EPI de la FFME (janvier 2009) classent les défauts en deux 
 - Une anomalie majeure ou critique immobilise toujours : c'est une restriction, permise par RM-04.
 - La file des anomalies (OPS-11) se trie par gravité, puis par date de signalement.
 
-[RISQUE] Le document FFME date de 2009 et ne dit pas s'il est toujours en vigueur. À vérifier avec la personne habilitée EPI du club avant de figer la grille.
+Le 03/12, le club confirme qu'il n'utilise pas de grille officielle de gravité et valide cette proposition.
 
 [VALIDÉ le 29/11] Q41 : une remise de sortie officielle incomplète peut être validée, par exemple 44 équipements sur 46 réservés. Les manques restent notés sur la sortie, comme ils l'ont été à la réservation (P3).
 
@@ -489,19 +489,19 @@ Le rôle « Trésorier » est nouveau : c'est un lecteur qui accède à la finan
 
 Les utilisateurs reçoivent des notifications dans l'application et par email, selon leurs préférences ; les emprunteurs sans compte reçoivent seulement des emails, si leur adresse est connue (RM-25).
 
-| Événement                                 | Destinataires                       | Canal                                                                   |
-| ----------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
-| Rappel 2 jours avant la date de retour    | Emprunteur                          | Email si renseigné                                                      |
-| Emprunt en retard                         | Responsable matériel ; emprunteur   | Application et email ; email si renseigné                               |
-| Emprunt long sans date de retour          | Responsable matériel                | Application                                                             |
-| Anomalie signalée                         | Responsable matériel, habilités EPI | Application et email                                                    |
-| Équipement emprunté devenu non utilisable | Responsable matériel                | Application et email, immédiat                                          |
-| Contrôles à faire dans les 30 jours       | Habilités EPI                       | Récapitulatif hebdomadaire                                              |
-| Rebut proposé                             | Administrateurs                     | Application                                                             |
-| Obsolescence N-1 et N-2                   | Administrateurs, trésorier          | Récapitulatif en début d'exercice (octobre)                             |
-| Réservation d'une sortie                  | Responsable de sortie               | Email si renseigné                                                      |
-| Emprunt validé (03/12)                    | Emprunteur                          | Email si renseigné : la liste du matériel emprunté                      |
-| Retour validé avec des manquants (03/12)  | Emprunteur                          | Email si renseigné : la liste des manquants ; aucun email sans manquant |
+| Événement                                 | Destinataires                       | Canal                                                                                     |
+| ----------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
+| Rappel 2 jours avant la date de retour    | Emprunteur                          | Email si renseigné                                                                        |
+| Emprunt en retard                         | Responsable matériel ; emprunteur   | Application et email ; email si renseigné                                                 |
+| Emprunt long sans date de retour          | Responsable matériel                | Application                                                                               |
+| Anomalie signalée                         | Responsable matériel, habilités EPI | Application et email                                                                      |
+| Équipement emprunté devenu non utilisable | Responsable matériel                | Application et email, immédiat                                                            |
+| Contrôles à faire dans les 30 jours       | Habilités EPI                       | Récapitulatif hebdomadaire                                                                |
+| Rebut proposé                             | Administrateurs                     | Application                                                                               |
+| Obsolescence N-1 et N-2                   | Administrateurs, trésorier          | Récapitulatif en début d'exercice (octobre)                                               |
+| Réservation d'une sortie                  | Responsable de sortie               | Email si renseigné                                                                        |
+| Emprunt validé (03/12)                    | Emprunteur                          | Email si renseigné : la liste du matériel emprunté et la date de retour si elle est fixée |
+| Retour validé avec des manquants (03/12)  | Emprunteur                          | Email si renseigné : la liste des manquants ; aucun email sans manquant                   |
 
 - Chaque utilisateur choisit ses canaux par type de notification dans son profil (PAR-10). Les récapitulatifs évitent un flot de messages.
 - Contrainte technique : sur iPhone, une application web doit être ajoutée à l'écran d'accueil pour recevoir des notifications (iOS 16.4 ou plus). Le profil expliquera comment faire.

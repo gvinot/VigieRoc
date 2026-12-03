@@ -80,7 +80,7 @@ Nés des maquettes du noyau (décembre 2026), ils suivent les mêmes couleurs et
 - **Contenu** : `LigneEquipement`, `Message`, `Avancement`.
 - **Actions** : `RetourScan` pour la réponse d'un scan en rafale, `Feuille` pour un panneau qui monte du bas.
 - **Navigation** : `Voisins`, la barre précédente et suivante de la fiche rapide.
-- **Ordinateur** : `MenuLateral`, `Onglets`, `Tableau`, `Gravite` (alertes du tableau de bord ; gravité des anomalies en PROPOSITION, Q39).
+- **Ordinateur** : `MenuLateral`, `Onglets`, `Tableau`, `Gravite` (alertes du tableau de bord ; gravité des anomalies, Q39 validée le 03/12).
 
 ## Espacements, arrondis, tailles
 
