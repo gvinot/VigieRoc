@@ -42,6 +42,21 @@ describe('Conventions', () => {
     expect(EquipmentListQuerySchema.parse({})).toMatchObject({ limit: 50 });
     expect(EquipmentListQuerySchema.safeParse({ limit: '500' }).success).toBe(false);
   });
+  it.each([
+    ['inspection_overdue', ['inspection_overdue']],
+    [
+      'obsolescence_n1,obsolescence_n2,end_of_life_passed',
+      ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'],
+    ],
+  ])('filtre alert=%s : une ou plusieurs alertes, séparées par des virgules', (alert, expected) => {
+    expect(EquipmentListQuerySchema.parse({ alert }).alert).toEqual(expected);
+  });
+  it.each([['peut-etre'], ['obsolescence_n1,peut-etre'], [''], ['obsolescence_n1,']])(
+    'refuse alert=%j',
+    (alert) => {
+      expect(EquipmentListQuerySchema.safeParse({ alert }).success).toBe(false);
+    },
+  );
 });
 
 describe('Le verdict du domaine passe la validation du contrat', () => {

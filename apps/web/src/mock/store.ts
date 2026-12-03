@@ -648,8 +648,12 @@ export class MockStore {
       })
       .map((eq) => this.summaryOf(eq))
       .filter((s) => !query.verdict || s.verdict.title === query.verdict)
-      .filter((s) => !query.verdictFilter || matchesVerdictFilter(s.verdict, query.verdictFilter))
-      .filter((s) => !query.alert || s.alerts.includes(query.alert))
+      .filter(
+        (s) =>
+          !query.verdictFilter ||
+          matchesVerdictFilter(s.verdict, s.availability, query.verdictFilter),
+      )
+      .filter((s) => !query.alert || query.alert.some((a) => s.alerts.includes(a)))
       .sort((a, b) => (a.code < b.code ? -1 : 1));
 
     const start = query.cursor ? Number(query.cursor) : 0;

@@ -198,6 +198,8 @@ L'effort de test va d'abord aux règles métier, car c'est là que se joue la s�
 | Accessibilité               | axe, via Playwright                           | Écrans principaux                                                                                                   | Avant chaque livraison                         |
 | Terrain                     | Deux ou trois bénévoles, sur leurs téléphones | Scan, emprunt, retour dans un local réel (R7)                                                                       | Fin de F1                                      |
 
+**Tâche pour F2 (notée le 03/12)** : Playwright n'est pas encore dans la CI. Le défilement des écrans à 390 × 844 se vérifie pour l'instant à la main, dans un navigateur sans interface : la hauteur de défilement de la liste de l'inventaire doit dépasser la zone visible. En CI, `apps/web/src/styles/defilement.test.ts` ne vérifie que la règle CSS dans jsdom, qui ne calcule aucune mise en page. Avec Playwright, ce test mesurera la vraie hauteur, sur l'inventaire avec une liste longue, l'accueil et les écrans de saisie.
+
 Le test de cohérence entre SQL et TypeScript est le filet de sécurité du choix D-22 : sans lui, une divergence pourrait afficher « utilisable » dans une liste et « non utilisable » sur la fiche.
 
 ## Hébergement et nom de domaine : options comparées

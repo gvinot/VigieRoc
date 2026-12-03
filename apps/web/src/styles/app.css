@@ -625,6 +625,49 @@ a.tuile,
   color: var(--on-bleu);
   box-shadow: var(--ombre-scanner);
 }
+/* La recherche de l'inventaire et le bouton Filtres, carré, à sa droite (InventaireMobile, 03/12). */
+.recherche {
+  display: flex;
+  gap: var(--espace-2);
+}
+.recherche > .ep-champ__boite {
+  flex: 1;
+  min-width: 0;
+}
+.bouton-filtres {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--hauteur-bouton-secondaire);
+  height: var(--hauteur-bouton-secondaire);
+  padding: 0;
+  border: 1px solid var(--trait-fort);
+  border-radius: var(--rayon-md);
+  background: var(--surface);
+  color: var(--encre);
+  cursor: pointer;
+}
+.bouton-filtres:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.bouton-filtres__nombre {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--espace-1);
+  box-sizing: border-box;
+  border-radius: var(--rayon-pilule);
+  background: var(--bleu);
+  color: var(--on-bleu);
+  font: 600 12px/20px var(--font-sans);
+  text-align: center;
+}
 .bouton-flottant:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;

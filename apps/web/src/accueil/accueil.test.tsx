@@ -5,12 +5,7 @@
  * aux deux, et chaque alerte qui ouvre l'inventaire déjà filtré. Chaque nombre affiché est celui de
  * l'API.
  */
-import {
-  EquipmentListQuerySchema,
-  ROUTES,
-  type DashboardSummary,
-  type EquipmentListQuery,
-} from '@app/contracts';
+import { ROUTES, type DashboardSummary } from '@app/contracts';
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
@@ -93,9 +88,11 @@ describe('Onglet Indicateurs', () => {
 
   it.each(TILES)('%s : le nombre de l’API', async (name, value) => {
     renderAt('/accueil');
-    const link = await tile(name);
+    // Réservés n'est pas un lien (H29) : la tuile seule.
+    const box = (await screen.findByText(name)).closest<HTMLElement>('a, [role="group"]');
+    if (!box) throw new Error(`« ${name} » n'est pas une tuile`);
     expect(
-      within(link).getByText(plain(formatCount(value(store.dashboardSummary({}))))),
+      within(box).getByText(plain(formatCount(value(store.dashboardSummary({}))))),
     ).toBeTruthy();
   });
 
@@ -161,32 +158,75 @@ describe('Onglet Indicateurs', () => {
 });
 
 /**
- * TDB-01 (phase B) : chaque indicateur ouvre la liste filtrée. La tuile, la part de barre ou
- * l'entrée de légende mène à l'inventaire, dont le total est celui que l'API donne pour ce filtre.
+ * TDB-01 (phase B) : chaque indicateur ouvre la liste filtrée, et le nombre de la tuile est le
+ * total de cette liste. La tuile, ou l'entrée de légende, mène à l'inventaire au site et à la
+ * catégorie de l'accueil.
  */
-const TILE_LINKS: [string, string, Omit<EquipmentListQuery, 'limit' | 'includeDisposed'>][] = [
-  ['Parc en service', '/inventaire', {}],
-  ['utilisables', '/inventaire?verdictFilter=usable', { verdictFilter: 'usable' }],
-  ['non utilisables', '/inventaire?verdictFilter=not_usable', { verdictFilter: 'not_usable' }],
-  ['Prêtables', '/inventaire?verdictFilter=loanable', { verdictFilter: 'loanable' }],
-  ['Empruntés', '/inventaire?availability=on_loan', { availability: 'on_loan' }],
-  ['Réservés', '/inventaire?availability=reserved', { availability: 'reserved' }],
-  ['Contrôles à venir', '/inventaire?alert=inspection_soon', { alert: 'inspection_soon' }],
-  ['Anomalies ouvertes', '/inventaire?alert=open_anomaly', { alert: 'open_anomaly' }],
-  ['Obsolescence', '/inventaire?alert=obsolescence_n1', { alert: 'obsolescence_n1' }],
-  ['Fiches à compléter', '/inventaire?alert=record_incomplete', { alert: 'record_incomplete' }],
+const TILE_LINKS: [string, string][] = [
+  ['Parc en service', '/inventaire'],
+  ['utilisables', '/inventaire?verdictFilter=usable'],
+  ['non utilisables', '/inventaire?verdictFilter=not_usable'],
+  ['Prêtables', '/inventaire?verdictFilter=loanable'],
+  ['Empruntés', '/inventaire?availability=on_loan'],
+  ['Contrôles à venir', '/inventaire?alert=inspection_soon'],
+  ['Anomalies ouvertes', '/inventaire?alert=open_anomaly'],
+  ['Obsolescence', '/inventaire?alert=obsolescence_n1%2Cobsolescence_n2%2Cend_of_life_passed'],
+  ['Fiches à compléter', '/inventaire?alert=record_incomplete'],
 ];
 
+/** Le nombre affiché par la tuile ou l'entrée de légende. */
+function shownNumber(link: HTMLElement): number {
+  const number = link.querySelector('.titre-ecran, .tuile-parc__nombre, strong')?.textContent;
+  return Number((number ?? '').replace(/\s/g, ''));
+}
+
+const baudriers = () => store.equipmentTypes().find((t) => t.name === 'Baudrier')?.categoryId ?? '';
+
 describe('Chaque tuile mène au bon filtre', () => {
-  it.each(TILE_LINKS)('%s → %s', async (label, href, query) => {
+  it.each(TILE_LINKS)('%s → %s', async (label, href) => {
     const user = userEvent.setup();
     const router = renderAt('/accueil');
     const link = await tile(label);
     expect(link.getAttribute('href')).toBe(href);
     await user.click(link);
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(href);
-    const { total } = store.listEquipment(EquipmentListQuerySchema.parse(query));
-    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+  });
+
+  const scopes: [string, () => string][] = [
+    ['tout le parc', () => ''],
+    ['Aplemont, catégorie des baudriers', () => `?siteId=${aplemont()}&categoryId=${baudriers()}`],
+  ];
+  it.each<[string, string, () => string]>(
+    TILE_LINKS.flatMap(([label]) =>
+      scopes.map(([name, search]): [string, string, () => string] => [label, name, search]),
+    ),
+  )('%s, %s : le total de la liste est le nombre de la tuile', async (label, _scope, search) => {
+    const user = userEvent.setup();
+    const router = renderAt(`/accueil${search()}`);
+    const link = await tile(label);
+    // Attendre les nombres du site et de la catégorie choisis.
+    const scope = new URLSearchParams(search());
+    await within(document.querySelector('.tuile-parc') as HTMLElement).findByText(
+      plain(
+        formatCount(
+          store.dashboardSummary({
+            siteId: scope.get('siteId') ?? undefined,
+            categoryId: scope.get('categoryId') ?? undefined,
+          }).inService,
+        ),
+      ),
+    );
+    const shown = shownNumber(link);
+    await user.click(link);
+    expect(router.state.location.pathname).toBe('/inventaire');
+    expect(await screen.findByText(plain(countText(shown, false)))).toBeTruthy();
+  });
+
+  it('[HYPOTHÈSE H29] Réservés n’ouvre pas de liste : RM-27 réserve des quantités, pas des unités', async () => {
+    renderAt('/accueil');
+    const label = await screen.findByText('Réservés');
+    expect(label.closest('a')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Réservés' })).toBeTruthy();
   });
 
   it('les parts de la barre du parc mènent aux mêmes filtres que la légende, hors du clavier', async () => {

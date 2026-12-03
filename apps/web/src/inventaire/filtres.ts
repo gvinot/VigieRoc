@@ -1,9 +1,10 @@
 /**
  * Les filtres de l'inventaire sur téléphone (INV-01), d'après InventaireFiltresMobile. Ils vivent
  * dans l'adresse, pour qu'une alerte de l'accueil ouvre la liste déjà filtrée (P1) et que le retour
- * depuis une fiche la retrouve. Chaque groupe garde une seule valeur : l'API en prend une par filtre.
+ * depuis une fiche la retrouve. Chaque groupe garde une seule valeur, sauf Échéances, dont l'API
+ * prend plusieurs alertes.
  */
-import type { EquipmentListQuery, EquipmentSummary } from '@app/contracts';
+import type { EquipmentSummary } from '@app/contracts';
 import {
   ALERT_TYPES,
   AVAILABILITIES,
@@ -17,6 +18,7 @@ import {
   type VerdictTitle,
 } from '@app/domain';
 import { alertLabel, formatCount } from '../accueil/texte';
+import type { EquipmentListParams } from '../api/queries';
 import { formatDate } from '../format';
 import { AVAILABILITY_LABELS, SAFETY_STATUS_LABELS, VERDICT_LABELS } from '../labels';
 
@@ -25,7 +27,8 @@ export interface InventoryFilters {
   readonly typeId?: string;
   readonly categoryId?: string;
   readonly siteId?: string;
-  readonly alert?: AlertType;
+  /** Une ou plusieurs alertes : l'équipement en porte au moins une. */
+  readonly alert?: readonly AlertType[];
   readonly verdict?: VerdictTitle;
   /** [HYPOTHÈSE H33] Prêtable, Utilisable ou Non utilisable, calculé par l'API. */
   readonly verdictFilter?: VerdictFilter;
@@ -45,14 +48,18 @@ export function readFilters(params: URLSearchParams): InventoryFilters {
     const value = params.get(key)?.trim();
     if (value) filters[key] = value;
   }
-  const alert = oneOf(ALERT_TYPES, params.get('alert'));
+  const alert = [
+    ...new Set(
+      (params.get('alert') ?? '').split(',').flatMap((value) => oneOf(ALERT_TYPES, value) ?? []),
+    ),
+  ];
   const verdict = oneOf(VERDICT_TITLES, params.get('verdict'));
   const verdictFilter = oneOf(VERDICT_FILTERS, params.get('verdictFilter'));
   const safetyStatus = oneOf(SAFETY_STATUSES, params.get('safetyStatus'));
   const availability = oneOf(AVAILABILITIES, params.get('availability'));
   return {
     ...filters,
-    ...(alert ? { alert } : {}),
+    ...(alert.length > 0 ? { alert } : {}),
     ...(verdict ? { verdict } : {}),
     ...(verdictFilter ? { verdictFilter } : {}),
     ...(safetyStatus ? { safetyStatus } : {}),
@@ -64,6 +71,7 @@ export function writeFilters(filters: InventoryFilters): URLSearchParams {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (typeof value === 'string' && value !== '') params.set(key, value);
+    if (Array.isArray(value) && value.length > 0) params.set(key, value.join(','));
   }
   return params;
 }
@@ -74,10 +82,8 @@ export const inventoryHref = (filters: InventoryFilters): string => {
   return search ? `/inventaire?${search}` : '/inventaire';
 };
 
-type ListParams = Omit<EquipmentListQuery, 'cursor' | 'limit'>;
-
 /** Phase B, section 5 : les rebutés sont exclus, sauf quand on les demande. */
-export function listParams(filters: InventoryFilters): ListParams {
+export function listParams(filters: InventoryFilters): EquipmentListParams {
   const includeDisposed = filters.safetyStatus === 'disposed' || filters.verdict === 'disposed';
   return { ...filters, includeDisposed };
 }
@@ -100,34 +106,47 @@ export const VERDICT_FILTER_LABELS: Readonly<Record<VerdictFilter, string>> = {
 // --- Échéances --------------------------------------------------------------------------------
 
 /**
- * Le groupe Échéances de la maquette : trois alertes de la phase B et le verdict « Fin de vie
- * proche ». Une seule à la fois.
+ * Le groupe Échéances : les alertes de la phase B sur les dates, et le verdict « Fin de vie
+ * proche ». Plusieurs alertes se cochent ensemble, pour que la tuile Obsolescence de l'accueil
+ * ouvre N-1, N-2 et date limite dépassée (TDB-01) ; « Fin de vie proche », qui est un verdict, se
+ * coche seul.
  */
 export const DEADLINES = [
   { key: 'inspection_overdue', label: 'Contrôle échu' },
   { key: 'inspection_soon', label: 'Contrôle à venir' },
+  { key: 'obsolescence_n1', label: 'Obsolescence N-1' },
+  { key: 'obsolescence_n2', label: 'Obsolescence N-2' },
   { key: 'end_of_life_passed', label: 'Date limite dépassée' },
   { key: 'end_of_life_near', label: 'Fin de vie proche' },
 ] as const;
 export type Deadline = (typeof DEADLINES)[number]['key'];
+type DeadlineAlert = Exclude<Deadline, 'end_of_life_near'>;
 
-export function deadlineOf(filters: InventoryFilters): Deadline | undefined {
-  if (filters.verdict === 'end_of_life_near') return 'end_of_life_near';
-  return DEADLINES.find((d) => d.key !== 'end_of_life_near' && d.key === filters.alert)?.key;
+const isDeadlineAlert = (alert: AlertType): alert is DeadlineAlert =>
+  DEADLINES.some((d) => d.key === alert);
+
+/** Les échéances cochées ; une alerte venue de l'accueil qui n'en est pas une n'y figure pas. */
+export function deadlinesOf(filters: InventoryFilters): Deadline[] {
+  if (filters.verdict === 'end_of_life_near') return ['end_of_life_near'];
+  return (filters.alert ?? []).filter(isDeadlineAlert);
 }
 
-/** Choisir une échéance remplace l'alerte et le verdict en cours ; rien les retire. */
-export function withDeadline(
-  filters: InventoryFilters,
-  deadline: Deadline | undefined,
-): InventoryFilters {
+/**
+ * Cocher ou décocher une échéance. Une alerte s'ajoute aux autres échéances et retire l'alerte
+ * venue de l'accueil ; « Fin de vie proche » remplace les alertes, et l'inverse.
+ */
+export function toggleDeadline(filters: InventoryFilters, deadline: Deadline): InventoryFilters {
   const rest = { ...filters };
   delete rest.alert;
   delete rest.verdict;
-  if (deadline === undefined) return rest;
-  return deadline === 'end_of_life_near'
-    ? { ...rest, verdict: deadline }
-    : { ...rest, alert: deadline };
+  if (deadline === 'end_of_life_near') {
+    return filters.verdict === deadline ? rest : { ...rest, verdict: deadline };
+  }
+  const current = (filters.alert ?? []).filter(isDeadlineAlert);
+  const alert = current.includes(deadline)
+    ? current.filter((a) => a !== deadline)
+    : [...current, deadline];
+  return alert.length > 0 ? { ...rest, alert } : rest;
 }
 
 // --- Puces retirables ---------------------------------------------------------------------------
@@ -139,6 +158,8 @@ export interface ReferenceNames {
 }
 
 export interface ActiveFilter {
+  /** Unique parmi les puces : une alerte a la sienne. */
+  readonly id: string;
   readonly key: keyof InventoryFilters;
   readonly label: string;
   /** Les filtres sans celui-ci. */
@@ -155,11 +176,6 @@ export function activeFilters(filters: InventoryFilters, names: ReferenceNames):
         return filters.categoryId && (names.categories.get(filters.categoryId) ?? 'Catégorie');
       case 'siteId':
         return filters.siteId && (names.sites.get(filters.siteId) ?? 'Site');
-      case 'alert': {
-        if (!filters.alert) return undefined;
-        const deadline = DEADLINES.find((d) => d.key === filters.alert);
-        return deadline?.label ?? alertLabel(filters.alert, 1);
-      }
       case 'verdict':
         return filters.verdict && VERDICT_LABELS[filters.verdict];
       case 'verdictFilter':
@@ -182,10 +198,23 @@ export function activeFilters(filters: InventoryFilters, names: ReferenceNames):
     'safetyStatus',
     'availability',
   ];
-  return order.flatMap((key) => {
+  return order.flatMap((key): ActiveFilter[] => {
+    if (key === 'alert') {
+      const alerts = filters.alert ?? [];
+      return alerts.map((alert) => {
+        const others = alerts.filter((a) => a !== alert);
+        return {
+          id: `alert:${alert}`,
+          key,
+          label: DEADLINES.find((d) => d.key === alert)?.label ?? alertLabel(alert, 1),
+          without:
+            others.length > 0 ? { ...filters, alert: others } : withoutFilter(filters, 'alert'),
+        };
+      });
+    }
     const text = label(key);
     if (!text) return [];
-    return [{ key, label: text, without: withoutFilter(filters, key) }];
+    return [{ id: key, key, label: text, without: withoutFilter(filters, key) }];
   });
 }
 
@@ -207,7 +236,7 @@ export function placeText(item: EquipmentSummary, filters: InventoryFilters): st
   if (item.availability !== 'available') {
     parts.push(AVAILABILITY_LABELS[item.availability].toLowerCase());
   }
-  if (filters.alert === 'inspection_overdue' && item.nextInspectionDueOn) {
+  if (filters.alert?.includes('inspection_overdue') && item.nextInspectionDueOn) {
     parts.push(`échu le ${formatDate(item.nextInspectionDueOn)}`);
   }
   return parts.join(' · ');

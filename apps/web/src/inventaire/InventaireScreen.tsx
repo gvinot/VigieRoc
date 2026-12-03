@@ -1,6 +1,14 @@
 import type { EquipmentSummary } from '@app/contracts';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { ClipboardCheck, ListChecks, Plus, Search, SquareCheckBig, X } from 'lucide-react';
+import {
+  ClipboardCheck,
+  ListChecks,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  SquareCheckBig,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { equipmentListQuery, useEquipmentTypes, useMe, useSites } from '../api/queries';
@@ -163,7 +171,7 @@ export function InventaireScreen() {
       {header}
       <main className="ecran__contenu">
         {!selecting && (
-          <>
+          <div className="recherche">
             <div className="ep-champ__boite">
               <Search className="ep-icone" aria-hidden="true" />
               <input
@@ -180,28 +188,34 @@ export function InventaireScreen() {
                 }}
               />
             </div>
-            <div className="ep-puces ep-puces--defilement" role="group" aria-label="Filtrer">
-              {['Filtres', 'Type', 'Site', 'Échéances', 'Disponibilité'].map((label) => (
-                <button
-                  key={label}
-                  type="button"
-                  className="ep-puce"
-                  aria-haspopup="dialog"
-                  onClick={() => {
-                    setSheetOpen(true);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </>
+            {/* InventaireMobile (03/12) : un seul bouton, à droite de la recherche, ouvre la feuille. */}
+            <button
+              type="button"
+              className="bouton-filtres"
+              aria-haspopup="dialog"
+              aria-label={
+                chips.length > 0
+                  ? `Filtres, ${String(chips.length)} actif${chips.length > 1 ? 's' : ''}`
+                  : 'Filtres'
+              }
+              onClick={() => {
+                setSheetOpen(true);
+              }}
+            >
+              <SlidersHorizontal className="ep-icone" aria-hidden="true" />
+              {chips.length > 0 && (
+                <span className="bouton-filtres__nombre" aria-hidden="true">
+                  {chips.length}
+                </span>
+              )}
+            </button>
+          </div>
         )}
         {chips.length > 0 && (
           <div className="ep-puces" role="group" aria-label="Filtres en cours">
             {chips.map((chip) => (
               <button
-                key={chip.key}
+                key={chip.id}
                 type="button"
                 className="ep-puce"
                 aria-pressed="true"

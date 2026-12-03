@@ -182,7 +182,10 @@ function Chargement({ error, what }: { error: unknown; what: string }) {
 type Ton = 'neutre' | 'attente' | 'stop';
 
 /** Une tuile : l'icône, le nombre de l'API, le libellé et ce qui le précise. */
-/** Toute la tuile est un lien vers l'inventaire filtré (TDB-01) ; son nom est son texte. */
+/**
+ * Toute la tuile est un lien vers l'inventaire filtré (TDB-01) ; son nom est son texte. Sans `to`,
+ * la même tuile, sans lien.
+ */
 function Tuile({
   label,
   value,
@@ -194,21 +197,33 @@ function Tuile({
   label: string;
   value: number;
   Icon: LucideIcon;
-  to: string;
+  to?: string;
   tone?: Ton;
   children?: ReactNode;
 }) {
-  return (
-    <Link className="tuile" to={to}>
+  const id = useId();
+  const content = (
+    <>
       <span className="tuile__tete">
         <span className={`tuile__icone tuile__icone--${tone}`} aria-hidden="true">
           <Icon className="ep-icone" />
         </span>
         <span className="titre-ecran">{formatCount(value)}</span>
       </span>
-      <span className="corps-fort">{label}</span>
+      <span id={id} className="corps-fort">
+        {label}
+      </span>
       {children}
+    </>
+  );
+  return to ? (
+    <Link className="tuile" to={to}>
+      {content}
     </Link>
+  ) : (
+    <div className="tuile" role="group" aria-labelledby={id}>
+      {content}
+    </div>
   );
 }
 
@@ -258,7 +273,7 @@ function Indicateurs({ scope }: { scope: DashboardScope }) {
 function Tuiles({ s, scope }: { s: DashboardSummary; scope: DashboardScope }) {
   const ids = { park: useId(), loans: useId(), safety: useId() };
   const anomalies = anomaliesBySeverityText(s.openAnomaliesBySeverity);
-  const href = (indicator: Indicator) => indicatorHref(indicator, scope, s.obsolescence);
+  const href = (indicator: Indicator) => indicatorHref(indicator, scope);
   return (
     <div className="indicateurs">
       <div className="tuile-parc" role="group" aria-labelledby={ids.park}>
@@ -306,12 +321,8 @@ function Tuiles({ s, scope }: { s: DashboardSummary; scope: DashboardScope }) {
           <Tuile label="Empruntés" value={s.onLoan.total} Icon={ArrowRightLeft} to={href('onLoan')}>
             <Precision>{`${formatCount(s.onLoan.overdue)} en retard`}</Precision>
           </Tuile>
-          <Tuile
-            label="Réservés"
-            value={s.reservedNext30Days}
-            Icon={CalendarPlus}
-            to={href('reserved')}
-          >
+          {/* [HYPOTHÈSE H29] Pas de lien : RM-27 réserve des quantités par type, pas des unités. */}
+          <Tuile label="Réservés" value={s.reservedNext30Days} Icon={CalendarPlus}>
             <Precision>30 jours</Precision>
           </Tuile>
         </div>
@@ -405,7 +416,7 @@ function ListeAlertes({ items, scope }: { items: AlertsResponse['items']; scope:
             to={inventoryHref({
               ...(scope.siteId ? { siteId: scope.siteId } : {}),
               ...(scope.categoryId ? { categoryId: scope.categoryId } : {}),
-              alert: a.type,
+              alert: [a.type],
             })}
           >
             <span className={`ep-gravite ${ALERT_SEVERITY_CLASSES[a.severity]}`}>

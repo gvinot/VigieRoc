@@ -26,7 +26,7 @@ import {
   type PersonalLoanCreate,
   type ReturnCreate,
 } from '@app/contracts';
-import type { LoanKind } from '@app/domain';
+import type { AlertType, LoanKind } from '@app/domain';
 import {
   QueryClient,
   infiniteQueryOptions,
@@ -201,7 +201,10 @@ export const alertsQuery = (scope: DashboardScope) =>
   });
 
 /** Les filtres de l'inventaire, tels que l'API les reçoit. */
-export type EquipmentListParams = Omit<EquipmentListQuery, 'cursor' | 'limit'>;
+/** Les filtres de la liste ; les alertes peuvent être plusieurs. */
+export type EquipmentListParams = Omit<EquipmentListQuery, 'cursor' | 'limit' | 'alert'> & {
+  readonly alert?: readonly AlertType[];
+};
 
 /** [HYPOTHÈSE H28] 50 lignes par page, la valeur par défaut du contrat v0. */
 const INVENTORY_PAGE_SIZE = 50;

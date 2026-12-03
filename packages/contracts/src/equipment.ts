@@ -62,7 +62,16 @@ export const EquipmentListQuerySchema = PageQuerySchema.extend({
   verdict: z.enum(VERDICT_TITLES).optional(),
   /** [HYPOTHÈSE H33] Prêtable, Utilisable ou Non utilisable, par les réponses d'evaluateVerdict. */
   verdictFilter: z.enum(VERDICT_FILTERS).optional(),
-  alert: AlertTypeSchema.optional(),
+  /**
+   * Une ou plusieurs alertes, séparées par des virgules : l'équipement en porte au moins une. Le
+   * groupe Échéances de l'inventaire en coche plusieurs, et la tuile Obsolescence de l'accueil ouvre
+   * N-1, N-2 et date limite dépassée ensemble (TDB-01).
+   */
+  alert: z
+    .string()
+    .transform((v) => v.split(','))
+    .pipe(z.array(AlertTypeSchema).min(1))
+    .optional(),
   includeDisposed: QueryBooleanSchema,
 });
 export type EquipmentListQuery = z.infer<typeof EquipmentListQuerySchema>;

@@ -123,6 +123,50 @@ describe('La liste resserrée', () => {
   });
 });
 
+describe('Le bouton Filtres (InventaireMobile, 03/12)', () => {
+  it('un seul bouton, à droite de la recherche, sans rangée de bulles', async () => {
+    renderAt('/inventaire');
+    const search = await screen.findByRole('searchbox', {
+      name: 'Identifiant, n° de série ou nom',
+    });
+    const button = screen.getByRole('button', { name: 'Filtres' });
+    expect(search.closest('.recherche')).toBe(button.closest('.recherche'));
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(button.textContent).toBe('');
+    for (const name of ['Type', 'Site', 'Échéances', 'Disponibilité']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.queryByRole('group', { name: 'Filtres en cours' })).toBeNull();
+  });
+
+  it.each([
+    ['?alert=inspection_overdue', 'Filtres, 1 actif', '1'],
+    [
+      '?siteId=SITE&alert=obsolescence_n1,obsolescence_n2,end_of_life_passed',
+      'Filtres, 4 actifs',
+      '4',
+    ],
+    // La recherche reste dans son champ : elle ne compte pas.
+    ['?q=casque', 'Filtres', ''],
+  ])('%s : « %s »', async (search, label, shown) => {
+    renderAt(`/inventaire${search.replace('SITE', siteId('Aplemont'))}`);
+    const button = await screen.findByRole('button', { name: label });
+    expect(button.textContent).toBe(shown);
+  });
+
+  it('les puces retirables des filtres en cours restent sous la recherche', async () => {
+    const user = userEvent.setup();
+    renderAt(`/inventaire?alert=inspection_overdue&siteId=${siteId('Aplemont')}`);
+    const chips = await screen.findByRole('group', { name: 'Filtres en cours' });
+    const search = screen.getByRole('searchbox', { name: 'Identifiant, n° de série ou nom' });
+    expect(search.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(
+      within(chips).getByRole('button', { name: 'Retirer le filtre Contrôle échu' }),
+    );
+    expect(await screen.findByRole('button', { name: 'Filtres, 1 actif' })).toBeTruthy();
+  });
+});
+
 describe('Les filtres', () => {
   async function choose(user: UserEvent, group: string, chip: string) {
     const sheet = screen.getByRole('dialog', { name: 'Filtres' });
@@ -140,7 +184,7 @@ describe('Les filtres', () => {
     const { total, items } = list({
       typeId: typeId('BAU'),
       siteId: siteId('Aplemont'),
-      alert: 'inspection_overdue',
+      alert: ['inspection_overdue'],
     });
     const apply = await screen.findByRole('button', { name: see(total) });
     await user.click(apply);
@@ -167,6 +211,32 @@ describe('Les filtres', () => {
     expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
   });
 
+  it('Échéances : plusieurs valeurs cochées ensemble, une puce chacune', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    await choose(user, 'Échéances', 'Obsolescence N-1');
+    await choose(user, 'Échéances', 'Obsolescence N-2');
+    await choose(user, 'Échéances', 'Date limite dépassée');
+    const { total } = list({
+      alert: ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'],
+    });
+    expect(total).toBeGreaterThan(list({ alert: ['obsolescence_n1'] }).total);
+    await user.click(await screen.findByRole('button', { name: see(total) }));
+    expect(router.state.location.search).toBe(
+      '?alert=obsolescence_n1%2Cobsolescence_n2%2Cend_of_life_passed',
+    );
+    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+    const chips = within(screen.getByRole('group', { name: 'Filtres en cours' })).getAllByRole(
+      'button',
+    );
+    expect(chips.map((c) => c.getAttribute('aria-label'))).toEqual([
+      'Retirer le filtre Obsolescence N-1',
+      'Retirer le filtre Obsolescence N-2',
+      'Retirer le filtre Date limite dépassée',
+    ]);
+  });
+
   it('Rebuté ramène les rebutés, exclus sinon (phase B, section 5)', async () => {
     renderAt('/inventaire?safetyStatus=disposed');
     const { total } = list({ safetyStatus: 'disposed', includeDisposed: true });
@@ -177,10 +247,10 @@ describe('Les filtres', () => {
     const user = userEvent.setup();
     renderAt(`/inventaire?alert=inspection_overdue&siteId=${siteId('Aplemont')}`);
     await user.click(await screen.findByRole('button', { name: 'Retirer le filtre Aplemont' }));
-    const { total } = list({ alert: 'inspection_overdue' });
+    const { total } = list({ alert: ['inspection_overdue'] });
     expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Filtres' }));
+    await user.click(screen.getByRole('button', { name: 'Filtres, 1 actif' }));
     await user.click(screen.getByRole('button', { name: 'Effacer' }));
     await user.click(await screen.findByRole('button', { name: see(list().total) }));
     expect(screen.queryByRole('button', { name: /^Retirer le filtre/ })).toBeNull();
@@ -221,7 +291,8 @@ describe('La sélection, pour contrôler (P7)', () => {
   }
 
   const overdue = () =>
-    list({ typeId: typeId('BAU'), siteId: siteId('Aplemont'), alert: 'inspection_overdue' }).items;
+    list({ typeId: typeId('BAU'), siteId: siteId('Aplemont'), alert: ['inspection_overdue'] })
+      .items;
   const filtered = () =>
     `/inventaire?typeId=${typeId('BAU')}&siteId=${siteId('Aplemont')}&alert=inspection_overdue`;
 
