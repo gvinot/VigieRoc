@@ -10,6 +10,9 @@ import type {
   EndOfLife,
   EventType,
   FirstUseStatus,
+  InspectionItemResult,
+  InspectionKind,
+  InspectionResult,
   IsoDate,
   LifespanRule,
   LoanKind,
@@ -179,16 +182,17 @@ export interface LoanRow {
   readonly lines: LoanLineRow[];
 }
 
-export type InspectionItemResult = 'compliant' | 'watch' | 'non_compliant';
+/** Réponse à un point, nature et résultat d'un contrôle : définis dans packages/domain (P7). */
+export type { InspectionItemResult };
 
 export interface InspectionRow {
   readonly id: string;
   readonly equipmentId: string;
   readonly templateId: string;
-  readonly kind: 'periodic' | 'commissioning' | 'after_anomaly' | 'after_repair';
+  readonly kind: InspectionKind;
   readonly inspectorId: string;
   readonly inspectedOn: IsoDate;
-  readonly result: 'compliant' | 'non_compliant';
+  readonly result: InspectionResult;
   readonly physicalCondition: PhysicalCondition;
   readonly notes?: string;
   readonly nextDueOn?: IsoDate;

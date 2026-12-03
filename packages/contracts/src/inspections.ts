@@ -1,0 +1,214 @@
+/**
+ * Parcours P7, contrôler un équipement (OPS-11, OPS-07) : RM-04, RM-05, RM-10, RM-30, Q40, et Q39
+ * pour l'anomalie d'un contrôle non conforme. Phase D : « enregistrer un contrôle ; lire les
+ * checklists », avec une clé d'idempotence (en-tête IDEMPOTENCY_KEY_HEADER).
+ *
+ * Seule une personne habilitée EPI enregistre un contrôle (D-11). L'API calcule le résultat, le
+ * nouveau statut et la prochaine échéance ; l'écran ne fait que les afficher.
+ */
+import {
+  ACCESS_MODES,
+  ANOMALY_SEVERITIES,
+  INSPECTION_ITEM_RESULTS,
+  INSPECTION_KINDS,
+  INSPECTION_RESULTS,
+  PHYSICAL_CONDITIONS,
+  SAFETY_STATUSES,
+  inspectionResult,
+  isImmobilizationImposed,
+} from '@app/domain';
+import { z } from 'zod';
+import {
+  DateTimeSchema,
+  IdSchema,
+  InternalCodeSchema,
+  IsoDateSchema,
+  PersonRefSchema,
+  ProblemSchema,
+} from './common';
+import { EquipmentDetailSchema } from './equipment';
+import { EventSchema } from './events';
+
+// --- Liste de points -------------------------------------------------------------------------
+
+/** Un point de la liste, repéré par son ordre (phase C : ordre unique par modèle). */
+export const InspectionTemplateItemSchema = z.object({
+  order: z.number().int().positive(),
+  label: z.string().min(1),
+});
+export type InspectionTemplateItem = z.infer<typeof InspectionTemplateItemSchema>;
+
+/**
+ * GET /equipment/{id}/inspection-template : la version du modèle de contrôle qui s'applique à cet
+ * équipement. Q22 : une liste vide n'est jamais servie ; l'API refuse le contrôle à la place.
+ */
+export const InspectionTemplateSchema = z.object({
+  id: IdSchema,
+  name: z.string().min(1),
+  version: z.number().int().positive(),
+  /** RM-30 : périodicité du modèle de contrôle, en mois. */
+  periodMonths: z.number().int().positive(),
+  /** D'où viennent les points, par exemple « Grille d'exemple, avant la grille FFME (Q22) ». */
+  sourceLabel: z.string().min(1),
+  items: z.array(InspectionTemplateItemSchema).min(1),
+});
+export type InspectionTemplate = z.infer<typeof InspectionTemplateSchema>;
+
+// --- Demande -----------------------------------------------------------------------------------
+
+/** La réponse à un point : conforme, à surveiller ou non conforme, et un commentaire facultatif. */
+export const InspectionAnswerSchema = z.object({
+  order: z.number().int().positive(),
+  result: z.enum(INSPECTION_ITEM_RESULTS),
+  comment: z.string().trim().min(1).optional(),
+});
+export type InspectionAnswer = z.infer<typeof InspectionAnswerSchema>;
+
+/** P7 : une réponse par point. La complétude face à la liste du type est vérifiée par l'API. */
+const AnswersSchema = z
+  .array(InspectionAnswerSchema)
+  .min(1)
+  .refine(
+    (answers) => new Set(answers.map((a) => a.order)).size === answers.length,
+    'Un point ne reçoit qu’une réponse',
+  );
+
+/**
+ * POST /inspections/preview : le résultat du contrôle avant de l'enregistrer, sans rien écrire.
+ * [HYPOTHÈSE H24] Route ajoutée au contrat v0 pour que l'écran OPS-07 montre le résultat de l'API.
+ */
+export const InspectionPreviewRequestSchema = z.object({
+  equipmentId: IdSchema,
+  /** La version du modèle de contrôle lue : un contrôle garde la version appliquée (phase C). */
+  templateId: IdSchema,
+  answers: AnswersSchema,
+});
+export type InspectionPreviewRequest = z.infer<typeof InspectionPreviewRequestSchema>;
+
+/** Q40, par le domaine. Sans réponse, le tableau est déjà refusé : rien à déduire. */
+const isNonCompliant = (answers: readonly { result: (typeof INSPECTION_ITEM_RESULTS)[number] }[]) =>
+  answers.length > 0 && inspectionResult(answers.map((a) => a.result)) === 'non_compliant';
+
+/** POST /inspections : le contrôle, son état physique et ses observations. Tout ou rien. */
+export const InspectionCreateSchema = InspectionPreviewRequestSchema.extend({
+  /** R22 : comment la fiche a été ouverte (scan, glissement, file de travail). */
+  accessMode: z.enum(ACCESS_MODES),
+  /** P7, étape 3 : l'état physique constaté (section 4 : mis à jour lors d'un contrôle). */
+  physicalCondition: z.enum(PHYSICAL_CONDITIONS),
+  notes: z.string().trim().min(1).optional(),
+  /**
+   * Q39 : la gravité de l'anomalie créée par un contrôle non conforme, choisie par la personne.
+   * [HYPOTHÈSE H23] Majeure ou critique : un contrôle non conforme immobilise (P7), et la gravité
+   * mineure est alignée sur « à surveiller » (Q39). Absente pour un contrôle conforme.
+   */
+  severity: z.enum(ANOMALY_SEVERITIES).optional(),
+})
+  .refine((b) => isNonCompliant(b.answers) === (b.severity !== undefined), {
+    error: 'Q39 : la gravité accompagne un contrôle non conforme, et lui seul',
+    path: ['severity'],
+  })
+  .refine((b) => b.severity === undefined || isImmobilizationImposed(b.severity), {
+    error: 'P7 et Q39 : un contrôle non conforme immobilise, gravité majeure ou critique',
+    path: ['severity'],
+  });
+export type InspectionCreate = z.infer<typeof InspectionCreateSchema>;
+
+// --- Réponses ----------------------------------------------------------------------------------
+
+/** Un point dans un résultat : son libellé, sa réponse et son commentaire. */
+export const InspectionPointSchema = InspectionTemplateItemSchema.extend({
+  result: z.enum(INSPECTION_ITEM_RESULTS),
+  comment: z.string().optional(),
+});
+export type InspectionPoint = z.infer<typeof InspectionPointSchema>;
+
+/** RM-10 : un composant dont le statut s'impose à son ensemble. */
+export const RestrictingComponentSchema = z.object({
+  code: InternalCodeSchema,
+  typeName: z.string(),
+  safetyStatus: z.enum(SAFETY_STATUSES),
+});
+
+/** POST /inspections/preview → 200 : ce que l'enregistrement donnerait. */
+export const InspectionPreviewSchema = z.object({
+  kind: z.enum(INSPECTION_KINDS),
+  /** Q40 : « à surveiller » laisse le contrôle conforme. */
+  result: z.enum(INSPECTION_RESULTS),
+  safetyStatusBefore: z.enum(SAFETY_STATUSES),
+  /** P7 et RM-10 : le statut après l'enregistrement. */
+  safetyStatusAfter: z.enum(SAFETY_STATUSES),
+  /** RM-30 : seulement pour un contrôle conforme. */
+  nextDueOn: IsoDateSchema.optional(),
+  /** Les points « à surveiller », notés dans l'historique. */
+  watch: z.array(InspectionPointSchema),
+  /** Les points non conformes : ils ouvrent une anomalie. */
+  nonCompliant: z.array(InspectionPointSchema),
+  restrictingComponents: z.array(RestrictingComponentSchema),
+});
+export type InspectionPreview = z.infer<typeof InspectionPreviewSchema>;
+
+/** L'anomalie ouverte par un contrôle non conforme (P7, Q39). */
+export const InspectionAnomalySchema = z.object({
+  id: IdSchema,
+  description: z.string(),
+  severity: z.enum(ANOMALY_SEVERITIES),
+  immobilizing: z.literal(true),
+});
+
+/** POST /inspections → 201. */
+export const InspectionRecordedSchema = InspectionPreviewSchema.extend({
+  inspection: z.object({
+    id: IdSchema,
+    equipmentId: IdSchema,
+    code: InternalCodeSchema,
+    templateId: IdSchema,
+    templateVersion: z.number().int().positive(),
+    inspectedOn: IsoDateSchema,
+    recordedAt: DateTimeSchema,
+    /** La personne habilitée qui a contrôlé (D-11). */
+    inspector: PersonRefSchema,
+    physicalCondition: z.enum(PHYSICAL_CONDITIONS),
+    notes: z.string().optional(),
+    points: z.array(InspectionPointSchema).min(1),
+  }),
+  anomaly: InspectionAnomalySchema.optional(),
+  /** La fiche après le contrôle, avec le verdict d'evaluateVerdict. */
+  equipment: EquipmentDetailSchema,
+  /** Le journal : « contrôle », puis l'anomalie et l'immobilisation s'il y a lieu. */
+  events: z.array(EventSchema).min(1),
+});
+export type InspectionRecorded = z.infer<typeof InspectionRecordedSchema>;
+
+/** Refus inspection.answers_incomplete : les points sans réponse, ou hors de la liste. */
+export const InspectionAnswersProblemSchema = ProblemSchema.extend({
+  missing: z.array(InspectionTemplateItemSchema),
+  unknown: z.array(z.number().int()),
+});
+
+// --- File de travail -----------------------------------------------------------------------------
+
+/** Pourquoi l'équipement est à contrôler (statut effectif, phase C). */
+export const INSPECTION_DUE_CAUSES = [
+  'inspection_overdue',
+  'commissioning',
+  'inspection_missing',
+  'recorded',
+] as const;
+
+export const InspectionDueItemSchema = z.object({
+  equipmentId: IdSchema,
+  code: InternalCodeSchema,
+  typeName: z.string(),
+  modelName: z.string(),
+  siteName: z.string(),
+  cause: z.enum(INSPECTION_DUE_CAUSES),
+  /** L'échéance dépassée, ou celle déjà connue d'un équipement remis « à contrôler ». */
+  dueOn: IsoDateSchema.optional(),
+  /** Q22 : le type a-t-il une liste de points ? Sans elle, le contrôle est refusé. */
+  checklistAvailable: z.boolean(),
+});
+export type InspectionDueItem = z.infer<typeof InspectionDueItemSchema>;
+
+/** GET /inspections/due (OPS-11) : les contrôles à faire, les plus anciennes échéances d'abord. */
+export const InspectionsDueSchema = z.object({ items: z.array(InspectionDueItemSchema) });
+export type InspectionsDue = z.infer<typeof InspectionsDueSchema>;

@@ -50,8 +50,9 @@ export function buildCatalog(id: () => string, today: IsoDate) {
       name: 'Baudrier',
       version: 1,
       periodMonths: 12,
-      sourceLabel:
-        'Points des maquettes, en attendant la grille FFME (Q22), version « à remplacer »',
+      // Les cinq points des maquettes, version « à remplacer » ; le libellé est celui de la
+      // maquette OPS-07.
+      sourceLabel: "Grille d'exemple, avant la grille FFME (Q22)",
       items: ['Sangles', 'Coutures', 'Boucles et réglages', 'Pontet', 'Marquage lisible'].map(
         (label, i) => ({ order: i + 1, label }),
       ),

@@ -17,6 +17,14 @@ import type {
   EquipmentListQuery,
   EquipmentSummary,
   EventDto,
+  InspectionCreate,
+  InspectionDueItem,
+  InspectionPoint,
+  InspectionPreview,
+  InspectionPreviewRequest,
+  InspectionRecorded,
+  InspectionTemplate,
+  InspectionsDue,
   LoanCreated,
   LoanRefusedProblem,
   LoanWarning,
@@ -39,22 +47,30 @@ import type {
 import {
   ALERT_SEVERITY,
   DEFAULT_ALERT_HORIZONS,
+  ROLE_PERMISSIONS,
   anomalyImmobilizes,
   addDays,
+  checklistGaps,
   combineEndOfLife,
   compareDates,
   computeEndOfLife,
   effectiveLoanMode,
   effectivePermissions,
+  effectiveStatus,
   equipmentAlerts,
   evaluateVerdict,
   findNeighbors,
+  inspectionKind,
+  inspectionRefusal,
+  inspectionResult,
   isQualifiedOn,
   loanAlerts,
+  nextInspectionDue,
   normalizeTypedCode,
   participationFiscalYear,
   planReturn,
   safetyStatusAfterAnomaly,
+  safetyStatusAfterInspection,
   selectLifespanRules,
   sortAlerts,
   type AccessMode,
@@ -76,6 +92,8 @@ import {
   type DemoDataset,
   type EquipmentRow,
   type EventRow,
+  type InspectionRow,
+  type InspectionTemplateRow,
   type LoanRow,
   type ParticipationRow,
   type UserRow,
@@ -101,8 +119,13 @@ export class InvalidRequestError extends Error {
 }
 
 export class ForbiddenError extends Error {
-  constructor(readonly permission: Permission) {
-    super(`Permission requise : ${permission}`);
+  constructor(
+    readonly permission: Permission,
+    /** Code métier du refus : auth.forbidden, ou plus précis, comme inspection.not_qualified. */
+    readonly code: string = 'auth.forbidden',
+    message = `Permission requise : ${permission}`,
+  ) {
+    super(message);
   }
 }
 
@@ -122,11 +145,12 @@ export class RefusedError extends Error {
 /** Les tables que les écritures complètent : des copies, propres à cette instance. */
 type StoreData = Omit<
   DemoDataset,
-  'borrowers' | 'participations' | 'loans' | 'anomalies' | 'events'
+  'borrowers' | 'participations' | 'loans' | 'inspections' | 'anomalies' | 'events'
 > & {
   borrowers: BorrowerRow[];
   participations: ParticipationRow[];
   loans: LoanRow[];
+  inspections: InspectionRow[];
   anomalies: AnomalyRow[];
   events: EventRow[];
 };
@@ -138,6 +162,7 @@ function storeData(today: IsoDate): StoreData {
     borrowers: [...d.borrowers],
     participations: [...d.participations],
     loans: [...d.loans],
+    inspections: [...d.inspections],
     anomalies: [...d.anomalies],
     events: [...d.events],
   };
@@ -1327,6 +1352,352 @@ export class MockStore {
     });
   }
 
+  // --- Écritures : P7, contrôler un équipement -----------------------------------------------
+
+  /**
+   * D-11 : enregistrer un contrôle demande la permission inspection.record d'un rôle, et une
+   * habilitation EPI valide le jour du contrôle (isQualifiedOn). Le refus dit ce qui manque.
+   */
+  private requireQualified(): void {
+    const user = this.user;
+    if (!user.roles.some((r) => ROLE_PERMISSIONS[r].includes('inspection.record'))) {
+      throw new ForbiddenError('inspection.record');
+    }
+    if (!isQualifiedOn(user.qualifications, this.today)) {
+      throw new ForbiddenError(
+        'inspection.record',
+        'inspection.not_qualified',
+        'Enregistrer un contrôle demande une habilitation EPI valide à la date du contrôle',
+      );
+    }
+  }
+
+  private templateRowOf(eq: EquipmentRow): InspectionTemplateRow | undefined {
+    const id = this.typeOf(eq).inspectionTemplateId;
+    return id === undefined ? undefined : this.data.inspectionTemplates.find((t) => t.id === id);
+  }
+
+  /**
+   * P7 : la liste de points à appliquer, ou le refus du contrôle avec sa raison. Q22 : un type
+   * sans liste de points est refusé ; l'API n'invente aucun critère.
+   */
+  private inspectableTemplate(eq: EquipmentRow): InspectionTemplateRow {
+    const template = this.templateRowOf(eq);
+    const refusal = inspectionRefusal({
+      hasTemplate: template !== undefined,
+      checklistSize: template?.items.length ?? 0,
+      isComponent: eq.parentEquipmentId !== undefined,
+      recordedStatus: eq.safetyStatus,
+    });
+    const code = eq.internalCode;
+    const typeName = this.typeOf(eq).name;
+    switch (refusal) {
+      case undefined:
+        if (!template) throw new Error(`Modèle de contrôle absent : ${code}`);
+        return template;
+      case 'disposed':
+        throw new RefusedError(
+          422,
+          'inspection.disposed',
+          `${code} est rebuté : il ne se contrôle plus (RM-06)`,
+        );
+      case 'component': {
+        const set = this.equipmentById(eq.parentEquipmentId ?? '');
+        throw new RefusedError(
+          422,
+          'inspection.component',
+          `${code} est un composant de ${set.internalCode} : il se contrôle avec son ensemble (P7)`,
+          { setCode: set.internalCode },
+        );
+      }
+      case 'no_template':
+        throw new RefusedError(
+          422,
+          'inspection.no_template',
+          `Le type ${typeName} n'a pas de modèle de contrôle : ${code} ne se contrôle pas dans l'application (H6)`,
+        );
+      case 'no_checklist':
+        throw new RefusedError(
+          422,
+          'inspection.no_checklist',
+          `La liste de points du type ${typeName} n'est pas encore fournie : le contrôle de ${code} ne peut pas être enregistré. La grille FFME est attendue (Q22) et l'application n'invente aucun critère`,
+        );
+      case 'immobilized':
+        throw new RefusedError(
+          422,
+          'inspection.immobilized',
+          `${code} est immobilisé : sa remise en service passe par le traitement de l'anomalie (P8)`,
+        );
+    }
+  }
+
+  /** GET /equipment/{id}/inspection-template (OPS-07) : la liste de points, ou le refus. */
+  inspectionTemplateFor(eq: EquipmentRow): InspectionTemplate {
+    this.requireQualified();
+    const t = this.inspectableTemplate(eq);
+    return {
+      id: t.id,
+      name: t.name,
+      version: t.version,
+      periodMonths: t.periodMonths,
+      sourceLabel: t.sourceLabel,
+      items: t.items.map((i) => ({ order: i.order, label: i.label })),
+    };
+  }
+
+  /**
+   * Ce que donnerait le contrôle, sans rien écrire : P7, une réponse par point de la liste, tous
+   * obligatoires ; Q40 pour le résultat ; section 4 et RM-10 pour le statut ; RM-30 pour la
+   * prochaine échéance, comptée depuis aujourd'hui.
+   */
+  private evaluateInspection(input: InspectionPreviewRequest) {
+    this.requireQualified();
+    const eq = this.equipmentById(input.equipmentId);
+    const template = this.inspectableTemplate(eq);
+    const typeName = this.typeOf(eq).name;
+    if (template.id !== input.templateId) {
+      throw new RefusedError(
+        409,
+        'inspection.template_changed',
+        `La liste de points du type ${typeName} a changé depuis l'ouverture du contrôle : rouvrez-le`,
+      );
+    }
+    const gaps = checklistGaps(
+      template.items.map((i) => i.order),
+      input.answers.map((a) => a.order),
+    );
+    if (gaps.missing.length > 0 || gaps.unknown.length > 0) {
+      const missing = template.items
+        .filter((i) => gaps.missing.includes(i.order))
+        .map((i) => ({ order: i.order, label: i.label }));
+      throw new RefusedError(
+        422,
+        'inspection.answers_incomplete',
+        missing.length > 0
+          ? `Répondez à chaque point de la liste : ${missing.map((m) => m.label).join(', ')}`
+          : `Ces points ne sont pas dans la liste du type ${typeName} : ${gaps.unknown.join(', ')}`,
+        { missing, unknown: gaps.unknown },
+      );
+    }
+
+    const points: InspectionPoint[] = template.items.map((item) => {
+      const answer = input.answers.find((a) => a.order === item.order);
+      if (!answer) throw new Error(`Réponse absente : ${item.label}`);
+      return {
+        order: item.order,
+        label: item.label,
+        result: answer.result,
+        ...(answer.comment ? { comment: answer.comment } : {}),
+      };
+    });
+    const result = inspectionResult(points.map((p) => p.result));
+    const components = this.componentsOf(eq);
+    const nextDueOn =
+      result === 'compliant' ? nextInspectionDue(this.today, template.periodMonths) : undefined;
+    const preview: InspectionPreview = {
+      kind: inspectionKind(eq.nextInspectionDueOn),
+      result,
+      safetyStatusBefore: eq.safetyStatus,
+      safetyStatusAfter: safetyStatusAfterInspection(
+        result,
+        components.map((c) => c.safetyStatus),
+      ),
+      ...(nextDueOn ? { nextDueOn } : {}),
+      watch: points.filter((p) => p.result === 'watch'),
+      nonCompliant: points.filter((p) => p.result === 'non_compliant'),
+      restrictingComponents: components
+        .filter((c) => c.safetyStatus !== 'authorized')
+        .map((c) => ({
+          code: c.internalCode,
+          typeName: this.typeOf(c).name,
+          safetyStatus: c.safetyStatus,
+        })),
+    };
+    return { eq, template, points, preview };
+  }
+
+  /** POST /inspections/preview (OPS-07) : le résultat avant l'enregistrement ; rien n'est écrit. */
+  previewInspection(input: InspectionPreviewRequest): InspectionPreview {
+    return this.evaluateInspection(input).preview;
+  }
+
+  /**
+   * POST /inspections (P7). Tout est vérifié avant la première écriture : l'habilitation (D-11),
+   * la liste de points (Q22), une réponse par point. Puis, ensemble (D-09) : le contrôle avec la
+   * version de la liste appliquée, l'état physique constaté (section 4), l'échéance d'un contrôle
+   * conforme (RM-30) et l'événement « contrôle ». Non conforme : une anomalie de la gravité
+   * choisie (Q39), puis l'immobilisation (section 4). RM-10 : un ensemble prend le statut le plus
+   * restrictif de ses composants.
+   */
+  recordInspection(input: InspectionCreate, key: string): InspectionRecorded {
+    return this.idempotent(key, 'inspections', input, () => {
+      const { eq, template, points, preview } = this.evaluateInspection(input);
+      const nonCompliant = preview.result === 'non_compliant';
+      if (nonCompliant) {
+        this.require('anomaly.report');
+        this.require('safety.restrict');
+      }
+      const severity = input.severity;
+      if (nonCompliant && severity === undefined) {
+        throw new Error('Q39 : le contrat exige une gravité pour un contrôle non conforme');
+      }
+
+      // Tout est vérifié : on écrit.
+      const row: InspectionRow = {
+        id: this.newId(),
+        equipmentId: eq.id,
+        templateId: template.id,
+        kind: preview.kind,
+        inspectorId: this.user.id,
+        inspectedOn: this.today,
+        result: preview.result,
+        physicalCondition: input.physicalCondition,
+        ...(input.notes ? { notes: input.notes } : {}),
+        ...(preview.nextDueOn ? { nextDueOn: preview.nextDueOn } : {}),
+        results: points.map((p) => ({
+          item: p.label,
+          result: p.result,
+          ...(p.comment ? { comment: p.comment } : {}),
+        })),
+      };
+      this.data.inspections.push(row);
+      eq.physicalCondition = input.physicalCondition;
+      if (preview.nextDueOn) eq.nextInspectionDueOn = preview.nextDueOn;
+      eq.version += 1;
+
+      const noted = (list: readonly InspectionPoint[]) =>
+        list.map((p) => ({
+          order: p.order,
+          label: p.label,
+          ...(p.comment ? { comment: p.comment } : {}),
+        }));
+      const access = { inspectionId: row.id, accessMode: input.accessMode };
+      const events: EventRow[] = [
+        this.appendEvent(eq, 'inspected', {
+          ...access,
+          payload: {
+            result: preview.result,
+            kind: preview.kind,
+            templateVersion: template.version,
+            physicalCondition: input.physicalCondition,
+            ...(preview.nextDueOn ? { nextDueOn: preview.nextDueOn } : {}),
+            // Q40 : les points « à surveiller » sont notés dans l'historique.
+            ...(preview.watch.length > 0 ? { watch: noted(preview.watch) } : {}),
+            ...(nonCompliant ? { nonCompliant: noted(preview.nonCompliant) } : {}),
+          },
+        }),
+      ];
+
+      let anomaly: AnomalyRow | undefined;
+      if (nonCompliant && severity) {
+        anomaly = {
+          id: this.newId(),
+          equipmentId: eq.id,
+          reportedBy: this.user.id,
+          reportedOn: this.today,
+          description: anomalyDescription(preview.nonCompliant, input.notes),
+          severity,
+          // P7 : un contrôle non conforme immobilise ; Q39 l'impose pour majeure et critique.
+          immobilizing: true,
+          status: 'open',
+        };
+        this.data.anomalies.push(anomaly);
+        events.push(
+          this.appendEvent(eq, 'anomaly_reported', {
+            ...access,
+            anomalyId: anomaly.id,
+            payload: { description: anomaly.description, severity },
+          }),
+        );
+      }
+
+      // Section 4 et RM-10. Seule une restriction s'écrit en événement : le passage d'À contrôler
+      // à Autorisé est l'acte nominatif et motivé du contrôle conforme lui-même (RM-04, RM-05).
+      if (preview.safetyStatusAfter !== eq.safetyStatus) {
+        eq.safetyStatus = preview.safetyStatusAfter;
+        if (preview.safetyStatusAfter === 'immobilized') {
+          events.push(
+            this.appendEvent(eq, 'immobilized', {
+              ...access,
+              ...(anomaly ? { anomalyId: anomaly.id } : {}),
+              reason: anomaly
+                ? anomaly.description
+                : `RM-10 : l'ensemble suit son composant ${preview.restrictingComponents.map((c) => c.code).join(', ')}`,
+              payload: {},
+            }),
+          );
+        }
+      }
+
+      const inspector = this.person(this.user.id);
+      if (!inspector) throw new Error('Utilisateur inconnu');
+      return {
+        ...preview,
+        inspection: {
+          id: row.id,
+          equipmentId: eq.id,
+          code: eq.internalCode,
+          templateId: template.id,
+          templateVersion: template.version,
+          inspectedOn: row.inspectedOn,
+          recordedAt: this.clock().toISOString(),
+          inspector,
+          physicalCondition: row.physicalCondition,
+          ...(row.notes ? { notes: row.notes } : {}),
+          points,
+        },
+        ...(anomaly && severity
+          ? {
+              anomaly: {
+                id: anomaly.id,
+                description: anomaly.description,
+                severity,
+                immobilizing: true as const,
+              },
+            }
+          : {}),
+        equipment: this.detailOf(eq),
+        events: events.map((e) => this.eventDto(e)),
+      };
+    });
+  }
+
+  /**
+   * GET /inspections/due (OPS-11) : les équipements dont le statut effectif est « à contrôler »
+   * (phase C), les plus anciennes échéances d'abord, puis ceux qui n'en ont pas, par code. Les
+   * rebutés, les immobilisés (file des anomalies) et les composants n'y sont pas.
+   */
+  inspectionsDue(): InspectionsDue {
+    const items = this.browsable(false).flatMap((eq): InspectionDueItem[] => {
+      const status = effectiveStatus(this.stateOf(eq).safety, this.today);
+      if (status.status !== 'to_inspect') return [];
+      // [HYPOTHÈSE H22] Jamais contrôlé conforme : le contrôle de mise en service.
+      const cause =
+        status.cause === 'recorded' && eq.nextInspectionDueOn === undefined
+          ? 'commissioning'
+          : status.cause;
+      return [
+        {
+          equipmentId: eq.id,
+          code: eq.internalCode,
+          typeName: this.typeOf(eq).name,
+          modelName: this.modelOf(eq).name,
+          siteName: this.siteName(eq.siteId),
+          cause,
+          ...(status.dueOn ? { dueOn: status.dueOn } : {}),
+          checklistAvailable: (this.templateRowOf(eq)?.items.length ?? 0) > 0,
+        },
+      ];
+    });
+    items.sort((a, b) => {
+      if (a.dueOn && b.dueOn && a.dueOn !== b.dueOn) return compareDates(a.dueOn, b.dueOn);
+      if (a.dueOn && !b.dueOn) return -1;
+      if (!a.dueOn && b.dueOn) return 1;
+      return a.code < b.code ? -1 : 1;
+    });
+    return { items };
+  }
+
   private writeBorrower(choice: NewBorrower): BorrowerRow {
     // P5 : un adhérent, avec nom, prénom et email facultatif.
     const row: BorrowerRow = {
@@ -1384,7 +1755,8 @@ export class MockStore {
     eq: EquipmentRow,
     eventType: EventType,
     extra: {
-      loanId: string;
+      loanId?: string;
+      inspectionId?: string;
       accessMode?: AccessMode;
       reason?: string;
       anomalyId?: string;
@@ -1402,7 +1774,8 @@ export class MockStore {
       ...(extra.reason ? { reason: extra.reason } : {}),
       ...(extra.accessMode ? { accessMode: extra.accessMode } : {}),
       payload: extra.payload,
-      loanId: extra.loanId,
+      ...(extra.loanId ? { loanId: extra.loanId } : {}),
+      ...(extra.inspectionId ? { inspectionId: extra.inspectionId } : {}),
       ...(extra.anomalyId ? { anomalyId: extra.anomalyId } : {}),
     };
     this.data.events.push(row);
@@ -1472,6 +1845,15 @@ export class MockStore {
   private newId(): string {
     return uuidv7(this.clock().getTime(), Math.random);
   }
+}
+
+/**
+ * [HYPOTHÈSE H25] La description de l'anomalie d'un contrôle non conforme : les points non
+ * conformes, avec leur commentaire, puis les observations.
+ */
+function anomalyDescription(points: readonly InspectionPoint[], notes: string | undefined): string {
+  const list = points.map((p) => (p.comment ? `${p.label} (${p.comment})` : p.label)).join(', ');
+  return `Contrôle non conforme : ${list}.${notes ? ` ${notes}` : ''}`;
 }
 
 /** « 2026-2027 » pour l'exercice 2026. */

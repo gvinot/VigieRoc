@@ -63,3 +63,131 @@ export function effectiveStatus(state: SafetyState, today: IsoDate): EffectiveSt
   }
   return { status: 'authorized' };
 }
+
+// --- P7 · Contrôler un équipement ------------------------------------------------------------
+
+/** Réponse à un point de la grille (P7, étape 2) : conforme, à surveiller ou non conforme. */
+export const INSPECTION_ITEM_RESULTS = ['compliant', 'watch', 'non_compliant'] as const;
+export type InspectionItemResult = (typeof INSPECTION_ITEM_RESULTS)[number];
+
+/** Résultat d'un contrôle (phase C, table inspections). */
+export const INSPECTION_RESULTS = ['compliant', 'non_compliant'] as const;
+export type InspectionResult = (typeof INSPECTION_RESULTS)[number];
+
+/** Nature d'un contrôle (phase C) : périodique, mise en service, après anomalie, après réparation. */
+export const INSPECTION_KINDS = [
+  'periodic',
+  'commissioning',
+  'after_anomaly',
+  'after_repair',
+] as const;
+export type InspectionKind = (typeof INSPECTION_KINDS)[number];
+
+/**
+ * Q40 (validée le 29/11) : un point « à surveiller » laisse le contrôle conforme ; seul un point
+ * non conforme le rend non conforme. Sans réponse, il n'y a pas de résultat : tous les points
+ * sont obligatoires (P7).
+ */
+export function inspectionResult(answers: readonly InspectionItemResult[]): InspectionResult {
+  if (answers.length === 0) throw new Error('P7 : un contrôle répond à chaque point de la liste');
+  return answers.includes('non_compliant') ? 'non_compliant' : 'compliant';
+}
+
+/** Ce qui sépare les réponses de la liste du type, point par point (repérés par leur ordre). */
+export interface ChecklistGaps {
+  /** Points de la liste sans réponse. */
+  readonly missing: number[];
+  /** Réponses à des points qui ne sont pas dans la liste. */
+  readonly unknown: number[];
+  /** Points répondus plus d'une fois. */
+  readonly repeated: number[];
+}
+
+/**
+ * P7, étape 2 : une réponse par point de la liste du type ; tous les points sont obligatoires.
+ * Les réponses sont complètes quand les trois listes sont vides.
+ */
+export function checklistGaps(
+  itemOrders: readonly number[],
+  answeredOrders: readonly number[],
+): ChecklistGaps {
+  const items = new Set(itemOrders);
+  const seen = new Set<number>();
+  const repeated = new Set<number>();
+  for (const order of answeredOrders) {
+    if (seen.has(order)) repeated.add(order);
+    seen.add(order);
+  }
+  return {
+    missing: itemOrders.filter((o) => !seen.has(o)),
+    unknown: [...seen].filter((o) => !items.has(o)),
+    repeated: [...repeated],
+  };
+}
+
+/** Pourquoi un équipement ne peut pas être contrôlé. */
+export type InspectionRefusal =
+  /** H6 : son type n'a pas de modèle de contrôle (raquettes, DVA). */
+  | 'no_template'
+  /** Q22 : le modèle de contrôle de son type n'a encore aucun point ; aucun n'est inventé. */
+  | 'no_checklist'
+  /** H6 et P7 : un composant est contrôlé avec son ensemble. */
+  | 'component'
+  /** [HYPOTHÈSE H20] Immobilisé : la remise en service passe par la décision après l'anomalie (P8). */
+  | 'immobilized'
+  /** RM-06 : le rebut est terminal. */
+  | 'disposed';
+
+export interface InspectionRefusalInput {
+  readonly hasTemplate: boolean;
+  /** Nombre de points du modèle de contrôle du type. */
+  readonly checklistSize: number;
+  readonly isComponent: boolean;
+  readonly recordedStatus: SafetyStatus;
+}
+
+/** L'équipement peut-il être contrôlé (P7) ? Rend la raison du refus, ou rien. */
+export function inspectionRefusal(input: InspectionRefusalInput): InspectionRefusal | undefined {
+  if (input.recordedStatus === 'disposed') return 'disposed';
+  if (input.isComponent) return 'component';
+  if (!input.hasTemplate) return 'no_template';
+  if (input.checklistSize === 0) return 'no_checklist';
+  if (input.recordedStatus === 'immobilized') return 'immobilized';
+  return undefined;
+}
+
+/** Du moins au plus restrictif, pour RM-10. */
+const RESTRICTION_RANK: Readonly<Record<SafetyStatus, number>> = {
+  authorized: 0,
+  to_inspect: 1,
+  immobilized: 2,
+  disposed: 3,
+};
+
+/**
+ * P7, étape 4, et section 4 : conforme, l'équipement passe « autorisé » ; non conforme, il passe
+ * « immobilisé ». Le contrôle part d'Autorisé ou d'À contrôler (inspectionRefusal).
+ *
+ * RM-10 : le statut d'un ensemble est le plus restrictif de ses composants. Un contrôle conforme
+ * de l'ensemble ne lève donc la restriction d'aucun composant (RM-04). [HYPOTHÈSE H21] Un
+ * composant rebuté encore rattaché immobilise l'ensemble sans le rebuter : seul un administrateur
+ * décide un rebut (RM-06).
+ */
+export function safetyStatusAfterInspection(
+  result: InspectionResult,
+  componentStatuses: readonly SafetyStatus[] = [],
+): SafetyStatus {
+  const own: SafetyStatus = result === 'compliant' ? 'authorized' : 'immobilized';
+  return [own, ...componentStatuses]
+    .map((s): SafetyStatus => (s === 'disposed' ? 'immobilized' : s))
+    .reduce((worst, s) => (RESTRICTION_RANK[s] > RESTRICTION_RANK[worst] ? s : worst));
+}
+
+/**
+ * Nature du contrôle saisi en P7. [HYPOTHÈSE H22] Un équipement qui n'a jamais eu de contrôle
+ * conforme, donc pas d'échéance, passe son contrôle de mise en service (RM-26, maquette OPS-11) ;
+ * sinon le contrôle est périodique. Les contrôles après anomalie ou réparation viendront avec P8.
+ */
+export function inspectionKind(nextInspectionDueOn: IsoDate | undefined): InspectionKind {
+  return nextInspectionDueOn === undefined ? 'commissioning' : 'periodic';
+}
