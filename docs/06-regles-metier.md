@@ -89,6 +89,7 @@ Ces choix n'étaient écrits ni en phase B ni en phase C. Guillaume les a valid�
 - **H19. Écrans du retour (P6).** [VALIDÉ le 03/12] Le mode « En rafale » du scanner ouvre le retour, et « Unitaire » ramène au scanner. Un code déjà scanné n'est pas ajouté une deuxième fois. Pour un problème de gravité mineure, « Immobiliser maintenant » est désactivé par défaut. Dans le récapitulatif, un type rendu en plusieurs unités forme une ligne qui se déplie, comme les dégaines de la maquette. La barre du bas reste masquée pendant le scan en rafale, selon « Quitter une saisie », bien que la maquette RetourRafale la montre.
 - **État au retour (phase C, `loan_lines`).** [VALIDÉ le 03/12] L'état physique n'est pas demandé au retour. Par défaut, un équipement revient « sans remarque » ; un état dégradé passe par le signalement d'un problème (OPS-08). Un geste suffit, comme le veut P6.
 - **Trace de l'import.** [PROPOSITION] L'historique de chaque fiche créée par l'import commence par cette création, avec le fichier, la ligne d'origine, la date et l'auteur.
+- **Listes de contrôle (Q22).** [PROPOSITION du 03/12] Une liste par type (baudrier, casque, corde à simple, dégaine et ses composants), tirée des recommandations EPI de la FFME de 2009, dans [listes-controle.md](listes-controle.md). À valider avant d'entrer dans le jeu fictif.
 
 ## Libellés de l'interface
 
