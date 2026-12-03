@@ -7,4 +7,4 @@ export {
 } from './store';
 export type { OutboxMessage } from './store';
 export { createHandlers } from './handlers';
-export { localToday } from './today';
+export { localToday } from '../today';

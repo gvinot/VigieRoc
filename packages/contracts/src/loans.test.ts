@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BorrowerSearchQuerySchema,
   EmailPreviewSchema,
   IdempotencyKeySchema,
   LoanWarningSchema,
@@ -129,6 +130,22 @@ describe('Lecture après un scan : nature du prêt envisagé', () => {
   });
 });
 
+describe('Recherche d’emprunteurs : GET /v1/borrowers', () => {
+  it.each([
+    [{}, { limit: 20 }],
+    [{ q: '  ber ' }, { q: 'ber', limit: 20 }],
+    [
+      { q: 'ber', limit: '5' },
+      { q: 'ber', limit: 5 },
+    ],
+  ])('%o', (query, parsed) => {
+    expect(BorrowerSearchQuerySchema.parse(query)).toEqual(parsed);
+  });
+  it('refuse une limite trop grande', () => {
+    expect(BorrowerSearchQuerySchema.safeParse({ limit: '500' }).success).toBe(false);
+  });
+});
+
 describe('Clé d’idempotence et routes d’écriture', () => {
   it.each([
     [ID_A, true],
@@ -140,6 +157,7 @@ describe('Clé d’idempotence et routes d’écriture', () => {
 
   it('routes', () => {
     expect(ROUTES.loans).toBe('/v1/loans');
+    expect(ROUTES.borrowers).toBe('/v1/borrowers');
     expect(route(ROUTES.borrowerParticipations, { id: BORROWER })).toBe(
       `/v1/borrowers/${BORROWER}/participations`,
     );

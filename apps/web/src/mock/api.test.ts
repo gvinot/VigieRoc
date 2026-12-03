@@ -19,7 +19,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { createHandlers } from './handlers';
 import { MockStore } from './store';
-import { localToday } from './today';
+import { localToday } from '../today';
 
 const today = isoDate('2026-12-02');
 const store = new MockStore(today);

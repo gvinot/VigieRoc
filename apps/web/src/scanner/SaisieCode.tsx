@@ -6,10 +6,13 @@ import { Feuille } from '../ui/Feuille';
  * La saisie est tolérante : « bau 142 » ouvre BAU-00142 (D-24, normalisé par l'API).
  */
 export function SaisieCode({
+  submitLabel,
   onSubmit,
   onClose,
 }: {
-  /** Rend le message d'erreur à afficher, ou rien si la fiche s'ouvre. */
+  /** « Ouvrir la fiche », « Ajouter au prêt ». */
+  submitLabel: string;
+  /** Rend le message d'erreur à afficher, ou rien si le code est accepté. */
   onSubmit: (code: string) => Promise<string | undefined>;
   onClose: () => void;
 }) {
@@ -63,7 +66,7 @@ export function SaisieCode({
           className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
           disabled={pending}
         >
-          Ouvrir la fiche
+          {submitLabel}
         </button>
         <button type="button" className="ep-bouton ep-bouton--pleine corps-fort" onClick={onClose}>
           Annuler

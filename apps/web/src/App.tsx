@@ -1,7 +1,13 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AVenir } from './AVenir';
 import { FicheRapideScreen } from './fiche/FicheRapideScreen';
+import { PretScreen } from './pret/PretScreen';
 import { ScannerScreen } from './scanner/ScannerScreen';
+
+/** Un prêt repart de zéro à chaque navigation, « Nouvel emprunt » compris. */
+function Pret() {
+  return <PretScreen key={useLocation().key} />;
+}
 
 /** Les écrans du prototype. Ceux qui ne sont pas encore construits tombent sur « À venir ». */
 export function App() {
@@ -10,6 +16,8 @@ export function App() {
       <Route path="/" element={<Navigate to="/scanner" replace />} />
       <Route path="/scanner" element={<ScannerScreen />} />
       <Route path="/fiche/:code" element={<FicheRapideScreen />} />
+      <Route path="/equipement/:code/pret" element={<Pret />} />
+      <Route path="/pret" element={<Pret />} />
       <Route path="*" element={<AVenir />} />
     </Routes>
   );

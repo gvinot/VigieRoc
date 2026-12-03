@@ -22,8 +22,8 @@ export function AVenir() {
         <div className="ep-message ep-message--neutre" role="status">
           <p className="ep-message__titre corps-fort sans-marge">Pas encore dans le prototype</p>
           <p className="corps sans-marge">
-            Cet écran sera construit avec son parcours. Le scanner et la fiche rapide sont déjà
-            utilisables.
+            Cet écran sera construit avec son parcours. Le scanner, la fiche rapide et le prêt pour
+            une sortie perso sont déjà utilisables.
           </p>
         </div>
       </main>

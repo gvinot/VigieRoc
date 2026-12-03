@@ -5,6 +5,8 @@
  */
 import {
   AlertsResponseSchema,
+  BorrowerSearchQuerySchema,
+  BorrowerSearchResultSchema,
   DashboardQuerySchema,
   DashboardSummarySchema,
   DemoProfileChoiceSchema,
@@ -213,6 +215,16 @@ export function createHandlers(store: MockStore) {
         return created(LoanCreatedSchema, store.recordPersonalLoan(input, key));
       });
     }),
+
+    // OPS-03, étape 2 : recherche d'emprunteurs, avec leur participation de l'exercice.
+    http.get(anyOrigin(ROUTES.borrowers), ({ request }) =>
+      guarded(store, 'borrower.read', () =>
+        ok(
+          BorrowerSearchResultSchema,
+          store.searchBorrowers(parsed(BorrowerSearchQuerySchema, query(request))),
+        ),
+      ),
+    ),
 
     // RM-18 : participation de l'exercice (OPS-13, P5).
     http.post(anyOrigin(ROUTES.borrowerParticipations), async ({ params, request }) => {

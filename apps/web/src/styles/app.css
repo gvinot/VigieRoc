@@ -107,6 +107,74 @@ body,
   gap: var(--espace-3);
 }
 
+/* Une saisie (OPS-03) : les boutons restent en bas, à portée du pouce, sans barre de navigation. */
+.ecran__pied {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+  padding: var(--espace-3) var(--espace-5) calc(var(--espace-5) + env(safe-area-inset-bottom, 0px));
+}
+.pied__note {
+  text-align: center;
+}
+.liste-lignes,
+.liste-choix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.choix__ok {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-1);
+  color: var(--autorise-texte);
+}
+.choix__ok .ep-icone {
+  width: 16px;
+  height: 16px;
+}
+
+/* Emprunt enregistré : la réussite, puis le récapitulatif et l'aperçu de l'email. */
+.pret-fait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espace-2);
+  padding-top: var(--espace-4);
+  text-align: center;
+}
+.pret-fait__icone {
+  width: 64px;
+  height: 64px;
+  color: var(--autorise-texte);
+}
+.trace-ligne {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+}
+.trace-ligne .ep-icone {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.apercu-email {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+}
+.apercu-email__texte {
+  padding: var(--espace-4);
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon-md);
+  background: var(--surface);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 /* Une action en texte dans un message : « Continuer sur Aplemont » */
 .lien-action {
   display: inline-flex;
@@ -220,4 +288,9 @@ body,
   background: color-mix(in srgb, var(--verdict-stop) 70%, transparent);
   color: var(--on-brun);
   text-align: center;
+}
+
+/* Un identifiant ne se coupe jamais (design system, Rédaction). */
+.insecable {
+  white-space: nowrap;
 }

@@ -2,14 +2,18 @@
  * Lectures de l'API utilisées par les écrans, avec leur cache TanStack Query (phase D).
  */
 import {
+  BorrowerSearchResultSchema,
+  LoanCreatedSchema,
   NeighborsResponseSchema,
   ROUTES,
   ScanResponseSchema,
   SiteListSchema,
   route,
+  type PersonalLoanCreate,
 } from '@app/contracts';
-import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query';
-import { ApiError, getJson } from './client';
+import type { LoanKind } from '@app/domain';
+import { QueryClient, keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
+import { ApiError, getJson, postJson } from './client';
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -34,6 +38,29 @@ export const scanQuery = (code: string) =>
     queryKey: ['scan', code],
     queryFn: () => getJson(ScanResponseSchema, route(ROUTES.scan, { code })),
   });
+
+/**
+ * Un équipement scanné pour un prêt (OPS-03) : le verdict et les actions sont ceux
+ * d'evaluateVerdict pour cette nature de prêt. Toujours relu : l'état d'un équipement change.
+ */
+export const loanScanQuery = (code: string, loanKind: LoanKind) =>
+  queryOptions({
+    queryKey: ['scan', code, loanKind],
+    queryFn: () => getJson(ScanResponseSchema, route(ROUTES.scan, { code }), { loanKind }),
+    staleTime: 0,
+  });
+
+/** OPS-03, étape 2 : les adhérents qui correspondent, avec leur participation de l'exercice. */
+export const useBorrowerSearch = (q: string) =>
+  useQuery({
+    queryKey: ['borrowers', q],
+    queryFn: () => getJson(BorrowerSearchResultSchema, ROUTES.borrowers, { q }),
+    placeholderData: keepPreviousData,
+  });
+
+/** POST /loans, emprunt perso (P5). */
+export const createPersonalLoan = (body: PersonalLoanCreate, idempotencyKey: string) =>
+  postJson(LoanCreatedSchema, ROUTES.loans, body, idempotencyKey);
 
 export const useScan = (code: string | undefined) =>
   useQuery({ ...scanQuery(code ?? ''), enabled: code !== undefined });

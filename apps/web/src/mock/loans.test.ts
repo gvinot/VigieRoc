@@ -5,6 +5,7 @@
  * Tests par tables de cas.
  */
 import {
+  BorrowerSearchResultSchema,
   EquipmentDetailSchema,
   ScanResponseSchema,
   EventPageSchema,
@@ -461,6 +462,59 @@ describe('Lecture après un scan : verdict pour la nature du prêt envisagé', (
     const response = await fetch(`${BASE}${route(ROUTES.scan, { code: S10() })}?loanKind=perso`);
     expect(response.status).toBe(400);
     expect(ProblemSchema.parse(await response.json()).code).toBe('request.invalid');
+  });
+});
+
+// --- Recherche d'emprunteurs ----------------------------------------------------------------
+
+describe('Recherche d’emprunteurs : GET /v1/borrowers (OPS-03, étape 2)', () => {
+  const search = async (q: string) => {
+    const response = await fetch(`${BASE}${ROUTES.borrowers}?q=${encodeURIComponent(q)}`);
+    return { status: response.status, json: (await response.json()) as unknown };
+  };
+
+  it.each([
+    // recherche, noms trouvés (participation de l'exercice ou non)
+    ['ber', ['Léa Bernard ✓', 'Hugo Lambert ✓']],
+    ['BERNARD', ['Léa Bernard ✓']],
+    ['ines', ['Inès Robin ✗']],
+    ['robin', ['Inès Robin ✗']],
+    // Triés par nom, puis par prénom.
+    ['mar', ['Marie Fontaine ✓', 'Antoine Marchand ✓', 'Margaux Noël ✓']],
+    ['masson', ['Kevin Masson ✗']],
+    ['personne', []],
+  ])('« %s »', async (q, expected) => {
+    const { status, json } = await search(q);
+    expect(status).toBe(200);
+    const result = BorrowerSearchResultSchema.parse(json);
+    expect(result).toMatchObject({ fiscalYear: 2026, participationAmountCents: 3000 });
+    expect(
+      result.items.map(
+        (b) => `${b.firstName} ${b.lastName} ${b.participationRecorded ? '✓' : '✗'}`,
+      ),
+    ).toEqual(expected);
+  });
+
+  it('un lecteur ne voit pas l’annuaire (phase B, section 7)', async () => {
+    asUser('J. Durand');
+    const { status, json } = await search('ber');
+    expect(status).toBe(403);
+    expect(ProblemSchema.parse(json).code).toBe('auth.forbidden');
+  });
+
+  it('une participation enregistrée apparaît aussitôt', async () => {
+    await post(route(ROUTES.borrowerParticipations, { id: borrowerId('Inès Robin') }), {
+      paidOn: today,
+    });
+    const result = BorrowerSearchResultSchema.parse((await search('ines')).json);
+    expect(result.items[0]?.participationRecorded).toBe(true);
+  });
+
+  it('un adhérent créé avec un email garde la date de l’information (phase D, RGPD)', async () => {
+    await post(ROUTES.loans, loanBody({ who: NEW_BORROWER, codes: [V2()] }));
+    const created = store.dataset.borrowers.find((b) => b.lastName === 'Garnier');
+    expect(created).toMatchObject({ email: NEW_BORROWER.email, emailInformedOn: today });
+    expect(BorrowerSearchResultSchema.parse((await search('garnier')).json).items).toHaveLength(1);
   });
 });
 

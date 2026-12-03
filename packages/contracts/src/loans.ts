@@ -44,6 +44,34 @@ export const ParticipationSchema = z.object({
 });
 export type ParticipationDto = z.infer<typeof ParticipationSchema>;
 
+// --- Emprunteurs (OPS-03, étape 2 ; OPS-13) -------------------------------------------------
+
+/** GET /borrowers : recherche par nom ou prénom, sans tenir compte des accents ni de la casse. */
+export const BorrowerSearchQuerySchema = z.object({
+  q: z.string().trim().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type BorrowerSearchQuery = z.infer<typeof BorrowerSearchQuerySchema>;
+
+export const BorrowerSummarySchema = z.object({
+  id: IdSchema,
+  firstName: z.string(),
+  lastName: z.string(),
+  kind: z.enum(['member', 'instructor']),
+  /** RM-18 : une participation est-elle enregistrée pour l'exercice en cours ? */
+  participationRecorded: z.boolean(),
+});
+export type BorrowerSummary = z.infer<typeof BorrowerSummarySchema>;
+
+export const BorrowerSearchResultSchema = z.object({
+  /** L'exercice en cours, désigné par son année de début (RM-18). */
+  fiscalYear: z.number().int(),
+  /** Le montant de la participation fixé par le club (RM-18, paramétrable). */
+  participationAmountCents: CentsSchema,
+  items: z.array(BorrowerSummarySchema),
+});
+export type BorrowerSearchResult = z.infer<typeof BorrowerSearchResultSchema>;
+
 // --- Emprunt perso ---------------------------------------------------------------------------
 
 /** P5, étape 2 : un adhérent créé sur place (nom, prénom, email facultatif). */

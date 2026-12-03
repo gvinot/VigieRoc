@@ -6,7 +6,13 @@
 import { isoDate, type VerdictTitle } from '@app/domain';
 import { describe, expect, it } from 'vitest';
 import { MockStore } from '../mock/store';
-import { VERDICT_FAMILIES, verdictInstruction, verdictTrace, type TraceLine } from './verdictText';
+import {
+  VERDICT_FAMILIES,
+  loanRefusalReason,
+  verdictInstruction,
+  verdictTrace,
+  type TraceLine,
+} from './verdictText';
 
 const store = new MockStore(isoDate('2026-12-02'));
 const fiche = (code: string) => store.scan(code).equipment;
@@ -155,5 +161,17 @@ describe('Consigne et trace du verdict (composant Verdict)', () => {
         if (line.kind === 'person') expect(line.who).not.toBe('Automatique');
       }
     }
+  });
+});
+
+describe('Raison d’un refus au prêt perso (OPS-03, étape 1)', () => {
+  it.each([
+    ['BAU-00230', 'réservé aux sorties officielles (S10, H4)', 'réservé aux sorties officielles'],
+    ['RAQ-00213', 'déjà emprunté (S6)', 'emprunté par Hugo Lambert, retour prévu le 26/11/2026'],
+    ['BAU-00011', 'contrôle échu (S1)', 'à contrôler'],
+    ['CAS-00024', 'immobilisé (S12)', 'immobilisé'],
+    ['BAU-00001', 'Fin de vie proche reste prêtable (V2)', undefined],
+  ])('%s, %s', (code, _, reason) => {
+    expect(loanRefusalReason(store.scan(code, 'personal').equipment)).toBe(reason);
   });
 });
