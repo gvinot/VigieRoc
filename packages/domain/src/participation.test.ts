@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isoDate as d } from './dates';
-import { fiscalYearOf, requiredFiscalYear } from './participation';
+import { fiscalYearOf, participationFiscalYear } from './participation';
 import type { LoanKind } from './statuses';
 
 describe('Exercice (glossaire : du 1er octobre au 30 septembre)', () => {
@@ -24,14 +24,14 @@ describe('Exercice (glossaire : du 1er octobre au 30 septembre)', () => {
   });
 });
 
-describe('RM-18 : participation exigée pour un emprunt perso', () => {
+describe('RM-18 (modifiée le 03/12) : participation vérifiée pour un emprunt perso', () => {
   it.each([
-    // nature, date du jour, exercice exigé
+    // nature, date du jour, exercice vérifié
     ['personal', '2026-12-02', 2026],
     ['personal', '2026-09-30', 2025],
     ['personal', '2026-10-01', 2026],
     ['official_outing', '2026-12-02', undefined],
   ] as const)('emprunt %s le %s : exercice %s', (kind: LoanKind, today, year) => {
-    expect(requiredFiscalYear(kind, d(today), 10)).toBe(year);
+    expect(participationFiscalYear(kind, d(today), 10)).toBe(year);
   });
 });

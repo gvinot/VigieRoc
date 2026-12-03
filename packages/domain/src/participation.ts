@@ -1,6 +1,6 @@
 /**
- * RM-18 : un emprunt perso exige une participation enregistrée pour l'exercice ; montant et
- * exercice paramétrables.
+ * RM-18, modifiée le 03/12 : un emprunt perso sans participation enregistrée pour l'exercice
+ * reste possible, avec une alerte au prêt et au retour ; montant et exercice paramétrables.
  *
  * Exercice (glossaire) : du 1er octobre au 30 septembre. Le mois de début est un paramètre du
  * club (club_settings). Un exercice se désigne par son année de début : 2026 pour 2026-2027.
@@ -19,10 +19,11 @@ export function fiscalYearOf(date: IsoDate, startMonth: number): number {
 }
 
 /**
- * L'exercice pour lequel ce prêt exige une participation, ou undefined s'il n'en exige pas.
- * Seul l'emprunt perso en exige une (RM-18) : celle de l'exercice en cours le jour du prêt.
+ * L'exercice dont la participation est vérifiée pour ce prêt, ou undefined si le prêt n'en
+ * demande pas. Seul l'emprunt perso en demande une (RM-18) : celle de l'exercice en cours le jour
+ * du prêt. Son absence donne une alerte, jamais un blocage.
  */
-export function requiredFiscalYear(
+export function participationFiscalYear(
   kind: LoanKind,
   today: IsoDate,
   startMonth: number,

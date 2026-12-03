@@ -1,6 +1,6 @@
 /**
  * Écritures du parcours P5, prêter pour une sortie perso (OPS-03, OPS-13) : l'emprunt et la
- * participation. Règles : RM-03, RM-17, RM-18, RM-20, RM-24 ; H4, H7.
+ * participation. Règles : RM-03, RM-17, RM-18 (modifiée le 03/12), RM-20, RM-24 ; H4, H7.
  *
  * Chaque écriture porte une clé d'idempotence (en-tête IDEMPOTENCY_KEY_HEADER). Le verdict de
  * chaque équipement est celui d'evaluateVerdict pour un prêt perso, sans autre calcul.
@@ -15,6 +15,7 @@ import {
   PersonRefSchema,
   ProblemSchema,
 } from './common';
+import { EmailPreviewSchema } from './emails';
 import { EventSchema } from './events';
 import { VerdictSchema } from './verdict';
 
@@ -68,6 +69,7 @@ export const LoanLineCreateSchema = z.object({
 /**
  * POST /loans pour une sortie perso. L'emprunteur est choisi ou créé sur place ; sa participation
  * peut être enregistrée sur place, dans la même opération, s'il vient de payer (P5, étape 3).
+ * Sans participation, le prêt est enregistré avec un avertissement (RM-18 modifiée le 03/12).
  * Tout est enregistré ensemble, ou rien.
  */
 export const PersonalLoanCreateSchema = z.object({
@@ -98,12 +100,22 @@ export const LoanSchema = z.object({
 });
 export type LoanDto = z.infer<typeof LoanSchema>;
 
+/** Un avertissement : le prêt est enregistré, l'écran le signale. */
+export const LoanWarningSchema = z.discriminatedUnion('code', [
+  /** RM-18 modifiée le 03/12 : pas de participation enregistrée pour cet exercice. */
+  z.object({ code: z.literal('participation_missing'), fiscalYear: z.number().int() }),
+]);
+export type LoanWarning = z.infer<typeof LoanWarningSchema>;
+
 /** POST /loans → 201 : l'emprunt, la participation saisie sur place, les événements écrits. */
 export const LoanCreatedSchema = z.object({
   loan: LoanSchema,
   participation: ParticipationSchema.optional(),
+  warnings: z.array(LoanWarningSchema),
   /** Le journal de chaque équipement : emprunt, et mise en service à la première utilisation. */
   events: z.array(EventSchema).min(1),
+  /** L'email rangé dans la boîte d'envoi, avec le matériel emprunté ; null sans adresse connue. */
+  email: EmailPreviewSchema.nullable(),
 });
 export type LoanCreated = z.infer<typeof LoanCreatedSchema>;
 

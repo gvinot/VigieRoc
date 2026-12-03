@@ -25,6 +25,7 @@ import {
   ParticipationSchema,
   PersonalLoanCreateSchema,
   ROUTES,
+  ScanQuerySchema,
   ScanResponseSchema,
   SiteListSchema,
   type Problem,
@@ -142,10 +143,11 @@ function parsed<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
 
 export function createHandlers(store: MockStore) {
   return [
-    http.get(anyOrigin(ROUTES.scan), ({ params }) =>
-      guarded(store, 'equipment.read', () =>
-        ok(ScanResponseSchema, store.scan(param(params['code']))),
-      ),
+    http.get(anyOrigin(ROUTES.scan), ({ params, request }) =>
+      guarded(store, 'equipment.read', () => {
+        const { loanKind } = parsed(ScanQuerySchema, query(request));
+        return ok(ScanResponseSchema, store.scan(param(params['code']), loanKind));
+      }),
     ),
 
     http.get(anyOrigin(ROUTES.equipmentList), ({ request }) =>
