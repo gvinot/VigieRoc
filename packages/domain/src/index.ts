@@ -7,3 +7,4 @@ export * from './identifiers';
 export * from './access';
 export * from './alerts';
 export * from './participation';
+export * from './loan';

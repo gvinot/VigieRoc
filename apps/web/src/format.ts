@@ -13,6 +13,28 @@ export function formatDateTime(isoDateTime: string): string {
   return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${String(d.getFullYear())}`;
 }
 
+/** Un instant ISO 8601, en heure du téléphone : « 14:35 ». */
+export function formatTime(isoDateTime: string): string {
+  const d = new Date(isoDateTime);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** Un montant en centimes, en euros : « 30,00 € ». */
+export function formatCents(cents: number): string {
+  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(cents / 100);
+}
+
+/** L'exercice désigné par son année de début : « 2026-2027 » (RM-18). */
+export function formatFiscalYear(year: number): string {
+  return `${String(year)}-${String(year + 1)}`;
+}
+
+/** « 1 équipement », « 2 équipements ». */
+export function countEquipment(n: number): string {
+  return `${String(n)} équipement${n > 1 ? 's' : ''}`;
+}
+
 /** « aujourd'hui », « dans 1 jour », « dans 12 jours ». */
 export function formatDaysLeft(days: number): string {
   if (days <= 0) return "aujourd'hui";

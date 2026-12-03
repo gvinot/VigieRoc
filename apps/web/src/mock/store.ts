@@ -9,6 +9,8 @@
 import type {
   ActionCode,
   AlertsResponse,
+  BorrowerSearchQuery,
+  BorrowerSearchResult,
   EmailPreview,
   DashboardSummary,
   EquipmentDetail,
@@ -894,6 +896,40 @@ export class MockStore {
     };
   }
 
+  /**
+   * GET /borrowers (OPS-03, étape 2) : par nom ou prénom, sans accents ni casse, triés par nom.
+   * Chacun avec sa participation de l'exercice en cours (RM-18) : l'écran ne la calcule pas.
+   */
+  searchBorrowers(query: BorrowerSearchQuery): BorrowerSearchResult {
+    const fold = (text: string) =>
+      text
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .toLowerCase();
+    const q = query.q ? fold(query.q) : '';
+    const year = this.currentFiscalYear;
+    const items = this.data.borrowers
+      .filter((b) => q === '' || fold(`${b.firstName} ${b.lastName}`).includes(q))
+      .sort(
+        (a, b) =>
+          a.lastName.localeCompare(b.lastName, 'fr') ||
+          a.firstName.localeCompare(b.firstName, 'fr'),
+      )
+      .slice(0, query.limit)
+      .map((b) => ({
+        id: b.id,
+        firstName: b.firstName,
+        lastName: b.lastName,
+        kind: b.kind,
+        participationRecorded: this.hasParticipation(b.id, year),
+      }));
+    return {
+      fiscalYear: year,
+      participationAmountCents: this.data.settings.participationAmountCents,
+      items,
+    };
+  }
+
   /** POST /borrowers/{id}/participations (RM-18, OPS-13). */
   recordParticipation(
     borrowerId: string,
@@ -1023,7 +1059,9 @@ export class MockStore {
       firstName: choice.firstName,
       lastName: choice.lastName,
       kind: 'member',
-      ...(choice.email ? { email: choice.email } : {}),
+      // Phase D (RGPD) : l'écran rappelle à quoi sert l'adresse au moment où on la saisit ; la
+      // date de cette information est enregistrée.
+      ...(choice.email ? { email: choice.email, emailInformedOn: this.today } : {}),
     };
     this.data.borrowers.push(row);
     return row;

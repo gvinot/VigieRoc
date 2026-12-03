@@ -15,6 +15,8 @@ export const ROUTES = {
   scan: `${API_PREFIX}/scan/:code`,
   /** P5 : POST, emprunt perso. */
   loans: `${API_PREFIX}/loans`,
+  /** P5, OPS-13 : GET, recherche d'emprunteurs, avec leur participation de l'exercice. */
+  borrowers: `${API_PREFIX}/borrowers`,
   /** P5, OPS-13 : POST, participation de l'exercice (RM-18). */
   borrowerParticipations: `${API_PREFIX}/borrowers/:id/participations`,
   sites: `${API_PREFIX}/sites`,

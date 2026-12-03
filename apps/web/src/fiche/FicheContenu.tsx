@@ -1,5 +1,5 @@
 import type { ActionCode, ScanResponse } from '@app/contracts';
-import type { SafetyStatus } from '@app/domain';
+import type { AccessMode, SafetyStatus } from '@app/domain';
 import {
   ArchiveX,
   Check,
@@ -101,7 +101,11 @@ export function FicheContenu({
           <button
             type="button"
             className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
-            onClick={() => void navigate(`${base}/${primary.path}`)}
+            onClick={() => {
+              // R22 : le mode d'accès à la fiche suit l'opération qu'elle ouvre.
+              const state: { access: AccessMode } = { access: afterScan ? 'scan' : 'swipe' };
+              void navigate(`${base}/${primary.path}`, { state });
+            }}
           >
             {primary.Icon && <primary.Icon className="ep-icone" />}
             {primary.label}

@@ -70,6 +70,19 @@ export function verdictInstruction(eq: EquipmentDetail): string {
   }
 }
 
+/**
+ * Pourquoi un équipement est refusé dans un prêt (OPS-03, étape 1), lu dans le verdict que l'API
+ * a calculé pour ce prêt : le titre s'il n'est pas utilisable, sinon les conditions de prêt qui
+ * manquent. Rien si le verdict est Prêtable.
+ */
+export function loanRefusalReason(eq: EquipmentDetail): string | undefined {
+  const v = eq.verdict;
+  if (v.loanable) return undefined;
+  if (!v.usable) return VERDICT_LABELS[v.title].toLowerCase();
+  const reasons = v.loanBlockers.map((b) => loanBlockerText(b, eq));
+  return reasons.length > 0 ? reasons.join(', ') : 'pas prêtable';
+}
+
 /** La condition de prêt qui manque, nommée dans la consigne d'un équipement Utilisable. */
 function loanBlockerText(blocker: LoanBlocker, eq: EquipmentDetail): string {
   switch (blocker.kind) {

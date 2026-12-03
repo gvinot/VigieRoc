@@ -22,6 +22,7 @@ Les règles viennent de la [phase B](https://claude.ai/artifact/JszQZQmrCkyfycnF
 | RM-30 : prochaine échéance de contrôle                 | `nextInspectionDue`                                             | `inspection.ts`             |
 | RM-32 : date imprécise ramenée au plus tôt             | `earliestPossibleDate`, `earliestAssumed`                       | `dates.ts`, `lifespan.ts`   |
 | RM-33 : Fin de vie proche                              | `evaluateVerdict` → `endOfLifeNear`                             | `verdict.ts`                |
+| Q34 : date limite avant le retour prévu (29/11)        | `endOfLifeBeforeReturn`                                         | `loan.ts`                   |
 | Statut effectif (phase C)                              | `effectiveStatus`                                               | `inspection.ts`             |
 | Ordre des raisons (validé le 27/11)                    | `VERDICT_TITLES`                                                | `verdict.ts`                |
 | Maintenance et introuvable restent Utilisable (27/11)  | `loanBlockers` seulement                                        | `verdict.ts`                |
@@ -39,7 +40,7 @@ Les neuf cas du composant Verdict du design system sont repris tels quels dans `
 
 ## Règles des étapes suivantes
 
-- Emprunt perso (P5) : enregistré par l'API simulée, sans écran. Le verdict de chaque équipement est celui d'`evaluateVerdict` pour un prêt perso (RM-03, RM-17, H4). La lecture après un scan accepte la nature du prêt et renvoie ce même verdict. L'API n'ajoute que RM-18 (modifiée le 03/12 : sans participation, un avertissement et non plus un refus), RM-20 (date de retour facultative), RM-24 (`loan.write`) et l'email du matériel emprunté (phase B, section 8).
+- Emprunt perso (P5) : écrans OPS-03 (`apps/web/src/pret`), branchés sur l'API simulée. L'écran affiche le verdict reçu pour un prêt perso et n'en calcule aucun ; l'avertissement de Q34 vient de `endOfLifeBeforeReturn`. Le verdict de chaque équipement est celui d'`evaluateVerdict` pour un prêt perso (RM-03, RM-17, H4). La lecture après un scan accepte la nature du prêt et renvoie ce même verdict. L'API n'ajoute que RM-18 (modifiée le 03/12 : sans participation, un avertissement et non plus un refus), RM-20 (date de retour facultative), RM-24 (`loan.write`) et l'email du matériel emprunté (phase B, section 8).
 - Emprunts de sortie et réservations : RM-16, RM-19, RM-21, RM-27, avertissement de Q34.
 - Contrôles et anomalies : RM-05, RM-06, RM-15, RM-26, Q39 à Q41.
 - Indicateurs du tableau de bord : calculés pour l'instant par l'API simulée (`apps/web/src/mock/store.ts`).
@@ -73,6 +74,7 @@ Ces choix n'étaient écrits ni en phase B ni en phase C. Guillaume les a valid�
 - **H8. Une ligne du registre, un équipement (INV-06).** [HYPOTHÈSE] Les maquettes de l'import supposent une ligne par unité, avec ses dates et son n° de série. Le cadrage parle d'environ 1 500 unités pour une cinquantaine de désignations, sans dire comment le fichier est tenu.
 - **Q46. Forme du registre Excel du club.** [QUESTION] Une ligne par unité, ou une ligne par désignation avec une quantité ? Quelles colonnes ? Un extrait anonymisé du fichier suffirait pour régler l'import. Posée au club le 03/12, réponse attendue le 04/12.
 - **Lignes bloquées à l'import (INV-06).** [VALIDÉ le 03/12, à revoir avec la réponse à Q46] Une ligne n'est pas importée si sa désignation n'a pas de type, si son n° de série est en double pour un même fabricant (RM-11, dans le fichier ou avec une fiche existante), ou si une date est illisible ou dans le futur. Toute autre donnée manquante est importée vide, selon les valeurs inconnues de la phase C : la fiche passe « à compléter » quand la règle le prévoit (RM-08). Le statut suit RM-26, une année seule RM-32, l'identifiant D-24.
+- **Mention d'information sur l'email d'un adhérent (OPS-03).** [PROPOSITION] La phase B (section 8) prévoit une mention au moment de la saisie, et la phase D demande que l'écran rappelle à quoi sert l'adresse et que la date de cette information soit enregistrée. Texte affiché sous le champ « Email (facultatif) » quand un adhérent est créé sur place : « Dites-le à l'adhérent : son adresse sert seulement à lui envoyer la liste du matériel emprunté et les rappels de retour. Le club ne s'en sert pas pour autre chose et ne la transmet à personne ; il l'efface sur simple demande. » L'API enregistre la date de l'information (`emailInformedOn`) avec l'adhérent. La durée de conservation n'y figure pas tant que Q28 n'est pas tranchée. À faire relire par le club, responsable du traitement.
 - **Trace de l'import.** [PROPOSITION] L'historique de chaque fiche créée par l'import commence par cette création, avec le fichier, la ligne d'origine, la date et l'auteur.
 
 ## Libellés de l'interface

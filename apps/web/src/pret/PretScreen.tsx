@@ -1,0 +1,264 @@
+import {
+  LoanRefusedProblemSchema,
+  type LoanCreated,
+  type PersonalLoanCreate,
+} from '@app/contracts';
+import { isIsoDate, type AccessMode } from '@app/domain';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router';
+import { ApiError, newIdempotencyKey } from '../api/client';
+import { createPersonalLoan, loanScanQuery } from '../api/queries';
+import { scanFailureText } from '../scanner/ScannerScreen';
+import { VueScan } from '../scanner/VueScan';
+import { localToday } from '../today';
+import { EnTete } from '../ui/EnTete';
+import {
+  EMPTY_BORROWER,
+  chosenBorrower,
+  type BorrowerDraft,
+  type FiscalInfo,
+  type LoadedLine,
+  type LoanLine,
+} from './brouillon';
+import { EtapeEmprunteur } from './EtapeEmprunteur';
+import { EtapeMateriel } from './EtapeMateriel';
+import { EtapeValidation } from './EtapeValidation';
+import { PretEnregistre } from './PretEnregistre';
+import { QuitterPret } from './QuitterPret';
+
+type Step = 'materiel' | 'emprunteur' | 'validation' | 'enregistre';
+
+/** Ce que porte la navigation vers le prêt : le mode d'accès à la fiche, ou un scan à ouvrir. */
+export interface PretState {
+  readonly access?: AccessMode;
+  readonly scan?: boolean;
+}
+
+function readState(state: unknown): PretState {
+  if (typeof state !== 'object' || state === null) return {};
+  const s: { access?: unknown; scan?: unknown } = state;
+  return {
+    ...(s.access === 'scan' || s.access === 'swipe' ? { access: s.access } : {}),
+    ...(s.scan === true ? { scan: true } : {}),
+  };
+}
+
+export const pretHref = (code: string) => `/equipement/${code}/pret`;
+
+/**
+ * OPS-03 · Prêter pour une sortie perso (P5), en trois étapes : le matériel, l'emprunteur, la
+ * validation. Tout est envoyé à la fin, en une opération (POST /loans) avec sa clé
+ * d'idempotence. La barre du bas reste masquée pendant la saisie.
+ */
+export function PretScreen() {
+  const { code } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const initial = readState(location.state);
+
+  const [step, setStep] = useState<Step>('materiel');
+  const [lines, setLines] = useState<LoanLine[]>(() =>
+    // R22 : sans trace d'un scan, la fiche était « Non scannée ».
+    code ? [{ code, access: initial.access === 'scan' ? 'scan' : 'swipe' }] : [],
+  );
+  const [scanning, setScanning] = useState(initial.scan === true);
+  const [quitOpen, setQuitOpen] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const [borrowerDraft, setBorrowerDraft] = useState<BorrowerDraft>(EMPTY_BORROWER);
+  const [fiscal, setFiscal] = useState<FiscalInfo>();
+  const [dueOn, setDueOn] = useState('');
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const [result, setResult] = useState<{ created: LoanCreated; borrowerName: string }>();
+  /** La même opération renvoyée garde sa clé ; une autre en tire une nouvelle. */
+  const attempt = useRef<{ body: string; key: string } | undefined>(undefined);
+
+  // Le verdict de chaque équipement, calculé par l'API pour un prêt perso.
+  const scans = useQueries({
+    queries: lines.map((l) => loanScanQuery(l.code, 'personal')),
+  });
+  const loaded: LoadedLine[] = lines.map((line, i) => {
+    const q = scans[i];
+    return {
+      ...line,
+      ...(q?.data ? { data: q.data } : {}),
+      ...(q?.error ? { error: scanFailureText(q.error, true) } : {}),
+    };
+  });
+  const accepted = loaded.filter((l) => l.data?.equipment.verdict.loanable === true);
+  const borrower = chosenBorrower(borrowerDraft);
+
+  const leave = () => {
+    if (location.key === 'default') void navigate('/scanner');
+    else void navigate(-1);
+  };
+
+  const back = () => {
+    if (scanning) setScanning(false);
+    else if (step === 'emprunteur') setStep('materiel');
+    else if (step === 'validation') setStep('emprunteur');
+    else if (lines.length > 0) setQuitOpen(true);
+    else leave();
+  };
+
+  /** Ajoute un équipement scanné, ou rend la raison pour laquelle il ne l'est pas. */
+  const addScanned = async (raw: string, typed: boolean): Promise<string | undefined> => {
+    try {
+      const data = await queryClient.query(loanScanQuery(raw, 'personal'));
+      const scanned = data.equipment.code;
+      if (lines.some((l) => l.code === scanned)) return `${scanned} est déjà dans le prêt.`;
+      queryClient.setQueryData(loanScanQuery(scanned, 'personal').queryKey, data);
+      // H7 : un code saisi à la main compte comme un scan.
+      setLines([...lines, { code: scanned, access: 'scan' }]);
+      setNotice(undefined);
+      setScanning(false);
+      return undefined;
+    } catch (error) {
+      return scanFailureText(error, typed);
+    }
+  };
+
+  const submit = async () => {
+    if (!borrower) return;
+    const body: PersonalLoanCreate = {
+      kind: 'personal',
+      borrower: borrower.body,
+      ...(borrowerDraft.participation ? { participation: { paidOn: localToday() } } : {}),
+      lines: accepted.flatMap((l) =>
+        l.data ? [{ equipmentId: l.data.equipment.id, accessMode: l.access }] : [],
+      ),
+      ...(isIsoDate(dueOn) ? { dueOn } : {}),
+    };
+    const serialized = JSON.stringify(body);
+    if (attempt.current?.body !== serialized) {
+      attempt.current = { body: serialized, key: newIdempotencyKey() };
+    }
+    setPending(true);
+    setFailure(undefined);
+    try {
+      const created = await createPersonalLoan(body, attempt.current.key);
+      setResult({ created, borrowerName: borrower.name });
+      setStep('enregistre');
+      // Les fiches et l'annuaire ont changé : emprunté, participation, nouvel adhérent.
+      void queryClient.invalidateQueries({ queryKey: ['scan'] });
+      void queryClient.invalidateQueries({ queryKey: ['borrowers'] });
+    } catch (error) {
+      const refusal =
+        error instanceof ApiError ? LoanRefusedProblemSchema.safeParse(error.body) : undefined;
+      if (refusal?.success) {
+        // L'état a changé depuis le scan : on relit les fiches refusées et on revient au matériel.
+        const codes = refusal.data.lines.map((l) => l.code);
+        await Promise.all(
+          codes.map((c) =>
+            queryClient.invalidateQueries({ queryKey: loanScanQuery(c, 'personal').queryKey }),
+          ),
+        );
+        setNotice(
+          codes.length > 1
+            ? `${codes.join(', ')} ne sont plus prêtables. Retirez-les de la liste pour continuer.`
+            : `${codes.join('')} n'est plus prêtable. Retirez-le de la liste pour continuer.`,
+        );
+        setStep('materiel');
+      } else {
+        setFailure(
+          error instanceof ApiError
+            ? `${error.message}.`
+            : "L'emprunt n'a pas pu être envoyé. Vérifiez la connexion, puis validez de nouveau.",
+        );
+      }
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (scanning) {
+    return (
+      <div className="ecran">
+        <VueScan
+          onBack={back}
+          resolve={addScanned}
+          readyText="Visez l'étiquette QR de l'équipement. Il s'ajoute au prêt dès la lecture."
+          pendingText="Lecture de la fiche…"
+          failureTitle="Équipement non ajouté"
+          submitLabel="Ajouter au prêt"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="ecran">
+      <EnTete
+        title={step === 'enregistre' ? 'Emprunt enregistré' : 'Nouvel emprunt'}
+        {...(step === 'enregistre' ? {} : { onBack: back })}
+      />
+      {step === 'materiel' && (
+        <EtapeMateriel
+          lines={loaded}
+          notice={notice}
+          onScan={() => {
+            setScanning(true);
+          }}
+          onRemove={(removed) => {
+            setLines(lines.filter((l) => l.code !== removed));
+          }}
+          onContinue={() => {
+            // H11 : les équipements refusés ne sont pas prêtés.
+            setLines(accepted.map(({ code: c, access }) => ({ code: c, access })));
+            setNotice(undefined);
+            setStep('emprunteur');
+          }}
+        />
+      )}
+      {step === 'emprunteur' && (
+        <EtapeEmprunteur
+          draft={borrowerDraft}
+          onChange={setBorrowerDraft}
+          onContinue={(info) => {
+            setFiscal(info);
+            setStep('validation');
+          }}
+        />
+      )}
+      {step === 'validation' && borrower && fiscal && (
+        <EtapeValidation
+          equipment={accepted.flatMap((l) => (l.data ? [l.data.equipment] : []))}
+          borrower={borrower}
+          participation={borrowerDraft.participation}
+          fiscal={fiscal}
+          dueOn={dueOn}
+          minDueOn={localToday()}
+          pending={pending}
+          failure={failure}
+          onDueOnChange={setDueOn}
+          onSubmit={() => void submit()}
+        />
+      )}
+      {step === 'enregistre' && result && (
+        <PretEnregistre
+          result={result.created}
+          borrowerName={result.borrowerName}
+          onNew={() => {
+            const state: PretState = { scan: true };
+            void navigate('/pret', { replace: true, state });
+          }}
+          onDone={leave}
+        />
+      )}
+      {quitOpen && (
+        <QuitterPret
+          codes={lines.map((l) => l.code)}
+          onStay={() => {
+            setQuitOpen(false);
+          }}
+          onLeave={() => {
+            setQuitOpen(false);
+            leave();
+          }}
+        />
+      )}
+    </div>
+  );
+}

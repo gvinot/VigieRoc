@@ -5,7 +5,7 @@
 import { setupWorker } from 'msw/browser';
 import { createHandlers } from './handlers';
 import { MockStore } from './store';
-import { localToday } from './today';
+import { localToday } from '../today';
 
 export async function startMockApi(): Promise<void> {
   const store = new MockStore(localToday());

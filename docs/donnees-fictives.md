@@ -65,9 +65,10 @@ Routes de lecture servies aujourd'hui :
 | `GET /v1/dashboard/summary`, `GET /v1/alerts`             | Tableau de bord (TDB-01, P1)                          |
 | `GET /v1/sites`, `GET /v1/equipment-types`                | Filtres                                               |
 | `GET /v1/me`                                              | Droits de l'utilisateur                               |
+| `GET /v1/borrowers?q=`                                    | Prêt, étape 2 : adhérents et participation (OPS-03)   |
 | `/v1/demo/profiles`, `/v1/demo/profile`, `/v1/demo/reset` | Démonstration seulement : profil et réinitialisation  |
 
-La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02. Le scan accepte `loanKind` (`personal` ou `official_outing`) : le verdict et les actions sont alors ceux d'`evaluateVerdict` pour ce prêt. Sans `loanKind`, toute modalité empruntable suffit (H4).
+La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02. Le scan accepte `loanKind` (`personal` ou `official_outing`) : le verdict et les actions sont alors ceux d'`evaluateVerdict` pour ce prêt. Sans `loanKind`, toute modalité empruntable suffit (H4). La recherche d'emprunteurs (`borrower.read`) ignore accents et casse ; chaque adhérent porte sa participation de l'exercice, et la réponse donne l'exercice et le montant du club (RM-18).
 
 Routes d'écriture servies aujourd'hui :
 
