@@ -50,3 +50,5 @@ Le vocabulaire d'icônes d'EasyPI, tiré de Lucide : une icône pour un sens, to
 | Importer un fichier Excel                  | `file-spreadsheet`       |
 | Modifier                                   | `pencil`                 |
 | Ajouter                                    | `plus`                   |
+| Retirer d'une liste                        | `trash-2`                |
+| Nouvel emprunteur                          | `user-plus`              |

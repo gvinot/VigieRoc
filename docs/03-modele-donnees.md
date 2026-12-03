@@ -1,6 +1,6 @@
 # Phase C — Modèle de données
 
-> Copie du document de référence « Phase C, modèle de données », révision 31, exportée le 2 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase C, modèle de données », révision 33, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -267,7 +267,7 @@ Une vue SQL, `equipment_effective_status`, sert les listes et le tableau de bord
 - Unité voisine (OPS-02) : aucune table nouvelle. Une requête sur l'identifiant cherche le même code de type et le numéro voisin, par défaut sur le même site et hors rebutés ; les options « Inclure les autres sites » et « Tout voir » lèvent ces deux filtres (réponse du 29/11 à Q37). Le mode d'accès à la fiche (scan, glissement, recherche) est noté dans le payload des événements écrits ensuite, sans changer le schéma.
 - Scan exigé (Q38, réponse du 29/11) : une colonne booléenne s'ajoute à club_settings, fausse par défaut. Vraie, l'application demande un scan avant d'enregistrer un contrôle ou un prêt sur une fiche ouverte sans scan.
 
-[PROPOSITION du 29/11] Gravité d'une anomalie (Q39, décrite en phase B) : la colonne gravité de la table des anomalies prend trois valeurs, mineure, majeure et critique. Une anomalie majeure ou critique écrit aussi l'événement « immobilisation » dans la même transaction.
+[VALIDÉ le 03/12] Gravité d'une anomalie (Q39, décrite en phase B) : la colonne gravité de la table des anomalies prend trois valeurs, mineure, majeure et critique. Une anomalie majeure ou critique écrit aussi l'événement « immobilisation » dans la même transaction.
 
 [VALIDÉ le 02/12] Deux questions nées du codage des règles en F1 : les deux propositions sont retenues, avec les choix de lecture H1 à H5. Le détail est dans docs/06-regles-metier.md du dépôt.
 
@@ -376,6 +376,6 @@ Cinq décisions de modélisation, une règle de calcul et une question RGPD sont
 
 ### Question RGPD
 
-| #   | Question                                                                                                                                                                                                                                                                                                                                                                             | À qui |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
-| Q28 | Combien de temps garder les données d'un emprunteur après son dernier emprunt, avant anonymisation ? Réponse du 26/11 : durée paramétrable par le club (PAR-09), par défaut 3 ans après le dernier emprunt [PROPOSITION]. La fiche de gestion EPI (annexe III-27) ne mentionne pas les emprunteurs : sa conservation 3 ans après le rebut n'impose donc pas de garder leur identité. | Club  |
+| #   | Question                                                                                                                                                                                                                                                                                                                                                                                                                        | À qui |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| Q28 | Combien de temps garder les données d'un emprunteur après son dernier emprunt, avant anonymisation ? Réponse du 26/11 : durée paramétrable par le club (PAR-09), par défaut 3 ans après le dernier emprunt [VALIDÉ le 03/12, annoncé dans la mention d'information]. La fiche de gestion EPI (annexe III-27) ne mentionne pas les emprunteurs : sa conservation 3 ans après le rebut n'impose donc pas de garder leur identité. | Club  |

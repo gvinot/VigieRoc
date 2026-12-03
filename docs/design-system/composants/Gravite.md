@@ -13,9 +13,9 @@ Deux échelles de gravité, et la ligne d'alerte du tableau de bord (TDB-01).
 
 Une alerte s'affiche en `ep-alerte` : la gravité, le nombre, le libellé, la condition, puis un lien vers la liste déjà filtrée (P1). Les alertes se trient par gravité, la sécurité d'abord.
 
-## Anomalies (PROPOSITION du 29/11/2026, Q39)
+## Anomalies (Q39, validée le 03/12/2026)
 
-| Gravité  | Classe                 | Effet proposé                                    |
+| Gravité  | Classe                 | Effet                                            |
 | -------- | ---------------------- | ------------------------------------------------ |
 | Critique | `ep-gravite--critique` | Immobilisation ; le rebut est proposé en premier |
 | Majeure  | `ep-gravite--majeure`  | Immobilisation, mise en retrait                  |
