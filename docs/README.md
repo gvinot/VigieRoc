@@ -11,6 +11,6 @@ Tout ce qu'il faut pour travailler sur le projet est ici, y compris hors de Clau
 | [06 · Règles métier](06-regles-metier.md)                   | Règles traduites dans `packages/domain`, choix de lecture validés, points à trancher                 |
 | [Données fictives et API simulée](donnees-fictives.md)      | Scénarios S1 à S15 et leurs codes, profils de démonstration, routes de l'API simulée                 |
 | [Design system](design-system/README.md)                    | Jetons, feuille de style, mode d'emploi et aperçu de chaque composant                                |
-| [Maquettes](maquettes/README.md)                            | Les 40 écrans du noyau, par parcours, en images                                                      |
+| [Maquettes](maquettes/README.md)                            | Les 45 écrans du noyau, par parcours, en images                                                      |
 
 Documents en ligne, non copiés : la [recherche documentaire](https://claude.ai/artifact/Ezw52w5559TE6BXLaxkA2p) sur les pratiques de prêt des clubs, et le [guide d'entretien](https://claude.ai/artifact/3g9ZYZp1Umrbu4FtJiPRVm).

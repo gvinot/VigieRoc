@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 94, exportée le 2 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 95, exportée le 2 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -86,7 +86,8 @@ L'application compte 38 écrans répartis en 4 espaces métier, plus les paramè
 
 ### Navigation
 
-- **Mobile** : une barre en bas avec Tableau de bord, Inventaire, un bouton central Scanner, Opérations et Plus (Finance, Paramètres, Profil). Le scan est toujours à un pouce.
+- **Mobile** : une barre en bas avec Accueil (le tableau de bord), Inventaire, un bouton central Scanner, Opérations et Plus (Finance, Paramètres, Profil). Le scan est toujours à un pouce.
+- **Saisie en cours** : la barre du bas est masquée pendant une saisie (emprunt, retour, contrôle, traitement d'anomalie) pour laisser la place au bouton principal ; on en sort par Retour. Si un scan ou une réponse devait être perdu, l'application demande confirmation (validé le 02/12).
 - **Ordinateur** : un menu latéral avec les 4 espaces, une recherche globale (identifiant, n° de série, nom) dans l'en-tête, et les paramètres et le profil dans le menu utilisateur.
 - **Droits** : un écran ou une action sans permission n'apparaît pas, plutôt que d'être affiché puis refusé.
 

@@ -55,6 +55,8 @@ Ces choix n'étaient écrits ni en phase B ni en phase C. Guillaume les a valid�
 - **H5.** Si un composant a une date limite indéterminée, celle de l'ensemble l'est aussi : on ne peut pas savoir quelle date est la plus proche.
 - **Q42. Matériel sans date limite.** Une règle de durée de vie peut dire « illimitée », sur la foi de la notice. Un type qui n'est pas un EPI et qui n'a pas de règle n'a pas de date limite. La base distingue « sans date limite » (`kind: 'none'`) de « indéterminée » (`kind: 'undetermined'`) : la phase C reçoit une colonne d'état de la date limite, et une règle peut ne porter aucune durée si elle est « illimitée ».
 - **Q43. RM-09, « entre norme et fabricant, la plus contraignante ».** Chaque règle indique sa source, norme ou fabricant (`LifespanRule.source`). On retient la plus spécifique de chaque source, puis la date la plus proche des deux. Un fabricant « illimité » ne lève pas la limite d'une norme.
+- **Accueil.** Sur téléphone, la barre du bas nomme « Accueil » l'entrée du tableau de bord (TDB-01), comme le design system et les maquettes. Le menu latéral de l'ordinateur garde « Tableau de bord ».
+- **Quitter une saisie.** La barre du bas est masquée pendant une saisie (OPS-03, OPS-04, OPS-07, OPS-09) ; on en sort par Retour. Si un scan ou une réponse devait être perdu, l'application demande confirmation avant de quitter.
 
 ## Points à trancher (02/12)
 
@@ -62,6 +64,10 @@ Ces choix n'étaient écrits ni en phase B ni en phase C. Guillaume les a valid�
 - **H7. Saisie manuelle du code et mention « Scannée » (OPS-01, OPS-02, R22).** [HYPOTHÈSE] Un code saisi à la main dans le scanner compte comme un scan : on le lit sur l'étiquette de l'équipement qu'on tient. La fiche porte « Scannée ». À l'inverse, une fiche ouverte sans scan connu (lien direct, page rechargée) porte « Non scannée », par prudence. Le mode d'accès est gardé par l'écran et sera joint aux opérations quand elles arriveront.
 - **Q44. Délai d'emprunt long (RM-20).** [QUESTION] Les sources prévoient un paramètre du club, sans valeur par défaut. Les données fictives prennent 30 jours. Quelle valeur le club veut-il ?
 - **Q45. Le DVA est-il suivi comme un EPI ?** [QUESTION] Dans les données fictives, non : pas de date limite ni de contrôle. Si le club le suit comme un EPI, il lui faut une règle de durée de vie et une checklist.
+- **H8. Une ligne du registre, un équipement (INV-06).** [HYPOTHÈSE] Les maquettes de l'import supposent une ligne par unité, avec ses dates et son n° de série. Le cadrage parle d'environ 1 500 unités pour une cinquantaine de désignations, sans dire comment le fichier est tenu.
+- **Q46. Forme du registre Excel du club.** [QUESTION] Une ligne par unité, ou une ligne par désignation avec une quantité ? Quelles colonnes ? Un extrait anonymisé du fichier suffirait pour régler l'import. Posée au club le 03/12, réponse attendue le 04/12.
+- **Lignes bloquées à l'import (INV-06).** [VALIDÉ le 03/12, à revoir avec la réponse à Q46] Une ligne n'est pas importée si sa désignation n'a pas de type, si son n° de série est en double pour un même fabricant (RM-11, dans le fichier ou avec une fiche existante), ou si une date est illisible ou dans le futur. Toute autre donnée manquante est importée vide, selon les valeurs inconnues de la phase C : la fiche passe « à compléter » quand la règle le prévoit (RM-08). Le statut suit RM-26, une année seule RM-32, l'identifiant D-24.
+- **Trace de l'import.** [PROPOSITION] L'historique de chaque fiche créée par l'import commence par cette création, avec le fichier, la ligne d'origine, la date et l'auteur.
 
 ## Libellés de l'interface
 
