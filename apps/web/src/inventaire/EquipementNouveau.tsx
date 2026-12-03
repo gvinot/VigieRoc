@@ -1,23 +1,430 @@
+import type { EquipmentCreated } from '@app/contracts';
+import { useQueryClient } from '@tanstack/react-query';
+import { CalendarDays, OctagonX, TriangleAlert } from 'lucide-react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { ApiError, newIdempotencyKey } from '../api/client';
+import { createEquipment, useEquipmentTypes, useMe, useModels, useSites } from '../api/queries';
+import { NBSP } from '../controle/texte';
+import { controleHref } from '../controle/FileControles';
 import { EnTete } from '../ui/EnTete';
+import { QuitterSaisie } from '../ui/QuitterSaisie';
+import { useGardeSaisie } from '../ui/useGardeSaisie';
+import { EquipementCree } from './EquipementCree';
+import {
+  EMPTY_DRAFT,
+  anotherIdentical,
+  isDirty,
+  toCreateBody,
+  type Draft,
+  type DraftErrors,
+  type DraftField,
+} from './saisie';
+
+const INVENTAIRE_HREF = '/inventaire';
+
+/** Les refus de l'API qui se disent sous un champ. */
+const FIELD_OF_PROBLEM: Readonly<Record<string, DraftField>> = {
+  'equipment.serial_duplicate': 'serial',
+  'equipment.manufactured_in_future': 'manufactured',
+  'equipment.first_use_in_future': 'firstUsedOn',
+  'equipment.purchased_in_future': 'purchasedOn',
+  'equipment.location_not_in_site': 'locationId',
+};
+
+/** Un libellé visible, la boîte, puis l'aide ou l'erreur (design system, Champ). */
+function Champ({
+  id,
+  label,
+  help,
+  error,
+  children,
+}: {
+  id: string;
+  label: string;
+  help?: ReactNode;
+  error?: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`ep-champ${error ? ' ep-champ--erreur' : ''}`}>
+      <label htmlFor={id} className="ep-champ__libelle legende">
+        {label}
+      </label>
+      {children}
+      {(error ?? help) && (
+        <p id={`${id}-aide`} className="ep-champ__aide legende sans-marge">
+          {error ?? help}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /**
- * INV-03 · Nouvel équipement : l'écran que le + de l'inventaire ouvre. Vide pour l'instant ; la
- * saisie arrive avec son parcours (EquipementNouveauMobile).
+ * INV-03 · Nouvel équipement sur téléphone (ajouté le 03/12), d'après EquipementNouveauMobile puis
+ * EquipementCreeMobile. Un équipement à la fois, à partir d'un modèle du catalogue ; un modèle
+ * absent se crée sur ordinateur (P9), en attendant la réponse du club. L'API attribue
+ * l'identifiant (D-24), refuse un n° de série en double (RM-11) et fixe le statut (RM-26).
+ *
+ * Quitter une saisie (validé le 02/12) : dès qu'un champ est rempli, Retour, le geste retour du
+ * téléphone ou un lien demandent confirmation. La barre du bas reste masquée.
  */
 export function EquipementNouveau() {
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
+  const me = useMe().data;
+  const canCreate = me?.permissions.includes('equipment.write');
+  const canInspect = me?.permissions.includes('inspection.record') ?? false;
+  const models = (useModels().data ?? []).filter((m) => !m.isSet);
+  const types = useEquipmentTypes().data ?? [];
+  const sites = useSites().data ?? [];
+
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [errors, setErrors] = useState<DraftErrors>({});
+  const [failure, setFailure] = useState<string>();
+  const [pending, setPending] = useState(false);
+  const [created, setCreated] = useState<EquipmentCreated>();
+  const [quitOpen, setQuitOpen] = useState(false);
+  const [purchaseOpen, setPurchaseOpen] = useState(false);
+  /** La même création renvoyée garde sa clé ; une autre en tire une nouvelle. */
+  const attempt = useRef<{ body: string; key: string } | undefined>(undefined);
+  const id = useId();
+
+  const model = models.find((m) => m.id === draft.modelId);
+  const inspectionRequired = types.find((t) => t.id === model?.typeId)?.inspectionRequired;
+  const locations = sites.find((s) => s.id === draft.siteId)?.locations ?? [];
+
+  const leave = () => {
+    if (location.key === 'default') void navigate(INVENTAIRE_HREF);
+    else void navigate(-1);
+  };
+  const dirty = created === undefined && isDirty(draft);
+  const garde = useGardeSaisie(dirty, () => {
+    setQuitOpen(true);
+  });
+
+  const clearError = (key: DraftField) => {
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== key)));
+  };
+  const set = <K extends DraftField>(key: K, value: Draft[K]) => {
+    setDraft((d) => ({ ...d, [key]: value }));
+    clearError(key);
+  };
+
+  const submit = async () => {
+    const result = toCreateBody(draft);
+    if ('errors' in result) {
+      setErrors(result.errors);
+      if (result.errors.price) setPurchaseOpen(true);
+      return;
+    }
+    setErrors({});
+    const serialized = JSON.stringify(result.body);
+    if (attempt.current?.body !== serialized) {
+      attempt.current = { body: serialized, key: newIdempotencyKey() };
+    }
+    setPending(true);
+    setFailure(undefined);
+    try {
+      setCreated(await createEquipment(result.body, attempt.current.key));
+      // L'inventaire et l'accueil ont changé.
+      void queryClient.invalidateQueries({ queryKey: ['equipment'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    } catch (error) {
+      const field = error instanceof ApiError ? FIELD_OF_PROBLEM[error.code] : undefined;
+      if (field && error instanceof ApiError) {
+        setErrors({ [field]: `${error.message}.` });
+        if (field === 'purchasedOn') setPurchaseOpen(true);
+      } else {
+        setFailure(
+          error instanceof ApiError
+            ? `${error.message}.`
+            : "L'équipement n'a pas pu être créé. Vérifiez la connexion, puis réessayez.",
+        );
+      }
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (created) {
+    return (
+      <div className="ecran">
+        <EnTete title="Nouvel équipement" />
+        <EquipementCree
+          result={created}
+          canInspect={canInspect}
+          onInspect={() => {
+            void navigate(controleHref(created.equipment.code), {
+              replace: true,
+              state: { access: 'search' },
+            });
+          }}
+          onAnother={() => {
+            setDraft(anotherIdentical(draft));
+            setCreated(undefined);
+            attempt.current = undefined;
+          }}
+        />
+      </div>
+    );
+  }
+
+  const field = (key: DraftField) => `${id}-${key}`;
+  const described = (key: DraftField, help: boolean) =>
+    errors[key] || help ? { 'aria-describedby': `${field(key)}-aide` } : {};
+
   return (
     <div className="ecran">
       <EnTete
         title="Nouvel équipement"
         onBack={() => {
-          if (location.key === 'default') void navigate('/inventaire');
-          else void navigate(-1);
+          if (dirty) setQuitOpen(true);
+          else leave();
         }}
       />
-      <main className="ecran__contenu" />
+      {canCreate === false ? (
+        <main className="ecran__contenu">
+          <div className="ep-message ep-message--neutre" role="status">
+            <p className="corps sans-marge">Votre profil ne permet pas de créer un équipement.</p>
+          </div>
+        </main>
+      ) : (
+        <>
+          <main className="ecran__contenu">
+            <Champ
+              id={field('modelId')}
+              label="Modèle"
+              error={errors.modelId}
+              help={
+                <>
+                  Type, notice et durées de vie viennent du modèle. Modèle absent du catalogue : il
+                  se crée depuis un ordinateur.
+                </>
+              }
+            >
+              <div className="ep-champ__boite">
+                <select
+                  id={field('modelId')}
+                  className="corps"
+                  value={draft.modelId}
+                  {...described('modelId', true)}
+                  onChange={(e) => {
+                    set('modelId', e.target.value);
+                  }}
+                >
+                  <option value="">Choisir un modèle</option>
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {`${m.name} · ${m.manufacturerName}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </Champ>
+
+            <Champ id={field('serial')} label="N° de série" error={errors.serial}>
+              <div className="ep-champ__boite">
+                <input
+                  id={field('serial')}
+                  type="text"
+                  autoComplete="off"
+                  value={draft.serial}
+                  disabled={draft.serialNotProvided}
+                  {...described('serial', false)}
+                  onChange={(e) => {
+                    set('serial', e.target.value);
+                  }}
+                />
+              </div>
+            </Champ>
+            <label className="case-a-cocher corps">
+              <input
+                type="checkbox"
+                checked={draft.serialNotProvided}
+                onChange={(e) => {
+                  set('serialNotProvided', e.target.checked);
+                  clearError('serial');
+                }}
+              />
+              Non fourni par le fabricant
+            </label>
+
+            <div className="champs-deux">
+              <Champ
+                id={field('manufactured')}
+                label="Fabrication"
+                help="Au mois près"
+                error={errors.manufactured}
+              >
+                <div className="ep-champ__boite">
+                  <CalendarDays className="ep-icone" aria-hidden="true" />
+                  <input
+                    id={field('manufactured')}
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="MM/AAAA"
+                    autoComplete="off"
+                    value={draft.manufactured}
+                    {...described('manufactured', true)}
+                    onChange={(e) => {
+                      set('manufactured', e.target.value);
+                    }}
+                  />
+                </div>
+              </Champ>
+              <Champ
+                id={field('firstUsedOn')}
+                label="Mise en service"
+                help="Vide : au premier prêt"
+                error={errors.firstUsedOn}
+              >
+                <div className="ep-champ__boite">
+                  <input
+                    id={field('firstUsedOn')}
+                    type="date"
+                    value={draft.firstUsedOn}
+                    {...described('firstUsedOn', true)}
+                    onChange={(e) => {
+                      set('firstUsedOn', e.target.value);
+                    }}
+                  />
+                </div>
+              </Champ>
+            </div>
+
+            <div className="champs-deux">
+              <Champ id={field('siteId')} label="Site" error={errors.siteId}>
+                <div className="ep-champ__boite">
+                  <select
+                    id={field('siteId')}
+                    className="corps"
+                    value={draft.siteId}
+                    {...described('siteId', false)}
+                    onChange={(e) => {
+                      setDraft((d) => ({ ...d, siteId: e.target.value, locationId: '' }));
+                      clearError('siteId');
+                    }}
+                  >
+                    <option value="">Choisir</option>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </Champ>
+              <Champ id={field('locationId')} label="Emplacement" error={errors.locationId}>
+                <div className="ep-champ__boite">
+                  <select
+                    id={field('locationId')}
+                    className="corps"
+                    value={draft.locationId}
+                    {...described('locationId', false)}
+                    onChange={(e) => {
+                      set('locationId', e.target.value);
+                    }}
+                  >
+                    <option value="">Non précisé</option>
+                    {locations.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </Champ>
+            </div>
+
+            <details
+              className="achat"
+              open={purchaseOpen}
+              onToggle={(e) => {
+                setPurchaseOpen(e.currentTarget.open);
+              }}
+            >
+              <summary className="corps-fort">Achat : date et prix (facultatif)</summary>
+              <div className="champs-deux">
+                <Champ id={field('purchasedOn')} label="Date d'achat" error={errors.purchasedOn}>
+                  <div className="ep-champ__boite">
+                    <input
+                      id={field('purchasedOn')}
+                      type="date"
+                      value={draft.purchasedOn}
+                      {...described('purchasedOn', false)}
+                      onChange={(e) => {
+                        set('purchasedOn', e.target.value);
+                      }}
+                    />
+                  </div>
+                </Champ>
+                <Champ id={field('price')} label="Prix d'achat" error={errors.price}>
+                  <div className="ep-champ__boite">
+                    <input
+                      id={field('price')}
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={draft.price}
+                      {...described('price', false)}
+                      onChange={(e) => {
+                        set('price', e.target.value);
+                      }}
+                    />
+                    <span aria-hidden="true">€</span>
+                  </div>
+                </Champ>
+              </div>
+            </details>
+
+            {failure && (
+              <div className="ep-message ep-message--stop" role="alert">
+                <p className="ep-message__titre corps-fort sans-marge">
+                  <OctagonX className="ep-icone" />
+                  Création impossible
+                </p>
+                <p className="corps sans-marge">{failure}</p>
+              </div>
+            )}
+          </main>
+          <footer className="ecran__pied">
+            {inspectionRequired && (
+              <p className="legende texte-doux sans-marge note-icone">
+                <TriangleAlert className="ep-icone" aria-hidden="true" />
+                {`L'équipement sera «${NBSP}À contrôler${NBSP}» jusqu'à son contrôle de mise en service.`}
+              </p>
+            )}
+            <button
+              type="button"
+              className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+              disabled={pending}
+              onClick={() => void submit()}
+            >
+              Créer l&apos;équipement
+            </button>
+          </footer>
+        </>
+      )}
+      {quitOpen && (
+        <QuitterSaisie
+          title="Quitter la saisie ?"
+          stayLabel="Continuer la saisie"
+          leaveLabel="Quitter sans créer"
+          onStay={() => {
+            setQuitOpen(false);
+            garde.stay();
+          }}
+          onLeave={() => {
+            setQuitOpen(false);
+            garde.leave(leave);
+          }}
+        >
+          L&apos;équipement saisi ne sera pas créé.
+        </QuitterSaisie>
+      )}
     </div>
   );
 }

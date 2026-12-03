@@ -16,7 +16,9 @@ import { useNavigate } from 'react-router';
 import { AVAILABILITY_LABELS, PHYSICAL_CONDITION_LABELS, SAFETY_STATUS_LABELS } from '../labels';
 import { Verdict } from './Verdict';
 
-const SAFETY_PASTILLE: Readonly<Record<SafetyStatus, { className: string; Icon: LucideIcon }>> = {
+export const SAFETY_PASTILLE: Readonly<
+  Record<SafetyStatus, { className: string; Icon: LucideIcon }>
+> = {
   authorized: { className: 'ep-pastille--autorise', Icon: Check },
   to_inspect: { className: 'ep-pastille--controle', Icon: TriangleAlert },
   immobilized: { className: 'ep-pastille--immobilise', Icon: OctagonX },

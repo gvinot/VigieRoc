@@ -5,6 +5,7 @@ import {
   AlertsResponseSchema,
   BorrowerSearchResultSchema,
   DashboardSummarySchema,
+  EquipmentCreatedSchema,
   EquipmentPageSchema,
   EquipmentTypeListSchema,
   InspectionPreviewSchema,
@@ -13,6 +14,7 @@ import {
   InspectionsDueSchema,
   LoanCreatedSchema,
   MeSchema,
+  ModelListSchema,
   NeighborsResponseSchema,
   ROUTES,
   ReturnPreviewSchema,
@@ -20,6 +22,7 @@ import {
   ScanResponseSchema,
   SiteListSchema,
   route,
+  type EquipmentCreate,
   type EquipmentListQuery,
   type InspectionCreate,
   type InspectionPreviewRequest,
@@ -234,3 +237,15 @@ export const equipmentCountQuery = (params: EquipmentListParams) =>
     staleTime: 0,
     placeholderData: keepPreviousData,
   });
+
+/** INV-03 : le catalogue des modèles. Créer un modèle se fait sur ordinateur (P9). */
+export const useModels = () =>
+  useQuery({
+    queryKey: ['models'],
+    queryFn: () => getJson(ModelListSchema, ROUTES.models),
+    staleTime: Infinity,
+  });
+
+/** POST /equipment (INV-03). */
+export const createEquipment = (body: EquipmentCreate, idempotencyKey: string) =>
+  postJson(EquipmentCreatedSchema, ROUTES.equipmentList, body, idempotencyKey);
