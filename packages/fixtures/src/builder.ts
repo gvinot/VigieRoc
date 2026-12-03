@@ -8,6 +8,7 @@ import {
   compareDates,
   computeEndOfLife,
   formatInternalCode,
+  appliedChecklist,
   nextInspectionDue,
   selectLifespanRules,
   type AccessMode,
@@ -263,7 +264,13 @@ export class DatasetBuilder {
       condition?: PhysicalCondition;
       notes?: string;
       watch?: { item: string; comment: string };
-      nonCompliant?: { description: string; severity?: AnomalySeverity; item?: string };
+      /** Le point non conforme, et le composant qu'il vise pour une dégaine (P7, étape 5). */
+      nonCompliant?: {
+        description: string;
+        severity?: AnomalySeverity;
+        item?: string;
+        component?: EquipmentRow;
+      };
     } = {},
   ): InspectionRow {
     const type = this.type(eq);
@@ -271,18 +278,18 @@ export class DatasetBuilder {
     if (!template) throw new Error(`${eq.internalCode} n'a pas de modèle de contrôle`);
     const compliant = options.nonCompliant === undefined;
     const nextDueOn = compliant ? nextInspectionDue(on, template.periodMonths) : undefined;
-    const results = template.items.map((i) => {
-      if (options.nonCompliant?.item === i.label) {
-        return {
-          item: i.label,
-          result: 'non_compliant' as const,
-          comment: options.nonCompliant.description,
-        };
+    // P7, étape 5 : la liste s'applique aussi aux composants rattachés, chacun avec ses points.
+    const components = this.componentsOf(eq).map((c) => ({ id: c.id, typeId: this.type(c).id }));
+    const results = appliedChecklist(template.items, components).map((p) => {
+      const item = { item: p.label, ...(p.componentId ? { componentId: p.componentId } : {}) };
+      const nc = options.nonCompliant;
+      if (nc?.item === p.label && nc.component?.id === p.componentId) {
+        return { ...item, result: 'non_compliant' as const, comment: nc.description };
       }
-      if (options.watch?.item === i.label) {
-        return { item: i.label, result: 'watch' as const, comment: options.watch.comment };
+      if (options.watch?.item === p.label && p.componentId === undefined) {
+        return { ...item, result: 'watch' as const, comment: options.watch.comment };
       }
-      return { item: i.label, result: 'compliant' as const };
+      return { ...item, result: 'compliant' as const };
     });
     const inspection = strip<InspectionRow>({
       id: this.id(on),

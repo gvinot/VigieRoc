@@ -15,7 +15,7 @@ import {
   type IsoDate,
 } from '@app/domain';
 import { DatasetBuilder } from './builder';
-import { DEMO_SETTINGS, buildCatalog, type DemoCatalog } from './catalog';
+import { CARABINER_POINTS, DEMO_SETTINGS, buildCatalog, type DemoCatalog } from './catalog';
 import type {
   DemoDataset,
   EquipmentRow,
@@ -46,6 +46,8 @@ interface ImportOptions {
   lengthM?: number;
   /** Ne pas enregistrer le dernier contrôle de la chaîne (il est écrit par le scénario). */
   skipLastInspection?: boolean;
+  /** Avant les contrôles : rattacher les composants, que la liste de l'ensemble couvre (P7). */
+  attachParts?: (set: EquipmentRow) => void;
 }
 
 export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
@@ -133,6 +135,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
       ...(o.isLoanable === false ? { isLoanable: false } : {}),
       ...(o.notes ? { notes: o.notes } : {}),
     });
+    o.attachParts?.(eq);
     if (chain) {
       const dates = o.skipLastInspection ? chain.inApp.slice(0, -1) : chain.inApp;
       for (const date of dates) b.inspect(eq, date, b.pick(inspectors));
@@ -148,6 +151,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   ) {
     const manufacturedOn = randomDay(m(-84), m(-30));
     const firstUsedOn = addDays(manufacturedOn, b.int(30, 120));
+    let parts: EquipmentRow[] = [];
     const set = importItem({
       site,
       location,
@@ -156,26 +160,28 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
       firstUsedOn,
       serial: null,
       ...extra,
+      attachParts: (created) => {
+        const lot = `L${String(b.int(1000, 9999))}`;
+        parts = [md.carabinerBolt, md.carabinerRope, md.sling].map((model) =>
+          b.create({
+            type: typeOf(model),
+            model,
+            siteId: site.id,
+            locationId: location.id,
+            createdOn: importOn,
+            createdBy: u.roux.id,
+            source: 'import',
+            manufacturedOn,
+            firstUseStatus: 'in_service',
+            firstUsedOn,
+            lotNumber: lot,
+            serialMissingReason: 'not_provided',
+            physicalCondition: 'good',
+            parent: created,
+          }),
+        );
+      },
     });
-    const lot = `L${String(b.int(1000, 9999))}`;
-    const parts = [md.carabinerBolt, md.carabinerRope, md.sling].map((model) =>
-      b.create({
-        type: typeOf(model),
-        model,
-        siteId: site.id,
-        locationId: location.id,
-        createdOn: importOn,
-        createdBy: u.roux.id,
-        source: 'import',
-        manufacturedOn,
-        firstUseStatus: 'in_service',
-        firstUsedOn,
-        lotNumber: lot,
-        serialMissingReason: 'not_provided',
-        physicalCondition: 'good',
-        parent: set,
-      }),
-    );
     const [bolt, rope, sling] = parts;
     if (!bolt || !rope || !sling) throw new Error('Composants manquants');
     return { set, bolt, rope, sling };
@@ -629,6 +635,8 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     nonCompliant: {
       description: 'Mousqueton côté corde : le doigt ne se referme plus',
       severity: 'major',
+      item: CARABINER_POINTS[0],
+      component: s5.rope,
     },
   });
   b.immobilize(
@@ -700,6 +708,30 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
       }),
     );
   }
+
+  // --- Types ajoutés le 03/12 : deux équipements par type (docs/listes-controle.md) ----------
+  // Importés en dernier, ils prennent les numéros suivants : les codes d'avant ne bougent pas.
+  // Un frein d'assurage a son échéance dépassée : sa liste se montre dans la file (OPS-11).
+  for (const [model, site, location] of [
+    [md.lanyard, sites.louisBlanc, loc.lb1],
+    [md.lanyard, sites.aplemont, loc.ap1],
+    [md.cord, sites.louisBlanc, loc.lb1],
+    [md.cord, sites.aplemont, loc.ap1],
+    [md.descender, sites.louisBlanc, loc.lb1],
+    [md.descender, sites.aplemont, loc.ap1],
+    [md.belayDevice, sites.louisBlanc, loc.lb1],
+    [md.belayDevice, sites.aplemont, loc.ap1],
+    [md.lockingCarabiner, sites.louisBlanc, loc.lb1],
+    [md.lockingCarabiner, sites.aplemont, loc.ap1],
+  ] as const) {
+    importItem({ site, location, model });
+  }
+  importItem({
+    site: sites.louisBlanc,
+    location: loc.lb1,
+    model: md.belayDevice,
+    lastCompliant: addMonths(dd(-6), -12),
+  });
 
   b.finalize();
 

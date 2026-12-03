@@ -95,7 +95,15 @@ export interface InspectionTemplateRow {
   readonly version: number;
   readonly periodMonths: number;
   readonly sourceLabel: string;
-  readonly items: readonly { readonly order: number; readonly label: string }[];
+  /**
+   * Phase C, `inspection_template_items` : un point sans type de composant visé porte sur
+   * l'équipement lui-même ; sinon, sur chaque composant rattaché de ce type (P7, étape 5).
+   */
+  readonly items: readonly {
+    readonly order: number;
+    readonly label: string;
+    readonly componentTypeId?: string;
+  }[];
 }
 
 export interface SiteRow {
@@ -198,6 +206,8 @@ export interface InspectionRow {
   readonly nextDueOn?: IsoDate;
   readonly results: readonly {
     readonly item: string;
+    /** Le composant sur lequel porte le point (P7, étape 5 ; [HYPOTHÈSE H27]). */
+    readonly componentId?: string;
     readonly result: InspectionItemResult;
     readonly comment?: string;
   }[];

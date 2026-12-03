@@ -125,6 +125,53 @@ export function checklistGaps(
   };
 }
 
+/**
+ * Un point du modèle de contrôle (phase C, `inspection_template_items`). Sans type de composant
+ * visé, il porte sur l'équipement lui-même.
+ */
+export interface ChecklistItem {
+  readonly order: number;
+  readonly label: string;
+  readonly componentTypeId?: string | undefined;
+}
+
+/** Un composant rattaché à l'équipement contrôlé, dans l'ordre de ses codes. */
+export interface ChecklistComponent {
+  readonly id: string;
+  readonly typeId: string;
+}
+
+/** Un point de la liste appliquée à un équipement, repéré par son ordre dans cette liste. */
+export interface AppliedPoint {
+  readonly order: number;
+  readonly label: string;
+  /** Le composant sur lequel porte le point ; absent pour l'équipement lui-même. */
+  readonly componentId?: string;
+}
+
+/**
+ * P7, étape 5 : pour une dégaine, la liste couvre ses trois composants. Un point qui vise un type de
+ * composant s'applique à chaque composant rattaché de ce type : les points du mousqueton valent
+ * deux fois, une par mousqueton. [HYPOTHÈSE H27] Les points de l'équipement viennent d'abord, puis
+ * ceux de chaque composant, dans l'ordre des composants ; la liste appliquée est numérotée 1, 2,
+ * 3… Un point qu'aucun composant rattaché ne peut recevoir ne s'applique pas.
+ */
+export function appliedChecklist(
+  items: readonly ChecklistItem[],
+  components: readonly ChecklistComponent[],
+): AppliedPoint[] {
+  const sorted = [...items].sort((a, b) => a.order - b.order);
+  const own = sorted
+    .filter((i) => i.componentTypeId === undefined)
+    .map((i) => ({ label: i.label }));
+  const perComponent = components.flatMap((c) =>
+    sorted
+      .filter((i) => i.componentTypeId === c.typeId)
+      .map((i) => ({ label: i.label, componentId: c.id })),
+  );
+  return [...own, ...perComponent].map((p, i) => ({ order: i + 1, ...p }));
+}
+
 /** Pourquoi un équipement ne peut pas être contrôlé. */
 export type InspectionRefusal =
   /** H6 : son type n'a pas de modèle de contrôle (raquettes, DVA). */
@@ -181,6 +228,20 @@ export function safetyStatusAfterInspection(
   return [own, ...componentStatuses]
     .map((s): SafetyStatus => (s === 'disposed' ? 'immobilized' : s))
     .reduce((worst, s) => (RESTRICTION_RANK[s] > RESTRICTION_RANK[worst] ? s : worst));
+}
+
+/**
+ * Le statut d'un composant après le contrôle de son ensemble (P7, étape 5). [HYPOTHÈSE H27] Un
+ * composant dont un point est non conforme passe immobilisé, comme l'ensemble (P7, étape 4) ; un
+ * rebuté le reste. Sinon son statut ne change pas : le contrôle de l'ensemble ne lève aucune
+ * restriction d'un composant (RM-04, H21).
+ */
+export function componentStatusAfterInspection(
+  recorded: SafetyStatus,
+  answers: readonly InspectionItemResult[],
+): SafetyStatus {
+  if (!answers.includes('non_compliant')) return recorded;
+  return RESTRICTION_RANK[recorded] > RESTRICTION_RANK.immobilized ? recorded : 'immobilized';
 }
 
 /**

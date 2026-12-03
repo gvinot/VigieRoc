@@ -348,6 +348,14 @@ body,
   gap: var(--espace-2);
 }
 
+/* Contrôle d'une dégaine (P7, étape 5) : les points de chaque composant, sous son code */
+.controle-composant {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-4);
+  padding-top: var(--espace-2);
+}
+
 /* Contrôle (OPS-07) : le résultat conforme, et l'icône de « Contrôle enregistré » selon le verdict. */
 .controle-conforme {
   display: inline-flex;

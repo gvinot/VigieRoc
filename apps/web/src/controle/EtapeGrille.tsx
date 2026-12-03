@@ -1,7 +1,7 @@
-import type { InspectionTemplate } from '@app/contracts';
+import type { InspectionTemplate, InspectionTemplateItem } from '@app/contracts';
 import { INSPECTION_ITEM_RESULTS, type InspectionItemResult } from '@app/domain';
 import { Info } from 'lucide-react';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { ITEM_RESULT_LABELS, NBSP, countPoints } from './texte';
 
 /** La réponse en cours de saisie pour un point : son résultat, et une précision facultative. */
@@ -14,6 +14,8 @@ export interface Reponse {
  * OPS-07 · Contrôle : la grille (P7, étape 2), d'après la maquette ControleGrille. Chaque point de
  * la liste du type vaut conforme, à surveiller ou non conforme ; aucun n'a de valeur par défaut
  * (design system, Selecteur). On continue quand tous les points ont une réponse.
+ *
+ * P7, étape 5 : pour une dégaine, les points de chaque composant suivent son code et son modèle.
  */
 export function EtapeGrille({
   code,
@@ -50,18 +52,27 @@ export function EtapeGrille({
           <Info className="ep-icone" />
           <span>{`${template.sourceLabel}.`}</span>
         </p>
-        {template.items.map((item) => (
-          <Point
-            key={item.order}
-            label={item.label}
-            answer={answers[item.order]}
-            onAnswer={(result) => {
-              onAnswer(item.order, result);
-            }}
-            onComment={(comment) => {
-              onComment(item.order, comment);
-            }}
-          />
+        {groups(template.items).map((group) => (
+          <Groupe key={group.items[0]?.order} component={group.component}>
+            {(headingId) =>
+              group.items.map((item) => (
+                <Point
+                  key={item.order}
+                  label={item.label}
+                  {...(headingId && group.component
+                    ? { headingId, componentCode: group.component.code }
+                    : {})}
+                  answer={answers[item.order]}
+                  onAnswer={(result) => {
+                    onAnswer(item.order, result);
+                  }}
+                  onComment={(comment) => {
+                    onComment(item.order, comment);
+                  }}
+                />
+              ))
+            }
+          </Groupe>
         ))}
       </main>
       <footer className="ecran__pied">
@@ -78,13 +89,51 @@ export function EtapeGrille({
   );
 }
 
+type Component = NonNullable<InspectionTemplateItem['component']>;
+
+/** Les points à la suite, regroupés par composant visé (ceux de l'équipement d'abord). */
+function groups(items: readonly InspectionTemplateItem[]) {
+  const list: { component: Component | undefined; items: InspectionTemplateItem[] }[] = [];
+  for (const item of items) {
+    const last = list.at(-1);
+    if (last && last.component?.code === item.component?.code) last.items.push(item);
+    else list.push({ component: item.component, items: [item] });
+  }
+  return list;
+}
+
+/** Un composant et ses points, sous son code et son modèle ; sans composant, les points seuls. */
+function Groupe({
+  component,
+  children,
+}: {
+  component: Component | undefined;
+  children: (headingId: string | undefined) => ReactNode;
+}) {
+  const headingId = useId();
+  if (!component) return <>{children(undefined)}</>;
+  return (
+    <section className="controle-composant" aria-labelledby={headingId}>
+      <h3 id={headingId} className="surtitre capitales texte-doux sans-marge">
+        {`${component.code} · ${component.modelName}`}
+      </h3>
+      {children(headingId)}
+    </section>
+  );
+}
+
 function Point({
   label,
+  headingId,
+  componentCode,
   answer,
   onAnswer,
   onComment,
 }: {
   label: string;
+  /** Le titre du composant : deux mousquetons ont les mêmes points. */
+  headingId?: string;
+  componentCode?: string;
   answer: Reponse | undefined;
   onAnswer: (result: InspectionItemResult) => void;
   onComment: (comment: string) => void;
@@ -96,7 +145,11 @@ function Point({
       <p id={labelId} className="corps-fort sans-marge">
         {label}
       </p>
-      <div className="ep-selecteur ep-selecteur--compact" role="group" aria-labelledby={labelId}>
+      <div
+        className="ep-selecteur ep-selecteur--compact"
+        role="group"
+        aria-labelledby={headingId ? `${headingId} ${labelId}` : labelId}
+      >
         {INSPECTION_ITEM_RESULTS.map((result) => (
           <button
             key={result}
@@ -113,7 +166,7 @@ function Point({
       {answer && answer.result !== 'compliant' && (
         <div className="ep-champ">
           <label className="ep-champ__libelle legende" htmlFor={commentId}>
-            {`Précision sur «${NBSP}${label}${NBSP}» (facultatif)`}
+            {`Précision sur «${NBSP}${label}${NBSP}»${componentCode ? `, ${componentCode}` : ''} (facultatif)`}
           </label>
           <div className="ep-champ__boite">
             <input
