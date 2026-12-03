@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 104, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 105, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -26,19 +26,19 @@ Chaque terme a un seul sens dans l'interface, la documentation et le code. Le gl
 
 ### Objets
 
-| Terme                  | Définition                                                                                                                                                                               | À ne pas confondre avec    |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| Équipement             | Objet physique du club, suivi à l'unité, avec un identifiant interne et une fiche de vie                                                                                                 | Modèle                     |
-| Ensemble, composant    | Un ensemble est un équipement composé d'autres équipements, ses composants. Exemple : une dégaine compte 2 mousquetons et 1 sangle. Un composant appartient à un seul ensemble à la fois | —                          |
-| Modèle                 | Référence commerciale d'un fabricant. Porte les caractéristiques communes, la notice, la composition type et la règle de durée de vie                                                    | Type                       |
-| Type                   | Famille d'équipement telle que le club la nomme (baudrier, corde à simple, DVA) ; c'est la « désignation » du fichier Excel. Porte la modalité d'emprunt et la checklist de contrôle     | Modèle                     |
-| Catégorie, sous-type   | Niveau au-dessus du type (par exemple « neige et avalanche ») et niveau facultatif en dessous                                                                                            | Type                       |
-| Site, emplacement      | Le site est un lieu de stockage (Louis Blanc, Aplemont) ; l'emplacement est une position dans un site (armoire, bac)                                                                     | —                          |
-| Identifiant interne    | Code unique, généré, jamais modifié ; format fixé en phase C                                                                                                                             | N° de série                |
-| QR du club             | Étiquette qui encode le code court de l'équipement ; indépendante du QR du fabricant                                                                                                     | QR fabricant               |
-| N° de série, n° de lot | Numéros du fabricant. Le n° de série est unique par fabricant ; le n° de lot peut être partagé par plusieurs unités                                                                      | Identifiant interne        |
-| Fiche de vie           | Histoire complète d'un équipement : identification, contrôles, incidents, composants remplacés, emprunts, rebut. Exportable                                                              | Fiche équipement (l'écran) |
-| Registre EPI           | Ensemble des fiches de vie des EPI et des notices des fabricants                                                                                                                         | Inventaire                 |
+| Terme                  | Définition                                                                                                                                                                                                                                                                  | À ne pas confondre avec    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Équipement             | Objet physique du club, suivi à l'unité, avec un identifiant interne et une fiche de vie                                                                                                                                                                                    | Modèle                     |
+| Ensemble, composant    | Un ensemble est un équipement composé d'autres équipements, ses composants. Exemple : une dégaine compte 2 mousquetons et 1 sangle. Un composant appartient à un seul ensemble à la fois                                                                                    | —                          |
+| Modèle                 | Référence commerciale d'un fabricant. Porte les caractéristiques communes, la notice, la composition type et la règle de durée de vie                                                                                                                                       | Type                       |
+| Type                   | Famille d'équipement telle que le club la nomme (baudrier, corde à simple, DVA) ; c'est la « désignation » du fichier Excel. Porte la modalité d'emprunt et la checklist de contrôle                                                                                        | Modèle                     |
+| Catégorie, sous-type   | Niveau au-dessus du type (par exemple « neige et avalanche ») et niveau facultatif en dessous                                                                                                                                                                               | Type                       |
+| Site, emplacement      | Le site est un lieu de stockage et de prêt (six sites, dont Louis Blanc et Aplemont) ; un équipement sans site sert sur l'ensemble des sites. L'emplacement, facultatif, est une position dans un site (armoire, coffre, malle). Chaque lieu peut avoir une couleur (03/12) | —                          |
+| Identifiant interne    | Code unique, généré, jamais modifié ; format fixé en phase C                                                                                                                                                                                                                | N° de série                |
+| QR du club             | Étiquette qui encode le code court de l'équipement ; indépendante du QR du fabricant                                                                                                                                                                                        | QR fabricant               |
+| N° de série, n° de lot | Numéros du fabricant. Le n° de série est unique par fabricant ; le n° de lot peut être partagé par plusieurs unités                                                                                                                                                         | Identifiant interne        |
+| Fiche de vie           | Histoire complète d'un équipement : identification, contrôles, incidents, composants remplacés, emprunts, rebut. Exportable                                                                                                                                                 | Fiche équipement (l'écran) |
+| Registre EPI           | Ensemble des fiches de vie des EPI et des notices des fabricants                                                                                                                                                                                                            | Inventaire                 |
 
 ### États et verdicts
 

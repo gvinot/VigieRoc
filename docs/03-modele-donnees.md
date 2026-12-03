@@ -1,6 +1,6 @@
 # Phase C — Modèle de données
 
-> Copie du document de référence « Phase C, modèle de données », révision 33, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase C, modèle de données », révision 36, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -41,8 +41,8 @@ Les 43 tables se répartissent en 7 domaines. Les tables d'authentification de l
 | `equipment_subtypes`       | Type, nom                                                                                                                                                    | Nom unique par type                             |
 | `manufacturers`            | Nom, pays (ISO 3166), site web                                                                                                                               | Nom unique                                      |
 | `suppliers`                | Nom, email, téléphone, site web, notes                                                                                                                       | Nom unique                                      |
-| `sites`                    | Nom, adresse, créneaux d'accès                                                                                                                               | Nom unique                                      |
-| `locations`                | Site, emplacement parent, code, nom                                                                                                                          | Code unique par site ; parent dans le même site |
+| `sites`                    | Nom, adresse, créneaux d'accès, couleur                                                                                                                      | Nom unique                                      |
+| `locations`                | Site, emplacement parent, code, nom, couleur                                                                                                                 | Code unique par site ; parent dans le même site |
 | `color_codes`              | Nom, couleur, signification                                                                                                                                  | Nom unique                                      |
 | `custom_field_definitions` | Type (vide = tous), cible (modèle ou équipement), clé, libellé, type de donnée, unité, options, obligatoire                                                  | Clé unique par type et cible                    |
 
@@ -133,9 +133,9 @@ Voici le dictionnaire des deux tables centrales. Le dictionnaire complet sera g�
 | `first_use_status`          | text         | Non  | Jamais utilisé ou en service                                                                    |
 | `first_used_on`             | date         | Oui  | Date de mise en service ; vide et « en service » signifie date inconnue                         |
 | `length_m`                  | numeric(5,1) | Oui  | Longueur actuelle, pour les types qui la suivent (cordes)                                       |
-| `site_id`                   | uuid         | Non  | Site de stockage                                                                                |
+| `site_id`                   | uuid         | Oui  | Site de stockage ; vide : l'équipement sert sur l'ensemble des sites (03/12)                    |
 | `location_id`               | uuid         | Oui  | Emplacement précis                                                                              |
-| `color_code_id`             | uuid         | Oui  | Repère couleur du club                                                                          |
+| `color_code_id`             | uuid         | Oui  | Repère couleur du club ; il vient du lieu (site ou emplacement), validé le 03/12                |
 | `physical_condition`        | text         | Non  | Neuf, bon, usé, endommagé, hors d'usage                                                         |
 | `safety_status`             | text         | Non  | Statut enregistré : autorisé, à contrôler, immobilisé, rebuté                                   |
 | `availability`              | text         | Non  | Disponible, réservé, emprunté, en maintenance, introuvable                                      |

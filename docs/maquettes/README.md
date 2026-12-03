@@ -1,6 +1,6 @@
 # Maquettes du noyau
 
-> Copie des maquettes de la phase E (47 écrans), exportée le 2 décembre 2026. Source : [canvas en ligne](https://claude.ai/artifact/JCxjhdPb9uA1TmmCGTqbF5). Les chiffres et les noms y sont fictifs et ne correspondent pas aux données fictives du dépôt ; le nom EasyPI est l'ancien nom de travail.
+> Copie des maquettes de la phase E (47 écrans et une planche de couleurs), exportée le 2 décembre 2026. Source : [canvas en ligne](https://claude.ai/artifact/JCxjhdPb9uA1TmmCGTqbF5). Les chiffres et les noms y sont fictifs et ne correspondent pas aux données fictives du dépôt ; le nom EasyPI est l'ancien nom de travail.
 
 Téléphone : 390 px de large. Ordinateur : 1440 px. Chaque image porte en haut le parcours et l'écran.
 
@@ -174,7 +174,7 @@ Mise à jour le 03/12 (RM-18 modifiée) : l'emprunt reste possible.
 
 ### INV-01 · Inventaire sur téléphone
 
-Mise à jour le 03/12, à la demande du club : une liste resserrée remplace les cartes, ici et dans la sélection. Le verdict n'y est plus qu'une icône, dont le libellé reste lu par les lecteurs d'écran : les alertes restent dans Opérations. Le bouton + ouvre la création d'un équipement (INV-03).
+Mise à jour le 03/12, à la demande du club : une liste resserrée remplace les cartes, ici et dans la sélection. Le verdict n'y est plus qu'une icône, dont le libellé reste lu par les lecteurs d'écran : les alertes restent dans Opérations. Le bouton + ouvre la création d'un équipement (INV-03). Les filtres s'ouvrent par un seul bouton, à droite de la recherche ; les filtres en cours s'affichent ensuite en puces retirables.
 
 ![INV-01 · Inventaire sur téléphone](InventaireMobile.png)
 
@@ -223,3 +223,9 @@ Ajouté le 02/12, à valider. L'étape 1 (choisir le fichier) n'est pas dessiné
 ### INV-06 · Import terminé : le rapport
 
 ![INV-06 · Import terminé : le rapport](ImportRapport.png)
+
+## Lieux et couleurs
+
+Proposition du 03/12, à valider : une couleur par lieu, accordée au design system et rapprochée des couleurs du registre du club (H39, [registre-club.md](../registre-club.md)).
+
+![Couleurs des lieux, proposition](PaletteLieux.png)
