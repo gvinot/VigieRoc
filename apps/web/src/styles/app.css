@@ -294,3 +294,56 @@ body,
 .insecable {
   white-space: nowrap;
 }
+
+/* Scanner : le choix du mode sous l'en-tête, le compteur de la rafale en haut du viseur (OPS-01). */
+.mode-scan {
+  padding: var(--espace-3) var(--espace-5);
+  background: var(--fond);
+}
+.viseur__compteur {
+  position: absolute;
+  top: var(--espace-4);
+  left: 50%;
+  z-index: 1;
+  transform: translateX(-50%);
+}
+/* RetourScan passe au-dessus de la caméra (design system). */
+.viseur__bas .ep-retour-scan,
+.viseur__bas .ep-bouton--pleine {
+  align-self: stretch;
+  overflow-wrap: anywhere;
+}
+
+/* Retour (OPS-04) : un emprunt, ses lignes ; les unités d'un même type se déplient. */
+.retour-emprunt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+}
+.retour-groupe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+}
+.retour-groupe__lignes {
+  padding-left: var(--espace-4);
+}
+.ligne-bouton {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ligne-bouton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.ligne-bouton[aria-expanded='true'] > .ep-icone {
+  transform: rotate(90deg);
+}
+.retour-ligne__probleme {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-2);
+}

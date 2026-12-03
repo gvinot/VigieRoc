@@ -9,12 +9,12 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
-import { MemoryRouter } from 'react-router';
+import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { App } from './App';
 import { createQueryClient } from './api/queries';
 import { createHandlers } from './mock/handlers';
 import { MockStore } from './mock/store';
+import { appRoutes } from './routes';
 
 const store = new MockStore(isoDate('2026-12-02'));
 const server = setupServer(...createHandlers(store));
@@ -32,9 +32,9 @@ afterAll(() => {
 function renderAt(path: string, state?: unknown) {
   return render(
     <QueryClientProvider client={createQueryClient()}>
-      <MemoryRouter initialEntries={[{ pathname: path, state }]}>
-        <App />
-      </MemoryRouter>
+      <RouterProvider
+        router={createMemoryRouter(appRoutes, { initialEntries: [{ pathname: path, state }] })}
+      />
     </QueryClientProvider>,
   );
 }

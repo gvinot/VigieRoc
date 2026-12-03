@@ -11,10 +11,10 @@ import './styles/app.css';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router';
-import { App } from './App';
+import { RouterProvider, createBrowserRouter } from 'react-router';
 import { createQueryClient } from './api/queries';
 import { startMockApi } from './mock/browser';
+import { appRoutes } from './routes';
 import { followSystemTheme } from './theme';
 
 followSystemTheme();
@@ -24,12 +24,11 @@ if (!root) throw new Error('Élément #racine absent de index.html');
 
 // Le prototype n'a pas encore d'API réelle : l'API simulée démarre avant le premier écran.
 void startMockApi().then(() => {
+  const router = createBrowserRouter(appRoutes);
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={createQueryClient()}>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <RouterProvider router={router} />
       </QueryClientProvider>
     </StrictMode>,
   );

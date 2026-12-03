@@ -1,4 +1,4 @@
-import { Feuille } from '../ui/Feuille';
+import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { Codes } from './Codes';
 
 /** Espace insécable avant les deux-points (design system, Rédaction). */
@@ -18,31 +18,22 @@ export function QuitterPret({
   onLeave: () => void;
 }) {
   return (
-    <Feuille label="Quitter l'emprunt ?" onClose={onStay}>
-      <h2 className="titre-section sans-marge">Quitter l&apos;emprunt ?</h2>
-      <div className="feuille__section">
-        <p className="corps sans-marge">
-          {codes.length === 1 ? (
-            <>
-              <Codes codes={codes} /> ne sera pas prêté.
-            </>
-          ) : (
-            <>
-              Ces équipements ne seront pas prêtés{NBSP}: <Codes codes={codes} separator=", " />.
-            </>
-          )}
-        </p>
-        <button
-          type="button"
-          className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
-          onClick={onStay}
-        >
-          Continuer l&apos;emprunt
-        </button>
-        <button type="button" className="ep-bouton ep-bouton--pleine corps-fort" onClick={onLeave}>
-          Quitter sans prêter
-        </button>
-      </div>
-    </Feuille>
+    <QuitterSaisie
+      title="Quitter l'emprunt ?"
+      stayLabel="Continuer l'emprunt"
+      leaveLabel="Quitter sans prêter"
+      onStay={onStay}
+      onLeave={onLeave}
+    >
+      {codes.length === 1 ? (
+        <>
+          <Codes codes={codes} /> ne sera pas prêté.
+        </>
+      ) : (
+        <>
+          Ces équipements ne seront pas prêtés{NBSP}: <Codes codes={codes} separator=", " />.
+        </>
+      )}
+    </QuitterSaisie>
   );
 }

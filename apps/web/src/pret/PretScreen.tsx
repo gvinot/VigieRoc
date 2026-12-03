@@ -13,6 +13,7 @@ import { scanFailureText } from '../scanner/ScannerScreen';
 import { VueScan } from '../scanner/VueScan';
 import { localToday } from '../today';
 import { EnTete } from '../ui/EnTete';
+import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
 import {
   EMPTY_BORROWER,
   chosenBorrower,
@@ -50,6 +51,10 @@ export const pretHref = (code: string) => `/equipement/${code}/pret`;
  * OPS-03 · Prêter pour une sortie perso (P5), en trois étapes : le matériel, l'emprunteur, la
  * validation. Tout est envoyé à la fin, en une opération (POST /loans) avec sa clé
  * d'idempotence. La barre du bas reste masquée pendant la saisie.
+ *
+ * Quitter une saisie (validé le 02/12) : Retour revient à l'étape précédente ; à la première,
+ * il demande confirmation dès qu'un équipement est dans le prêt. Le geste retour du téléphone
+ * fait de même.
  */
 export function PretScreen() {
   const { code } = useParams();
@@ -95,12 +100,32 @@ export function PretScreen() {
     else void navigate(-1);
   };
 
-  const back = () => {
+  /** Retour, ou le geste retour du téléphone : l'étape précédente, sinon quitter. */
+  const goBack = (g: Garde) => {
     if (scanning) setScanning(false);
     else if (step === 'emprunteur') setStep('materiel');
     else if (step === 'validation') setStep('emprunteur');
-    else if (lines.length > 0) setQuitOpen(true);
-    else leave();
+    else if (lines.length > 0) {
+      setQuitOpen(true);
+      return;
+    } else {
+      g.leave(leave);
+      return;
+    }
+    g.stay();
+  };
+
+  // Rien à perdre une fois l'emprunt enregistré, ni avant le premier équipement.
+  const garde = useGardeSaisie(
+    step !== 'enregistre' && (lines.length > 0 || scanning || step !== 'materiel'),
+    (gesture, g) => {
+      if (gesture) goBack(g);
+      else if (lines.length > 0) setQuitOpen(true);
+      else g.leave(leave);
+    },
+  );
+  const back = () => {
+    goBack(garde);
   };
 
   /** Ajoute un équipement scanné, ou rend la raison pour laquelle il ne l'est pas. */
@@ -252,10 +277,11 @@ export function PretScreen() {
           codes={lines.map((l) => l.code)}
           onStay={() => {
             setQuitOpen(false);
+            garde.stay();
           }}
           onLeave={() => {
             setQuitOpen(false);
-            leave();
+            garde.leave(leave);
           }}
         />
       )}

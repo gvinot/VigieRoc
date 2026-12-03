@@ -57,7 +57,7 @@ export const ReturnCreateSchema = z.object({
 });
 export type ReturnCreate = z.infer<typeof ReturnCreateSchema>;
 
-/** POST /returns/preview : le rattachement des codes déjà scannés, sans rien écrire (OPS-04). */
+/** POST /returns/preview : le rattachement des codes déjà scannés, sans rien écrire (OPS-04). [HYPOTHÈSE] H18. */
 export const ReturnPreviewRequestSchema = z.object({
   codes: z.array(InternalCodeSchema).min(1).refine(uniqueCodes, UNIQUE_MESSAGE),
 });

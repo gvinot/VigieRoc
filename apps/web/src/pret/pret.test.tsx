@@ -6,15 +6,15 @@
  */
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
-import { MemoryRouter } from 'react-router';
+import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { App } from '../App';
 import { createQueryClient } from '../api/queries';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
+import { appRoutes } from '../routes';
 
 const today = isoDate('2026-12-02');
 const now = new Date('2026-12-02T10:15:00.000Z');
@@ -45,22 +45,30 @@ const V2 = 'BAU-00001';
 const S10 = 'BAU-00230';
 
 function renderAt(entries: readonly string[], state: unknown = { access: 'scan' }) {
-  return render(
+  const router = createMemoryRouter(appRoutes, {
+    initialEntries: entries.map((pathname) => ({ pathname, state })),
+    initialIndex: entries.length - 1,
+  });
+  render(
     <QueryClientProvider client={createQueryClient()}>
-      <MemoryRouter
-        initialEntries={entries.map((pathname) => ({ pathname, state }))}
-        initialIndex={entries.length - 1}
-      >
-        <App />
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return router;
 }
 
 const startLoan = async () => {
-  renderAt([`/fiche/${V2}`, `/equipement/${V2}/pret`]);
+  const router = renderAt([`/fiche/${V2}`, `/equipement/${V2}/pret`]);
   await screen.findByText('Étape 1 sur 3 · Matériel');
   await lineOf(V2);
+  return router;
+};
+
+/** Le geste retour du téléphone : un retour dans l'historique. */
+const gestureBack = async (router: ReturnType<typeof renderAt>) => {
+  await act(async () => {
+    await router.navigate(-1);
+  });
 };
 
 const lineOf = async (code: string) => {
@@ -237,6 +245,54 @@ describe('Quitter une saisie (validé le 02/12)', () => {
     await startLoan();
     await user.click(screen.getByRole('button', { name: `Retirer ${V2} du prêt` }));
     await user.click(screen.getByRole('button', { name: 'Retour' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByRole('heading', { name: V2 })).toBeTruthy();
+  });
+
+  it('le geste retour du téléphone demande la même confirmation', async () => {
+    const user = userEvent.setup();
+    const router = await startLoan();
+
+    await gestureBack(router);
+    const sheet = await screen.findByRole('dialog', { name: "Quitter l'emprunt ?" });
+    await user.click(within(sheet).getByRole('button', { name: "Continuer l'emprunt" }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(router.state.location.pathname).toBe(`/equipement/${V2}/pret`);
+    expect(await lineOf(V2)).toBeTruthy();
+
+    await gestureBack(router);
+    await user.click(await screen.findByRole('button', { name: 'Quitter sans prêter' }));
+    expect(await screen.findByRole('heading', { name: V2 })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/fiche/${V2}`);
+  });
+
+  it('le geste retour revient à l’étape précédente, puis ferme la caméra, sans rien perdre', async () => {
+    const user = userEvent.setup();
+    const router = await startLoan();
+    await user.click(screen.getByRole('button', { name: 'Continuer avec 1 équipement' }));
+    await screen.findByText('Étape 2 sur 3 · Emprunteur');
+
+    await gestureBack(router);
+    expect(await screen.findByText('Étape 1 sur 3 · Matériel')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(router.state.location.pathname).toBe(`/equipement/${V2}/pret`);
+
+    await user.click(screen.getByRole('button', { name: /Scanner un autre équipement/ }));
+    await screen.findByRole('button', { name: /Saisir le code/ });
+    await gestureBack(router);
+    expect(await lineOf(V2)).toBeTruthy();
+  });
+
+  it('une fois l’emprunt enregistré, le geste retour quitte sans demander', async () => {
+    const user = userEvent.setup();
+    const router = await startLoan();
+    await user.click(screen.getByRole('button', { name: 'Continuer avec 1 équipement' }));
+    await chooseBorrower(user, 'Bernard', 'Léa Bernard');
+    await user.click(continueButton());
+    await user.click(await screen.findByRole('button', { name: "Valider l'emprunt" }));
+    await screen.findByText('1 équipement prêté à Léa Bernard');
+
+    await gestureBack(router);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByRole('heading', { name: V2 })).toBeTruthy();
   });
