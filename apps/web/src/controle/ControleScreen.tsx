@@ -1,0 +1,308 @@
+import type { InspectionAnswer, InspectionCreate, InspectionRecorded } from '@app/contracts';
+import type { AccessMode, AnomalySeverity, PhysicalCondition } from '@app/domain';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { OctagonX } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router';
+import { ApiError, newIdempotencyKey } from '../api/client';
+import {
+  inspectionPreviewQuery,
+  inspectionTemplateQuery,
+  inspectionsDueQuery,
+  recordInspection,
+  useMe,
+  useScan,
+} from '../api/queries';
+import { EnTete } from '../ui/EnTete';
+import { QuitterSaisie } from '../ui/QuitterSaisie';
+import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
+import { ControleEnregistre } from './ControleEnregistre';
+import { EtapeGrille, type Reponse } from './EtapeGrille';
+import { EtapeResultat, type ErreursResultat } from './EtapeResultat';
+import { FILE_HREF, controleHref } from './FileControles';
+import { countPoints } from './texte';
+
+type Step = 'grille' | 'resultat' | 'enregistre';
+
+/**
+ * R22 : le mode d'accès suit le contrôle. Depuis une fiche, c'est le sien (scan ou glissement) ;
+ * depuis la file ou un lien, l'équipement a été choisi dans une liste, sans scan.
+ */
+function readAccess(state: unknown): AccessMode {
+  if (typeof state === 'object' && state !== null && 'access' in state) {
+    if (state.access === 'scan' || state.access === 'swipe') return state.access;
+  }
+  return 'search';
+}
+
+/** La raison d'un échec de l'API, terminée par un point. */
+const failureText = (error: unknown, fallback: string) =>
+  error instanceof ApiError ? `${error.message}.` : fallback;
+
+/**
+ * P7 · Contrôler un équipement (OPS-07) : la grille, puis l'état et le résultat, puis « Contrôle
+ * enregistré ». L'API donne la liste de points ou la raison d'un refus (Q22, H6, H20), calcule le
+ * résultat avant l'enregistrement (POST /inspections/preview) et l'enregistre en une opération
+ * (POST /inspections) avec sa clé d'idempotence. La barre du bas reste masquée pendant la saisie.
+ *
+ * Quitter une saisie (validé le 02/12) : dès qu'une réponse serait perdue, Retour, le geste retour
+ * du téléphone ou un lien demandent confirmation. Depuis le résultat, Retour revient à la grille
+ * sans rien perdre. La photo n'est pas encore construite.
+ */
+export function ControleScreen() {
+  const { code = '' } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const access = readAccess(location.state);
+
+  const scan = useScan(code);
+  const equipment = scan.data?.equipment;
+  const template = useQuery({
+    ...inspectionTemplateQuery(equipment?.id ?? ''),
+    enabled: equipment !== undefined,
+  });
+  const me = useMe().data;
+
+  const [step, setStep] = useState<Step>('grille');
+  const [answers, setAnswers] = useState<Readonly<Record<number, Reponse>>>({});
+  const [condition, setCondition] = useState<PhysicalCondition>();
+  const [notes, setNotes] = useState('');
+  const [severity, setSeverity] = useState<AnomalySeverity>();
+  const [errors, setErrors] = useState<ErreursResultat>({});
+  const [quitOpen, setQuitOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const [result, setResult] = useState<InspectionRecorded>();
+  /** La même opération renvoyée garde sa clé ; une autre en tire une nouvelle. */
+  const attempt = useRef<{ body: string; key: string } | undefined>(undefined);
+
+  const items = template.data?.items ?? [];
+  const answerList: InspectionAnswer[] = items.flatMap((item) => {
+    const a = answers[item.order];
+    if (!a) return [];
+    const comment = a.result === 'compliant' ? '' : a.comment.trim();
+    return [{ order: item.order, result: a.result, ...(comment ? { comment } : {}) }];
+  });
+  const previewBody = {
+    equipmentId: equipment?.id ?? '',
+    templateId: template.data?.id ?? '',
+    answers: answerList,
+  };
+  const preview = useQuery({
+    ...inspectionPreviewQuery(previewBody),
+    enabled: step === 'resultat' && items.length > 0 && answerList.length === items.length,
+  });
+  const due = useQuery({ ...inspectionsDueQuery(), enabled: step === 'enregistre' });
+  const answeredCount = Object.keys(answers).length;
+
+  const leave = () => {
+    if (location.key === 'default') void navigate(FILE_HREF);
+    else void navigate(-1);
+  };
+
+  /** Retour, ou le geste retour du téléphone : revenir à la grille, sinon quitter. */
+  const goBack = (g: Garde) => {
+    if (step === 'resultat') {
+      setStep('grille');
+      g.stay();
+    } else if (answeredCount > 0) {
+      setQuitOpen(true);
+    } else {
+      g.leave(leave);
+    }
+  };
+  const garde = useGardeSaisie(step !== 'enregistre' && answeredCount > 0, (gesture, g) => {
+    if (gesture) goBack(g);
+    else setQuitOpen(true);
+  });
+  const back = () => {
+    goBack(garde);
+  };
+
+  const submit = async () => {
+    const outcome = preview.data;
+    if (!outcome) return;
+    const nonCompliant = outcome.result === 'non_compliant';
+    const next: ErreursResultat = {
+      ...(condition ? {} : { condition: "Choisissez l'état physique." }),
+      ...(nonCompliant && !severity ? { severity: 'Choisissez la gravité.' } : {}),
+    };
+    setErrors(next);
+    if (!condition || (nonCompliant && !severity)) return;
+    const text = notes.trim();
+    const body: InspectionCreate = {
+      ...previewBody,
+      accessMode: access,
+      physicalCondition: condition,
+      ...(text ? { notes: text } : {}),
+      ...(nonCompliant && severity ? { severity } : {}),
+    };
+    const serialized = JSON.stringify(body);
+    if (attempt.current?.body !== serialized) {
+      attempt.current = { body: serialized, key: newIdempotencyKey() };
+    }
+    setPending(true);
+    setFailure(undefined);
+    try {
+      const recorded = await recordInspection(body, attempt.current.key);
+      setResult(recorded);
+      setStep('enregistre');
+      // Les fiches et la file ont changé.
+      void queryClient.invalidateQueries({ queryKey: ['scan'] });
+      void queryClient.invalidateQueries({ queryKey: ['inspections'] });
+    } catch (error) {
+      setFailure(
+        failureText(
+          error,
+          "Le contrôle n'a pas pu être envoyé. Vérifiez la connexion, puis enregistrez de nouveau.",
+        ),
+      );
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const quit = quitOpen && (
+    <QuitterSaisie
+      title="Quitter le contrôle ?"
+      stayLabel="Continuer le contrôle"
+      leaveLabel="Quitter sans enregistrer"
+      onStay={() => {
+        setQuitOpen(false);
+        garde.stay();
+      }}
+      onLeave={() => {
+        setQuitOpen(false);
+        garde.leave(leave);
+      }}
+    >
+      {answeredCount > 1
+        ? `Les réponses à ${countPoints(answeredCount)} de ${code} seront perdues.`
+        : `La réponse à 1 point de ${code} sera perdue.`}
+    </QuitterSaisie>
+  );
+
+  const header = (
+    <EnTete
+      title={step === 'enregistre' ? 'Contrôle enregistré' : 'Contrôle'}
+      {...(step === 'enregistre' ? {} : { onBack: back })}
+    />
+  );
+
+  // L'équipement, puis sa liste de points : chargement, ou la raison du refus.
+  const blocked = scan.error ?? template.error;
+  if (!equipment || !template.data) {
+    return (
+      <div className="ecran">
+        {header}
+        <main className="ecran__contenu">
+          {equipment && (
+            <div>
+              <p className="code texte-doux sans-marge">{equipment.code}</p>
+              <h2 className="titre-ecran sans-marge">{equipment.modelName}</h2>
+            </div>
+          )}
+          {blocked ? (
+            <div className="ep-message ep-message--stop" role="alert">
+              <p className="ep-message__titre corps-fort sans-marge">
+                <OctagonX className="ep-icone" />
+                Contrôle impossible
+              </p>
+              <p className="corps sans-marge">
+                {failureText(
+                  blocked,
+                  "Le contrôle n'a pas pu être ouvert. Réessayez dans un instant.",
+                )}
+              </p>
+            </div>
+          ) : (
+            <p className="corps texte-doux sans-marge" role="status">
+              Chargement de la liste de points…
+            </p>
+          )}
+        </main>
+      </div>
+    );
+  }
+
+  const remaining = due.data?.items.filter((i) => i.code !== code);
+  const nextItem = remaining?.[0];
+
+  return (
+    <div className="ecran">
+      {header}
+      {step === 'grille' && (
+        <EtapeGrille
+          code={equipment.code}
+          modelName={equipment.modelName}
+          template={template.data}
+          answers={answers}
+          onAnswer={(order, value) => {
+            setAnswers({
+              ...answers,
+              [order]: { result: value, comment: answers[order]?.comment ?? '' },
+            });
+          }}
+          onComment={(order, comment) => {
+            const a = answers[order];
+            if (a) setAnswers({ ...answers, [order]: { ...a, comment } });
+          }}
+          onContinue={() => {
+            setFailure(undefined);
+            setStep('resultat');
+          }}
+        />
+      )}
+      {step === 'resultat' && (
+        <EtapeResultat
+          code={equipment.code}
+          modelName={equipment.modelName}
+          inspectorName={me?.displayName}
+          preview={preview.data}
+          previewFailure={
+            preview.error
+              ? failureText(preview.error, "Le résultat n'a pas pu être calculé. Réessayez.")
+              : undefined
+          }
+          condition={condition}
+          onCondition={(c) => {
+            setCondition(c);
+            setErrors(errors.severity ? { severity: errors.severity } : {});
+          }}
+          notes={notes}
+          onNotes={setNotes}
+          severity={severity}
+          onSeverity={(s) => {
+            setSeverity(s);
+            setErrors(errors.condition ? { condition: errors.condition } : {});
+          }}
+          errors={errors}
+          failure={failure}
+          pending={pending}
+          onSubmit={() => void submit()}
+        />
+      )}
+      {step === 'enregistre' && result && (
+        <ControleEnregistre
+          result={result}
+          remaining={remaining?.length}
+          onNext={
+            nextItem
+              ? () => {
+                  void navigate(controleHref(nextItem.code), {
+                    replace: true,
+                    state: { access: 'search' },
+                  });
+                }
+              : undefined
+          }
+          onQueue={() => {
+            void navigate(FILE_HREF, { replace: true });
+          }}
+        />
+      )}
+      {quit}
+    </div>
+  );
+}

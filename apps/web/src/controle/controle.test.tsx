@@ -1,0 +1,401 @@
+// @vitest-environment jsdom
+/**
+ * P7 · Contrôler un équipement, sur l'API simulée : la file des contrôles à faire (OPS-11), le
+ * contrôle depuis le scan, la grille, l'état et le résultat renvoyé par l'API, « Contrôle
+ * enregistré » (OPS-07), et la confirmation avant de quitter, geste retour compris. La caméra
+ * n'existe pas sous jsdom : les codes se saisissent.
+ */
+import { isoDate } from '@app/domain';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { setupServer } from 'msw/node';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClient } from '../api/queries';
+import { createHandlers } from '../mock/handlers';
+import { MockStore } from '../mock/store';
+import { appRoutes } from '../routes';
+
+const today = isoDate('2026-12-02');
+const now = new Date('2026-12-02T17:10:00.000Z');
+const store = new MockStore(today, () => now);
+const server = setupServer(...createHandlers(store));
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' });
+  vi.useFakeTimers({ toFake: ['Date'], now });
+  Element.prototype.scrollIntoView = () => undefined;
+});
+beforeEach(() => {
+  store.reset(today);
+});
+afterEach(() => {
+  cleanup();
+});
+afterAll(() => {
+  vi.useRealTimers();
+  server.close();
+});
+
+/** S1 : baudrier d'Aplemont, échéance dépassée le 14/11/2026. */
+const S1 = 'BAU-00011';
+/** S1 : l'échéance la plus ancienne de la file, le 04/11/2026. */
+const OLDEST = 'BAU-00015';
+/** S13 : casque neuf ; sa liste de points est vide (Q22). */
+const NEW_HELMET = 'CAS-00232';
+
+function equipment(code: string) {
+  const eq = store.dataset.equipment.find((e) => e.internalCode === code);
+  if (!eq) throw new Error(code);
+  return eq;
+}
+function asUser(displayName: string) {
+  const user = store.dataset.users.find((u) => u.displayName === displayName);
+  if (!user) throw new Error(displayName);
+  store.setUser(user.id);
+}
+
+function renderAt(entries: readonly string[], state?: unknown) {
+  const router = createMemoryRouter(appRoutes, {
+    initialEntries: entries.map((pathname) => ({ pathname, state })),
+    initialIndex: entries.length - 1,
+  });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const gestureBack = async (router: ReturnType<typeof renderAt>) => {
+  await act(async () => {
+    await router.navigate(-1);
+  });
+};
+
+const POINTS = ['Sangles', 'Coutures', 'Boucles et réglages', 'Pontet', 'Marquage lisible'];
+type Choice = 'Conforme' | 'À surveiller' | 'Non conforme';
+
+/** Répond aux points de la grille ; « Conforme » pour ceux que le cas ne change pas. */
+async function answer(user: UserEvent, over: Readonly<Record<string, Choice>> = {}) {
+  await screen.findByText(/Étape 1 sur 2/);
+  for (const point of POINTS) {
+    const group = screen.getByRole('group', { name: point });
+    await user.click(within(group).getByRole('button', { name: over[point] ?? 'Conforme' }));
+  }
+}
+
+/** Depuis la file, ouvre le contrôle d'un équipement. */
+async function openFromQueue(user: UserEvent, code: string) {
+  const router = renderAt(['/operations']);
+  await user.click(await screen.findByRole('button', { name: new RegExp(code) }));
+  await screen.findByText('Étape 1 sur 2 · Grille, 0 sur 5');
+  return router;
+}
+
+async function toResult(user: UserEvent) {
+  await user.click(screen.getByRole('button', { name: 'Continuer' }));
+  await screen.findByText('Étape 2 sur 2 · État et résultat');
+}
+
+describe('OPS-11 : la file des contrôles à faire', () => {
+  it('les plus anciennes échéances d’abord ; la barre du bas est là', async () => {
+    renderAt(['/operations']);
+    await screen.findByRole('heading', { name: 'Files de travail' });
+    const puce = await screen.findByRole('button', { name: /Contrôles à faire\s*17/ });
+    expect(puce.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText("Les plus anciennes échéances d'abord.")).toBeTruthy();
+
+    const rows = screen.getAllByRole('listitem');
+    expect(within(rows[0] as HTMLElement).getByText(OLDEST)).toBeTruthy();
+    expect(
+      within(rows[0] as HTMLElement).getByText('Échéance du 04/11/2026 dépassée'),
+    ).toBeTruthy();
+    // Q22 : le casque neuf est à contrôler, mais sa liste de points manque.
+    const helmet = screen.getByText(NEW_HELMET).closest('li') as HTMLElement;
+    expect(
+      within(helmet).getByText('Contrôle de mise en service · liste de points à venir (Q22)'),
+    ).toBeTruthy();
+
+    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
+    expect(within(nav).getByRole('link', { name: 'Opérations' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    expect(screen.getByRole('button', { name: 'Scanner pour contrôler' })).toBeTruthy();
+  });
+
+  it('D-11 : sans habilitation EPI, la file se lit mais rien ne s’ouvre', async () => {
+    asUser('B. Morel');
+    renderAt(['/operations']);
+    await screen.findByText(OLDEST);
+    expect(screen.queryByRole('button', { name: new RegExp(OLDEST) })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Scanner pour contrôler' })).toBeNull();
+  });
+});
+
+describe('Le contrôle depuis le scan', () => {
+  async function scanFor(user: UserEvent, code: string) {
+    await user.click(screen.getByRole('button', { name: /Saisir le code/ }));
+    const field = screen.getByLabelText("Code de l'équipement");
+    await user.clear(field);
+    await user.type(field, code);
+    await user.click(screen.getByRole('button', { name: 'Contrôler' }));
+  }
+
+  it('Q22 : un type sans liste de points est refusé dès le scan, avec sa raison', async () => {
+    const user = userEvent.setup();
+    renderAt(['/operations']);
+    await user.click(await screen.findByRole('button', { name: 'Scanner pour contrôler' }));
+    await scanFor(user, NEW_HELMET);
+    // Code saisi : la raison du refus s'affiche sous le champ.
+    const sheet = screen.getByRole('dialog', { name: 'Saisir le code' });
+    expect(
+      await within(sheet).findByText(/liste de points du type Casque.*(Q22).*aucun critère/),
+    ).toBeTruthy();
+    expect(store.dataset.inspections.some((i) => i.inspectedOn === today)).toBe(false);
+  });
+
+  it('un équipement contrôlable ouvre sa grille ; le contrôle note le scan (R22)', async () => {
+    const user = userEvent.setup();
+    renderAt(['/operations', '/controle']);
+    await scanFor(user, S1.toLowerCase());
+    await answer(user);
+    await toResult(user);
+    await user.click(screen.getByRole('button', { name: 'Bon' }));
+    await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
+    await screen.findByRole('heading', { name: 'Contrôle enregistré' });
+    const inspected = store.dataset.events.at(-1);
+    expect(inspected).toMatchObject({ eventType: 'inspected', accessMode: 'scan' });
+  });
+
+  it('depuis la fiche scannée, « Contrôler » ouvre la grille', async () => {
+    const user = userEvent.setup();
+    renderAt([`/fiche/${S1}`], { access: 'scan' });
+    await user.click(await screen.findByRole('button', { name: 'Contrôler' }));
+    expect(await screen.findByText('Étape 1 sur 2 · Grille, 0 sur 5')).toBeTruthy();
+  });
+
+  it('Q22 : depuis la fiche d’un casque neuf, le contrôle est refusé avec sa raison', async () => {
+    renderAt([`/fiche/${NEW_HELMET}`, `/equipement/${NEW_HELMET}/controle`], { access: 'scan' });
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('Contrôle impossible')).toBeTruthy();
+    expect(within(alert).getByText(/grille FFME est attendue \(Q22\)/)).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Sangles' })).toBeNull();
+  });
+});
+
+describe('OPS-07 : la grille', () => {
+  it('chaque point se répond ; on continue quand les cinq ont une réponse', async () => {
+    const user = userEvent.setup();
+    await openFromQueue(user, S1);
+    expect(screen.getByRole('heading', { name: 'Contrôle' })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Navigation principale' })).toBeNull();
+    expect(screen.getByText("Grille d'exemple, avant la grille FFME (Q22).")).toBeTruthy();
+    const blocked = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Répondre aux 5 points pour continuer',
+    });
+    expect(blocked.disabled).toBe(true);
+    // Aucun point n'a de valeur par défaut.
+    for (const point of POINTS) {
+      const pressed = within(screen.getByRole('group', { name: point })).queryAllByRole('button', {
+        pressed: true,
+      });
+      expect(pressed).toHaveLength(0);
+    }
+
+    const coutures = screen.getByRole('group', { name: 'Coutures' });
+    await user.click(within(coutures).getByRole('button', { name: 'À surveiller' }));
+    expect(screen.getByText('Étape 1 sur 2 · Grille, 1 sur 5')).toBeTruthy();
+    expect(screen.getByLabelText('Précision sur « Coutures » (facultatif)')).toBeTruthy();
+
+    await answer(user, { Coutures: 'À surveiller' });
+    expect(screen.getByText('Étape 1 sur 2 · Grille, 5 sur 5')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continuer' }).disabled).toBe(
+      false,
+    );
+  });
+});
+
+describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', () => {
+  it('Q40 : « à surveiller » seulement, le contrôle est conforme', async () => {
+    const user = userEvent.setup();
+    await openFromQueue(user, S1);
+    await answer(user, { Coutures: 'À surveiller' });
+    await user.type(
+      screen.getByLabelText(`Précision sur « Coutures » (facultatif)`),
+      'Fil un peu pelucheux, à revoir.',
+    );
+    await toResult(user);
+    expect(screen.getByText('Contrôle par A. Roux · habilitation EPI')).toBeTruthy();
+
+    // Le résultat est celui de l'API.
+    const result = await screen.findByText('Résultat');
+    const list = result.closest('dl') as HTMLElement;
+    expect(within(list).getByText('Conforme')).toBeTruthy();
+    expect(within(list).getByText('Autorisé')).toBeTruthy();
+    expect(within(list).getByText('02/12/2027')).toBeTruthy();
+    expect(within(list).getByText("1 point, noté dans l'historique")).toBeTruthy();
+
+    // L'état physique n'a pas de valeur par défaut.
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le contrôle' }));
+    expect(screen.getByText("Choisissez l'état physique.")).toBeTruthy();
+    expect(store.dataset.inspections.some((i) => i.inspectedOn === today)).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Bon' }));
+    await user.type(screen.getByLabelText('Observations (facultatif)'), 'Coutures à revoir.');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le contrôle' }));
+    await screen.findByRole('heading', { name: 'Contrôle enregistré' });
+
+    expect(screen.getByRole('heading', { name: `${S1} est de nouveau prêtable` })).toBeTruthy();
+    const verdict = screen.getByRole('region', { name: 'Verdict' });
+    expect(within(verdict).getByText('Prêtable')).toBeTruthy();
+    expect(within(verdict).getByText(/contrôle conforme le 02\/12\/2026/)).toBeTruthy();
+    expect(
+      within(verdict).getByText("Valable jusqu'au 02/12/2027, date du prochain contrôle"),
+    ).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Navigation principale' })).toBeNull();
+
+    const row = store.dataset.inspections.at(-1);
+    expect(row).toMatchObject({
+      result: 'compliant',
+      physicalCondition: 'good',
+      notes: 'Coutures à revoir.',
+    });
+    expect(row?.results[1]).toEqual({
+      item: 'Coutures',
+      result: 'watch',
+      comment: 'Fil un peu pelucheux, à revoir.',
+    });
+    expect(store.dataset.events.at(-1)?.accessMode).toBe('search');
+  });
+
+  it('non conforme : la gravité se choisit, l’équipement est immobilisé', async () => {
+    const user = userEvent.setup();
+    await openFromQueue(user, S1);
+    await answer(user, { Sangles: 'Non conforme' });
+    await toResult(user);
+
+    const stop = await screen.findByText('Contrôle non conforme');
+    const message = stop.closest('.ep-message') as HTMLElement;
+    expect(
+      within(message).getByText(
+        `Le point « Sangles » est non conforme. À l'enregistrement, ${S1} passe Immobilisé et une anomalie est ouverte.`,
+      ),
+    ).toBeTruthy();
+    const save = screen.getByRole('button', { name: 'Enregistrer et immobiliser' });
+    await user.click(screen.getByRole('button', { name: 'Endommagé' }));
+    await user.click(save);
+    expect(screen.getByText('Choisissez la gravité.')).toBeTruthy();
+
+    // H23 : majeure ou critique, sans valeur par défaut.
+    const severity = screen.getByRole('group', { name: "Gravité de l'anomalie" });
+    expect(within(severity).queryByRole('button', { name: 'Mineure' })).toBeNull();
+    await user.click(within(severity).getByRole('button', { name: 'Majeure' }));
+    await user.type(
+      screen.getByLabelText('Observations (facultatif)'),
+      'Sangle de cuisse entaillée sur 1 cm.',
+    );
+    await user.click(save);
+    await screen.findByRole('heading', { name: 'Contrôle enregistré' });
+
+    expect(screen.getByRole('heading', { name: `${S1} est immobilisé` })).toBeTruthy();
+    expect(screen.getByText('Anomalie ouverte · Majeure')).toBeTruthy();
+    expect(
+      screen.getByText('Contrôle non conforme : Sangles. Sangle de cuisse entaillée sur 1 cm.'),
+    ).toBeTruthy();
+    expect(equipment(S1).safetyStatus).toBe('immobilized');
+  });
+
+  it('« Contrôle suivant » ouvre le contrôle suivant de la file', async () => {
+    const user = userEvent.setup();
+    await openFromQueue(user, S1);
+    await answer(user);
+    await toResult(user);
+    await user.click(screen.getByRole('button', { name: 'Bon' }));
+    await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
+    await user.click(await screen.findByRole('button', { name: 'Contrôle suivant · 16 restants' }));
+    expect(await screen.findByText('Étape 1 sur 2 · Grille, 0 sur 5')).toBeTruthy();
+    expect(screen.getByText(OLDEST)).toBeTruthy();
+  });
+
+  it('« Retour à la file » : le contrôle enregistré en est sorti', async () => {
+    const user = userEvent.setup();
+    await openFromQueue(user, S1);
+    await answer(user);
+    await toResult(user);
+    await user.click(screen.getByRole('button', { name: 'Bon' }));
+    await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
+    await user.click(await screen.findByRole('button', { name: 'Retour à la file' }));
+    await screen.findByRole('button', { name: /Contrôles à faire\s*16/ });
+    expect(screen.queryByText(S1)).toBeNull();
+  });
+});
+
+describe('Quitter une saisie (validé le 02/12), geste retour compris', () => {
+  it('Retour demande confirmation dès qu’une réponse serait perdue', async () => {
+    const user = userEvent.setup();
+    await openFromQueue(user, S1);
+    const group = screen.getByRole('group', { name: 'Sangles' });
+    await user.click(within(group).getByRole('button', { name: 'Conforme' }));
+    await user.click(screen.getByRole('button', { name: 'Retour' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Quitter le contrôle ?' });
+    expect(within(sheet).getByText(`La réponse à 1 point de ${S1} sera perdue.`)).toBeTruthy();
+    await user.click(within(sheet).getByRole('button', { name: 'Continuer le contrôle' }));
+    expect(screen.getByText('Étape 1 sur 2 · Grille, 1 sur 5')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Retour' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: 'Quitter sans enregistrer',
+      }),
+    );
+    await screen.findByRole('heading', { name: 'Files de travail' });
+  });
+
+  it('le geste retour du téléphone demande la même confirmation', async () => {
+    const user = userEvent.setup();
+    const router = await openFromQueue(user, S1);
+    await answer(user);
+    await gestureBack(router);
+    const sheet = await screen.findByRole('dialog', { name: 'Quitter le contrôle ?' });
+    expect(
+      within(sheet).getByText(`Les réponses à 5 points de ${S1} seront perdues.`),
+    ).toBeTruthy();
+  });
+
+  it('depuis le résultat, le geste retour revient à la grille sans rien perdre', async () => {
+    const user = userEvent.setup();
+    const router = await openFromQueue(user, S1);
+    await answer(user, { Pontet: 'À surveiller' });
+    await toResult(user);
+    await gestureBack(router);
+    expect(await screen.findByText('Étape 1 sur 2 · Grille, 5 sur 5')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const pontet = screen.getByRole('group', { name: 'Pontet' });
+    expect(
+      within(pontet).getByRole('button', { name: 'À surveiller', pressed: true }),
+    ).toBeTruthy();
+  });
+
+  it('sans réponse, Retour quitte sans demander', async () => {
+    const user = userEvent.setup();
+    await openFromQueue(user, S1);
+    await user.click(screen.getByRole('button', { name: 'Retour' }));
+    await screen.findByRole('heading', { name: 'Files de travail' });
+  });
+
+  it('une fois le contrôle enregistré, le geste retour quitte sans demander', async () => {
+    const user = userEvent.setup();
+    const router = await openFromQueue(user, S1);
+    await answer(user);
+    await toResult(user);
+    await user.click(screen.getByRole('button', { name: 'Bon' }));
+    await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
+    await screen.findByRole('heading', { name: 'Contrôle enregistré' });
+    await gestureBack(router);
+    await screen.findByRole('heading', { name: 'Files de travail' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
