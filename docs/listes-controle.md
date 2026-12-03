@@ -1,6 +1,6 @@
 # Listes de contrôle par type, d'après la FFME
 
-[PROPOSITION du 03/12, à valider par Guillaume et la personne habilitée EPI du club.] Ces listes remplacent les listes vides du jeu fictif (Q22). Elles servent au contrôle complet d'un équipement (P7, OPS-07).
+[VALIDÉ le 03/12 par le club pour le baudrier, le casque, la corde et la dégaine ; PROPOSITION du 03/12 pour les cinq types ajoutés ensuite.] Ces listes remplacent les listes vides du jeu fictif (Q22). Elles servent au contrôle complet d'un équipement (P7, OPS-07).
 
 ## Source et limites
 
@@ -86,13 +86,77 @@ Il n'y a pas d'entrée « dégaine » dans la FFME. Ses composants relèvent des
 | 2   | Coutures : ni coupure ni brûlure               | Coupure ou brûlure sur une couture |
 | 3   | Ni produit chimique ni chaleur anormale connus | Points communs, p. 9-10            |
 
+## Types ajoutés le 03/12
+
+Le club possède aussi ces équipements. Leurs listes suivent la même méthode que les précédentes. [PROPOSITION] Les codes de type entre parenthèses sont à confirmer avec le registre du club (Q46).
+
+### Longe (LON)
+
+Section « Longes », p. 15.
+
+| #   | Libellé à l'écran                              | Défauts à rechercher                                    |
+| --- | ---------------------------------------------- | ------------------------------------------------------- |
+| 1   | Sangle ou corde : ni coupure ni brûlure        | Coupure ou brûlure sur la sangle ou la corde            |
+| 2   | Coutures : ni coupure ni brûlure               | Coupure ou brûlure sur une couture                      |
+| 3   | Âme jamais visible                             | Âme de la corde apparente                               |
+| 4   | Extrémités : âme et gaine solidaires           | Âme et gaine qui ne sont plus solidaires aux extrémités |
+| 5   | Gaine : aucune brûlure qui la rigidifie        | Brûlure rigidifiant une partie de la gaine              |
+| 6   | Ni produit chimique ni chaleur anormale connus | Points communs, p. 9-10                                 |
+
+### Cordelette (CDL)
+
+Section « Cordelettes », p. 13.
+
+| #   | Libellé à l'écran                              | Défauts à rechercher                                                           |
+| --- | ---------------------------------------------- | ------------------------------------------------------------------------------ |
+| 1   | Âme jamais visible                             | Âme apparente                                                                  |
+| 2   | Extrémités : âme et gaine solidaires           | Âme et gaine qui ne sont plus solidaires aux extrémités                        |
+| 3   | Gaine : aucune brûlure qui la rigidifie        | Brûlure rigidifiant une partie de la gaine                                     |
+| 4   | Souplesse régulière, sans hernie               | Zone de souplesse différente ou grosseur ponctuelle, en courbant régulièrement |
+| 5   | Ni produit chimique ni chaleur anormale connus | Points communs, p. 9-10                                                        |
+
+### Descendeur (DES)
+
+Section « Descendeurs », p. 14.
+
+| #   | Libellé à l'écran                | Défauts à rechercher                        |
+| --- | -------------------------------- | ------------------------------------------- |
+| 1   | Complet : aucun élément manquant | Élément manquant                            |
+| 2   | Fonctionne correctement          | Mauvais fonctionnement                      |
+| 3   | Ni fissure ni déformation        | Fissure ; déformation permanente            |
+| 4   | Usure normale                    | Usure très prononcée                        |
+| 5   | Pas de corrosion                 | Corrosion visible ; corrosion grave (p. 10) |
+
+### Frein d'assurage (FRE)
+
+Section « Freins d'assurage », p. 14.
+
+| #   | Libellé à l'écran         | Défauts à rechercher                        |
+| --- | ------------------------- | ------------------------------------------- |
+| 1   | Fonctionne correctement   | Mauvais fonctionnement                      |
+| 2   | Ni fissure ni déformation | Fissure ; déformation permanente            |
+| 3   | Usure normale             | Usure très prononcée                        |
+| 4   | Pas de corrosion          | Corrosion visible ; corrosion grave (p. 10) |
+
+### Mousqueton à verrouillage (MVR)
+
+Section « Connecteurs », p. 13. Les quatre points des mousquetons de dégaine, plus le verrouillage.
+
+| #   | Libellé à l'écran                                | Défauts à rechercher                                                                                                                         |
+| --- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Doigt : revient seul et s'accroche bien au corps | Doigt qui ne revient pas contre le corps ; mauvaise accroche du doigt                                                                        |
+| 2   | Axe du doigt : ni jeu ni dessertissage           | Jeu ou dessertissage de l'axe du doigt                                                                                                       |
+| 3   | Corps : ni fissure, ni usure, ni entaille        | Fissure, notamment près de l'axe ; usure qui réduit la section ; entaille de plus de 1 mm                                                    |
+| 4   | Pas de corrosion                                 | Corrosion visible ; une corrosion qui ne part pas au léger ponçage est grave (p. 10)                                                         |
+| 5   | Verrouillage : se ferme à fond, sans aide        | Verrouillage défaillant ; bague à vis qui ne se visse ou ne se dévisse pas à fond ; verrouillage automatique qui ne fonctionne pas sans aide |
+
+Un maillon rapide relève aussi de cette section : son écrou doit se fermer à la main sans difficulté.
+
 ## Types sans liste
 
 - **DVA et raquettes.** Ils ne sont pas suivis comme des EPI dans le jeu fictif (Q45). La FFME ne les traite pas.
-- **Autres EPI de la FFME.** Longes, cordelettes, descendeurs, freins d'assurage, connecteurs à verrouillage… La FFME couvre aussi ces équipements. Si le club en possède, leurs listes se feront de la même façon, à la réponse sur le registre (Q46).
+- **Autres équipements de la FFME.** Absorbeurs d'énergie, bloqueurs, poulies, coinceurs, broches à glace, crampons, outils à glace, pitons : leurs listes se feront de la même façon si le registre du club en contient (Q46).
 
 ## À valider
 
-1. Les libellés à l'écran.
-2. Les écarts avec les maquettes du baudrier.
-3. L'avis de la personne habilitée EPI : ces listes conviennent-elles en attendant la liste FFCAM ?
+Les listes du baudrier, du casque, de la corde et de la dégaine sont validées par le club le 03/12. Restent à valider les cinq listes ajoutées le 03/12 et leurs codes de type.
