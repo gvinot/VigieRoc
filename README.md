@@ -6,13 +6,13 @@ Nom de produit provisoire. Le code n'en dépend pas : les paquets portent des no
 
 ## État
 
-Phase F1 : prototype sur API simulée (D-01). Faits : les règles métier, le contrat de lecture, le jeu de données fictives et l'API simulée en lecture. À venir : les écrans, puis les opérations parcours par parcours.
+Phase F1 : prototype sur API simulée (D-01). Faits : les règles métier, le contrat de lecture, le jeu de données fictives, l'API simulée en lecture, et les premiers écrans mobiles : le scanner (OPS-01), la fiche rapide et le glissement vers l'unité voisine (OPS-02). À venir : les autres écrans et les opérations, parcours par parcours.
 
 ## Organisation (phase D, D-28)
 
 ```text
 apps/
-  web/          frontend React (PWA) — à venir ; API simulée (src/mock)
+  web/          frontend React (scanner, fiche rapide) et API simulée (src/mock)
   api/          serveur NestJS, un module par domaine métier           — à venir
 packages/
   domain/       règles pures : statuts, dates limites, verdicts (RM-xx)
@@ -36,7 +36,11 @@ Sous Windows, `corepack enable` n'est pas nécessaire : sans droits d'administra
 pnpm install
 pnpm run check   # formatage, lint, types, tests
 pnpm run test
+pnpm --filter @app/web dev     # le prototype sur http://localhost:5173, avec l'API simulée
+pnpm --filter @app/web build   # le site statique, dans apps/web/dist
 ```
+
+Le prototype démarre sur le scanner. Sans caméra, « Saisir le code » ouvre une fiche, par exemple `BAU-00001` (fin de vie proche) ou `BAU-00011` (à contrôler) ; les scénarios sont dans [les données fictives](docs/donnees-fictives.md). Le navigateur ne donne la caméra qu'en HTTPS ou sur `localhost` : pour essayer sur un téléphone, servir le prototype en HTTPS.
 
 ## Documentation
 

@@ -2,8 +2,11 @@
   "name": "@app/web",
   "private": true,
   "type": "module",
-  "description": "Frontend React (PWA) et son API simulée (D-01). Pour l'instant : l'API simulée seule.",
+  "description": "Frontend React (PWA) et son API simulée (D-01).",
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
@@ -11,11 +14,29 @@
     "@app/contracts": "workspace:*",
     "@app/domain": "workspace:*",
     "@app/fixtures": "workspace:*",
+    "@fontsource/barlow": "catalog:",
+    "@fontsource/barlow-semi-condensed": "catalog:",
+    "@fontsource/ibm-plex-mono": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "barcode-detector": "catalog:",
+    "lucide-react": "catalog:",
     "msw": "catalog:",
-    "zod": "catalog:"
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-router": "catalog:",
+    "zod": "catalog:",
+    "zxing-wasm": "catalog:"
   },
   "devDependencies": {
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "jsdom": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   }
 }

@@ -13,3 +13,24 @@ catalog:
   vitest: 5.1.2
   zod: 4.6.7
   msw: 3.0.8
+  # Frontend (apps/web) : versions publiées depuis au moins deux semaines au 02/12/2026.
+  react: 19.3.1
+  react-dom: 19.3.1
+  '@types/react': 19.3.0
+  '@types/react-dom': 19.3.0
+  vite: 8.3.8
+  '@vitejs/plugin-react': 6.3.0
+  '@tanstack/react-query': 5.108.0
+  react-router: 8.5.1
+  # Lucide fixé à la version du design system (composant Icones).
+  lucide-react: 1.66.0
+  barcode-detector: 3.2.4
+  zxing-wasm: 3.1.7
+  '@fontsource/barlow': 5.3.0
+  '@fontsource/barlow-semi-condensed': 5.3.0
+  '@fontsource/ibm-plex-mono': 5.3.0
+  jsdom: 31.0.1
+  '@testing-library/react': 16.3.3
+  '@testing-library/dom': 10.4.2
+  '@testing-library/user-event': 14.6.12
+  eslint-plugin-react-hooks: 7.1.1
