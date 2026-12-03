@@ -26,6 +26,17 @@ export const ROUTES = {
    * au contrat v0 pour afficher ce qui revient et ce qui manque avant de valider.
    */
   returnPreview: `${API_PREFIX}/returns/preview`,
+  /** P7 : POST, enregistrer un contrôle (RM-05, RM-10, RM-30, Q40). */
+  inspections: `${API_PREFIX}/inspections`,
+  /**
+   * P7, OPS-07 : POST, le résultat d'un contrôle avant de l'enregistrer, sans rien écrire. Ajoutée
+   * au contrat v0 pour que l'écran affiche le résultat de l'API.
+   */
+  inspectionPreview: `${API_PREFIX}/inspections/preview`,
+  /** P7, OPS-11 : GET, les contrôles à faire. Ajoutée au contrat v0 pour la file de travail. */
+  inspectionsDue: `${API_PREFIX}/inspections/due`,
+  /** P7, OPS-07 : GET, la liste de points à appliquer à un équipement, ou le refus du contrôle. */
+  equipmentInspectionTemplate: `${API_PREFIX}/equipment/:id/inspection-template`,
   sites: `${API_PREFIX}/sites`,
   equipmentTypes: `${API_PREFIX}/equipment-types`,
   me: `${API_PREFIX}/me`,

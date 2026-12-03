@@ -3,7 +3,12 @@
  */
 import {
   BorrowerSearchResultSchema,
+  InspectionPreviewSchema,
+  InspectionRecordedSchema,
+  InspectionTemplateSchema,
+  InspectionsDueSchema,
   LoanCreatedSchema,
+  MeSchema,
   NeighborsResponseSchema,
   ROUTES,
   ReturnPreviewSchema,
@@ -11,6 +16,8 @@ import {
   ScanResponseSchema,
   SiteListSchema,
   route,
+  type InspectionCreate,
+  type InspectionPreviewRequest,
   type PersonalLoanCreate,
   type ReturnCreate,
 } from '@app/contracts';
@@ -79,6 +86,45 @@ export const returnPreviewQuery = (codes: readonly string[]) =>
 /** POST /returns (P6). */
 export const recordReturn = (body: ReturnCreate, idempotencyKey: string) =>
   postJson(ReturnRecordedSchema, ROUTES.returns, body, idempotencyKey);
+
+/** L'utilisateur connecté, ses permissions et son habilitation EPI (D-11). */
+export const useMe = () =>
+  useQuery({ queryKey: ['me'], queryFn: () => getJson(MeSchema, ROUTES.me) });
+
+/** P7, OPS-11 : les contrôles à faire. Toujours relue : un contrôle enregistré en sort. */
+export const inspectionsDueQuery = () =>
+  queryOptions({
+    queryKey: ['inspections', 'due'],
+    queryFn: () => getJson(InspectionsDueSchema, ROUTES.inspectionsDue),
+    staleTime: 0,
+  });
+
+/**
+ * P7, OPS-07 : la liste de points d'un équipement, ou le refus du contrôle avec sa raison (Q22,
+ * H6, H20). Toujours relue : le statut d'un équipement change.
+ */
+export const inspectionTemplateQuery = (equipmentId: string) =>
+  queryOptions({
+    queryKey: ['inspections', 'template', equipmentId],
+    queryFn: () =>
+      getJson(
+        InspectionTemplateSchema,
+        route(ROUTES.equipmentInspectionTemplate, { id: equipmentId }),
+      ),
+    staleTime: 0,
+  });
+
+/** P7, OPS-07 : le résultat d'un contrôle avant de l'enregistrer, calculé par l'API. */
+export const inspectionPreviewQuery = (body: InspectionPreviewRequest) =>
+  queryOptions({
+    queryKey: ['inspections', 'preview', body],
+    queryFn: () => postForRead(InspectionPreviewSchema, ROUTES.inspectionPreview, body),
+    staleTime: 0,
+  });
+
+/** POST /inspections (P7). */
+export const recordInspection = (body: InspectionCreate, idempotencyKey: string) =>
+  postJson(InspectionRecordedSchema, ROUTES.inspections, body, idempotencyKey);
 
 export const useScan = (code: string | undefined) =>
   useQuery({ ...scanQuery(code ?? ''), enabled: code !== undefined });

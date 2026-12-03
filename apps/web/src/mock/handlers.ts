@@ -19,6 +19,12 @@ import {
   EventPageSchema,
   IDEMPOTENCY_KEY_HEADER,
   IdempotencyKeySchema,
+  InspectionCreateSchema,
+  InspectionPreviewRequestSchema,
+  InspectionPreviewSchema,
+  InspectionRecordedSchema,
+  InspectionTemplateSchema,
+  InspectionsDueSchema,
   LoanCreatedSchema,
   MeSchema,
   NeighborsQuerySchema,
@@ -119,7 +125,7 @@ function guarded(
     return run();
   } catch (error) {
     if (error instanceof ForbiddenError) {
-      return problem(403, 'auth.forbidden', 'Action non permise', error.message);
+      return problem(403, error.code, 'Action non permise', error.message);
     }
     if (error instanceof RefusedError) {
       return problem(
@@ -236,6 +242,43 @@ export function createHandlers(store: MockStore) {
       return guarded(store, 'loan.write', () =>
         ok(ReturnPreviewSchema, store.previewReturn(parsed(ReturnPreviewRequestSchema, body))),
       );
+    }),
+
+    // P7, OPS-11 : les contrôles à faire.
+    http.get(anyOrigin(ROUTES.inspectionsDue), () =>
+      guarded(store, 'equipment.read', () => ok(InspectionsDueSchema, store.inspectionsDue())),
+    ),
+
+    // P7, OPS-07 : la liste de points d'un équipement, ou le refus du contrôle. L'habilitation
+    // est vérifiée par le service, pour nommer ce qui manque (D-11).
+    http.get(anyOrigin(ROUTES.equipmentInspectionTemplate), ({ params }) =>
+      guarded(store, undefined, () =>
+        ok(
+          InspectionTemplateSchema,
+          store.inspectionTemplateFor(store.equipmentById(param(params['id']))),
+        ),
+      ),
+    ),
+
+    // P7, OPS-07 : le résultat du contrôle, sans rien écrire ni clé d'idempotence.
+    http.post(anyOrigin(ROUTES.inspectionPreview), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, undefined, () =>
+        ok(
+          InspectionPreviewSchema,
+          store.previewInspection(parsed(InspectionPreviewRequestSchema, body)),
+        ),
+      );
+    }),
+
+    // P7 : enregistrer un contrôle (RM-05, RM-10, RM-30, Q39, Q40).
+    http.post(anyOrigin(ROUTES.inspections), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, undefined, () => {
+        const key = idempotencyKey(request);
+        const input = parsed(InspectionCreateSchema, body);
+        return created(InspectionRecordedSchema, store.recordInspection(input, key));
+      });
     }),
 
     // OPS-03, étape 2 : recherche d'emprunteurs, avec leur participation de l'exercice.

@@ -347,3 +347,23 @@ body,
   align-items: center;
   gap: var(--espace-2);
 }
+
+/* Contrôle (OPS-07) : le résultat conforme, et l'icône de « Contrôle enregistré » selon le verdict. */
+.controle-conforme {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-1);
+  color: var(--autorise-texte);
+}
+.controle-conforme .ep-icone {
+  width: 18px;
+  height: 18px;
+}
+.pret-fait__icone--stop,
+.pret-fait__icone--rebute {
+  color: var(--immobilise-texte);
+}
+.pret-fait__icone--attente,
+.pret-fait__icone--neutre {
+  color: var(--encre);
+}

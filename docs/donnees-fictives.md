@@ -9,7 +9,7 @@ Le prototype est le vrai frontend, branché sur une API simulée (D-01). Les don
 - **Volumes (phase C).** 120 équipements principaux sur Louis Blanc et Aplemont, 40 dégaines et leurs 120 composants, 25 emprunteurs, 3 sorties, deux ans d'historique, 6 profils d'utilisateur.
 - **Dates relatives.** Toutes les dates partent du jour de construction. La démonstration montre les mêmes situations quel que soit le jour où on l'ouvre, et le même jour donne toujours le même jeu. Les codes des équipements ne changent pas d'un jour à l'autre.
 - **Rien de réel.** Les fabricants s'appellent « Fabricant A » à « Fabricant D » et leurs règles de durée de vie sont marquées « données de démonstration ». Les adresses email finissent en `.invalid`. Les noms des emprunteurs sont inventés.
-- **Checklists.** Celle du baudrier reprend les cinq points des maquettes (Sangles, Coutures, Boucles et réglages, Pontet, Marquage lisible). Les autres restent vides en attendant la grille FFME (Q22).
+- **Checklists.** Celle du baudrier reprend les cinq points des maquettes (Sangles, Coutures, Boucles et réglages, Pontet, Marquage lisible), sous le libellé de la maquette OPS-07 : « Grille d'exemple, avant la grille FFME (Q22) ». Les autres restent vides en attendant la grille FFME (Q22) : le contrôle d'un casque, d'une corde ou d'une dégaine est refusé, et aucun critère n'est inventé.
 
 ### Scénarios
 
@@ -66,6 +66,8 @@ Routes de lecture servies aujourd'hui :
 | `GET /v1/sites`, `GET /v1/equipment-types`                | Filtres                                               |
 | `GET /v1/me`                                              | Droits de l'utilisateur                               |
 | `GET /v1/borrowers?q=`                                    | Prêt, étape 2 : adhérents et participation (OPS-03)   |
+| `GET /v1/inspections/due`                                 | Contrôles à faire (OPS-11, P7)                        |
+| `GET /v1/equipment/{id}/inspection-template`              | Contrôle : la liste de points, ou le refus (OPS-07)   |
 | `/v1/demo/profiles`, `/v1/demo/profile`, `/v1/demo/reset` | Démonstration seulement : profil et réinitialisation  |
 
 La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02. Le scan accepte `loanKind` (`personal` ou `official_outing`) : le verdict et les actions sont alors ceux d'`evaluateVerdict` pour ce prêt. Sans `loanKind`, toute modalité empruntable suffit (H4). La recherche d'emprunteurs (`borrower.read`) ignore accents et casse ; chaque adhérent porte sa participation de l'exercice, et la réponse donne l'exercice et le montant du club (RM-18).
@@ -78,6 +80,8 @@ Routes d'écriture servies aujourd'hui :
 | `POST /v1/borrowers/{id}/participations` | P5, OPS-13 : RM-18                                        |
 | `POST /v1/returns`                       | P6, retour : RM-18, RM-21, RM-29, section 4, Q39          |
 | `POST /v1/returns/preview`               | P6, OPS-04 : rattachement des codes, sans écriture        |
+| `POST /v1/inspections`                   | P7, contrôle : RM-04, RM-05, RM-10, RM-30, Q39, Q40, D-11 |
+| `POST /v1/inspections/preview`           | P7, OPS-07 : résultat du contrôle, sans écriture          |
 
 - **Emprunt perso.** L'emprunteur est choisi ou créé sur place ; sa participation peut être jointe s'il vient de payer. Chaque équipement remis porte le mode d'accès à sa fiche (H7). L'API vérifie tout avant d'écrire, puis enregistre l'emprunteur, la participation, l'emprunt et les événements du journal ensemble (D-09) : un refus n'écrit rien.
 - **Participation manquante** (RM-18, modifiée le 03/12). Le prêt est enregistré quand même. La réponse porte l'avertissement `participation_missing` avec l'exercice, et l'événement « emprunt » de chaque équipement le note (H12).
@@ -89,7 +93,11 @@ Routes d'écriture servies aujourd'hui :
 - **Rattachement avant validation.** `POST /v1/returns/preview` donne, pour les codes déjà scannés, les emprunts touchés, ce qui revient et ce qui manque, et les codes refusés avec leur raison (H16). Rien n'est écrit, sans clé d'idempotence. Cette route s'ajoute au contrat v0 de la phase D pour l'écran OPS-04, comme celle des unités voisines pour OPS-02.
 - **Après le retour**, pour chaque emprunteur touché : l'email de ses manquants s'il en a et si son adresse est connue, aucun sinon (H17) ; l'avertissement `participation_missing` si la participation de l'exercice du prêt perso manque toujours (RM-18, H13). Refus : `return.not_on_loan` avec les codes refusés, `equipment.not_found`, et `request.invalid` pour un problème majeur ou critique sans immobilisation (Q39).
 
-Les autres routes d'écriture (contrôle, anomalie, sortie, réservation) viendront parcours par parcours, avec les règles du domaine qu'elles appliquent.
+- **Contrôle** (P7). `GET /v1/equipment/{id}/inspection-template` donne la liste de points du type, ou refuse le contrôle : `inspection.no_checklist` pour une liste vide (Q22), `inspection.no_template` pour un type sans modèle de contrôle (H6), `inspection.component` pour un composant, qui se contrôle avec son ensemble, `inspection.immobilized` (P8, H20) et `inspection.disposed`. `POST /v1/inspections` reçoit une réponse par point (conforme, à surveiller, non conforme, avec un commentaire facultatif), l'état physique, les observations et, pour un contrôle non conforme, la gravité de l'anomalie (Q39, H23). L'API calcule le résultat (Q40), le nouveau statut (section 4, RM-10) et la prochaine échéance (RM-30), puis enregistre ensemble le contrôle, l'état physique, l'événement « contrôle » et, s'il est non conforme, l'anomalie et l'immobilisation. La réponse porte la fiche après le contrôle, avec le verdict d'`evaluateVerdict`. `POST /v1/inspections/preview` rend le même résultat sans rien écrire (H24). Clé d'idempotence comme au prêt.
+- **Refus du contrôle.** `inspection.not_qualified` (403) sans habilitation EPI valide le jour du contrôle (D-11 ; profils B. Morel et A. Leroy), `auth.forbidden` sans la permission (J. Durand), `inspection.answers_incomplete` avec les points sans réponse, `inspection.template_changed` (409) si la liste a changé depuis sa lecture, `request.invalid` pour un contrôle non conforme sans gravité, ou d'une gravité mineure (H23).
+- **Contrôles à faire.** `GET /v1/inspections/due` liste les équipements dont le statut effectif est « à contrôler » (phase C) : échéance dépassée, mise en service (H22), contrôle jamais enregistré ou statut enregistré. Les plus anciennes échéances d'abord, puis les autres par code. Chaque ligne dit si le type a une liste de points (Q22). Les rebutés, les immobilisés et les composants n'y sont pas.
+
+Les autres routes d'écriture (anomalie, sortie, réservation) viendront parcours par parcours, avec les règles du domaine qu'elles appliquent.
 
 Choix de présentation :
 
