@@ -1,9 +1,12 @@
 /**
  * P5 · Prêter pour une sortie perso : enregistrement de l'emprunt et de la participation par
- * l'API simulée (RM-03, RM-17, RM-18, RM-20, RM-24 ; H4, H7). Tests par tables de cas.
+ * l'API simulée (RM-03, RM-17, RM-18 modifiée le 03/12, RM-20, RM-24 ; H4, H7), email à
+ * l'emprunteur (phase B, sections 8 et 9), verdict pour un prêt à la lecture après un scan.
+ * Tests par tables de cas.
  */
 import {
   EquipmentDetailSchema,
+  ScanResponseSchema,
   EventPageSchema,
   IDEMPOTENCY_KEY_HEADER,
   LoanCreatedSchema,
@@ -13,7 +16,14 @@ import {
   ROUTES,
   route,
 } from '@app/contracts';
-import { addDays, evaluateVerdict, isoDate, type AccessMode } from '@app/domain';
+import {
+  addDays,
+  evaluateVerdict,
+  isoDate,
+  type AccessMode,
+  type LoanKind,
+  type VerdictTitle,
+} from '@app/domain';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createHandlers } from './handlers';
@@ -89,7 +99,12 @@ async function post(path: string, body: unknown, key: string | null = newKey()) 
   return { status: response.status, json };
 }
 
-const NEW_BORROWER = { mode: 'new', firstName: 'Nina', lastName: 'Garnier' } as const;
+const NEW_BORROWER = {
+  mode: 'new',
+  firstName: 'Nina',
+  lastName: 'Garnier',
+  email: 'nina.garnier@exemple.invalid',
+} as const;
 type Who = string | typeof NEW_BORROWER;
 
 function loanBody(spec: {
@@ -123,6 +138,7 @@ function counts() {
     events: d.events.length,
     borrowers: d.borrowers.length,
     participations: d.participations.length,
+    outbox: store.outbox.length,
   };
 }
 
@@ -143,7 +159,12 @@ interface LoanCase {
   readonly accessMode?: AccessMode;
   readonly unknownEquipment?: boolean;
   readonly expected:
-    | { readonly recorded: true; readonly putIntoService?: readonly string[] }
+    | {
+        readonly recorded: true;
+        readonly putIntoService?: readonly string[];
+        /** RM-18 modifiée le 03/12 : prêt accepté, avec l'avertissement. */
+        readonly participationMissing?: true;
+      }
     | {
         readonly recorded: false;
         readonly status: number;
@@ -154,6 +175,7 @@ interface LoanCase {
 }
 
 const RECORDED = { recorded: true } as const;
+const WITHOUT_PARTICIPATION = { recorded: true, participationMissing: true } as const;
 const refused = (status: number, code: string, codes?: () => string[]) =>
   ({ recorded: false, status, code, ...(codes ? { refused: codes } : {}) }) as const;
 
@@ -191,13 +213,13 @@ const LOAN_CASES: readonly LoanCase[] = [
     expected: refused(422, 'loan.not_loanable', () => [S1()]),
   },
   {
-    name: 'participation manquante pour l’exercice (S7, RM-18)',
+    name: 'participation manquante : prêt accepté avec l’avertissement, sans email faute d’adresse (S7, RM-18)',
     who: 'Inès Robin',
     codes: () => [V2()],
-    expected: refused(422, 'loan.participation_missing'),
+    expected: WITHOUT_PARTICIPATION,
   },
   {
-    name: 'participation enregistrée sur place avec l’emprunt (P5, étape 3)',
+    name: 'participation enregistrée sur place avec l’emprunt : pas d’avertissement (P5, étape 3)',
     who: 'Inès Robin',
     codes: () => [V2()],
     participation: true,
@@ -211,17 +233,17 @@ const LOAN_CASES: readonly LoanCase[] = [
     expected: refused(409, 'participation.already_recorded'),
   },
   {
-    name: 'emprunteur créé sur place, avec sa participation (P5, étape 2)',
+    name: 'emprunteur créé sur place, avec sa participation et son email (P5, étape 2)',
     who: NEW_BORROWER,
     codes: () => [V2()],
     participation: true,
     expected: RECORDED,
   },
   {
-    name: 'emprunteur créé sur place sans participation : rien n’est créé',
+    name: 'emprunteur créé sur place sans participation : créé, prêt accepté avec l’avertissement',
     who: NEW_BORROWER,
     codes: () => [V2()],
-    expected: refused(422, 'loan.participation_missing'),
+    expected: WITHOUT_PARTICIPATION,
   },
   {
     name: 'un lecteur ne prête pas (RM-24)',
@@ -270,7 +292,8 @@ describe('Emprunt perso : POST /v1/loans (P5)', () => {
     const { status, json } = await post(ROUTES.loans, body);
 
     if (!c.expected.recorded) {
-      // Un refus n'écrit rien : ni emprunteur, ni participation, ni emprunt, ni événement.
+      // Un refus n'écrit rien : ni emprunteur, ni participation, ni emprunt, ni événement,
+      // ni email.
       expect(status).toBe(c.expected.status);
       expect(ProblemSchema.parse(json).code).toBe(c.expected.code);
       expect(counts()).toEqual(before);
@@ -287,6 +310,11 @@ describe('Emprunt perso : POST /v1/loans (P5)', () => {
     const expectedPutIntoService = c.expected.putIntoService ?? [];
     const name =
       typeof c.who === 'string' ? c.who : `${NEW_BORROWER.firstName} ${NEW_BORROWER.lastName}`;
+    const address =
+      typeof c.who === 'string'
+        ? store.dataset.borrowers.find((b) => b.id === borrowerId(c.who as string))?.email
+        : NEW_BORROWER.email;
+    const missing = c.expected.participationMissing === true;
 
     // L'emprunt, remis par le bénévole connecté (RM-24).
     expect(created.loan).toMatchObject({
@@ -304,7 +332,29 @@ describe('Emprunt perso : POST /v1/loans (P5)', () => {
       events: before.events + codes.length + expectedPutIntoService.length,
       borrowers: before.borrowers + (typeof c.who === 'string' ? 0 : 1),
       participations: before.participations + (c.participation ? 1 : 0),
+      outbox: before.outbox + (address ? 1 : 0),
     });
+
+    // RM-18 modifiée le 03/12 : sans participation, un avertissement avec l'exercice.
+    expect(created.warnings).toEqual(
+      missing ? [{ code: 'participation_missing', fiscalYear: 2026 }] : [],
+    );
+
+    // Email à l'emprunteur, rangé dans la boîte d'envoi et jamais envoyé (phase B, section 9).
+    if (address) {
+      expect(created.email).toMatchObject({
+        to: address,
+        items: codes.map((code) => ({
+          code,
+          designation: store.summaryOf(equipment(code)).typeName,
+        })),
+      });
+      expect(created.email?.subject).toContain('02/12/2026');
+      for (const code of codes) expect(created.email?.text).toContain(code);
+      expect(store.outbox.at(-1)).toMatchObject({ loanId: created.loan.id, ...created.email });
+    } else {
+      expect(created.email).toBeNull();
+    }
     if (c.participation) {
       expect(created.participation).toMatchObject({
         borrowerId: created.loan.borrowerId,
@@ -329,8 +379,13 @@ describe('Emprunt perso : POST /v1/loans (P5)', () => {
         accessMode: c.accessMode ?? 'scan',
         actor: { displayName: 'A. Roux' },
         occurredAt: now.toISOString(),
-        payload: { kind: 'personal', ...(c.dueOn ? { dueOn: c.dueOn } : {}) },
+        payload: {
+          kind: 'personal',
+          ...(c.dueOn ? { dueOn: c.dueOn } : {}),
+          ...(missing ? { participationMissing: { fiscalYear: 2026 } } : {}),
+        },
       });
+      if (!missing) expect(loaned[0]?.payload).not.toHaveProperty('participationMissing');
     }
     expect(
       created.events.filter((e) => e.eventType === 'put_into_service').map((e) => e.equipmentId),
@@ -375,6 +430,37 @@ describe('Emprunt perso : POST /v1/loans (P5)', () => {
     expect(status).toBe(400);
     expect(ProblemSchema.parse(json).code).toBe('request.invalid');
     expect(counts()).toEqual(before);
+  });
+});
+
+// --- Verdict pour un prêt, à la lecture après un scan ---------------------------------------
+
+describe('Lecture après un scan : verdict pour la nature du prêt envisagé', () => {
+  const CASES: readonly [string, () => string, LoanKind | undefined, VerdictTitle, boolean][] = [
+    ['S10 sans nature : toute modalité empruntable suffit (H4)', S10, undefined, 'loanable', true],
+    ['S10 pour un prêt perso : réservé aux sorties officielles', S10, 'personal', 'usable', false],
+    ['S10 pour une sortie officielle', S10, 'official_outing', 'loanable', true],
+    ['V2 pour un prêt perso : Fin de vie proche', V2, 'personal', 'end_of_life_near', true],
+    ['S1 pour un prêt perso : À contrôler', S1, 'personal', 'to_inspect', false],
+  ];
+
+  it.each(CASES)('%s', async (_, code, loanKind, title, loanable) => {
+    const params = loanKind ? `?loanKind=${loanKind}` : '';
+    const response = await fetch(`${BASE}${route(ROUTES.scan, { code: code() })}${params}`);
+    const { equipment: detail, actions } = ScanResponseSchema.parse(await response.json());
+    const expected = evaluateVerdict(store.stateOf(equipment(code())), today, {
+      ...(loanKind ? { loanKind } : {}),
+      settings: { nearEndOfLifeDays: store.dataset.settings.nearEndOfLifeDays },
+    });
+    expect(detail.verdict).toEqual(expected);
+    expect(detail.verdict).toMatchObject({ title, loanable });
+    expect(actions.includes('loan')).toBe(loanable);
+  });
+
+  it('refuse une nature inconnue', async () => {
+    const response = await fetch(`${BASE}${route(ROUTES.scan, { code: S10() })}?loanKind=perso`);
+    expect(response.status).toBe(400);
+    expect(ProblemSchema.parse(await response.json()).code).toBe('request.invalid');
   });
 });
 
@@ -451,9 +537,10 @@ describe('Participation : POST /v1/borrowers/{id}/participations (RM-18)', () =>
     });
     expect(counts()).toEqual({ ...before, participations: before.participations + 1 });
 
-    // Le prêt perso qui était bloqué passe désormais.
+    // Le prêt perso qui suit n'a plus d'avertissement.
     asUser('A. Roux');
-    expect((await post(ROUTES.loans, loanBody({ who: c.who, codes: [V2()] }))).status).toBe(201);
+    const next = await post(ROUTES.loans, loanBody({ who: c.who, codes: [V2()] }));
+    expect(LoanCreatedSchema.parse(next.json).warnings).toEqual([]);
   });
 });
 
@@ -462,7 +549,6 @@ describe('Participation : POST /v1/borrowers/{id}/participations (RM-18)', () =>
 describe('Envoi répété : clé d’idempotence (phase D)', () => {
   const lea = () => loanBody({ who: 'Léa Bernard', codes: [V2()] });
   const nina = () => loanBody({ who: NEW_BORROWER, codes: [V2()], participation: true });
-  const ines = { who: 'Inès Robin', codes: () => [V2()] };
 
   interface RepeatCase {
     readonly name: string;
@@ -481,14 +567,14 @@ describe('Envoi répété : clé d’idempotence (phase D)', () => {
       first: () => ({ path: ROUTES.loans, body: lea() }),
       second: () => ({ path: ROUTES.loans, body: lea() }),
       expected: { status: 201, same: true },
-      written: { loans: 1, events: 1 },
+      written: { loans: 1, events: 1, outbox: 1 },
     },
     {
-      name: 'emprunteur créé sur place, renvoyé : un seul emprunteur, une seule participation',
+      name: 'emprunteur créé sur place, renvoyé : un seul emprunteur, une seule participation, un seul email',
       first: () => ({ path: ROUTES.loans, body: nina() }),
       second: () => ({ path: ROUTES.loans, body: nina() }),
       expected: { status: 201, same: true },
-      written: { loans: 1, events: 1, borrowers: 1, participations: 1 },
+      written: { loans: 1, events: 1, borrowers: 1, participations: 1, outbox: 1 },
     },
     {
       name: 'participation renvoyée : même réponse, pas de doublon',
@@ -505,7 +591,7 @@ describe('Envoi répété : clé d’idempotence (phase D)', () => {
         body: loanBody({ who: 'Léa Bernard', codes: [NEVER_USED] }),
       }),
       expected: { status: 422, code: 'idempotency.key_reused' },
-      written: { loans: 1, events: 1 },
+      written: { loans: 1, events: 1, outbox: 1 },
     },
     {
       name: 'même clé sur une autre route : refusé',
@@ -516,13 +602,10 @@ describe('Envoi répété : clé d’idempotence (phase D)', () => {
     },
     {
       name: 'un refus n’est pas mémorisé : corrigé et renvoyé avec la même clé, il passe',
-      first: () => ({ path: ROUTES.loans, body: loanBody({ ...ines, codes: ines.codes() }) }),
-      second: () => ({
-        path: ROUTES.loans,
-        body: loanBody({ ...ines, codes: ines.codes(), participation: true }),
-      }),
+      first: () => ({ path: ROUTES.loans, body: loanBody({ who: 'Léa Bernard', codes: [S10()] }) }),
+      second: () => ({ path: ROUTES.loans, body: lea() }),
       expected: { status: 201 },
-      written: { loans: 1, events: 1, participations: 1 },
+      written: { loans: 1, events: 1, outbox: 1 },
     },
   ];
 
@@ -541,6 +624,7 @@ describe('Envoi répété : clé d’idempotence (phase D)', () => {
       events: before.events + (c.written.events ?? 0),
       borrowers: before.borrowers + (c.written.borrowers ?? 0),
       participations: before.participations + (c.written.participations ?? 0),
+      outbox: before.outbox + (c.written.outbox ?? 0),
     });
   });
 

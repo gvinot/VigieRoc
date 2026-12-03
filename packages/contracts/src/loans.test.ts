@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EmailPreviewSchema,
   IdempotencyKeySchema,
+  LoanWarningSchema,
+  ScanQuerySchema,
   ParticipationCreateSchema,
   PersonalLoanCreateSchema,
   ROUTES,
@@ -85,6 +88,44 @@ describe('Participation (RM-18) : corps de POST /v1/borrowers/{id}/participation
     [{ paidOn: '2026-12-02', amountCents: -3000 }, false],
   ])('%o : %s', (body, valid) => {
     expect(ParticipationCreateSchema.safeParse(body).success).toBe(valid);
+  });
+});
+
+describe('Réponse d’un emprunt : avertissement et aperçu d’email', () => {
+  it.each([
+    [{ code: 'participation_missing', fiscalYear: 2026 }, true],
+    [{ code: 'participation_missing' }, false],
+    [{ code: 'autre_chose', fiscalYear: 2026 }, false],
+  ])('avertissement %o : %s', (warning, valid) => {
+    expect(LoanWarningSchema.safeParse(warning).success).toBe(valid);
+  });
+
+  const preview = {
+    to: 'lea.bernard@exemple.invalid',
+    subject: 'Matériel emprunté le 02/12/2026',
+    text: 'Bonjour Léa…',
+    items: [{ code: 'BAU-00001', designation: 'Baudrier' }],
+  };
+  it.each([
+    ['aperçu complet', preview, true],
+    ['sans adresse valide', { ...preview, to: 'lea' }, false],
+    ['sans matériel', { ...preview, items: [] }, false],
+    ['code mal formé', { ...preview, items: [{ code: 'BAU1', designation: 'Baudrier' }] }, false],
+  ])('%s', (_, email, valid) => {
+    expect(EmailPreviewSchema.safeParse(email).success).toBe(valid);
+  });
+});
+
+describe('Lecture après un scan : nature du prêt envisagé', () => {
+  it.each([
+    [{}, undefined],
+    [{ loanKind: 'personal' }, 'personal'],
+    [{ loanKind: 'official_outing' }, 'official_outing'],
+  ])('%o', (query, loanKind) => {
+    expect(ScanQuerySchema.parse(query).loanKind).toBe(loanKind);
+  });
+  it('refuse une nature inconnue', () => {
+    expect(ScanQuerySchema.safeParse({ loanKind: 'perso' }).success).toBe(false);
   });
 });
 

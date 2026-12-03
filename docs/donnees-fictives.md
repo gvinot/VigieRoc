@@ -55,19 +55,19 @@ Autres situations présentes : la sortie couenne rendue en retard (12 dégaines 
 
 Routes de lecture servies aujourd'hui :
 
-| Route                                                     | Écrans                                               |
-| --------------------------------------------------------- | ---------------------------------------------------- |
-| `GET /v1/scan/{code}`                                     | Scanner, fiche rapide (OPS-01, OPS-02)               |
-| `GET /v1/equipment`                                       | Inventaire filtré (INV-01, P1, P2)                   |
-| `GET /v1/equipment/{id}`                                  | Fiche complète (INV-02)                              |
-| `GET /v1/equipment/{id}/events`                           | Historique (OPS-12)                                  |
-| `GET /v1/equipment/{id}/neighbors`                        | Glissement (OPS-02)                                  |
-| `GET /v1/dashboard/summary`, `GET /v1/alerts`             | Tableau de bord (TDB-01, P1)                         |
-| `GET /v1/sites`, `GET /v1/equipment-types`                | Filtres                                              |
-| `GET /v1/me`                                              | Droits de l'utilisateur                              |
-| `/v1/demo/profiles`, `/v1/demo/profile`, `/v1/demo/reset` | Démonstration seulement : profil et réinitialisation |
+| Route                                                     | Écrans                                                |
+| --------------------------------------------------------- | ----------------------------------------------------- |
+| `GET /v1/scan/{code}`                                     | Scanner, fiche rapide (OPS-01, OPS-02), prêt (OPS-03) |
+| `GET /v1/equipment`                                       | Inventaire filtré (INV-01, P1, P2)                    |
+| `GET /v1/equipment/{id}`                                  | Fiche complète (INV-02)                               |
+| `GET /v1/equipment/{id}/events`                           | Historique (OPS-12)                                   |
+| `GET /v1/equipment/{id}/neighbors`                        | Glissement (OPS-02)                                   |
+| `GET /v1/dashboard/summary`, `GET /v1/alerts`             | Tableau de bord (TDB-01, P1)                          |
+| `GET /v1/sites`, `GET /v1/equipment-types`                | Filtres                                               |
+| `GET /v1/me`                                              | Droits de l'utilisateur                               |
+| `/v1/demo/profiles`, `/v1/demo/profile`, `/v1/demo/reset` | Démonstration seulement : profil et réinitialisation  |
 
-La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02.
+La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02. Le scan accepte `loanKind` (`personal` ou `official_outing`) : le verdict et les actions sont alors ceux d'`evaluateVerdict` pour ce prêt. Sans `loanKind`, toute modalité empruntable suffit (H4).
 
 Routes d'écriture servies aujourd'hui :
 
@@ -77,7 +77,9 @@ Routes d'écriture servies aujourd'hui :
 | `POST /v1/borrowers/{id}/participations` | P5, OPS-13 : RM-18                                        |
 
 - **Emprunt perso.** L'emprunteur est choisi ou créé sur place ; sa participation peut être jointe s'il vient de payer. Chaque équipement remis porte le mode d'accès à sa fiche (H7). L'API vérifie tout avant d'écrire, puis enregistre l'emprunteur, la participation, l'emprunt et les événements du journal ensemble (D-09) : un refus n'écrit rien.
-- **Refus.** En problem+json : `loan.not_loanable` avec le verdict de chaque équipement refusé, `loan.participation_missing`, `participation.already_recorded` (409), `loan.due_before_loan` et `participation.paid_in_future` (H9).
+- **Participation manquante** (RM-18, modifiée le 03/12). Le prêt est enregistré quand même. La réponse porte l'avertissement `participation_missing` avec l'exercice, et l'événement « emprunt » de chaque équipement le note (H12).
+- **Email à l'emprunteur** (phase B, section 8). À la validation, si son adresse est connue, l'API range dans une boîte d'envoi un message avec le matériel emprunté (codes et désignations). La réponse en donne l'aperçu, ou `null` sans adresse. Rien n'est envoyé (phase B, section 9), et la réinitialisation vide la boîte. Le retour réutilisera ce mécanisme, pour les manquants seulement.
+- **Refus.** En problem+json : `loan.not_loanable` avec le verdict de chaque équipement refusé, `participation.already_recorded` (409), `loan.due_before_loan` et `participation.paid_in_future` (H9).
 - **Clé d'idempotence.** L'en-tête `Idempotency-Key` (un uuid) est exigé. Si l'écran renvoie la même clé avec la même requête, il reçoit la réponse déjà donnée, et rien n'est écrit une deuxième fois. Avec une autre requête, la clé est refusée (`idempotency.key_reused`). Seules les réussites sont gardées : une requête refusée peut être corrigée puis renvoyée avec la même clé. La réinitialisation de la démonstration oublie les clés.
 
 Les autres routes d'écriture (retour, contrôle, anomalie, sortie, réservation) viendront parcours par parcours, avec les règles du domaine qu'elles appliquent.

@@ -139,6 +139,13 @@ export const ACTION_CODES = [
 export const ActionCodeSchema = z.enum(ACTION_CODES);
 export type ActionCode = z.infer<typeof ActionCodeSchema>;
 
+/**
+ * GET /scan/{code} : la nature du prêt envisagé, si l'écran en prépare un. Le verdict est alors
+ * celui d'evaluateVerdict pour cette nature ; sans elle, toute modalité empruntable suffit (H4).
+ */
+export const ScanQuerySchema = z.object({ loanKind: z.enum(LOAN_KINDS).optional() });
+export type ScanQuery = z.infer<typeof ScanQuerySchema>;
+
 /** GET /scan/{code} : l'équipement, son verdict et les actions permises (OPS-01). */
 export const ScanResponseSchema = z.object({
   equipment: EquipmentDetailSchema,

@@ -9,6 +9,7 @@
 import type {
   ActionCode,
   AlertsResponse,
+  EmailPreview,
   DashboardSummary,
   EquipmentDetail,
   EquipmentListQuery,
@@ -16,6 +17,7 @@ import type {
   EventDto,
   LoanCreated,
   LoanRefusedProblem,
+  LoanWarning,
   Me,
   NewBorrower,
   NeighborsResponse,
@@ -38,7 +40,7 @@ import {
   isQualifiedOn,
   loanAlerts,
   normalizeTypedCode,
-  requiredFiscalYear,
+  participationFiscalYear,
   selectLifespanRules,
   sortAlerts,
   type AccessMode,
@@ -63,6 +65,7 @@ import {
   type ParticipationRow,
   type UserRow,
 } from '@app/fixtures';
+import { formatDate } from '../format';
 
 export class NotFoundError extends Error {
   constructor(
@@ -120,6 +123,16 @@ function storeData(today: IsoDate): StoreData {
   };
 }
 
+/**
+ * Un email rangé dans la boîte d'envoi. Rien ne part : le prototype en montre l'aperçu (phase B,
+ * section 9). Le retour s'en servira aussi, pour les manquants seulement.
+ */
+export interface OutboxMessage extends EmailPreview {
+  readonly id: string;
+  readonly queuedAt: string;
+  readonly loanId: string;
+}
+
 /** Une réponse d'écriture réussie, gardée sous sa clé d'idempotence. */
 interface Reply {
   readonly operation: string;
@@ -138,6 +151,7 @@ export class MockStore {
   private data: StoreData;
   private currentUserId: string;
   private readonly replies = new Map<string, Reply>();
+  private messages: OutboxMessage[] = [];
 
   /**
    * @param today date du jour passée aux règles du domaine.
@@ -157,6 +171,12 @@ export class MockStore {
     this.data = storeData(today);
     this.currentUserId = this.defaultUser().id;
     this.replies.clear();
+    this.messages = [];
+  }
+
+  /** La boîte d'envoi de la démonstration, du plus ancien au plus récent. */
+  get outbox(): readonly OutboxMessage[] {
+    return this.messages;
   }
 
   get dataset(): DemoDataset {
@@ -342,13 +362,14 @@ export class MockStore {
     };
   }
 
-  detailOf(eq: EquipmentRow): EquipmentDetail {
+  /** La fiche ; avec une nature de prêt, le verdict est celui d'evaluateVerdict pour ce prêt. */
+  detailOf(eq: EquipmentRow, loanKind?: LoanKind): EquipmentDetail {
     const summary = this.summaryOf(eq);
     const type = this.typeOf(eq);
     const model = this.modelOf(eq);
     const category = this.data.categories.find((c) => c.id === type.categoryId);
     const manufacturer = this.data.manufacturers.find((m) => m.id === model.manufacturerId);
-    const verdict = this.verdictOf(eq);
+    const verdict = this.verdictOf(eq, loanKind);
     const parent = eq.parentEquipmentId ? this.equipmentById(eq.parentEquipmentId) : undefined;
     const loan = this.openLoanOf(eq) ?? (parent ? this.openLoanOf(parent) : undefined);
     const borrower = this.data.borrowers.find((b) => b.id === loan?.borrowerId);
@@ -483,8 +504,8 @@ export class MockStore {
   }
 
   /** Actions proposées selon l'état et les droits (phase B, fiche équipement). */
-  actionsFor(eq: EquipmentRow): ActionCode[] {
-    const verdict = this.verdictOf(eq);
+  actionsFor(eq: EquipmentRow, loanKind?: LoanKind): ActionCode[] {
+    const verdict = this.verdictOf(eq, loanKind);
     const type = this.typeOf(eq);
     const active = eq.safetyStatus !== 'disposed';
     const component = eq.parentEquipmentId !== undefined;
@@ -515,8 +536,11 @@ export class MockStore {
 
   // --- Routes ----------------------------------------------------------------------------
 
-  /** OPS-01 : le QR ne contient que le code ; la saisie manuelle est tolérante. */
-  scan(rawCode: string) {
+  /**
+   * OPS-01 : le QR ne contient que le code ; la saisie manuelle est tolérante. Pour préparer un
+   * prêt, l'écran donne sa nature : le verdict et les actions valent pour ce prêt (OPS-03).
+   */
+  scan(rawCode: string, loanKind?: LoanKind) {
     const code = normalizeTypedCode(rawCode);
     if (!code)
       throw new InvalidRequestError(
@@ -526,7 +550,7 @@ export class MockStore {
     const eq = this.data.equipment.find((e) => e.internalCode === code);
     if (!eq)
       throw new NotFoundError('scan.unknown_code', `Aucun équipement ${code} dans l'inventaire`);
-    return { equipment: this.detailOf(eq), actions: this.actionsFor(eq) };
+    return { equipment: this.detailOf(eq, loanKind), actions: this.actionsFor(eq, loanKind) };
   }
 
   /** Équipements de la navigation : les composants rattachés se consultent depuis leur ensemble. */
@@ -803,14 +827,14 @@ export class MockStore {
     return borrower;
   }
 
-  /** RM-18 : l'exercice exigé pour un prêt perso aujourd'hui. */
+  /** RM-18 : l'exercice dont la participation est vérifiée pour un prêt perso aujourd'hui. */
   private get currentFiscalYear(): number {
-    const year = requiredFiscalYear(
+    const year = participationFiscalYear(
       'personal',
       this.today,
       this.data.settings.fiscalYearStartMonth,
     );
-    if (year === undefined) throw new Error('RM-18 : un prêt perso exige un exercice');
+    if (year === undefined) throw new Error('RM-18 : un prêt perso vérifie un exercice');
     return year;
   }
 
@@ -885,8 +909,13 @@ export class MockStore {
 
   /**
    * POST /loans, sortie perso (P5). Dans l'ordre : l'emprunteur, le verdict de chaque équipement
-   * (evaluateVerdict pour un prêt perso, rien d'autre : RM-03, RM-17, H4), la date de retour,
-   * la participation de l'exercice (RM-18). Tout est vérifié avant la première écriture.
+   * (evaluateVerdict pour un prêt perso, rien d'autre : RM-03, RM-17, H4), la date de retour, la
+   * participation saisie sur place. Tout est vérifié avant la première écriture.
+   *
+   * RM-18 modifiée le 03/12 : sans participation pour l'exercice, le prêt est enregistré avec un
+   * avertissement, noté aussi dans l'événement « emprunt » de chaque équipement (H12).
+   * Enfin, si l'adresse de l'emprunteur est connue, l'email du matériel emprunté est rangé dans
+   * la boîte d'envoi (phase B, section 8).
    */
   recordPersonalLoan(input: PersonalLoanCreate, key: string): LoanCreated {
     return this.idempotent(key, 'loans', input, () => {
@@ -928,13 +957,12 @@ export class MockStore {
           existing ? { id: existing.id, name: borrowerName } : undefined,
           input.participation,
         );
-      } else if (!existing || !this.hasParticipation(existing.id, year)) {
-        throw new RefusedError(
-          422,
-          'loan.participation_missing',
-          `${borrowerName} n'a pas de participation enregistrée pour l'exercice ${fiscalYearLabel(year)}. Une sortie perso l'exige.`,
-        );
       }
+      const participationMissing =
+        !input.participation && (!existing || !this.hasParticipation(existing.id, year));
+      const warnings: LoanWarning[] = participationMissing
+        ? [{ code: 'participation_missing', fiscalYear: year }]
+        : [];
 
       // Tout est vérifié : on écrit.
       const borrower = 'id' in who ? who : this.writeBorrower(who);
@@ -952,7 +980,21 @@ export class MockStore {
         lines: lines.map((l) => ({ equipmentId: l.eq.id })),
       };
       this.data.loans.push(loan);
-      const events = lines.flatMap((l) => this.lend(l.eq, loan, l.accessMode));
+      const events = lines.flatMap((l) =>
+        this.lend(l.eq, loan, l.accessMode, participationMissing ? year : undefined),
+      );
+      const email = borrower.email
+        ? this.queueEmail(loan.id, {
+            to: borrower.email,
+            subject: `${this.data.settings.clubName} : matériel emprunté le ${formatDate(loan.loanedOn)}`,
+            greeting: `Bonjour ${borrower.firstName},`,
+            intro: `Voici le matériel que vous avez emprunté le ${formatDate(loan.loanedOn)} :`,
+            items: lines.map((l) => ({
+              code: l.eq.internalCode,
+              designation: this.typeOf(l.eq).name,
+            })),
+          })
+        : null;
 
       const handedOverBy = this.person(loan.handedOverBy);
       if (!handedOverBy) throw new Error(`Auteur inconnu : ${loan.id}`);
@@ -967,7 +1009,9 @@ export class MockStore {
           lines: lines.map((l) => ({ equipmentId: l.eq.id, code: l.eq.internalCode })),
         },
         ...(participation ? { participation: this.participationDto(participation) } : {}),
+        warnings,
         events: events.map((e) => this.eventDto(e)),
+        email,
       };
     });
   }
@@ -989,7 +1033,12 @@ export class MockStore {
    * Un équipement remis : il passe « emprunté » avec ses composants (RM-29), et sa première
    * utilisation le met en service, comme dans le jeu fictif. Renvoie les événements écrits.
    */
-  private lend(eq: EquipmentRow, loan: LoanRow, accessMode: AccessMode): EventRow[] {
+  private lend(
+    eq: EquipmentRow,
+    loan: LoanRow,
+    accessMode: AccessMode,
+    participationMissingFor: number | undefined,
+  ): EventRow[] {
     for (const row of [eq, ...this.componentsOf(eq)]) {
       row.availability = 'on_loan';
       row.version += 1;
@@ -998,7 +1047,14 @@ export class MockStore {
       this.appendEvent(eq, 'loaned', {
         loanId: loan.id,
         accessMode,
-        payload: { kind: loan.kind, ...(loan.dueOn ? { dueOn: loan.dueOn } : {}) },
+        payload: {
+          kind: loan.kind,
+          ...(loan.dueOn ? { dueOn: loan.dueOn } : {}),
+          // RM-18 modifiée le 03/12 : le prêt note que la participation manquait (H12).
+          ...(participationMissingFor !== undefined
+            ? { participationMissing: { fiscalYear: participationMissingFor } }
+            : {}),
+        },
       }),
     ];
     if (eq.firstUseStatus === 'never_used') {
@@ -1052,6 +1108,40 @@ export class MockStore {
       rules.length > 0 ? own() : undefined,
       this.componentsOf(eq).map((c) => ({ code: c.internalCode, endOfLife: c.endOfLife })),
     );
+  }
+
+  /** Range un email dans la boîte d'envoi et en rend l'aperçu. Rien n'est envoyé. */
+  private queueEmail(
+    loanId: string,
+    message: {
+      to: string;
+      subject: string;
+      greeting: string;
+      intro: string;
+      items: EmailPreview['items'];
+    },
+  ): EmailPreview {
+    const text = [
+      message.greeting,
+      '',
+      message.intro,
+      ...message.items.map((i) => `- ${i.code} · ${i.designation}`),
+      '',
+      this.data.settings.clubName,
+    ].join('\n');
+    const preview: EmailPreview = {
+      to: message.to,
+      subject: message.subject,
+      text,
+      items: message.items,
+    };
+    this.messages.push({
+      ...preview,
+      id: this.newId(),
+      queuedAt: this.clock().toISOString(),
+      loanId,
+    });
+    return preview;
   }
 
   /** uuid v7 (D-20), horodaté à l'instant de l'enregistrement. */
