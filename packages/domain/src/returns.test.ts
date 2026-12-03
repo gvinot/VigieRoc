@@ -40,7 +40,7 @@ describe('Section 4 : statut de sécurité après une anomalie', () => {
     ['to_inspect', true, 'immobilized'],
     ['authorized', false, 'authorized'],
     ['to_inspect', false, 'to_inspect'],
-    // [HYPOTHÈSE] La transition part d'Autorisé ou d'À contrôler : rien ne change sinon.
+    // [VALIDÉ le 03/12, H15] La transition part d'Autorisé ou d'À contrôler : rien ne change sinon.
     ['immobilized', true, 'immobilized'],
     ['immobilized', false, 'immobilized'],
     ['disposed', true, 'disposed'],

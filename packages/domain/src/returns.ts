@@ -29,7 +29,7 @@ export function anomalyImmobilizes(severity: AnomalySeverity, requested: boolean
 
 /**
  * Section 4 : « Autorisé, À contrôler → Immobilisé » par une anomalie avec immobilisation.
- * [HYPOTHÈSE] Un équipement déjà immobilisé ou rebuté ne change pas : aucune transition n'en part
+ * [VALIDÉ le 03/12, H15] Un équipement déjà immobilisé ou rebuté ne change pas : aucune transition n'en part
  * pour une anomalie. Le résultat n'est jamais moins restrictif que le statut enregistré (RM-04).
  */
 export function safetyStatusAfterAnomaly(

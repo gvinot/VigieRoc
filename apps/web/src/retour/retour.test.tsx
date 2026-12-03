@@ -77,7 +77,10 @@ async function startReturn(user: UserEvent) {
 
 async function scanCode(user: UserEvent, code: string) {
   await user.click(screen.getByRole('button', { name: /Saisir le code/ }));
-  await user.type(screen.getByLabelText("Code de l'équipement"), code);
+  const field = screen.getByLabelText("Code de l'équipement");
+  // Après un refus, la saisie reste ouverte avec le code refusé, à corriger.
+  await user.clear(field);
+  await user.type(field, code);
   await user.click(screen.getByRole('button', { name: 'Ajouter au retour' }));
 }
 
@@ -169,6 +172,46 @@ describe('OPS-01 : scan en rafale pour un retour', () => {
     renderAt([`/fiche/${code}`, `/equipement/${code}/retour`], { access: 'swipe' });
     await screen.findByRole('button', { name: 'En rafale', pressed: true });
     expect(screen.queryByText('1 scanné')).toBeNull();
+  });
+});
+
+describe('H16 : un code égaré ne bloque pas le retour', () => {
+  it('au milieu de la rafale, un code pas emprunté est signalé et n’entre pas dans le retour', async () => {
+    const user = userEvent.setup();
+    await startReturn(user);
+    const [baudrier, casque] = lea();
+    await scanAll(user, [baudrier ?? '']);
+    await scanCode(user, V2);
+    const refusal = await screen.findByRole('alert');
+    expect(within(refusal).getByText(`${V2} refusé`)).toBeTruthy();
+    expect(screen.getByText('1 scanné')).toBeTruthy();
+
+    await scanCode(user, casque ?? '');
+    await screen.findByText('2 scannés');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await openRecap(user, 2);
+    expect(screen.queryByText(V2)).toBeNull();
+    await validate(user, 2);
+    expect(screen.getByText('2 équipements de nouveau disponibles')).toBeTruthy();
+  });
+
+  it('rendu entre-temps par un autre bénévole, un code est retiré et le retour se valide', async () => {
+    const user = userEvent.setup();
+    await startReturn(user);
+    const [baudrier, casque] = lea();
+    await scanAll(user, [baudrier ?? '', casque ?? '']);
+    await openRecap(user, 2);
+    store.recordReturn({ lines: [{ code: casque ?? '' }] }, 'autre-benevole');
+
+    await user.click(screen.getByRole('button', { name: 'Valider le retour de 2 équipements' }));
+    const notice = await screen.findByRole('alert');
+    expect(within(notice).getByText('Retour non enregistré')).toBeTruthy();
+    expect(
+      within(notice).getByText(new RegExp(`^${casque ?? ''} n'est plus emprunté`)),
+    ).toBeTruthy();
+    await screen.findByText('1 équipement scanné');
+    await validate(user, 1);
+    expect(screen.getByText('1 équipement de nouveau disponible')).toBeTruthy();
   });
 });
 
