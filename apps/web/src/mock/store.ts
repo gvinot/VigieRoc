@@ -24,6 +24,7 @@ import type {
   InspectionPreviewRequest,
   InspectionRecorded,
   InspectionTemplate,
+  InspectionTemplateItem,
   InspectionsDue,
   LoanCreated,
   LoanRefusedProblem,
@@ -60,6 +61,8 @@ import {
   equipmentAlerts,
   evaluateVerdict,
   findNeighbors,
+  appliedChecklist,
+  componentStatusAfterInspection,
   inspectionKind,
   inspectionRefusal,
   inspectionResult,
@@ -180,6 +183,13 @@ export interface OutboxMessage extends EmailPreview {
 }
 
 /** Une réponse d'écriture réussie, gardée sous sa clé d'idempotence. */
+/** Un point de la liste appliquée, avec le composant qu'il vise (P7, étape 5). */
+interface ChecklistPoint {
+  readonly order: number;
+  readonly label: string;
+  readonly component?: EquipmentRow;
+}
+
 interface Reply {
   readonly operation: string;
   readonly fingerprint: string;
@@ -1378,14 +1388,54 @@ export class MockStore {
   }
 
   /**
+   * La liste appliquée à l'équipement (P7, étape 5) : ses points, puis ceux de chaque composant
+   * rattaché, dans l'ordre des codes ([HYPOTHÈSE H27], appliedChecklist).
+   */
+  private checklistOf(eq: EquipmentRow): ChecklistPoint[] {
+    const template = this.templateRowOf(eq);
+    if (!template) return [];
+    const components = [...this.componentsOf(eq)].sort((a, b) =>
+      a.internalCode < b.internalCode ? -1 : 1,
+    );
+    const byId = new Map(components.map((c) => [c.id, c]));
+    const targets = components.map((c) => ({ id: c.id, typeId: this.typeOf(c).id }));
+    return appliedChecklist(template.items, targets).map((p) => {
+      const component = p.componentId ? byId.get(p.componentId) : undefined;
+      return { order: p.order, label: p.label, ...(component ? { component } : {}) };
+    });
+  }
+
+  /** Un point de la liste, tel que le contrat le décrit. */
+  private checklistItemDto(item: ChecklistPoint): InspectionTemplateItem {
+    const c = item.component;
+    return {
+      order: item.order,
+      label: item.label,
+      ...(c
+        ? {
+            component: {
+              code: c.internalCode,
+              typeName: this.typeOf(c).name,
+              modelName: this.modelOf(c).name,
+            },
+          }
+        : {}),
+    };
+  }
+
+  /**
    * P7 : la liste de points à appliquer, ou le refus du contrôle avec sa raison. Q22 : un type
    * sans liste de points est refusé ; l'API n'invente aucun critère.
    */
-  private inspectableTemplate(eq: EquipmentRow): InspectionTemplateRow {
+  private inspectableTemplate(eq: EquipmentRow): {
+    template: InspectionTemplateRow;
+    checklist: ChecklistPoint[];
+  } {
     const template = this.templateRowOf(eq);
+    const checklist = this.checklistOf(eq);
     const refusal = inspectionRefusal({
       hasTemplate: template !== undefined,
-      checklistSize: template?.items.length ?? 0,
+      checklistSize: checklist.length,
       isComponent: eq.parentEquipmentId !== undefined,
       recordedStatus: eq.safetyStatus,
     });
@@ -1394,7 +1444,7 @@ export class MockStore {
     switch (refusal) {
       case undefined:
         if (!template) throw new Error(`Modèle de contrôle absent : ${code}`);
-        return template;
+        return { template, checklist };
       case 'disposed':
         throw new RefusedError(
           422,
@@ -1434,14 +1484,14 @@ export class MockStore {
   /** GET /equipment/{id}/inspection-template (OPS-07) : la liste de points, ou le refus. */
   inspectionTemplateFor(eq: EquipmentRow): InspectionTemplate {
     this.requireQualified();
-    const t = this.inspectableTemplate(eq);
+    const { template: t, checklist } = this.inspectableTemplate(eq);
     return {
       id: t.id,
       name: t.name,
       version: t.version,
       periodMonths: t.periodMonths,
       sourceLabel: t.sourceLabel,
-      items: t.items.map((i) => ({ order: i.order, label: i.label })),
+      items: checklist.map((i) => this.checklistItemDto(i)),
     };
   }
 
@@ -1453,7 +1503,7 @@ export class MockStore {
   private evaluateInspection(input: InspectionPreviewRequest) {
     this.requireQualified();
     const eq = this.equipmentById(input.equipmentId);
-    const template = this.inspectableTemplate(eq);
+    const { template, checklist } = this.inspectableTemplate(eq);
     const typeName = this.typeOf(eq).name;
     if (template.id !== input.templateId) {
       throw new RefusedError(
@@ -1463,13 +1513,13 @@ export class MockStore {
       );
     }
     const gaps = checklistGaps(
-      template.items.map((i) => i.order),
+      checklist.map((i) => i.order),
       input.answers.map((a) => a.order),
     );
     if (gaps.missing.length > 0 || gaps.unknown.length > 0) {
-      const missing = template.items
+      const missing = checklist
         .filter((i) => gaps.missing.includes(i.order))
-        .map((i) => ({ order: i.order, label: i.label }));
+        .map((i) => this.checklistItemDto(i));
       throw new RefusedError(
         422,
         'inspection.answers_incomplete',
@@ -1480,18 +1530,24 @@ export class MockStore {
       );
     }
 
-    const points: InspectionPoint[] = template.items.map((item) => {
+    const points: InspectionPoint[] = checklist.map((item) => {
       const answer = input.answers.find((a) => a.order === item.order);
       if (!answer) throw new Error(`Réponse absente : ${item.label}`);
       return {
-        order: item.order,
-        label: item.label,
+        ...this.checklistItemDto(item),
         result: answer.result,
         ...(answer.comment ? { comment: answer.comment } : {}),
       };
     });
     const result = inspectionResult(points.map((p) => p.result));
-    const components = this.componentsOf(eq);
+    // P7, étape 5 : chaque composant suit ses propres points ; l'ensemble, RM-10 ([HYPOTHÈSE H27]).
+    const components = this.componentsOf(eq).map((component) => ({
+      component,
+      after: componentStatusAfterInspection(
+        component.safetyStatus,
+        points.filter((p) => p.component?.code === component.internalCode).map((p) => p.result),
+      ),
+    }));
     const nextDueOn =
       result === 'compliant' ? nextInspectionDue(this.today, template.periodMonths) : undefined;
     const preview: InspectionPreview = {
@@ -1500,20 +1556,20 @@ export class MockStore {
       safetyStatusBefore: eq.safetyStatus,
       safetyStatusAfter: safetyStatusAfterInspection(
         result,
-        components.map((c) => c.safetyStatus),
+        components.map((c) => c.after),
       ),
       ...(nextDueOn ? { nextDueOn } : {}),
       watch: points.filter((p) => p.result === 'watch'),
       nonCompliant: points.filter((p) => p.result === 'non_compliant'),
       restrictingComponents: components
-        .filter((c) => c.safetyStatus !== 'authorized')
-        .map((c) => ({
-          code: c.internalCode,
-          typeName: this.typeOf(c).name,
-          safetyStatus: c.safetyStatus,
+        .filter((c) => c.after !== 'authorized')
+        .map(({ component, after }) => ({
+          code: component.internalCode,
+          typeName: this.typeOf(component).name,
+          safetyStatus: after,
         })),
     };
-    return { eq, template, points, preview };
+    return { eq, template, checklist, points, components, preview };
   }
 
   /** POST /inspections/preview (OPS-07) : le résultat avant l'enregistrement ; rien n'est écrit. */
@@ -1531,7 +1587,8 @@ export class MockStore {
    */
   recordInspection(input: InspectionCreate, key: string): InspectionRecorded {
     return this.idempotent(key, 'inspections', input, () => {
-      const { eq, template, points, preview } = this.evaluateInspection(input);
+      const { eq, template, checklist, points, components, preview } =
+        this.evaluateInspection(input);
       const nonCompliant = preview.result === 'non_compliant';
       if (nonCompliant) {
         this.require('anomaly.report');
@@ -1554,11 +1611,15 @@ export class MockStore {
         physicalCondition: input.physicalCondition,
         ...(input.notes ? { notes: input.notes } : {}),
         ...(preview.nextDueOn ? { nextDueOn: preview.nextDueOn } : {}),
-        results: points.map((p) => ({
-          item: p.label,
-          result: p.result,
-          ...(p.comment ? { comment: p.comment } : {}),
-        })),
+        results: points.map((p, i) => {
+          const component = checklist[i]?.component;
+          return {
+            item: p.label,
+            ...(component ? { componentId: component.id } : {}),
+            result: p.result,
+            ...(p.comment ? { comment: p.comment } : {}),
+          };
+        }),
       };
       this.data.inspections.push(row);
       eq.physicalCondition = input.physicalCondition;
@@ -1607,6 +1668,22 @@ export class MockStore {
             ...access,
             anomalyId: anomaly.id,
             payload: { description: anomaly.description, severity },
+          }),
+        );
+      }
+
+      // P7, étape 5 : un composant dont un point est non conforme est immobilisé, comme son
+      // ensemble ([HYPOTHÈSE H27]).
+      for (const { component, after } of components) {
+        if (after === component.safetyStatus) continue;
+        component.safetyStatus = after;
+        component.version += 1;
+        events.push(
+          this.appendEvent(component, 'immobilized', {
+            ...access,
+            ...(anomaly ? { anomalyId: anomaly.id } : {}),
+            reason: anomaly?.description ?? `Contrôle de ${eq.internalCode} non conforme`,
+            payload: { setCode: eq.internalCode },
           }),
         );
       }
@@ -1685,7 +1762,7 @@ export class MockStore {
           siteName: this.siteName(eq.siteId),
           cause,
           ...(status.dueOn ? { dueOn: status.dueOn } : {}),
-          checklistAvailable: (this.templateRowOf(eq)?.items.length ?? 0) > 0,
+          checklistAvailable: this.checklistOf(eq).length > 0,
         },
       ];
     });
@@ -1852,7 +1929,12 @@ export class MockStore {
  * conformes, avec leur commentaire, puis les observations.
  */
 function anomalyDescription(points: readonly InspectionPoint[], notes: string | undefined): string {
-  const list = points.map((p) => (p.comment ? `${p.label} (${p.comment})` : p.label)).join(', ');
+  const list = points
+    .map((p) => {
+      const on = p.component ? ` sur ${p.component.code}` : '';
+      return `« ${p.label} »${on}${p.comment ? ` (${p.comment})` : ''}`;
+    })
+    .join(', ');
   return `Contrôle non conforme : ${list}.${notes ? ` ${notes}` : ''}`;
 }
 

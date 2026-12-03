@@ -1,4 +1,4 @@
-import type { InspectionPreview } from '@app/contracts';
+import type { InspectionPoint, InspectionPreview } from '@app/contracts';
 import { PHYSICAL_CONDITIONS, type AnomalySeverity, type PhysicalCondition } from '@app/domain';
 import { Check, OctagonX, TriangleAlert } from 'lucide-react';
 import { useId } from 'react';
@@ -14,12 +14,28 @@ export interface ErreursResultat {
   readonly severity?: string;
 }
 
-/** « le point « Sangles » est non conforme », « les points « A » et « B » sont non conformes ». */
-function nonCompliantSentence(labels: readonly string[]): string {
-  const quoted = labels.map((l) => `«${NBSP}${l}${NBSP}»`);
+/** « A », « B » et « C ». */
+const joinFr = (items: readonly string[]) =>
+  items.length > 1 ? `${items.slice(0, -1).join(', ')} et ${items.at(-1) ?? ''}` : (items[0] ?? '');
+
+/**
+ * « Le point « A » est non conforme », « Les points « A » et « B » sont non conformes ». Pour une
+ * dégaine, chaque point dit son composant : « « A » de MOU-00069 » (P7, étape 5).
+ */
+function nonCompliantSentence(points: readonly InspectionPoint[]): string {
+  const quoted = points.map(
+    (p) => `«${NBSP}${p.label}${NBSP}»${p.component ? ` de ${p.component.code}` : ''}`,
+  );
   if (quoted.length === 1) return `Le point ${quoted[0] ?? ''} est non conforme.`;
-  const list = `${quoted.slice(0, -1).join(', ')} et ${quoted.at(-1) ?? ''}`;
-  return `Les points ${list} sont non conformes.`;
+  return `Les points ${joinFr(quoted)} sont non conformes.`;
+}
+
+/** Ce qui passe immobilisé : l'équipement, et pour une dégaine les composants en cause. */
+function immobilizedSentence(code: string, status: string, points: readonly InspectionPoint[]) {
+  const components = [...new Set(points.flatMap((p) => (p.component ? [p.component.code] : [])))];
+  return components.length === 0
+    ? `À l'enregistrement, ${code} passe ${status} et une anomalie est ouverte.`
+    : `À l'enregistrement, ${joinFr([code, ...components])} passent ${status} et une anomalie est ouverte.`;
 }
 
 /**
@@ -148,7 +164,7 @@ export function EtapeResultat({
                 Contrôle non conforme
               </p>
               <p className="corps sans-marge">
-                {`${nonCompliantSentence(preview.nonCompliant.map((p) => p.label))} À l'enregistrement, ${code} passe ${SAFETY_STATUS_LABELS[preview.safetyStatusAfter]} et une anomalie est ouverte.`}
+                {`${nonCompliantSentence(preview.nonCompliant)} ${immobilizedSentence(code, SAFETY_STATUS_LABELS[preview.safetyStatusAfter], preview.nonCompliant)}`}
               </p>
             </div>
             <div className={`ep-champ${errors.severity ? ' ep-champ--erreur' : ''}`}>

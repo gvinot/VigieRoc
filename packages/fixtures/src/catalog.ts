@@ -37,51 +37,75 @@ export const DEMO_SETTINGS: ClubSettingsRow = {
   borrowerRetentionYears: 3,
 };
 
+/**
+ * Q22 : les listes de contrôle viennent des recommandations EPI de la FFME de 2009, en attendant
+ * la liste officielle de la FFCAM. Les libellés sont ceux de docs/listes-controle.md.
+ */
+export const FFME_SOURCE = 'Recommandations EPI FFME 2009, version à remplacer (Q22)';
+
+/** Le point commun aux équipements textiles (FFME, p. 9-10), en dernier de chaque liste. */
+const TEXTILE_COMMON = 'Ni produit chimique ni chaleur anormale connus';
+const CORROSION = 'Pas de corrosion';
+const CORE_NEVER_VISIBLE = 'Âme jamais visible';
+const ENDS_BONDED = 'Extrémités : âme et gaine solidaires';
+const SHEATH_NOT_BURNT = 'Gaine : aucune brûlure qui la rigidifie';
+const EVEN_SUPPLENESS = 'Souplesse régulière, sans hernie';
+const SEAMS = 'Coutures : ni coupure ni brûlure';
+const WORKS = 'Fonctionne correctement';
+const NO_CRACK = 'Ni fissure ni déformation';
+const NORMAL_WEAR = 'Usure normale';
+
+/** Baudrier, section « Harnais » (p. 14). Validée le 03/12. */
+export const HARNESS_POINTS = [
+  "Points d'encordement : ni coupure ni brûlure",
+  'Sangles porteuses : ni coupure ni brûlure',
+  'Coutures de sécurité : ni coupure ni brûlure',
+  'Bouclerie : ni déformation ni fissure',
+  'Boucles : fermeture et réglage corrects',
+  'Aucune pièce manquante',
+  TEXTILE_COMMON,
+] as const;
+
+/** Casque, section « Casques » (p. 12). Validée le 03/12. */
+const HELMET_POINTS = [
+  'Calotte : ni fissure ni déformation',
+  'Jugulaire : fermeture fiable',
+  'Réglage complet, rembourrage présent',
+  'Sangles : ni coupure ni brûlure',
+  SEAMS,
+  TEXTILE_COMMON,
+] as const;
+
+/** Corde à simple, section « Cordes » (p. 13). Validée le 03/12. */
+const ROPE_POINTS = [
+  'Marquage du type et de la longueur présent',
+  CORE_NEVER_VISIBLE,
+  ENDS_BONDED,
+  SHEATH_NOT_BURNT,
+  EVEN_SUPPLENESS,
+  TEXTILE_COMMON,
+] as const;
+
+/** Mousqueton de dégaine, section « Connecteurs » (p. 13) : il ne se verrouille pas. Validée le 03/12. */
+export const CARABINER_POINTS = [
+  "Doigt : revient seul et s'accroche bien au corps",
+  'Axe du doigt : ni jeu ni dessertissage',
+  'Corps : ni fissure, ni usure, ni entaille',
+  CORROSION,
+] as const;
+
+/** Sangle de dégaine, section « Sangles et anneaux » (p. 15). Validée le 03/12. */
+const SLING_POINTS = ['Sangle : ni coupure ni brûlure', SEAMS, TEXTILE_COMMON] as const;
+
 export function buildCatalog(id: () => string, today: IsoDate) {
   const categories = {
     climbing: { id: id(), name: 'Escalade', order: 1 },
     snow: { id: id(), name: 'Neige et avalanche', order: 2 },
   } satisfies Record<string, CategoryRow>;
 
-  const pending = 'Grille à fournir : recommandations FFME, en attente (Q22)';
-  const templates = {
-    harness: {
-      id: id(),
-      name: 'Baudrier',
-      version: 1,
-      periodMonths: 12,
-      // Les cinq points des maquettes, version « à remplacer » ; le libellé est celui de la
-      // maquette OPS-07.
-      sourceLabel: "Grille d'exemple, avant la grille FFME (Q22)",
-      items: ['Sangles', 'Coutures', 'Boucles et réglages', 'Pontet', 'Marquage lisible'].map(
-        (label, i) => ({ order: i + 1, label }),
-      ),
-    },
-    helmet: {
-      id: id(),
-      name: 'Casque',
-      version: 1,
-      periodMonths: 12,
-      sourceLabel: pending,
-      items: [],
-    },
-    rope: {
-      id: id(),
-      name: 'Corde à simple',
-      version: 1,
-      periodMonths: 12,
-      sourceLabel: pending,
-      items: [],
-    },
-    quickdraw: {
-      id: id(),
-      name: 'Dégaine et ses trois composants',
-      version: 1,
-      periodMonths: 12,
-      sourceLabel: pending,
-      items: [],
-    },
-  } satisfies Record<string, InspectionTemplateRow>;
+  // Les identifiants des modèles de contrôle, tirés avant ceux des types qui les visent ; leurs
+  // points, plus bas, visent des types de composants.
+  const templateIds = { harness: id(), helmet: id(), rope: id(), quickdraw: id() };
 
   const type = (
     code: string,
@@ -101,24 +125,24 @@ export function buildCatalog(id: () => string, today: IsoDate) {
     BAU: type('BAU', 'Baudrier', categories.climbing.id, {
       isPpe: true,
       loanMode: 'personal_allowed',
-      inspectionTemplateId: templates.harness.id,
+      inspectionTemplateId: templateIds.harness,
     }),
     CAS: type('CAS', 'Casque', categories.climbing.id, {
       isPpe: true,
       loanMode: 'personal_allowed',
-      inspectionTemplateId: templates.helmet.id,
+      inspectionTemplateId: templateIds.helmet,
     }),
     // Le prêt P5 des maquettes refuse une corde « réservée aux sorties officielles ».
     COR: type('COR', 'Corde à simple', categories.climbing.id, {
       isPpe: true,
       loanMode: 'official_outing',
       tracksLength: true,
-      inspectionTemplateId: templates.rope.id,
+      inspectionTemplateId: templateIds.rope,
     }),
     DEG: type('DEG', 'Dégaine', categories.climbing.id, {
       isPpe: true,
       loanMode: 'official_outing',
-      inspectionTemplateId: templates.quickdraw.id,
+      inspectionTemplateId: templateIds.quickdraw,
     }),
     // Composants : contrôlés avec leur dégaine (P7), jamais prêtés seuls (RM-29).
     MOU: type('MOU', 'Mousqueton', categories.climbing.id, {
@@ -137,6 +161,34 @@ export function buildCatalog(id: () => string, today: IsoDate) {
       unit: 'pair',
     }),
   } satisfies Record<string, EquipmentTypeRow>;
+
+  // Listes de contrôle (Q22), validées par le club le 03/12 : docs/listes-controle.md.
+  const template = (
+    templateId: string,
+    name: string,
+    items: readonly (string | readonly [string, EquipmentTypeRow])[],
+  ): InspectionTemplateRow => ({
+    id: templateId,
+    name,
+    version: 1,
+    periodMonths: 12,
+    sourceLabel: FFME_SOURCE,
+    items: items.map((item, i) =>
+      typeof item === 'string'
+        ? { order: i + 1, label: item }
+        : { order: i + 1, label: item[0], componentTypeId: item[1].id },
+    ),
+  });
+  const templates = {
+    harness: template(templateIds.harness, 'Baudrier', HARNESS_POINTS),
+    helmet: template(templateIds.helmet, 'Casque', HELMET_POINTS),
+    rope: template(templateIds.rope, 'Corde à simple', ROPE_POINTS),
+    // P7, étape 5 : la liste de la dégaine couvre ses trois composants, chacun avec la sienne.
+    quickdraw: template(templateIds.quickdraw, 'Dégaine et ses trois composants', [
+      ...CARABINER_POINTS.map((p) => [p, types.MOU] as const),
+      ...SLING_POINTS.map((p) => [p, types.SAN] as const),
+    ]),
+  } satisfies Record<string, InspectionTemplateRow>;
 
   const manufacturers = {
     A: { id: id(), name: 'Fabricant A', country: 'FR' },
@@ -332,14 +384,107 @@ export function buildCatalog(id: () => string, today: IsoDate) {
     zoe: borrower('Zoé', 'Lacroix', 'member', true),
   } satisfies Record<string, BorrowerRow>;
 
+  // --- Types ajoutés le 03/12 (docs/listes-controle.md) ---------------------------------------
+  // [PROPOSITION] Codes de type LON, CDL, DES, FRE et MVR, à confirmer avec le registre du club
+  // (Q46). Listes en PROPOSITION. Créés après le reste : les identifiants d'avant ne bougent pas.
+  const addedIds = {
+    lanyard: id(),
+    cord: id(),
+    descender: id(),
+    belayDevice: id(),
+    lockingCarabiner: id(),
+  };
+  // [HYPOTHÈSE] Données de démonstration : ces EPI s'empruntent en prêt perso, comme le baudrier.
+  const added = (code: string, name: string, templateId: string) =>
+    type(code, name, categories.climbing.id, {
+      isPpe: true,
+      loanMode: 'personal_allowed',
+      inspectionTemplateId: templateId,
+    });
+  const addedTypes = {
+    LON: added('LON', 'Longe', addedIds.lanyard),
+    CDL: added('CDL', 'Cordelette', addedIds.cord),
+    DES: added('DES', 'Descendeur', addedIds.descender),
+    FRE: added('FRE', "Frein d'assurage", addedIds.belayDevice),
+    MVR: added('MVR', 'Mousqueton à verrouillage', addedIds.lockingCarabiner),
+  } satisfies Record<string, EquipmentTypeRow>;
+  const addedTemplates = {
+    // Section « Longes », p. 15.
+    lanyard: template(addedIds.lanyard, 'Longe', [
+      'Sangle ou corde : ni coupure ni brûlure',
+      SEAMS,
+      CORE_NEVER_VISIBLE,
+      ENDS_BONDED,
+      SHEATH_NOT_BURNT,
+      TEXTILE_COMMON,
+    ]),
+    // Section « Cordelettes », p. 13.
+    cord: template(addedIds.cord, 'Cordelette', [
+      CORE_NEVER_VISIBLE,
+      ENDS_BONDED,
+      SHEATH_NOT_BURNT,
+      EVEN_SUPPLENESS,
+      TEXTILE_COMMON,
+    ]),
+    // Section « Descendeurs », p. 14.
+    descender: template(addedIds.descender, 'Descendeur', [
+      'Complet : aucun élément manquant',
+      WORKS,
+      NO_CRACK,
+      NORMAL_WEAR,
+      CORROSION,
+    ]),
+    // Section « Freins d'assurage », p. 14.
+    belayDevice: template(addedIds.belayDevice, "Frein d'assurage", [
+      WORKS,
+      NO_CRACK,
+      NORMAL_WEAR,
+      CORROSION,
+    ]),
+    // Section « Connecteurs », p. 13 : les points du mousqueton de dégaine, plus le verrouillage.
+    lockingCarabiner: template(addedIds.lockingCarabiner, 'Mousqueton à verrouillage', [
+      ...CARABINER_POINTS,
+      'Verrouillage : se ferme à fond, sans aide',
+    ]),
+  } satisfies Record<string, InspectionTemplateRow>;
+  const addedModels = {
+    lanyard: model(manufacturers.A, addedTypes.LON, 'LG-2', 'Longe double', {
+      replacementPriceCents: 3500,
+    }),
+    cord: model(manufacturers.C, addedTypes.CDL, 'CD-7', 'Cordelette 7 mm, 5 m', {
+      replacementPriceCents: 1200,
+    }),
+    descender: model(manufacturers.B, addedTypes.DES, 'DS-8', 'Descendeur en huit', {
+      replacementPriceCents: 2500,
+    }),
+    belayDevice: model(manufacturers.B, addedTypes.FRE, 'FA-T', "Frein d'assurage tube", {
+      replacementPriceCents: 2900,
+    }),
+    lockingCarabiner: model(
+      manufacturers.A,
+      addedTypes.MVR,
+      'MV-H',
+      'Mousqueton à verrouillage, à vis',
+      { replacementPriceCents: 1400 },
+    ),
+  } satisfies Record<string, ModelRow>;
+  // Durées de vie de démonstration, comme les autres : textile 10 ans, métal illimité (Q42).
+  const addedLifespanRules: LifespanRuleRow[] = [
+    rule(manufacturers.A, addedTypes.LON, { fromManufactureMonths: 120 }),
+    rule(manufacturers.C, addedTypes.CDL, { fromManufactureMonths: 120 }),
+    rule(manufacturers.B, addedTypes.DES, 'unlimited'),
+    rule(manufacturers.B, addedTypes.FRE, 'unlimited'),
+    rule(manufacturers.A, addedTypes.MVR, 'unlimited'),
+  ];
+
   return {
     categories,
-    templates,
-    types,
+    templates: { ...templates, ...addedTemplates },
+    types: { ...types, ...addedTypes },
     manufacturers,
-    models,
+    models: { ...models, ...addedModels },
     modelComponents,
-    lifespanRules,
+    lifespanRules: [...lifespanRules, ...addedLifespanRules],
     sites,
     locations,
     users,

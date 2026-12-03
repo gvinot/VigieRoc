@@ -31,10 +31,21 @@ import { EventSchema } from './events';
 
 // --- Liste de points -------------------------------------------------------------------------
 
-/** Un point de la liste, repéré par son ordre (phase C : ordre unique par modèle). */
+/** Le composant sur lequel porte un point (P7, étape 5 : la dégaine et ses trois composants). */
+export const InspectionComponentSchema = z.object({
+  code: InternalCodeSchema,
+  typeName: z.string(),
+  modelName: z.string(),
+});
+
+/**
+ * Un point de la liste appliquée à l'équipement, repéré par son ordre dans cette liste. Pour une
+ * dégaine, les points de chaque composant suivent, avec ce composant ([HYPOTHÈSE H27]).
+ */
 export const InspectionTemplateItemSchema = z.object({
   order: z.number().int().positive(),
   label: z.string().min(1),
+  component: InspectionComponentSchema.optional(),
 });
 export type InspectionTemplateItem = z.infer<typeof InspectionTemplateItemSchema>;
 

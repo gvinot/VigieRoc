@@ -6,6 +6,7 @@
  * n'existe pas sous jsdom : les codes se saisissent.
  */
 import { isoDate } from '@app/domain';
+import { HARNESS_POINTS, type InspectionTemplateRow } from '@app/fixtures';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
@@ -42,8 +43,20 @@ afterAll(() => {
 const S1 = 'BAU-00011';
 /** S1 : l'échéance la plus ancienne de la file, le 04/11/2026. */
 const OLDEST = 'BAU-00015';
-/** S13 : casque neuf ; sa liste de points est vide (Q22). */
+/** S13 : casque neuf, à contrôler avant sa mise en service (RM-26). */
 const NEW_HELMET = 'CAS-00232';
+/** Une dégaine autorisée et ses trois composants (P7, étape 5). */
+const QUICKDRAW = 'DEG-00067';
+
+/** Q22 : toutes les listes sont fournies ; ces tests vident celle du casque pour voir le refus. */
+function emptyHelmetChecklist() {
+  const helmet = store.dataset.types.find((t) => t.code === 'CAS');
+  const template = store.dataset.inspectionTemplates.find(
+    (t) => t.id === helmet?.inspectionTemplateId,
+  ) as { items: InspectionTemplateRow['items'] } | undefined;
+  if (!template) throw new Error('CAS');
+  template.items = [];
+}
 
 function equipment(code: string) {
   const eq = store.dataset.equipment.find((e) => e.internalCode === code);
@@ -75,7 +88,9 @@ const gestureBack = async (router: ReturnType<typeof renderAt>) => {
   });
 };
 
-const POINTS = ['Sangles', 'Coutures', 'Boucles et réglages', 'Pontet', 'Marquage lisible'];
+/** Les sept points du baudrier (FFME, « Harnais »). */
+const POINTS = HARNESS_POINTS;
+const [, LOAD_STRAPS, SEAMS, BUCKLES] = HARNESS_POINTS;
 type Choice = 'Conforme' | 'À surveiller' | 'Non conforme';
 
 /** Répond aux points de la grille ; « Conforme » pour ceux que le cas ne change pas. */
@@ -91,7 +106,7 @@ async function answer(user: UserEvent, over: Readonly<Record<string, Choice>> = 
 async function openFromQueue(user: UserEvent, code: string) {
   const router = renderAt(['/operations']);
   await user.click(await screen.findByRole('button', { name: new RegExp(code) }));
-  await screen.findByText('Étape 1 sur 2 · Grille, 0 sur 5');
+  await screen.findByText('Étape 1 sur 2 · Grille, 0 sur 7');
   return router;
 }
 
@@ -104,7 +119,7 @@ describe('OPS-11 : la file des contrôles à faire', () => {
   it('les plus anciennes échéances d’abord ; la barre du bas est là', async () => {
     renderAt(['/operations']);
     await screen.findByRole('heading', { name: 'Files de travail' });
-    const puce = await screen.findByRole('button', { name: /Contrôles à faire\s*17/ });
+    const puce = await screen.findByRole('button', { name: /Contrôles à faire\s*18/ });
     expect(puce.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText("Les plus anciennes échéances d'abord.")).toBeTruthy();
 
@@ -113,11 +128,9 @@ describe('OPS-11 : la file des contrôles à faire', () => {
     expect(
       within(rows[0] as HTMLElement).getByText('Échéance du 04/11/2026 dépassée'),
     ).toBeTruthy();
-    // Q22 : le casque neuf est à contrôler, mais sa liste de points manque.
+    // S13 : le casque neuf passe son contrôle de mise en service, sur la liste FFME.
     const helmet = screen.getByText(NEW_HELMET).closest('li') as HTMLElement;
-    expect(
-      within(helmet).getByText('Contrôle de mise en service · liste de points à venir (Q22)'),
-    ).toBeTruthy();
+    expect(within(helmet).getByText('Contrôle de mise en service')).toBeTruthy();
 
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
     expect(within(nav).getByRole('link', { name: 'Opérations' }).getAttribute('aria-current')).toBe(
@@ -145,6 +158,7 @@ describe('Le contrôle depuis le scan', () => {
   }
 
   it('Q22 : un type sans liste de points est refusé dès le scan, avec sa raison', async () => {
+    emptyHelmetChecklist();
     const user = userEvent.setup();
     renderAt(['/operations']);
     await user.click(await screen.findByRole('button', { name: 'Scanner pour contrôler' }));
@@ -174,27 +188,30 @@ describe('Le contrôle depuis le scan', () => {
     const user = userEvent.setup();
     renderAt([`/fiche/${S1}`], { access: 'scan' });
     await user.click(await screen.findByRole('button', { name: 'Contrôler' }));
-    expect(await screen.findByText('Étape 1 sur 2 · Grille, 0 sur 5')).toBeTruthy();
+    expect(await screen.findByText('Étape 1 sur 2 · Grille, 0 sur 7')).toBeTruthy();
   });
 
   it('Q22 : depuis la fiche d’un casque neuf, le contrôle est refusé avec sa raison', async () => {
+    emptyHelmetChecklist();
     renderAt([`/fiche/${NEW_HELMET}`, `/equipement/${NEW_HELMET}/controle`], { access: 'scan' });
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText('Contrôle impossible')).toBeTruthy();
     expect(within(alert).getByText(/grille FFME est attendue \(Q22\)/)).toBeTruthy();
-    expect(screen.queryByRole('group', { name: 'Sangles' })).toBeNull();
+    expect(screen.queryByRole('group')).toBeNull();
   });
 });
 
 describe('OPS-07 : la grille', () => {
-  it('chaque point se répond ; on continue quand les cinq ont une réponse', async () => {
+  it('chaque point se répond ; on continue quand les sept ont une réponse', async () => {
     const user = userEvent.setup();
     await openFromQueue(user, S1);
     expect(screen.getByRole('heading', { name: 'Contrôle' })).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Navigation principale' })).toBeNull();
-    expect(screen.getByText("Grille d'exemple, avant la grille FFME (Q22).")).toBeTruthy();
+    expect(
+      screen.getByText('Recommandations EPI FFME 2009, version à remplacer (Q22).'),
+    ).toBeTruthy();
     const blocked = screen.getByRole<HTMLButtonElement>('button', {
-      name: 'Répondre aux 5 points pour continuer',
+      name: 'Répondre aux 7 points pour continuer',
     });
     expect(blocked.disabled).toBe(true);
     // Aucun point n'a de valeur par défaut.
@@ -205,16 +222,59 @@ describe('OPS-07 : la grille', () => {
       expect(pressed).toHaveLength(0);
     }
 
-    const coutures = screen.getByRole('group', { name: 'Coutures' });
+    const coutures = screen.getByRole('group', { name: SEAMS });
     await user.click(within(coutures).getByRole('button', { name: 'À surveiller' }));
-    expect(screen.getByText('Étape 1 sur 2 · Grille, 1 sur 5')).toBeTruthy();
-    expect(screen.getByLabelText('Précision sur « Coutures » (facultatif)')).toBeTruthy();
+    expect(screen.getByText('Étape 1 sur 2 · Grille, 1 sur 7')).toBeTruthy();
+    expect(screen.getByLabelText(`Précision sur « ${SEAMS} » (facultatif)`)).toBeTruthy();
 
-    await answer(user, { Coutures: 'À surveiller' });
-    expect(screen.getByText('Étape 1 sur 2 · Grille, 5 sur 5')).toBeTruthy();
+    await answer(user, { [SEAMS]: 'À surveiller' });
+    expect(screen.getByText('Étape 1 sur 2 · Grille, 7 sur 7')).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continuer' }).disabled).toBe(
       false,
     );
+  });
+});
+
+describe('P7, étape 5 : le contrôle d’une dégaine couvre ses trois composants', () => {
+  const FINGER = "Doigt : revient seul et s'accroche bien au corps";
+  const ROPE_SIDE = 'MOU-00069 · Mousqueton côté corde';
+
+  it('les points de chaque composant, sous son code ; le résultat nomme le composant', async () => {
+    const user = userEvent.setup();
+    renderAt(['/operations', `/equipement/${QUICKDRAW}/controle`], { access: 'scan' });
+    expect(await screen.findByText('Étape 1 sur 2 · Grille, 0 sur 11')).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'MOU-00068 · Mousqueton côté point',
+      ROPE_SIDE,
+      'SAN-00070 · Sangle de dégaine 12 cm',
+    ]);
+
+    // Deux mousquetons, les mêmes points : chaque point porte aussi le code de son composant.
+    const groups = screen.getAllByRole('group');
+    expect(groups).toHaveLength(11);
+    for (const group of groups) {
+      await user.click(within(group).getByRole('button', { name: 'Conforme' }));
+    }
+    const finger = screen.getByRole('group', { name: `${ROPE_SIDE} ${FINGER}` });
+    await user.click(within(finger).getByRole('button', { name: 'Non conforme' }));
+    expect(
+      screen.getByLabelText(`Précision sur « ${FINGER} », MOU-00069 (facultatif)`),
+    ).toBeTruthy();
+
+    await toResult(user);
+    const message = (await screen.findByText('Contrôle non conforme')).closest(
+      '.ep-message',
+    ) as HTMLElement;
+    expect(
+      within(message).getByText(
+        `Le point « ${FINGER} » de MOU-00069 est non conforme. À l'enregistrement, ${QUICKDRAW} et MOU-00069 passent Immobilisé et une anomalie est ouverte.`,
+      ),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Usé' }));
+    await user.click(screen.getByRole('button', { name: 'Majeure' }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer et immobiliser' }));
+    await screen.findByRole('heading', { name: `${QUICKDRAW} est immobilisé` });
+    expect(equipment('MOU-00069').safetyStatus).toBe('immobilized');
   });
 });
 
@@ -222,9 +282,9 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
   it('Q40 : « à surveiller » seulement, le contrôle est conforme', async () => {
     const user = userEvent.setup();
     await openFromQueue(user, S1);
-    await answer(user, { Coutures: 'À surveiller' });
+    await answer(user, { [SEAMS]: 'À surveiller' });
     await user.type(
-      screen.getByLabelText(`Précision sur « Coutures » (facultatif)`),
+      screen.getByLabelText(`Précision sur « ${SEAMS} » (facultatif)`),
       'Fil un peu pelucheux, à revoir.',
     );
     await toResult(user);
@@ -263,8 +323,8 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
       physicalCondition: 'good',
       notes: 'Coutures à revoir.',
     });
-    expect(row?.results[1]).toEqual({
-      item: 'Coutures',
+    expect(row?.results[2]).toEqual({
+      item: SEAMS,
       result: 'watch',
       comment: 'Fil un peu pelucheux, à revoir.',
     });
@@ -274,14 +334,14 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
   it('non conforme : la gravité se choisit, l’équipement est immobilisé', async () => {
     const user = userEvent.setup();
     await openFromQueue(user, S1);
-    await answer(user, { Sangles: 'Non conforme' });
+    await answer(user, { [LOAD_STRAPS]: 'Non conforme' });
     await toResult(user);
 
     const stop = await screen.findByText('Contrôle non conforme');
     const message = stop.closest('.ep-message') as HTMLElement;
     expect(
       within(message).getByText(
-        `Le point « Sangles » est non conforme. À l'enregistrement, ${S1} passe Immobilisé et une anomalie est ouverte.`,
+        `Le point « ${LOAD_STRAPS} » est non conforme. À l'enregistrement, ${S1} passe Immobilisé et une anomalie est ouverte.`,
       ),
     ).toBeTruthy();
     const save = screen.getByRole('button', { name: 'Enregistrer et immobiliser' });
@@ -303,7 +363,9 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
     expect(screen.getByRole('heading', { name: `${S1} est immobilisé` })).toBeTruthy();
     expect(screen.getByText('Anomalie ouverte · Majeure')).toBeTruthy();
     expect(
-      screen.getByText('Contrôle non conforme : Sangles. Sangle de cuisse entaillée sur 1 cm.'),
+      screen.getByText(
+        `Contrôle non conforme : « ${LOAD_STRAPS} ». Sangle de cuisse entaillée sur 1 cm.`,
+      ),
     ).toBeTruthy();
     expect(equipment(S1).safetyStatus).toBe('immobilized');
   });
@@ -315,8 +377,8 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
     await toResult(user);
     await user.click(screen.getByRole('button', { name: 'Bon' }));
     await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
-    await user.click(await screen.findByRole('button', { name: 'Contrôle suivant · 16 restants' }));
-    expect(await screen.findByText('Étape 1 sur 2 · Grille, 0 sur 5')).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: 'Contrôle suivant · 17 restants' }));
+    expect(await screen.findByText('Étape 1 sur 2 · Grille, 0 sur 7')).toBeTruthy();
     expect(screen.getByText(OLDEST)).toBeTruthy();
   });
 
@@ -328,7 +390,7 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
     await user.click(screen.getByRole('button', { name: 'Bon' }));
     await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
     await user.click(await screen.findByRole('button', { name: 'Retour à la file' }));
-    await screen.findByRole('button', { name: /Contrôles à faire\s*16/ });
+    await screen.findByRole('button', { name: /Contrôles à faire\s*17/ });
     expect(screen.queryByText(S1)).toBeNull();
   });
 });
@@ -337,13 +399,13 @@ describe('Quitter une saisie (validé le 02/12), geste retour compris', () => {
   it('Retour demande confirmation dès qu’une réponse serait perdue', async () => {
     const user = userEvent.setup();
     await openFromQueue(user, S1);
-    const group = screen.getByRole('group', { name: 'Sangles' });
+    const group = screen.getByRole('group', { name: LOAD_STRAPS });
     await user.click(within(group).getByRole('button', { name: 'Conforme' }));
     await user.click(screen.getByRole('button', { name: 'Retour' }));
     const sheet = await screen.findByRole('dialog', { name: 'Quitter le contrôle ?' });
     expect(within(sheet).getByText(`La réponse à 1 point de ${S1} sera perdue.`)).toBeTruthy();
     await user.click(within(sheet).getByRole('button', { name: 'Continuer le contrôle' }));
-    expect(screen.getByText('Étape 1 sur 2 · Grille, 1 sur 5')).toBeTruthy();
+    expect(screen.getByText('Étape 1 sur 2 · Grille, 1 sur 7')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Retour' }));
     await user.click(
@@ -361,19 +423,19 @@ describe('Quitter une saisie (validé le 02/12), geste retour compris', () => {
     await gestureBack(router);
     const sheet = await screen.findByRole('dialog', { name: 'Quitter le contrôle ?' });
     expect(
-      within(sheet).getByText(`Les réponses à 5 points de ${S1} seront perdues.`),
+      within(sheet).getByText(`Les réponses à 7 points de ${S1} seront perdues.`),
     ).toBeTruthy();
   });
 
   it('depuis le résultat, le geste retour revient à la grille sans rien perdre', async () => {
     const user = userEvent.setup();
     const router = await openFromQueue(user, S1);
-    await answer(user, { Pontet: 'À surveiller' });
+    await answer(user, { [BUCKLES]: 'À surveiller' });
     await toResult(user);
     await gestureBack(router);
-    expect(await screen.findByText('Étape 1 sur 2 · Grille, 5 sur 5')).toBeTruthy();
+    expect(await screen.findByText('Étape 1 sur 2 · Grille, 7 sur 7')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    const pontet = screen.getByRole('group', { name: 'Pontet' });
+    const pontet = screen.getByRole('group', { name: BUCKLES });
     expect(
       within(pontet).getByRole('button', { name: 'À surveiller', pressed: true }),
     ).toBeTruthy();

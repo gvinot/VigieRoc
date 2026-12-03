@@ -92,12 +92,36 @@ describe('Contrôle (P7) : la liste de points à appliquer', () => {
     name: 'Baudrier',
     version: 1,
     periodMonths: 12,
-    sourceLabel: "Grille d'exemple, avant la grille FFME (Q22)",
-    items: [{ order: 1, label: 'Sangles' }],
+    sourceLabel: 'Recommandations EPI FFME 2009, version à remplacer (Q22)',
+    items: [{ order: 1, label: 'Sangles porteuses : ni coupure ni brûlure' }],
   };
 
   it('une liste d’au moins un point', () => {
     expect(InspectionTemplateSchema.parse(template)).toEqual(template);
+  });
+
+  it('P7, étape 5 : un point peut viser un composant de la dégaine', () => {
+    const quickdraw = {
+      ...template,
+      name: 'Dégaine et ses trois composants',
+      items: [
+        {
+          order: 1,
+          label: 'Pas de corrosion',
+          component: {
+            code: 'MOU-00062',
+            typeName: 'Mousqueton',
+            modelName: 'Mousqueton côté point',
+          },
+        },
+      ],
+    };
+    expect(InspectionTemplateSchema.parse(quickdraw)).toEqual(quickdraw);
+    const noCode = {
+      ...quickdraw,
+      items: [{ order: 1, label: 'Pas de corrosion', component: {} }],
+    };
+    expect(InspectionTemplateSchema.safeParse(noCode).success).toBe(false);
   });
 
   it('Q22 : une liste vide n’est jamais servie comme une grille', () => {

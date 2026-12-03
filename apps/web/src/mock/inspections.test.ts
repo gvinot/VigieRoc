@@ -17,7 +17,12 @@ import {
   type InspectionAnswer,
 } from '@app/contracts';
 import { isoDate, type AnomalySeverity, type EventType, type SafetyStatus } from '@app/domain';
-import type { InspectionTemplateRow } from '@app/fixtures';
+import {
+  CARABINER_POINTS,
+  FFME_SOURCE,
+  HARNESS_POINTS,
+  type InspectionTemplateRow,
+} from '@app/fixtures';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createHandlers } from './handlers';
@@ -68,7 +73,7 @@ const S1 = 'BAU-00011';
 const V2 = 'BAU-00001';
 /** Un baudrier rebuté il y a six mois. */
 const DISPOSED = 'BAU-00005';
-/** S13 : casque neuf, à contrôler avant mise en service ; sa liste de points est vide (Q22). */
+/** S13 : casque neuf, à contrôler avant mise en service (RM-26). */
 const NEW_HELMET = 'CAS-00232';
 /** S6 : raquettes, sans modèle de contrôle (H6). */
 const SNOWSHOES = 'RAQ-00213';
@@ -78,12 +83,23 @@ const S5_SET = 'DEG-00059';
 /** V8 : dégaine dont un mousqueton est immobilisé. */
 const V8_SET = 'DEG-00063';
 const V8_BOLT = 'MOU-00064';
+/** Une dégaine autorisée d'Aplemont, et ses trois composants. */
+const QUICKDRAW = 'DEG-00067';
+const QD_BOLT = 'MOU-00068';
+const QD_ROPE = 'MOU-00069';
+const QD_SLING = 'SAN-00070';
 
-/** Les cinq points du baudrier, dans l'ordre : conforme partout, sauf ce que le cas change. */
-function answers(over: Readonly<Record<number, InspectionAnswer['result']>> = {}) {
-  return [1, 2, 3, 4, 5].map((order): InspectionAnswer => ({
-    order,
-    result: over[order] ?? 'compliant',
+/** Les sept points du baudrier (FFME, « Harnais »). */
+const [ANCHOR, LOAD_STRAPS, SEAMS, BUCKLES, , MISSING_PART, TEXTILE] = HARNESS_POINTS;
+
+/**
+ * Une réponse par point, dans l'ordre : conforme partout, sauf ce que le cas change. Sept points
+ * pour le baudrier ; onze pour une dégaine (P7, étape 5).
+ */
+function answers(over: Readonly<Record<number, InspectionAnswer['result']>> = {}, size = 7) {
+  return Array.from({ length: size }, (_, i): InspectionAnswer => ({
+    order: i + 1,
+    result: over[i + 1] ?? 'compliant',
   }));
 }
 
@@ -142,38 +158,48 @@ function counts() {
   };
 }
 
-/** Points de test pour la dégaine : la vraie liste reste vide (Q22), seul ce test en donne. */
-function giveQuickdrawTestChecklist() {
-  const template = templateOf(V8_SET) as { items: InspectionTemplateRow['items'] };
-  template.items = [
-    { order: 1, label: 'Point de test A' },
-    { order: 2, label: 'Point de test B' },
-  ];
+/** Q22 : toutes les listes sont fournies ; ce test en vide une pour vérifier le refus. */
+function emptyChecklist(code: string) {
+  const template = templateOf(code) as { items: InspectionTemplateRow['items'] };
+  template.items = [];
 }
 
 // --- Liste de points ---------------------------------------------------------------------------
 
 describe('La liste de points d’un équipement : GET /v1/equipment/{id}/inspection-template', () => {
-  it('un baudrier : les cinq points des maquettes, en grille d’exemple (Q22)', async () => {
+  it('un baudrier : les sept points de la FFME, version à remplacer (Q22)', async () => {
     const { status, json } = await get(
       route(ROUTES.equipmentInspectionTemplate, { id: equipment(S1).id }),
     );
     expect(status).toBe(200);
     const template = InspectionTemplateSchema.parse(json);
-    expect(template.items.map((i) => i.label)).toEqual([
-      'Sangles',
-      'Coutures',
-      'Boucles et réglages',
-      'Pontet',
-      'Marquage lisible',
-    ]);
-    expect(template.sourceLabel).toBe("Grille d'exemple, avant la grille FFME (Q22)");
+    expect(template.items).toEqual(HARNESS_POINTS.map((label, i) => ({ order: i + 1, label })));
+    expect(template.sourceLabel).toBe('Recommandations EPI FFME 2009, version à remplacer (Q22)');
     expect(template.periodMonths).toBe(12);
   });
 
+  it('P7, étape 5 : une dégaine, les points de chacun de ses trois composants', async () => {
+    const { json } = await get(
+      route(ROUTES.equipmentInspectionTemplate, { id: equipment(QUICKDRAW).id }),
+    );
+    const template = InspectionTemplateSchema.parse(json);
+    expect(template.name).toBe('Dégaine et ses trois composants');
+    expect(template.sourceLabel).toBe(FFME_SOURCE);
+    expect(template.items.map((i) => [i.order, i.component?.code, i.label])).toEqual([
+      ...CARABINER_POINTS.map((label, i) => [i + 1, QD_BOLT, label]),
+      ...CARABINER_POINTS.map((label, i) => [i + 5, QD_ROPE, label]),
+      [9, QD_SLING, 'Sangle : ni coupure ni brûlure'],
+      [10, QD_SLING, 'Coutures : ni coupure ni brûlure'],
+      [11, QD_SLING, 'Ni produit chimique ni chaleur anormale connus'],
+    ]);
+    expect(template.items[0]?.component).toEqual({
+      code: QD_BOLT,
+      typeName: 'Mousqueton',
+      modelName: 'Mousqueton côté point',
+    });
+  });
+
   it.each([
-    // Q22 : aucun critère n'est inventé quand la grille manque.
-    [NEW_HELMET, 'inspection.no_checklist', /Casque.*(Q22).*aucun critère/],
     [SNOWSHOES, 'inspection.no_template', /Raquettes.*modèle de contrôle/],
     [S5_BOLT, 'inspection.component', /DEG-00059/],
     [DISPOSED, 'inspection.disposed', /rebuté/],
@@ -187,8 +213,15 @@ describe('La liste de points d’un équipement : GET /v1/equipment/{id}/inspect
     expect(problem.detail).toMatch(message);
   });
 
-  it('Q22 : un type sans liste de points n’en reçoit aucune', async () => {
-    await get(route(ROUTES.equipmentInspectionTemplate, { id: equipment(NEW_HELMET).id }));
+  it('Q22 : un type sans liste de points est refusé, et n’en reçoit aucune', async () => {
+    emptyChecklist(NEW_HELMET);
+    const { status, json } = await get(
+      route(ROUTES.equipmentInspectionTemplate, { id: equipment(NEW_HELMET).id }),
+    );
+    expect(status).toBe(422);
+    const problem = ProblemSchema.parse(json);
+    expect(problem.code).toBe('inspection.no_checklist');
+    expect(problem.detail).toMatch(/Casque.*(Q22).*aucun critère/);
     expect(templateOf(NEW_HELMET).items).toEqual([]);
   });
 });
@@ -255,21 +288,21 @@ describe('Résultat avant l’enregistrement : POST /v1/inspections/preview (Q40
     },
     {
       name: 'Q40 : un point « à surveiller » laisse le contrôle conforme',
-      answers: answers({ 2: 'watch' }),
+      answers: answers({ 3: 'watch' }),
       result: 'compliant',
       after: 'authorized',
       nextDueOn: '2027-12-02',
-      watch: ['Coutures'],
+      watch: [SEAMS],
       nonCompliant: [],
     },
     {
       name: 'un point non conforme : Immobilisé, pas de prochaine échéance',
-      answers: answers({ 1: 'non_compliant', 2: 'watch' }),
+      answers: answers({ 2: 'non_compliant', 3: 'watch' }),
       result: 'non_compliant',
       after: 'immobilized',
       nextDueOn: undefined,
-      watch: ['Coutures'],
-      nonCompliant: ['Sangles'],
+      watch: [SEAMS],
+      nonCompliant: [LOAD_STRAPS],
     },
   ] as const)('$name', async (c) => {
     const before = counts();
@@ -296,28 +329,35 @@ describe('Résultat avant l’enregistrement : POST /v1/inspections/preview (Q40
       {
         equipmentId: equipment(S1).id,
         templateId: templateOf(S1).id,
-        answers: answers().slice(0, 3),
+        answers: answers().slice(0, 5),
       },
       null,
     );
     expect(status).toBe(422);
     const problem = InspectionAnswersProblemSchema.parse(json);
     expect(problem.code).toBe('inspection.answers_incomplete');
-    expect(problem.missing.map((m) => m.label)).toEqual(['Pontet', 'Marquage lisible']);
+    expect(problem.missing.map((m) => m.label)).toEqual([MISSING_PART, TEXTILE]);
   });
 
-  it('S13 : un casque neuf passe son contrôle de mise en service… s’il a une liste (Q22)', async () => {
+  it('S13 : un casque neuf passe son contrôle de mise en service, sur ses six points', async () => {
     const { status, json } = await post(
       ROUTES.inspectionPreview,
       {
         equipmentId: equipment(NEW_HELMET).id,
         templateId: templateOf(NEW_HELMET).id,
-        answers: answers(),
+        answers: answers({}, 6),
       },
       null,
     );
-    expect(status).toBe(422);
-    expect(ProblemSchema.parse(json).code).toBe('inspection.no_checklist');
+    expect(status).toBe(200);
+    const preview = InspectionPreviewSchema.parse(json);
+    expect(preview).toMatchObject({
+      kind: 'commissioning',
+      result: 'compliant',
+      safetyStatusBefore: 'to_inspect',
+      safetyStatusAfter: 'authorized',
+      nextDueOn: '2027-12-02',
+    });
   });
 });
 
@@ -356,7 +396,7 @@ const RECORD_CASES: readonly RecordCase[] = [
   {
     name: 'Q40 : « à surveiller » seulement, conforme, le point est noté dans l’historique',
     code: S1,
-    answers: answers({ 2: 'watch' }),
+    answers: answers({ 3: 'watch' }),
     notes: 'Coutures à revoir au prochain contrôle.',
     result: 'compliant',
     before: 'authorized',
@@ -381,7 +421,7 @@ const RECORD_CASES: readonly RecordCase[] = [
   {
     name: 'non conforme, gravité majeure : Immobilisé, une anomalie est ouverte (Q39)',
     code: S1,
-    answers: answers({ 1: 'non_compliant' }),
+    answers: answers({ 2: 'non_compliant' }),
     severity: 'major',
     notes: 'Sangle de cuisse entaillée sur 1 cm.',
     result: 'non_compliant',
@@ -391,7 +431,7 @@ const RECORD_CASES: readonly RecordCase[] = [
     events: ['inspected', 'anomaly_reported', 'immobilized'],
     anomaly: {
       severity: 'major',
-      description: 'Contrôle non conforme : Sangles. Sangle de cuisse entaillée sur 1 cm.',
+      description: `Contrôle non conforme : « ${LOAD_STRAPS} ». Sangle de cuisse entaillée sur 1 cm.`,
     },
     verdict: 'immobilized',
   },
@@ -400,10 +440,7 @@ const RECORD_CASES: readonly RecordCase[] = [
     code: S1,
     answers: [
       { order: 1, result: 'non_compliant', comment: 'Entaille de 1 cm' },
-      { order: 2, result: 'compliant' },
-      { order: 3, result: 'compliant' },
-      { order: 4, result: 'non_compliant' },
-      { order: 5, result: 'watch' },
+      ...answers({ 4: 'non_compliant', 5: 'watch' }).slice(1),
     ],
     severity: 'critical',
     result: 'non_compliant',
@@ -413,7 +450,7 @@ const RECORD_CASES: readonly RecordCase[] = [
     events: ['inspected', 'anomaly_reported', 'immobilized'],
     anomaly: {
       severity: 'critical',
-      description: 'Contrôle non conforme : Sangles (Entaille de 1 cm), Pontet.',
+      description: `Contrôle non conforme : « ${ANCHOR} » (Entaille de 1 cm), « ${BUCKLES} ».`,
     },
     verdict: 'immobilized',
   },
@@ -442,7 +479,7 @@ describe('Contrôle : POST /v1/inspections (P7)', () => {
     expect(recorded.nextDueOn).toBe(c.nextDueOn);
     expect(recorded.inspection.inspectedOn).toBe(today);
     expect(recorded.inspection.physicalCondition).toBe('good');
-    expect(recorded.inspection.points).toHaveLength(5);
+    expect(recorded.inspection.points).toHaveLength(7);
     expect(recorded.events.map((e) => e.eventType)).toEqual(c.events);
     // Le verdict de la fiche est celui d'evaluateVerdict, après le contrôle.
     expect(recorded.equipment.safetyStatus).toBe(c.after);
@@ -476,21 +513,21 @@ describe('Contrôle : POST /v1/inspections (P7)', () => {
       ROUTES.inspections,
       inspection(S1, {
         answers: [
-          { order: 1, result: 'compliant' },
-          { order: 2, result: 'watch', comment: 'Fil un peu pelucheux, à revoir.' },
-          ...answers().slice(2),
+          ...answers().slice(0, 2),
+          { order: 3, result: 'watch', comment: 'Fil un peu pelucheux, à revoir.' },
+          ...answers().slice(3),
         ],
       }),
     );
     const recorded = InspectionRecordedSchema.parse(json);
     expect(recorded.watch).toEqual([
-      { order: 2, label: 'Coutures', result: 'watch', comment: 'Fil un peu pelucheux, à revoir.' },
+      { order: 3, label: SEAMS, result: 'watch', comment: 'Fil un peu pelucheux, à revoir.' },
     ]);
     expect(recorded.events[0]?.payload).toMatchObject({
       result: 'compliant',
       kind: 'periodic',
       nextDueOn: '2027-12-02',
-      watch: [{ label: 'Coutures', comment: 'Fil un peu pelucheux, à revoir.' }],
+      watch: [{ label: SEAMS, comment: 'Fil un peu pelucheux, à revoir.' }],
     });
   });
 
@@ -508,7 +545,6 @@ describe('Contrôle : POST /v1/inspections (P7)', () => {
   });
 
   it.each([
-    [NEW_HELMET, 422, 'inspection.no_checklist'],
     [SNOWSHOES, 422, 'inspection.no_template'],
     [S5_BOLT, 422, 'inspection.component'],
     [DISPOSED, 422, 'inspection.disposed'],
@@ -524,10 +560,21 @@ describe('Contrôle : POST /v1/inspections (P7)', () => {
     expect(counts()).toEqual(before);
   });
 
+  it('Q22 : un type sans liste de points est refusé, sans rien écrire', async () => {
+    emptyChecklist(NEW_HELMET);
+    const before = counts();
+    const { status, json } = await post(ROUTES.inspections, {
+      ...inspection(NEW_HELMET, { answers: answers({}, 6) }),
+    });
+    expect(status).toBe(422);
+    expect(ProblemSchema.parse(json).code).toBe('inspection.no_checklist');
+    expect(counts()).toEqual(before);
+  });
+
   it('[H20] un équipement immobilisé passe par le traitement de l’anomalie (P8)', async () => {
     await post(
       ROUTES.inspections,
-      inspection(S1, { answers: answers({ 1: 'non_compliant' }), severity: 'major' }),
+      inspection(S1, { answers: answers({ 2: 'non_compliant' }), severity: 'major' }),
     );
     const before = counts();
     const { status, json } = await post(ROUTES.inspections, inspection(S1));
@@ -569,7 +616,7 @@ describe('Contrôle : POST /v1/inspections (P7)', () => {
     const before = counts();
     const { status, json } = await post(
       ROUTES.inspections,
-      inspection(S1, { answers: answers({ 1: 'non_compliant' }) }),
+      inspection(S1, { answers: answers({ 2: 'non_compliant' }) }),
     );
     expect(status).toBe(400);
     expect(ProblemSchema.parse(json).code).toBe('request.invalid');
@@ -583,22 +630,96 @@ describe('Contrôle : POST /v1/inspections (P7)', () => {
   });
 });
 
+describe('P7, étape 5 : le contrôle d’une dégaine couvre ses trois composants', () => {
+  /** Le statut des trois composants de la dégaine, dans l'ordre de leurs codes. */
+  const parts = () => [QD_BOLT, QD_ROPE, QD_SLING].map((c) => equipment(c).safetyStatus);
+  const quickdraw = (over: Parameters<typeof answers>[0] = {}, severity?: AnomalySeverity) =>
+    inspection(QUICKDRAW, {
+      answers: answers(over, 11),
+      ...(severity ? { severity } : {}),
+    });
+
+  it('conforme : la dégaine est autorisée, chaque point garde son composant', async () => {
+    expect(equipment(QUICKDRAW).safetyStatus).toBe('authorized');
+    const { status, json } = await post(ROUTES.inspections, quickdraw({ 10: 'watch' }));
+    expect(status).toBe(201);
+    const recorded = InspectionRecordedSchema.parse(json);
+    expect(recorded.safetyStatusAfter).toBe('authorized');
+    expect(recorded.nextDueOn).toBe('2027-12-02');
+    expect(recorded.watch.map((p) => [p.order, p.component?.code])).toEqual([[10, QD_SLING]]);
+    expect(parts()).toEqual(['authorized', 'authorized', 'authorized']);
+    const row = store.dataset.inspections.at(-1);
+    expect(row?.results).toHaveLength(11);
+    expect(row?.results.map((r) => r.componentId)).toEqual([
+      ...Array<string>(4).fill(equipment(QD_BOLT).id),
+      ...Array<string>(4).fill(equipment(QD_ROPE).id),
+      ...Array<string>(3).fill(equipment(QD_SLING).id),
+    ]);
+  });
+
+  it('un point du mousqueton côté corde non conforme : lui et la dégaine sont immobilisés', async () => {
+    // Point 5 : le doigt du deuxième mousqueton.
+    const preview = InspectionPreviewSchema.parse(
+      (await post(ROUTES.inspectionPreview, quickdraw({ 5: 'non_compliant' }), null)).json,
+    );
+    expect(preview.safetyStatusAfter).toBe('immobilized');
+    expect(preview.nonCompliant.map((p) => [p.component?.code, p.label])).toEqual([
+      [QD_ROPE, CARABINER_POINTS[0]],
+    ]);
+    expect(preview.restrictingComponents).toEqual([
+      { code: QD_ROPE, typeName: 'Mousqueton', safetyStatus: 'immobilized' },
+    ]);
+
+    const { status, json } = await post(
+      ROUTES.inspections,
+      quickdraw({ 5: 'non_compliant' }, 'major'),
+    );
+    expect(status).toBe(201);
+    const recorded = InspectionRecordedSchema.parse(json);
+    expect(recorded.anomaly?.description).toBe(
+      `Contrôle non conforme : « ${CARABINER_POINTS[0]} » sur ${QD_ROPE}.`,
+    );
+    // L'anomalie, le composant immobilisé, puis l'ensemble (RM-10).
+    expect(recorded.events.map((e) => [e.eventType, e.equipmentId])).toEqual([
+      ['inspected', equipment(QUICKDRAW).id],
+      ['anomaly_reported', equipment(QUICKDRAW).id],
+      ['immobilized', equipment(QD_ROPE).id],
+      ['immobilized', equipment(QUICKDRAW).id],
+    ]);
+    expect(parts()).toEqual(['authorized', 'immobilized', 'authorized']);
+    expect(equipment(QUICKDRAW).safetyStatus).toBe('immobilized');
+    expect(recorded.equipment.verdict.title).toBe('immobilized');
+  });
+
+  it('un point de la sangle non conforme : seule la sangle et la dégaine changent', async () => {
+    await post(ROUTES.inspections, quickdraw({ 9: 'non_compliant' }, 'critical'));
+    expect(parts()).toEqual(['authorized', 'authorized', 'immobilized']);
+    expect(equipment(QUICKDRAW).safetyStatus).toBe('immobilized');
+  });
+
+  it('un point oublié sur un composant est nommé avec ce composant', async () => {
+    const { json } = await post(
+      ROUTES.inspectionPreview,
+      { ...quickdraw(), answers: answers({}, 11).filter((a) => a.order !== 7) },
+      null,
+    );
+    const problem = InspectionAnswersProblemSchema.parse(json);
+    expect(problem.missing).toEqual([
+      {
+        order: 7,
+        label: CARABINER_POINTS[2],
+        component: { code: QD_ROPE, typeName: 'Mousqueton', modelName: 'Mousqueton côté corde' },
+      },
+    ]);
+  });
+});
+
 describe('RM-10 : pour un ensemble, le statut le plus restrictif de ses composants s’applique', () => {
   it('V8 : la dégaine contrôlée conforme reste immobilisée par son mousqueton', async () => {
-    giveQuickdrawTestChecklist();
     const set = equipment(V8_SET);
     const bolt = equipment(V8_BOLT);
     expect(bolt.safetyStatus).toBe('immobilized');
-    const body = {
-      equipmentId: set.id,
-      templateId: templateOf(V8_SET).id,
-      accessMode: 'scan',
-      answers: [
-        { order: 1, result: 'compliant' },
-        { order: 2, result: 'compliant' },
-      ],
-      physicalCondition: 'good',
-    };
+    const body = inspection(V8_SET, { answers: answers({}, 11) });
 
     const preview = InspectionPreviewSchema.parse(
       (await post(ROUTES.inspectionPreview, body, null)).json,
@@ -622,8 +743,7 @@ describe('RM-10 : pour un ensemble, le statut le plus restrictif de ses composan
     expect(set.safetyStatus).toBe('immobilized');
   });
 
-  it('S5 : une dégaine immobilisée est refusée, même avec une liste de points (H20)', async () => {
-    giveQuickdrawTestChecklist();
+  it('S5 : une dégaine immobilisée est refusée (H20)', async () => {
     const { status, json } = await get(
       route(ROUTES.equipmentInspectionTemplate, { id: equipment(S5_SET).id }),
     );
@@ -639,7 +759,7 @@ describe('Envoi répété : clé d’idempotence (phase D)', () => {
     ['conforme', inspection(S1)],
     [
       'non conforme',
-      inspection(S1, { answers: answers({ 1: 'non_compliant' }), severity: 'major' }),
+      inspection(S1, { answers: answers({ 2: 'non_compliant' }), severity: 'major' }),
     ],
   ])('%s, même clé, même contrôle : même réponse, rien d’écrit deux fois', async (_, body) => {
     const key = newKey();
@@ -701,10 +821,15 @@ describe('Contrôles à faire : GET /v1/inspections/due (OPS-11)', () => {
       checklistAvailable: true,
       typeName: 'Baudrier',
     });
-    // S13 : contrôle de mise en service, sans liste de points (Q22).
+    // S13 : contrôle de mise en service, avec la liste du casque.
     expect(items.find((i) => i.code === NEW_HELMET)).toMatchObject({
       cause: 'commissioning',
-      checklistAvailable: false,
+      checklistAvailable: true,
+    });
+    // Un frein d'assurage, type ajouté le 03/12, au contrôle échu.
+    expect(items.find((i) => i.typeName === "Frein d'assurage")).toMatchObject({
+      cause: 'inspection_overdue',
+      checklistAvailable: true,
     });
   });
 

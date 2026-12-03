@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { isoDate as d } from './dates';
 import {
   INSPECTION_ITEM_RESULTS,
+  appliedChecklist,
   checklistGaps,
+  componentStatusAfterInspection,
   effectiveStatus,
   inspectionKind,
   inspectionRefusal,
@@ -203,6 +205,68 @@ describe('P7, section 4 et RM-10 : statut de sécurité après un contrôle', ()
     for (const a of answers) {
       expect(safetyStatusAfterInspection(inspectionResult(a), [])).not.toBe('authorized');
     }
+  });
+});
+
+describe('P7, étape 5 : la liste d’une dégaine couvre ses trois composants', () => {
+  const MOU = { order: 1, label: 'Doigt', componentTypeId: 'MOU' };
+  const MOU2 = { order: 2, label: 'Corps', componentTypeId: 'MOU' };
+  const SAN = { order: 3, label: 'Sangle', componentTypeId: 'SAN' };
+  const OWN = { order: 1, label: 'Calotte' };
+  const bolt = { id: 'm1', typeId: 'MOU' };
+  const rope = { id: 'm2', typeId: 'MOU' };
+  const sling = { id: 's1', typeId: 'SAN' };
+
+  it.each([
+    ['sans composant : la liste du type, telle quelle', [OWN], [], [[1, 'Calotte', undefined]]],
+    [
+      'chaque mousqueton reçoit les points du mousqueton, puis la sangle les siens',
+      [MOU, MOU2, SAN],
+      [bolt, rope, sling],
+      [
+        [1, 'Doigt', 'm1'],
+        [2, 'Corps', 'm1'],
+        [3, 'Doigt', 'm2'],
+        [4, 'Corps', 'm2'],
+        [5, 'Sangle', 's1'],
+      ],
+    ],
+    [
+      'les points de l’équipement d’abord, dans l’ordre du modèle',
+      [SAN, { ...OWN, order: 4 }],
+      [sling],
+      [
+        [1, 'Calotte', undefined],
+        [2, 'Sangle', 's1'],
+      ],
+    ],
+    [
+      'sans sangle rattachée, ses points ne s’appliquent pas',
+      [MOU, SAN],
+      [bolt],
+      [[1, 'Doigt', 'm1']],
+    ],
+    ['un modèle sans point reste vide (Q22)', [], [bolt, rope, sling], []],
+  ] as const)('%s', (_label, items, components, expected) => {
+    expect(
+      appliedChecklist(items, components).map((p) => [p.order, p.label, p.componentId]),
+    ).toEqual(expected);
+  });
+
+  it.each([
+    // statut enregistré du composant, réponses à ses points, statut après
+    ['authorized', ['compliant', 'compliant'], 'authorized'],
+    ['authorized', ['compliant', 'watch'], 'authorized'],
+    ['authorized', ['compliant', 'non_compliant'], 'immobilized'],
+    ['to_inspect', ['non_compliant'], 'immobilized'],
+    // RM-04 et H21 : un contrôle conforme de l’ensemble ne lève rien.
+    ['immobilized', ['compliant'], 'immobilized'],
+    ['to_inspect', ['compliant'], 'to_inspect'],
+    // RM-06 : un rebuté le reste.
+    ['disposed', ['non_compliant'], 'disposed'],
+    ['authorized', [], 'authorized'],
+  ] as const)('composant %s, réponses %j : %s', (recorded, answers, expected) => {
+    expect(componentStatusAfterInspection(recorded, answers)).toBe(expected);
   });
 });
 

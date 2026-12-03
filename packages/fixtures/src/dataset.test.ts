@@ -70,8 +70,14 @@ const first = (id: keyof DemoDataset['scenarios']) => {
 
 describe('Volumes de la phase C', () => {
   const isComponentType = (eq: EquipmentRow) => ['MOU', 'SAN'].includes(typeOf(eq).type.code);
+  /** Types ajoutés le 03/12 (docs/listes-controle.md), en plus des volumes de la phase C. */
+  const ADDED_TYPES = ['LON', 'CDL', 'DES', 'FRE', 'MVR'];
+  const isAddedType = (eq: EquipmentRow) => ADDED_TYPES.includes(typeOf(eq).type.code);
   it('environ 120 équipements principaux sur les 2 sites', () => {
-    expect(data.equipment.filter((e) => !isComponentType(e))).toHaveLength(120);
+    const main = data.equipment.filter((e) => !isComponentType(e));
+    expect(main.filter((e) => !isAddedType(e))).toHaveLength(120);
+    // Quelques équipements des cinq types ajoutés le 03/12, après les autres (D-24).
+    expect(main.filter(isAddedType)).toHaveLength(11);
     expect(data.sites.map((s) => s.name)).toEqual(['Louis Blanc', 'Aplemont']);
   });
   it('40 dégaines et leurs 120 composants rattachés', () => {
@@ -87,6 +93,83 @@ describe('Volumes de la phase C', () => {
     expect(data.outings).toHaveLength(3);
     const oldest = data.events[0]?.recordedAt.slice(0, 10) ?? today;
     expect(oldest).toBe(addMonths(today, -24));
+  });
+});
+
+describe('Listes de contrôle (Q22, validées le 03/12)', () => {
+  const templateOf = (code: string) => {
+    const type = data.types.find((t) => t.code === code);
+    const template = data.inspectionTemplates.find((t) => t.id === type?.inspectionTemplateId);
+    if (!template) throw new Error(code);
+    return template;
+  };
+  const typeCode = (id: string | undefined) => data.types.find((t) => t.id === id)?.code;
+
+  it.each([
+    // type, nombre de points de la liste (docs/listes-controle.md)
+    ['BAU', 7],
+    ['CAS', 6],
+    ['COR', 6],
+    ['DEG', 7],
+    ['LON', 6],
+    ['CDL', 5],
+    ['DES', 5],
+    ['FRE', 4],
+    ['MVR', 5],
+  ] as const)('%s : %i points, source FFME « à remplacer »', (code, size) => {
+    const template = templateOf(code);
+    expect(template.items).toHaveLength(size);
+    expect(template.sourceLabel).toBe('Recommandations EPI FFME 2009, version à remplacer (Q22)');
+  });
+
+  it('les textiles finissent par le point commun (FFME, p. 9-10)', () => {
+    for (const code of ['BAU', 'CAS', 'COR', 'LON', 'CDL']) {
+      expect(templateOf(code).items.at(-1)?.label).toBe(
+        'Ni produit chimique ni chaleur anormale connus',
+      );
+    }
+  });
+
+  it('la grille d’exemple du baudrier est remplacée', () => {
+    const labels = templateOf('BAU').items.map((i) => i.label);
+    expect(labels).not.toContain('Pontet');
+    expect(labels[0]).toBe("Points d'encordement : ni coupure ni brûlure");
+  });
+
+  it('P7, étape 5 : la liste de la dégaine vise ses composants, mousqueton puis sangle', () => {
+    expect(templateOf('DEG').items.map((i) => typeCode(i.componentTypeId))).toEqual([
+      'MOU',
+      'MOU',
+      'MOU',
+      'MOU',
+      'SAN',
+      'SAN',
+      'SAN',
+    ]);
+  });
+
+  it('le contrôle d’une dégaine répond aux points de ses trois composants', () => {
+    const set = byCode(first('S5'));
+    const inspections = data.inspections.filter((i) => i.equipmentId === set.id);
+    const parts = data.equipment.filter((c) => c.parentEquipmentId === set.id);
+    expect(inspections.length).toBeGreaterThan(0);
+    for (const inspection of inspections) {
+      expect(inspection.results).toHaveLength(11);
+      expect(new Set(inspection.results.map((r) => r.componentId))).toEqual(
+        new Set(parts.map((p) => p.id)),
+      );
+    }
+    // S5 : le point non conforme est celui du mousqueton côté corde.
+    const last = inspections.at(-1);
+    const failed = last?.results.filter((r) => r.result === 'non_compliant');
+    expect(failed).toEqual([
+      {
+        item: "Doigt : revient seul et s'accroche bien au corps",
+        componentId: byCode(scenario('S5').equipmentCodes[1] ?? '').id,
+        result: 'non_compliant',
+        comment: 'Mousqueton côté corde : le doigt ne se referme plus',
+      },
+    ]);
   });
 });
 
