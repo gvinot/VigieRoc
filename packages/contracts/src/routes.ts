@@ -7,6 +7,7 @@ import { API_PREFIX } from './common';
 export const ROUTES = {
   dashboardSummary: `${API_PREFIX}/dashboard/summary`,
   alerts: `${API_PREFIX}/alerts`,
+  /** GET : liste filtrée (INV-01) ; POST : création d'un équipement (INV-03), idempotente. */
   equipmentList: `${API_PREFIX}/equipment`,
   equipment: `${API_PREFIX}/equipment/:id`,
   equipmentEvents: `${API_PREFIX}/equipment/:id/events`,
@@ -38,6 +39,8 @@ export const ROUTES = {
   /** P7, OPS-07 : GET, la liste de points à appliquer à un équipement, ou le refus du contrôle. */
   equipmentInspectionTemplate: `${API_PREFIX}/equipment/:id/inspection-template`,
   sites: `${API_PREFIX}/sites`,
+  /** GET : le catalogue des modèles (INV-03). Créer un modèle viendra avec P9. */
+  models: `${API_PREFIX}/models`,
   equipmentTypes: `${API_PREFIX}/equipment-types`,
   me: `${API_PREFIX}/me`,
   demoProfiles: `${API_PREFIX}/demo/profiles`,

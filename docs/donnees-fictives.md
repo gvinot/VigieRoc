@@ -75,6 +75,7 @@ Routes de lecture servies aujourd'hui :
 | `GET /v1/equipment/{id}/neighbors`                        | Glissement (OPS-02)                                   |
 | `GET /v1/dashboard/summary`, `GET /v1/alerts`             | Tableau de bord (TDB-01, P1)                          |
 | `GET /v1/sites`, `GET /v1/equipment-types`                | Filtres                                               |
+| `GET /v1/models`                                          | Nouvel équipement : le catalogue (INV-03)             |
 | `GET /v1/me`                                              | Droits de l'utilisateur                               |
 | `GET /v1/borrowers?q=`                                    | Prêt, étape 2 : adhérents et participation (OPS-03)   |
 | `GET /v1/inspections/due`                                 | Contrôles à faire (OPS-11, P7)                        |
@@ -85,14 +86,15 @@ La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02. 
 
 Routes d'écriture servies aujourd'hui :
 
-| Route                                    | Parcours et règles                                        |
-| ---------------------------------------- | --------------------------------------------------------- |
-| `POST /v1/loans`                         | P5, emprunt perso : RM-03, RM-17, RM-18, RM-20, RM-24, H4 |
-| `POST /v1/borrowers/{id}/participations` | P5, OPS-13 : RM-18                                        |
-| `POST /v1/returns`                       | P6, retour : RM-18, RM-21, RM-29, section 4, Q39          |
-| `POST /v1/returns/preview`               | P6, OPS-04 : rattachement des codes, sans écriture        |
-| `POST /v1/inspections`                   | P7, contrôle : RM-04, RM-05, RM-10, RM-30, Q39, Q40, D-11 |
-| `POST /v1/inspections/preview`           | P7, OPS-07 : résultat du contrôle, sans écriture          |
+| Route                                    | Parcours et règles                                            |
+| ---------------------------------------- | ------------------------------------------------------------- |
+| `POST /v1/loans`                         | P5, emprunt perso : RM-03, RM-17, RM-18, RM-20, RM-24, H4     |
+| `POST /v1/borrowers/{id}/participations` | P5, OPS-13 : RM-18                                            |
+| `POST /v1/returns`                       | P6, retour : RM-18, RM-21, RM-29, section 4, Q39              |
+| `POST /v1/returns/preview`               | P6, OPS-04 : rattachement des codes, sans écriture            |
+| `POST /v1/inspections`                   | P7, contrôle : RM-04, RM-05, RM-10, RM-30, Q39, Q40, D-11     |
+| `POST /v1/inspections/preview`           | P7, OPS-07 : résultat du contrôle, sans écriture              |
+| `POST /v1/equipment`                     | INV-03, création : D-24, RM-08, RM-11, RM-26, RM-32, H31, H32 |
 
 - **Emprunt perso.** L'emprunteur est choisi ou créé sur place ; sa participation peut être jointe s'il vient de payer. Chaque équipement remis porte le mode d'accès à sa fiche (H7). L'API vérifie tout avant d'écrire, puis enregistre l'emprunteur, la participation, l'emprunt et les événements du journal ensemble (D-09) : un refus n'écrit rien.
 - **Participation manquante** (RM-18, modifiée le 03/12). Le prêt est enregistré quand même. La réponse porte l'avertissement `participation_missing` avec l'exercice, et l'événement « emprunt » de chaque équipement le note (H12).

@@ -616,3 +616,61 @@ body,
   max-height: calc(100% - var(--espace-6));
   overflow-y: auto;
 }
+
+/* Nouvel équipement (INV-03) : champs côte à côte, case « non fourni », achat repliable. */
+.ep-champ__boite select {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--cible-min);
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+}
+.ep-champ__boite input:disabled {
+  color: var(--encre-douce);
+}
+.champs-deux {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--espace-3);
+}
+.case-a-cocher {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  min-height: var(--cible-min);
+}
+.case-a-cocher input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--bleu-texte);
+}
+.achat {
+  padding: 0 var(--espace-4);
+  border: 1px dashed var(--trait-fort);
+  border-radius: var(--rayon-md);
+}
+.achat summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--cible-min);
+  cursor: pointer;
+}
+.achat[open] {
+  padding-bottom: var(--espace-4);
+}
+.note-icone {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espace-2);
+}
+.note-icone .ep-icone {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.pied__lien {
+  align-self: center;
+}

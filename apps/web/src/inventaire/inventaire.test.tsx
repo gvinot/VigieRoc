@@ -203,7 +203,7 @@ describe('Droits : une action sans permission n’apparaît pas', () => {
     expect(screen.queryByRole('button', { name: 'Sélectionner' }) !== null).toBe(canSelect);
   });
 
-  it('le + mène à l’écran de création, encore vide', async () => {
+  it('le + mène à la création d’un équipement (INV-03)', async () => {
     const user = userEvent.setup();
     const router = renderAt('/inventaire');
     await user.click(await screen.findByRole('link', { name: 'Nouvel équipement' }));

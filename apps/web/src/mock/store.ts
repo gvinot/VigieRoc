@@ -13,6 +13,8 @@ import type {
   BorrowerSearchResult,
   EmailPreview,
   DashboardSummary,
+  EquipmentCreate,
+  EquipmentCreated,
   EquipmentDetail,
   EquipmentListQuery,
   EquipmentSummary,
@@ -27,6 +29,7 @@ import type {
   InspectionTemplateItem,
   InspectionsDue,
   LoanCreated,
+  Model,
   LoanRefusedProblem,
   LoanWarning,
   Me,
@@ -55,6 +58,11 @@ import {
   combineEndOfLife,
   compareDates,
   computeEndOfLife,
+  creationDateRefusal,
+  firstUseOnCreation,
+  initialSafetyStatus,
+  nextInternalCode,
+  serialDuplicate,
   effectiveLoanMode,
   effectivePermissions,
   effectiveStatus,
@@ -149,8 +157,9 @@ export class RefusedError extends Error {
 /** Les tables que les écritures complètent : des copies, propres à cette instance. */
 type StoreData = Omit<
   DemoDataset,
-  'borrowers' | 'participations' | 'loans' | 'inspections' | 'anomalies' | 'events'
+  'borrowers' | 'participations' | 'loans' | 'inspections' | 'anomalies' | 'events' | 'equipment'
 > & {
+  equipment: EquipmentRow[];
   borrowers: BorrowerRow[];
   participations: ParticipationRow[];
   loans: LoanRow[];
@@ -169,6 +178,7 @@ function storeData(today: IsoDate): StoreData {
     inspections: [...d.inspections],
     anomalies: [...d.anomalies],
     events: [...d.events],
+    equipment: [...d.equipment],
   };
 }
 
@@ -853,6 +863,129 @@ export class MockStore {
       tracksLength: t.tracksLength,
       inspectionRequired: t.inspectionTemplateId !== undefined,
     }));
+  }
+
+  /** INV-03 : le catalogue des modèles, avec leur fabricant et leur type. */
+  models(): Model[] {
+    return this.data.models.map((m) => ({
+      id: m.id,
+      name: m.name,
+      reference: m.reference,
+      manufacturerId: m.manufacturerId,
+      manufacturerName: this.data.manufacturers.find((f) => f.id === m.manufacturerId)?.name ?? '',
+      typeId: m.typeId,
+      typeName: this.data.types.find((t) => t.id === m.typeId)?.name ?? '',
+      isSet: this.data.modelComponents.some((mc) => mc.setModelId === m.id),
+    }));
+  }
+
+  // --- Écritures : INV-03, créer un équipement ----------------------------------------------
+
+  /**
+   * INV-03 (sur téléphone depuis le 03/12) : un équipement à partir d'un modèle du catalogue.
+   * L'identifiant suit D-24 ; un n° de série en double chez le même fabricant est refusé (RM-11) ;
+   * la date de fabrication garde sa précision (RM-32) et, inconnue, laisse la date limite
+   * indéterminée (RM-08). Le statut part de RM-26. L'événement « création » est écrit, puis
+   * « mise en service » si sa date est donnée ; vide, elle se fixera au premier prêt.
+   */
+  createEquipment(input: EquipmentCreate, key: string): EquipmentCreated {
+    return this.idempotent(key, 'equipment', input, () => {
+      const model = this.data.models.find((m) => m.id === input.modelId);
+      if (!model) throw new NotFoundError('model.not_found', 'Ce modèle n’est pas au catalogue');
+      const type = this.data.types.find((t) => t.id === model.typeId);
+      if (!type) throw new Error(`Type inconnu : ${model.name}`);
+      // [HYPOTHÈSE H32] Un ensemble se crée avec ses composants : pas encore sur téléphone.
+      if (this.data.modelComponents.some((mc) => mc.setModelId === model.id)) {
+        throw new RefusedError(
+          422,
+          'equipment.model_is_set',
+          `${model.name} est un ensemble : il se crée avec ses composants, sur ordinateur`,
+        );
+      }
+      if (!this.data.sites.some((x) => x.id === input.siteId)) {
+        throw new NotFoundError('site.not_found', 'Ce site n’existe pas');
+      }
+      if (input.locationId !== undefined) {
+        const location = this.data.locations.find((l) => l.id === input.locationId);
+        if (location?.siteId !== input.siteId) {
+          throw new RefusedError(
+            422,
+            'equipment.location_not_in_site',
+            'Cet emplacement n’est pas sur le site choisi',
+          );
+        }
+      }
+      const refusal = creationDateRefusal(input, this.today);
+      if (refusal) {
+        const what = {
+          manufactured_in_future: 'La date de fabrication',
+          first_use_in_future: 'La date de mise en service',
+          purchased_in_future: 'La date d’achat',
+        }[refusal];
+        throw new RefusedError(
+          422,
+          `equipment.${refusal}`,
+          `${what} ne peut pas être dans le futur`,
+        );
+      }
+      if (input.serialNumber !== undefined) {
+        const holders = this.data.equipment.map((e) => ({
+          code: e.internalCode,
+          manufacturerId: e.manufacturerId,
+          serialNumber: e.serialNumber,
+        }));
+        const duplicate = serialDuplicate(input.serialNumber, model.manufacturerId, holders);
+        if (duplicate) {
+          throw new RefusedError(
+            409,
+            'equipment.serial_duplicate',
+            `Ce n° de série est déjà celui de ${duplicate.code}, chez le même fabricant`,
+            { existingCode: duplicate.code },
+          );
+        }
+      }
+
+      // Tout est vérifié : on écrit.
+      const firstUse = firstUseOnCreation(input.firstUsedOn);
+      const lengthM = type.tracksLength ? model.lengthM : undefined;
+      const row: EquipmentRow = {
+        id: this.newId(),
+        internalCode: nextInternalCode(
+          type.code,
+          this.data.equipment.map((e) => e.internalCode),
+        ),
+        modelId: model.id,
+        manufacturerId: model.manufacturerId,
+        ...(input.serialNumber !== undefined
+          ? { serialNumber: input.serialNumber.trim() }
+          : { serialMissingReason: input.serialMissingReason ?? 'not_provided' }),
+        ...(input.manufacturedOn ? { manufacturedOn: input.manufacturedOn } : {}),
+        manufacturedOnPrecision: input.manufacturedOnPrecision ?? 'day',
+        ...(input.purchasedOn ? { purchasedOn: input.purchasedOn } : {}),
+        ...firstUse,
+        ...(lengthM !== undefined ? { lengthM } : {}),
+        siteId: input.siteId,
+        ...(input.locationId ? { locationId: input.locationId } : {}),
+        // [HYPOTHÈSE H32] Un équipement saisi à sa création est neuf.
+        physicalCondition: 'new',
+        safetyStatus: initialSafetyStatus(type.inspectionTemplateId !== undefined),
+        availability: 'available',
+        isLoanable: true,
+        endOfLife: { kind: 'undetermined', missing: [] },
+        ...(input.purchasePriceCents ? { purchasePriceCents: input.purchasePriceCents } : {}),
+        createdAt: this.clock().toISOString(),
+        version: 1,
+      };
+      // La date limite en cache (D-22), par les règles du modèle (RM-08, RM-09, RM-32).
+      row.endOfLife = this.endOfLifeOf(row);
+      this.data.equipment.push(row);
+
+      const events = [this.appendEvent(row, 'created', { payload: { source: 'unit' } })];
+      if (firstUse.firstUseStatus === 'in_service') {
+        events.push(this.appendEvent(row, 'put_into_service', { payload: {} }));
+      }
+      return { equipment: this.detailOf(row), events: events.map((e) => this.eventDto(e)) };
+    });
   }
 
   // --- Écritures : P5, prêter pour une sortie perso ------------------------------------------

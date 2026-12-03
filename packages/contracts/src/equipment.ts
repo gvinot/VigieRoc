@@ -28,6 +28,9 @@ import { EndOfLifeSchema, TraceDecisionSchema, VerdictBriefSchema, VerdictSchema
 
 export const AlertTypeSchema = z.enum(ALERT_TYPES);
 
+/** RM-11 : pourquoi le n° de série manque (phase C) : non fourni, illisible ou à saisir. */
+export const SERIAL_MISSING_REASONS = ['not_provided', 'illegible', 'to_enter'] as const;
+
 /** Une ligne de l'inventaire. */
 export const EquipmentSummarySchema = z.object({
   id: IdSchema,
@@ -99,7 +102,7 @@ export const EquipmentDetailSchema = EquipmentSummarySchema.omit({ verdict: true
   manufacturerName: z.string(),
   modelReference: z.string().optional(),
   serialNumber: z.string().optional(),
-  serialMissingReason: z.enum(['not_provided', 'illegible', 'to_enter']).optional(),
+  serialMissingReason: z.enum(SERIAL_MISSING_REASONS).optional(),
   lotNumber: z.string().optional(),
   manufacturedOn: IsoDateSchema.optional(),
   manufacturedOnPrecision: z.enum(DATE_PRECISIONS),

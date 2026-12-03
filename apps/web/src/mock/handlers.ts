@@ -11,6 +11,8 @@ import {
   DashboardSummarySchema,
   DemoProfileChoiceSchema,
   DemoProfileListSchema,
+  EquipmentCreateSchema,
+  EquipmentCreatedSchema,
   EquipmentDetailSchema,
   EquipmentListQuerySchema,
   EquipmentPageSchema,
@@ -27,6 +29,7 @@ import {
   InspectionsDueSchema,
   LoanCreatedSchema,
   MeSchema,
+  ModelListSchema,
   NeighborsQuerySchema,
   NeighborsResponseSchema,
   ParticipationCreateSchema,
@@ -211,6 +214,20 @@ export function createHandlers(store: MockStore) {
     http.get(anyOrigin(ROUTES.sites), () =>
       guarded(store, 'equipment.read', () => ok(SiteListSchema, store.sites())),
     ),
+
+    http.get(anyOrigin(ROUTES.models), () =>
+      guarded(store, 'equipment.read', () => ok(ModelListSchema, store.models())),
+    ),
+
+    // INV-03 : créer un équipement à partir d'un modèle du catalogue (RM-11, RM-26, D-24).
+    http.post(anyOrigin(ROUTES.equipmentList), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'equipment.write', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(EquipmentCreateSchema, body);
+        return created(EquipmentCreatedSchema, store.createEquipment(input, key));
+      });
+    }),
 
     http.get(anyOrigin(ROUTES.equipmentTypes), () =>
       guarded(store, 'equipment.read', () => ok(EquipmentTypeListSchema, store.equipmentTypes())),
