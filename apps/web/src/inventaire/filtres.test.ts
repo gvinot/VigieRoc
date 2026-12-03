@@ -24,6 +24,8 @@ describe('readFilters et writeFilters : l’adresse garde les filtres', () => {
     ['?q=BAU-00118', { q: 'BAU-00118' }],
     ['?alert=inspection_overdue&siteId=s1', { alert: 'inspection_overdue', siteId: 's1' }],
     ['?verdict=end_of_life_near', { verdict: 'end_of_life_near' }],
+    ['?verdictFilter=not_usable', { verdictFilter: 'not_usable' }],
+    ['?verdictFilter=peut-etre', {}],
     [
       '?safetyStatus=disposed&availability=missing',
       { safetyStatus: 'disposed', availability: 'missing' },
@@ -50,6 +52,7 @@ describe('listParams : ce que l’API reçoit', () => {
     [{ safetyStatus: 'disposed' }, { safetyStatus: 'disposed', includeDisposed: true }],
     [{ verdict: 'disposed' }, { verdict: 'disposed', includeDisposed: true }],
     [{ alert: 'open_anomaly' }, { alert: 'open_anomaly', includeDisposed: false }],
+    [{ verdictFilter: 'loanable' }, { verdictFilter: 'loanable', includeDisposed: false }],
   ])('%o', (filters, params) => {
     expect(listParams(filters)).toEqual(params);
   });
@@ -98,6 +101,8 @@ describe('activeFilters : les puces retirables, comme dans InventaireSelectionMo
     [{ categoryId: 'c1', verdict: 'end_of_life_near' }, ['EPI', 'Fin de vie proche']],
     [{ alert: 'open_anomaly' }, ['Anomalie ouverte']],
     [{ verdict: 'loanable' }, ['Prêtable']],
+    [{ verdictFilter: 'usable', siteId: 's1' }, ['Aplemont', 'Utilisable']],
+    [{ verdictFilter: 'not_usable' }, ['Non utilisable']],
     [{ safetyStatus: 'to_inspect', availability: 'on_loan' }, ['À contrôler', 'Emprunté']],
     // Un identifiant que les référentiels ne connaissent pas encore reste retirable.
     [{ typeId: 'inconnu' }, ['Type']],

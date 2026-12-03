@@ -12,6 +12,8 @@ import {
   ScanResponseSchema,
   SiteListSchema,
   route,
+  type DashboardSummary,
+  type EquipmentSummary,
 } from '@app/contracts';
 import { isoDate } from '@app/domain';
 import { setupServer } from 'msw/node';
@@ -283,6 +285,28 @@ describe('Inventaire (INV-01)', () => {
     ).toEqual([code]);
   });
 
+  it.each([
+    // Prêtables, sur l'accueil, retire les réservés du jour : on compte les verdicts de la liste.
+    [
+      'loanable',
+      (_s: DashboardSummary, all: EquipmentSummary[]) =>
+        all.filter((i) => i.verdict.loanable).length,
+    ],
+    ['usable', (s: DashboardSummary) => s.usable],
+    ['not_usable', (s: DashboardSummary) => s.notUsable.total],
+  ] as const)(
+    '[HYPOTHÈSE H33] filtre Verdict %s : par evaluateVerdict, comme l’accueil',
+    async (verdictFilter, expected) => {
+      const page = await get(EquipmentPageSchema, ROUTES.equipmentList, {
+        verdictFilter,
+        limit: '1',
+      });
+      const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
+      const all = (await get(EquipmentPageSchema, ROUTES.equipmentList, { limit: '200' })).items;
+      expect(page.total).toBe(expected(s, all));
+    },
+  );
+
   it('refuse un filtre invalide', async () => {
     expect(await failure(`${ROUTES.equipmentList}?verdict=peut-etre`)).toMatchObject({
       status: 400,
@@ -331,6 +355,11 @@ describe('Tableau de bord (TDB-01, P1)', () => {
       expect(s.openAnomaliesBySeverity[severity]).toBe(n);
     },
   );
+
+  it('l’horizon des contrôles à venir est le paramètre du club (PAR-09)', async () => {
+    const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
+    expect(s.inspectionSoonDays).toBe(store.dataset.settings.inspectionSoonDays);
+  });
 
   it('la valeur du parc n’apparaît qu’avec finance.read', async () => {
     expect(

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { AVAILABILITIES, SAFETY_STATUSES } from '@app/domain';
+import { AVAILABILITIES, SAFETY_STATUSES, VERDICT_FILTERS } from '@app/domain';
 import { useId, useState } from 'react';
 import { equipmentCountQuery, useEquipmentTypes, useSites } from '../api/queries';
 import { formatCount } from '../accueil/texte';
@@ -7,6 +7,7 @@ import { AVAILABILITY_LABELS, SAFETY_STATUS_LABELS } from '../labels';
 import { Feuille } from '../ui/Feuille';
 import {
   DEADLINES,
+  VERDICT_FILTER_LABELS,
   deadlineOf,
   listParams,
   withDeadline,
@@ -115,6 +116,14 @@ export function FiltresInventaire({
         value={deadlineOf(draft)}
         onChange={(v) => {
           setDraft(withDeadline(draft, v));
+        }}
+      />
+      <Groupe
+        label="Verdict"
+        options={VERDICT_FILTERS.map((v) => ({ value: v, label: VERDICT_FILTER_LABELS[v] }))}
+        value={draft.verdictFilter}
+        onChange={(v) => {
+          set('verdictFilter', v);
         }}
       />
       <Groupe

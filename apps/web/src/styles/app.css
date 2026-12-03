@@ -46,6 +46,12 @@ body,
   gap: var(--espace-4);
   padding: var(--espace-4) var(--espace-5) var(--espace-5);
 }
+/* Le contenu défile : ses enfants gardent leur hauteur. Sans cela, ceux dont le débordement est
+ * masqué (liste groupée, rangée de puces) rétrécissent jusqu'à remplir l'écran, et la liste est
+ * coupée au lieu de défiler. */
+.ecran__contenu > * {
+  flex-shrink: 0;
+}
 
 /* Fiche rapide (OPS-02) : un panneau par unité, l'actuel au centre, les voisins de part et d'autre */
 .ecran__glissement {
@@ -436,6 +442,26 @@ body,
   border-radius: var(--rayon-md);
   background: var(--surface);
   color: var(--encre);
+}
+/* Les tuiles sont des liens : même apparence, focus visible (TDB-01). */
+a.tuile,
+.tuile-parc__haut,
+.tuile-parc__legende a {
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tuile-parc__haut {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+}
+.tuile:focus-visible,
+.tuile-parc__haut:focus-visible,
+.tuile-parc__legende a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--rayon-md);
 }
 .tuile__tete {
   display: flex;
