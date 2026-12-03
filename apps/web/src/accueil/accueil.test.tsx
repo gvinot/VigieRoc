@@ -5,11 +5,17 @@
  * aux deux, et chaque alerte qui ouvre l'inventaire déjà filtré. Chaque nombre affiché est celui de
  * l'API.
  */
-import type { DashboardSummary } from '@app/contracts';
+import {
+  EquipmentListQuerySchema,
+  ROUTES,
+  type DashboardSummary,
+  type EquipmentListQuery,
+} from '@app/contracts';
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -17,6 +23,7 @@ import { createQueryClient } from '../api/queries';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
+import { countText } from '../inventaire/filtres';
 import { alertLabel, formatCount } from './texte';
 
 const today = isoDate('2026-12-02');
@@ -31,6 +38,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
 });
 afterAll(() => {
   server.close();
@@ -50,6 +58,13 @@ function renderAt(path: string) {
 const plain = (text: string) => text.replace(/\s/g, ' ');
 
 const aplemont = () => store.dataset.sites.find((s) => s.name === 'Aplemont')?.id ?? '';
+
+/** La tuile qui porte ce libellé : le lien qui l'entoure. */
+async function tile(label: string): Promise<HTMLElement> {
+  const link = (await screen.findByText(label)).closest('a');
+  if (!link) throw new Error(`« ${label} » n'est pas dans un lien`);
+  return link;
+}
 
 /** Chaque tuile et le nombre de l'API qu'elle affiche. */
 const TILES: [string, (s: DashboardSummary) => number][] = [
@@ -78,23 +93,27 @@ describe('Onglet Indicateurs', () => {
 
   it.each(TILES)('%s : le nombre de l’API', async (name, value) => {
     renderAt('/accueil');
-    const tile = await screen.findByRole('group', { name });
+    const link = await tile(name);
     expect(
-      within(tile).getByText(plain(formatCount(value(store.dashboardSummary({}))))),
+      within(link).getByText(plain(formatCount(value(store.dashboardSummary({}))))),
     ).toBeTruthy();
   });
 
   it('les sous-titres viennent aussi de l’API', async () => {
     renderAt('/accueil');
     const s = store.dashboardSummary({});
-    const park = await screen.findByRole('group', { name: 'Parc en service' });
-    expect(within(park).getByText(plain(formatCount(s.usable)))).toBeTruthy();
-    expect(within(park).getByText(plain(formatCount(s.notUsable.total)))).toBeTruthy();
-    const loans = screen.getByRole('group', { name: 'Empruntés' });
+    const park = await tile('Parc en service');
+    expect(park.textContent).toContain(plain(formatCount(s.inService)));
+    const legend = await screen.findAllByRole('link', { name: /utilisables$/ });
+    expect(legend.map((l) => plain(l.textContent))).toEqual([
+      `${plain(formatCount(s.usable))} utilisables`,
+      `${plain(formatCount(s.notUsable.total))} non utilisables`,
+    ]);
+    const loans = await tile('Empruntés');
     expect(within(loans).getByText(`${String(s.onLoan.overdue)} en retard`)).toBeTruthy();
-    const anomalies = screen.getByRole('group', { name: 'Anomalies ouvertes' });
+    const anomalies = await tile('Anomalies ouvertes');
     expect(within(anomalies).getByText('2 majeures, 1 mineure')).toBeTruthy();
-    const obsolescence = screen.getByRole('group', { name: 'Obsolescence' });
+    const obsolescence = await tile('Obsolescence');
     const { n1, n2, passed } = s.obsolescence;
     expect(
       within(obsolescence).getByText(
@@ -106,11 +125,12 @@ describe('Onglet Indicateurs', () => {
   it('le filtre Site change les nombres et vaut aussi pour les alertes', async () => {
     const user = userEvent.setup();
     renderAt('/accueil');
-    await screen.findByRole('group', { name: 'Parc en service' });
+    await tile('Parc en service');
     await user.selectOptions(screen.getByLabelText('Site'), 'Aplemont');
     const scoped = store.dashboardSummary({ siteId: aplemont() });
-    const park = screen.getByRole('group', { name: 'Parc en service' });
+    const park = await tile('Parc en service');
     expect(await within(park).findByText(plain(formatCount(scoped.inService)))).toBeTruthy();
+    expect(park.getAttribute('href')).toBe(`/inventaire?siteId=${aplemont()}`);
 
     await user.click(screen.getByRole('tab', { name: 'Alertes' }));
     expect(screen.getByLabelText<HTMLSelectElement>('Site').value).toBe(aplemont());
@@ -119,12 +139,65 @@ describe('Onglet Indicateurs', () => {
     expect(rows).toHaveLength(expected.length);
   });
 
+  it('Contrôles à venir : l’horizon est le paramètre du club donné par l’API', async () => {
+    server.use(
+      http.get(`*${ROUTES.dashboardSummary}`, () =>
+        HttpResponse.json({ ...store.dashboardSummary({}), inspectionSoonDays: 45 }),
+      ),
+    );
+    renderAt('/accueil');
+    const soon = await tile('Contrôles à venir');
+    expect(within(soon).getByText('dans les 45 jours')).toBeTruthy();
+    expect(soon.textContent).not.toContain('30 jours');
+  });
+
   it('le filtre Catégorie propose les catégories des types du parc', async () => {
     renderAt('/accueil');
     const names = [...new Set(store.equipmentTypes().map((t) => t.categoryName))];
     await screen.findByRole('option', { name: names[0] ?? '' });
     const select = screen.getByLabelText<HTMLSelectElement>('Catégorie');
     expect([...select.options].map((o) => o.text)).toEqual(['Toutes', ...names]);
+  });
+});
+
+/**
+ * TDB-01 (phase B) : chaque indicateur ouvre la liste filtrée. La tuile, la part de barre ou
+ * l'entrée de légende mène à l'inventaire, dont le total est celui que l'API donne pour ce filtre.
+ */
+const TILE_LINKS: [string, string, Omit<EquipmentListQuery, 'limit' | 'includeDisposed'>][] = [
+  ['Parc en service', '/inventaire', {}],
+  ['utilisables', '/inventaire?verdictFilter=usable', { verdictFilter: 'usable' }],
+  ['non utilisables', '/inventaire?verdictFilter=not_usable', { verdictFilter: 'not_usable' }],
+  ['Prêtables', '/inventaire?verdictFilter=loanable', { verdictFilter: 'loanable' }],
+  ['Empruntés', '/inventaire?availability=on_loan', { availability: 'on_loan' }],
+  ['Réservés', '/inventaire?availability=reserved', { availability: 'reserved' }],
+  ['Contrôles à venir', '/inventaire?alert=inspection_soon', { alert: 'inspection_soon' }],
+  ['Anomalies ouvertes', '/inventaire?alert=open_anomaly', { alert: 'open_anomaly' }],
+  ['Obsolescence', '/inventaire?alert=obsolescence_n1', { alert: 'obsolescence_n1' }],
+  ['Fiches à compléter', '/inventaire?alert=record_incomplete', { alert: 'record_incomplete' }],
+];
+
+describe('Chaque tuile mène au bon filtre', () => {
+  it.each(TILE_LINKS)('%s → %s', async (label, href, query) => {
+    const user = userEvent.setup();
+    const router = renderAt('/accueil');
+    const link = await tile(label);
+    expect(link.getAttribute('href')).toBe(href);
+    await user.click(link);
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(href);
+    const { total } = store.listEquipment(EquipmentListQuerySchema.parse(query));
+    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+  });
+
+  it('les parts de la barre du parc mènent aux mêmes filtres que la légende, hors du clavier', async () => {
+    renderAt('/accueil');
+    await tile('Parc en service');
+    const parts = [...document.querySelectorAll<HTMLAnchorElement>('.tuile-parc .barre a')];
+    expect(parts.map((a) => a.getAttribute('href'))).toEqual([
+      '/inventaire?verdictFilter=usable',
+      '/inventaire?verdictFilter=not_usable',
+    ]);
+    expect(parts.every((a) => a.tabIndex === -1)).toBe(true);
   });
 });
 

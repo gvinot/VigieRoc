@@ -11,6 +11,7 @@ import {
   LOAN_MODES,
   PHYSICAL_CONDITIONS,
   SAFETY_STATUSES,
+  VERDICT_FILTERS,
   VERDICT_TITLES,
 } from '@app/domain';
 import { z } from 'zod';
@@ -59,6 +60,8 @@ export const EquipmentListQuerySchema = PageQuerySchema.extend({
   safetyStatus: z.enum(SAFETY_STATUSES).optional(),
   availability: z.enum(AVAILABILITIES).optional(),
   verdict: z.enum(VERDICT_TITLES).optional(),
+  /** [HYPOTHÈSE H33] Prêtable, Utilisable ou Non utilisable, par les réponses d'evaluateVerdict. */
+  verdictFilter: z.enum(VERDICT_FILTERS).optional(),
   alert: AlertTypeSchema.optional(),
   includeDisposed: QueryBooleanSchema,
 });

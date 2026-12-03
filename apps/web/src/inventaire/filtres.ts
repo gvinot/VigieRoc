@@ -8,9 +8,11 @@ import {
   ALERT_TYPES,
   AVAILABILITIES,
   SAFETY_STATUSES,
+  VERDICT_FILTERS,
   VERDICT_TITLES,
   type AlertType,
   type Availability,
+  type VerdictFilter,
   type SafetyStatus,
   type VerdictTitle,
 } from '@app/domain';
@@ -25,6 +27,8 @@ export interface InventoryFilters {
   readonly siteId?: string;
   readonly alert?: AlertType;
   readonly verdict?: VerdictTitle;
+  /** [HYPOTHÈSE H33] Prêtable, Utilisable ou Non utilisable, calculé par l'API. */
+  readonly verdictFilter?: VerdictFilter;
   readonly safetyStatus?: SafetyStatus;
   readonly availability?: Availability;
 }
@@ -43,12 +47,14 @@ export function readFilters(params: URLSearchParams): InventoryFilters {
   }
   const alert = oneOf(ALERT_TYPES, params.get('alert'));
   const verdict = oneOf(VERDICT_TITLES, params.get('verdict'));
+  const verdictFilter = oneOf(VERDICT_FILTERS, params.get('verdictFilter'));
   const safetyStatus = oneOf(SAFETY_STATUSES, params.get('safetyStatus'));
   const availability = oneOf(AVAILABILITIES, params.get('availability'));
   return {
     ...filters,
     ...(alert ? { alert } : {}),
     ...(verdict ? { verdict } : {}),
+    ...(verdictFilter ? { verdictFilter } : {}),
     ...(safetyStatus ? { safetyStatus } : {}),
     ...(availability ? { availability } : {}),
   };
@@ -83,6 +89,13 @@ export function withoutFilter(
 ): InventoryFilters {
   return Object.fromEntries(Object.entries(filters).filter(([k]) => k !== key));
 }
+
+/** Le groupe « Verdict » de la feuille ([HYPOTHÈSE H33]). */
+export const VERDICT_FILTER_LABELS: Readonly<Record<VerdictFilter, string>> = {
+  loanable: 'Prêtable',
+  usable: 'Utilisable',
+  not_usable: 'Non utilisable',
+};
 
 // --- Échéances --------------------------------------------------------------------------------
 
@@ -149,6 +162,8 @@ export function activeFilters(filters: InventoryFilters, names: ReferenceNames):
       }
       case 'verdict':
         return filters.verdict && VERDICT_LABELS[filters.verdict];
+      case 'verdictFilter':
+        return filters.verdictFilter && VERDICT_FILTER_LABELS[filters.verdictFilter];
       case 'safetyStatus':
         return filters.safetyStatus && SAFETY_STATUS_LABELS[filters.safetyStatus];
       case 'availability':
@@ -161,6 +176,7 @@ export function activeFilters(filters: InventoryFilters, names: ReferenceNames):
     'typeId',
     'categoryId',
     'siteId',
+    'verdictFilter',
     'alert',
     'verdict',
     'safetyStatus',

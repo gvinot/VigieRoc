@@ -32,6 +32,7 @@ import {
   anomaliesBySeverityText,
   formatCount,
 } from './texte';
+import { indicatorHref, type Indicator } from './liens';
 
 type Onglet = 'indicateurs' | 'alertes';
 const ONGLETS: readonly { key: Onglet; label: string }[] = [
@@ -181,52 +182,63 @@ function Chargement({ error, what }: { error: unknown; what: string }) {
 type Ton = 'neutre' | 'attente' | 'stop';
 
 /** Une tuile : l'icône, le nombre de l'API, le libellé et ce qui le précise. */
+/** Toute la tuile est un lien vers l'inventaire filtré (TDB-01) ; son nom est son texte. */
 function Tuile({
   label,
   value,
   Icon,
+  to,
   tone = 'neutre',
   children,
 }: {
   label: string;
   value: number;
   Icon: LucideIcon;
+  to: string;
   tone?: Ton;
   children?: ReactNode;
 }) {
-  const id = useId();
   return (
-    <div className="tuile" role="group" aria-labelledby={id}>
-      <div className="tuile__tete">
+    <Link className="tuile" to={to}>
+      <span className="tuile__tete">
         <span className={`tuile__icone tuile__icone--${tone}`} aria-hidden="true">
           <Icon className="ep-icone" />
         </span>
         <span className="titre-ecran">{formatCount(value)}</span>
-      </div>
-      <p id={id} className="corps-fort sans-marge">
-        {label}
-      </p>
+      </span>
+      <span className="corps-fort">{label}</span>
       {children}
-    </div>
+    </Link>
   );
 }
 
 const Precision = ({ children }: { children: ReactNode }) => (
-  <p className="legende texte-doux sans-marge">{children}</p>
+  <span className="legende texte-doux">{children}</span>
 );
 
 /**
  * Une barre de proportions : chaque part grandit selon son nombre (flex-grow), sans pourcentage
- * calculé par l'écran. Décorative : les nombres sont écrits à côté.
+ * calculé par l'écran. Cachée des lecteurs d'écran : les nombres sont écrits à côté. Une part qui
+ * porte `to` s'ouvre au doigt ; au clavier, c'est la légende qui mène au même filtre.
  */
-function Barre({ parts }: { parts: readonly { value: number; className: string }[] }) {
+function Barre({ parts }: { parts: readonly { value: number; className: string; to?: string }[] }) {
   return (
     <span className="barre" aria-hidden="true">
       {parts
         .filter((p) => p.value > 0)
-        .map((p) => (
-          <span key={p.className} className={p.className} style={{ flexGrow: p.value }} />
-        ))}
+        .map((p) =>
+          p.to ? (
+            <Link
+              key={p.className}
+              className={p.className}
+              to={p.to}
+              tabIndex={-1}
+              style={{ flexGrow: p.value }}
+            />
+          ) : (
+            <span key={p.className} className={p.className} style={{ flexGrow: p.value }} />
+          ),
+        )}
     </span>
   );
 }
@@ -235,39 +247,51 @@ function Indicateurs({ scope }: { scope: DashboardScope }) {
   const summary = useQuery(dashboardSummaryQuery(scope));
   const s = summary.data;
   if (!s) return <Chargement error={summary.error} what="Les indicateurs" />;
-  return <Tuiles s={s} />;
+  return <Tuiles s={s} scope={scope} />;
 }
 
-function Tuiles({ s }: { s: DashboardSummary }) {
+/**
+ * Les tuiles de l'accueil. La carte du parc ne peut pas être un seul lien, puisqu'elle en contient
+ * trois [HYPOTHÈSE H29] : son haut ouvre l'inventaire sans filtre, chaque part de la barre et
+ * chaque entrée de la légende ouvrent Utilisables ou Non utilisables.
+ */
+function Tuiles({ s, scope }: { s: DashboardSummary; scope: DashboardScope }) {
   const ids = { park: useId(), loans: useId(), safety: useId() };
   const anomalies = anomaliesBySeverityText(s.openAnomaliesBySeverity);
+  const href = (indicator: Indicator) => indicatorHref(indicator, scope, s.obsolescence);
   return (
     <div className="indicateurs">
       <div className="tuile-parc" role="group" aria-labelledby={ids.park}>
-        <div className="tuile__tete">
-          <p id={ids.park} className="surtitre capitales sans-marge">
-            Parc en service
-          </p>
-          <span className="tuile-parc__icone" aria-hidden="true">
-            <Package className="ep-icone" />
+        <Link className="tuile-parc__haut" to={href('inService')}>
+          <span className="tuile__tete">
+            <span id={ids.park} className="surtitre capitales">
+              Parc en service
+            </span>
+            <span className="tuile-parc__icone" aria-hidden="true">
+              <Package className="ep-icone" />
+            </span>
           </span>
-        </div>
-        <span className="tuile-parc__nombre">{formatCount(s.inService)}</span>
+          <span className="tuile-parc__nombre">{formatCount(s.inService)}</span>
+        </Link>
         <Barre
           parts={[
-            { value: s.usable, className: 'barre__part barre__part--ok' },
-            { value: s.notUsable.total, className: 'barre__part barre__part--stop' },
+            { value: s.usable, className: 'barre__part barre__part--ok', to: href('usable') },
+            {
+              value: s.notUsable.total,
+              className: 'barre__part barre__part--stop',
+              to: href('notUsable'),
+            },
           ]}
         />
         <div className="tuile-parc__legende legende">
-          <span>
+          <Link to={href('usable')}>
             <span className="puce-couleur barre__part--ok" aria-hidden="true" />
             <strong>{formatCount(s.usable)}</strong> utilisables
-          </span>
-          <span>
+          </Link>
+          <Link to={href('notUsable')}>
             <span className="puce-couleur barre__part--stop" aria-hidden="true" />
             <strong>{formatCount(s.notUsable.total)}</strong> non utilisables
-          </span>
+          </Link>
         </div>
       </div>
 
@@ -276,13 +300,18 @@ function Tuiles({ s }: { s: DashboardSummary }) {
           Prêts
         </h2>
         <div className="tuiles tuiles--trois">
-          <Tuile label="Prêtables" value={s.loanable} Icon={Link2}>
+          <Tuile label="Prêtables" value={s.loanable} Icon={Link2} to={href('loanable')}>
             <Precision>hors réservés</Precision>
           </Tuile>
-          <Tuile label="Empruntés" value={s.onLoan.total} Icon={ArrowRightLeft}>
+          <Tuile label="Empruntés" value={s.onLoan.total} Icon={ArrowRightLeft} to={href('onLoan')}>
             <Precision>{`${formatCount(s.onLoan.overdue)} en retard`}</Precision>
           </Tuile>
-          <Tuile label="Réservés" value={s.reservedNext30Days} Icon={CalendarPlus}>
+          <Tuile
+            label="Réservés"
+            value={s.reservedNext30Days}
+            Icon={CalendarPlus}
+            to={href('reserved')}
+          >
             <Precision>30 jours</Precision>
           </Tuile>
         </div>
@@ -297,19 +326,26 @@ function Tuiles({ s }: { s: DashboardSummary }) {
             label="Contrôles à venir"
             value={s.inspectionsSoon}
             Icon={ClipboardCheck}
+            to={href('inspectionsSoon')}
             tone="attente"
           >
-            <Precision>dans les 30 jours</Precision>
+            <Precision>{`dans les ${formatCount(s.inspectionSoonDays)} jours`}</Precision>
           </Tuile>
           <Tuile
             label="Anomalies ouvertes"
             value={s.openAnomalies}
             Icon={MessageSquareWarning}
+            to={href('openAnomalies')}
             tone="stop"
           >
             {anomalies && <Precision>{anomalies}</Precision>}
           </Tuile>
-          <Tuile label="Obsolescence" value={s.obsolescence.total} Icon={Hourglass}>
+          <Tuile
+            label="Obsolescence"
+            value={s.obsolescence.total}
+            Icon={Hourglass}
+            to={href('obsolescence')}
+          >
             <Barre
               parts={[
                 { value: s.obsolescence.n2, className: 'barre__part barre__part--n2' },
@@ -325,7 +361,12 @@ function Tuiles({ s }: { s: DashboardSummary }) {
               ].join(' · ')}
             </Precision>
           </Tuile>
-          <Tuile label="Fiches à compléter" value={s.recordsIncomplete} Icon={FilePenLine}>
+          <Tuile
+            label="Fiches à compléter"
+            value={s.recordsIncomplete}
+            Icon={FilePenLine}
+            to={href('recordsIncomplete')}
+          >
             <Precision>dates limites</Precision>
           </Tuile>
         </div>

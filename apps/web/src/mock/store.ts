@@ -68,6 +68,7 @@ import {
   inspectionResult,
   isQualifiedOn,
   loanAlerts,
+  matchesVerdictFilter,
   nextInspectionDue,
   normalizeTypedCode,
   participationFiscalYear,
@@ -647,6 +648,7 @@ export class MockStore {
       })
       .map((eq) => this.summaryOf(eq))
       .filter((s) => !query.verdict || s.verdict.title === query.verdict)
+      .filter((s) => !query.verdictFilter || matchesVerdictFilter(s.verdict, query.verdictFilter))
       .filter((s) => !query.alert || s.alerts.includes(query.alert))
       .sort((a, b) => (a.code < b.code ? -1 : 1));
 
@@ -800,6 +802,7 @@ export class MockStore {
       },
       reservedNext30Days: reservedQuantity(this.today, addDays(this.today, 30)),
       inspectionsSoon: count((v) => v.alerts.includes('inspection_soon')),
+      inspectionSoonDays: this.alertSettings.inspectionSoonDays,
       obsolescence: {
         ...obsolescence,
         total: obsolescence.n1 + obsolescence.n2 + obsolescence.passed,
