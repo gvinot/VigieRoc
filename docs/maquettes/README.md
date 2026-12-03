@@ -174,6 +174,8 @@ Mise à jour le 03/12 (RM-18 modifiée) : l'emprunt reste possible.
 
 ### INV-01 · Inventaire sur téléphone
 
+Mise à jour le 03/12, à la demande du club : une liste resserrée remplace les cartes, ici et dans la sélection.
+
 ![INV-01 · Inventaire sur téléphone](InventaireMobile.png)
 
 ### INV-01 · Filtres de l'inventaire
@@ -186,7 +188,7 @@ Mise à jour le 03/12 (RM-18 modifiée) : l'emprunt reste possible.
 
 ## P1 · Accueil sur téléphone
 
-Ajouté le 02/12, à valider : sur téléphone, les 11 alertes tiennent sur un écran, sans leur condition ; les indicateurs suivent, sur deux colonnes.
+Ajouté le 02/12, à valider : sur téléphone, les 11 alertes tiennent sur un écran, sans leur condition. Mis à jour le 03/12 : le titre devient « Alertes », ici et sur ordinateur ; les indicateurs sont regroupés (parc en service, prêts, sécurité et échéances), avec des couleurs de statut réservées aux indicateurs de sécurité.
 
 ### TDB-01 · Accueil sur téléphone
 
