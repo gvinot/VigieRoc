@@ -675,15 +675,54 @@ a.tuile,
 .feuille__tete {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--espace-3);
 }
 .feuille__tete .lien-action {
   align-self: center;
 }
-/* Une feuille plus haute que l'écran défile, comme les filtres de l'inventaire. */
+/* Une feuille plus haute que l'écran défile. Sa hauteur compte ses marges intérieures, pour que
+ * le voile reste visible au-dessus. */
 .ep-voile > .ep-feuille {
+  box-sizing: border-box;
   max-height: calc(100% - var(--espace-6));
   overflow-y: auto;
+}
+/* Quand elle a une zone qui défile, seule celle-ci défile : l'en-tête et le bouton du bas restent
+ * visibles (filtres de l'inventaire). La marge laisse voir le contour du focus des puces. */
+.ep-voile > .ep-feuille > * {
+  flex-shrink: 0;
+}
+.ep-voile > .ep-feuille > .feuille__defilement {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 calc(-1 * var(--espace-1));
+  padding: var(--espace-1);
+}
+.feuille__tete > h2 {
+  flex: 1;
+}
+.feuille__fermer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--cible-min);
+  height: var(--cible-min);
+  margin-right: calc(-1 * var(--espace-2));
+  padding: 0;
+  border: none;
+  border-radius: var(--rayon-md);
+  background: transparent;
+  color: var(--encre);
+  cursor: pointer;
+}
+.feuille__fermer:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* Nouvel équipement (INV-03) : champs côte à côte, case « non fourni », achat repliable. */

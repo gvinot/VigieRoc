@@ -165,6 +165,59 @@ describe('La saisie', () => {
   });
 });
 
+describe('La fabrication, au clavier numérique sans « / »', () => {
+  const field = () => screen.getByLabelText<HTMLInputElement>('Fabrication');
+  const help = () => document.getElementById(field().getAttribute('aria-describedby') ?? '');
+
+  it('« 032026 » donne 03/2026, sans erreur', async () => {
+    const user = userEvent.setup();
+    renderAt([...NEW]);
+    await screen.findByRole('option', { name: HARNESS });
+    expect(field().inputMode).toBe('numeric');
+    await user.type(field(), '032026');
+    expect(field().value).toBe('03/2026');
+    await user.tab();
+    expect(field().value).toBe('03/2026');
+    expect(help()?.textContent).toBe('Au mois près');
+  });
+
+  it.each([
+    ['3/2026', '03/2026'],
+    ['03/2026', '03/2026'],
+  ])('« %s » est accepté et s’écrit %s en quittant le champ', async (typed, shown) => {
+    const user = userEvent.setup();
+    renderAt([...NEW]);
+    await screen.findByRole('option', { name: HARNESS });
+    await user.type(field(), typed);
+    await user.tab();
+    expect(field().value).toBe(shown);
+    expect(help()?.textContent).toBe('Au mois près');
+  });
+
+  it.each([
+    ['132026', 'Le mois va de 01 à 12.'],
+    ['012027', 'La date de fabrication ne peut pas être dans le futur.'],
+  ])('« %s » : l’erreur attend qu’on quitte le champ', async (typed, error) => {
+    const user = userEvent.setup();
+    renderAt([...NEW]);
+    await screen.findByRole('option', { name: HARNESS });
+    await user.type(field(), typed);
+    expect(screen.queryByText(error)).toBeNull();
+    await user.tab();
+    expect(help()?.textContent).toBe(error);
+  });
+
+  it('inachevée, rien n’est dit en quittant le champ', async () => {
+    const user = userEvent.setup();
+    renderAt([...NEW]);
+    await screen.findByRole('option', { name: HARNESS });
+    await user.type(field(), '0320');
+    await user.tab();
+    expect(field().value).toBe('03/20');
+    expect(help()?.textContent).toBe('Au mois près');
+  });
+});
+
 describe('Quitter la saisie (validé le 02/12)', () => {
   it('vide, Retour quitte sans rien demander', async () => {
     const user = userEvent.setup();

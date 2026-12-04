@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { AVAILABILITIES, SAFETY_STATUSES, VERDICT_FILTERS } from '@app/domain';
-import { useId, useState } from 'react';
+import { X } from 'lucide-react';
+import { useEffect, useEffectEvent, useId, useState } from 'react';
+import { NavigationType, useBlocker } from 'react-router';
 import { equipmentCountQuery, useEquipmentTypes, useSites } from '../api/queries';
 import { formatCount } from '../accueil/texte';
 import { AVAILABILITY_LABELS, SAFETY_STATUS_LABELS } from '../labels';
@@ -61,6 +63,10 @@ function Groupe<T extends string>({
  * INV-01 · Filtres de l'inventaire, d'après InventaireFiltresMobile. Les choix restent en brouillon
  * jusqu'à « Voir N équipements », dont le nombre vient de l'API ; « Effacer » retire tous les
  * filtres, sauf la recherche.
+ *
+ * Seule la liste des filtres défile : l'en-tête et « Voir N équipements » restent visibles. La
+ * croix, Échap, un appui sur le voile ou le geste retour du téléphone ferment la feuille sans rien
+ * appliquer ; le geste retour ne quitte pas l'inventaire.
  */
 export function FiltresInventaire({
   filters,
@@ -76,6 +82,17 @@ export function FiltresInventaire({
   const sites = [...(useSites().data ?? [])].sort(byName);
   const count = useQuery(equipmentCountQuery(listParams(draft))).data;
   const titleId = useId();
+
+  // Le geste retour (ou le bouton du navigateur) est retenu : il ferme la feuille, et l'adresse
+  // reste celle de l'inventaire.
+  const blocker = useBlocker(({ historyAction }) => historyAction === NavigationType.Pop);
+  const closeOnBack = useEffectEvent(() => {
+    blocker.reset?.();
+    onClose();
+  });
+  useEffect(() => {
+    if (blocker.state === 'blocked') closeOnBack();
+  }, [blocker.state]);
 
   /** Les groupes à une seule valeur : la puce cochée remplace l'autre, ou se décoche. */
   const single = <
@@ -104,40 +121,45 @@ export function FiltresInventaire({
         >
           Effacer
         </button>
+        <button type="button" className="feuille__fermer" aria-label="Fermer" onClick={onClose}>
+          <X className="ep-icone" aria-hidden="true" />
+        </button>
       </div>
-      <Groupe
-        label="Type"
-        options={types.map((t) => ({ value: t.id, label: t.name }))}
-        {...single('typeId')}
-      />
-      <Groupe
-        label="Site"
-        options={sites.map((s) => ({ value: s.id, label: s.name }))}
-        {...single('siteId')}
-      />
-      <Groupe
-        label="Échéances"
-        options={DEADLINES.map((d) => ({ value: d.key, label: d.label }))}
-        selected={deadlinesOf(draft)}
-        onToggle={(v) => {
-          setDraft(toggleDeadline(draft, v));
-        }}
-      />
-      <Groupe
-        label="Verdict"
-        options={VERDICT_FILTERS.map((v) => ({ value: v, label: VERDICT_FILTER_LABELS[v] }))}
-        {...single('verdictFilter')}
-      />
-      <Groupe
-        label="Statut de sécurité"
-        options={SAFETY_STATUSES.map((s) => ({ value: s, label: SAFETY_STATUS_LABELS[s] }))}
-        {...single('safetyStatus')}
-      />
-      <Groupe
-        label="Disponibilité"
-        options={AVAILABILITIES.map((a) => ({ value: a, label: AVAILABILITY_LABELS[a] }))}
-        {...single('availability')}
-      />
+      <div className="feuille__defilement">
+        <Groupe
+          label="Type"
+          options={types.map((t) => ({ value: t.id, label: t.name }))}
+          {...single('typeId')}
+        />
+        <Groupe
+          label="Site"
+          options={sites.map((s) => ({ value: s.id, label: s.name }))}
+          {...single('siteId')}
+        />
+        <Groupe
+          label="Échéances"
+          options={DEADLINES.map((d) => ({ value: d.key, label: d.label }))}
+          selected={deadlinesOf(draft)}
+          onToggle={(v) => {
+            setDraft(toggleDeadline(draft, v));
+          }}
+        />
+        <Groupe
+          label="Verdict"
+          options={VERDICT_FILTERS.map((v) => ({ value: v, label: VERDICT_FILTER_LABELS[v] }))}
+          {...single('verdictFilter')}
+        />
+        <Groupe
+          label="Statut de sécurité"
+          options={SAFETY_STATUSES.map((s) => ({ value: s, label: SAFETY_STATUS_LABELS[s] }))}
+          {...single('safetyStatus')}
+        />
+        <Groupe
+          label="Disponibilité"
+          options={AVAILABILITIES.map((a) => ({ value: a, label: AVAILABILITY_LABELS[a] }))}
+          {...single('availability')}
+        />
+      </div>
       <button
         type="button"
         className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
