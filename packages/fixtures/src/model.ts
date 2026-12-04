@@ -21,6 +21,7 @@ import type {
   PpeQualification,
   Role,
   SafetyStatus,
+  DisposalStatus,
 } from '@app/domain';
 
 /** Instant ISO 8601, par exemple 2026-12-02T09:30:00.000Z. */
@@ -204,6 +205,8 @@ export interface InspectionRow {
   readonly physicalCondition: PhysicalCondition;
   readonly notes?: string;
   readonly nextDueOn?: IsoDate;
+  /** [HYPOTHÈSE H43] Le contrôle d'une remise en service, lié à son anomalie (P8, RM-05). */
+  readonly anomalyId?: string;
   readonly results: readonly {
     readonly item: string;
     /** Le composant sur lequel porte le point (P7, étape 5 ; [HYPOTHÈSE H27]). */
@@ -237,12 +240,24 @@ export interface AnomalyRow {
 export interface DisposalRow {
   readonly id: string;
   readonly equipmentId: string;
+  /** L'anomalie dont la décision a proposé ce rebut (P8). */
+  readonly anomalyId?: string;
   readonly proposedBy: string;
   readonly proposedOn: IsoDate;
   readonly reason: string;
-  status: 'proposed' | 'approved' | 'refused' | 'cancelled';
+  status: DisposalStatus;
   approvedBy?: string;
   approvedOn?: IsoDate;
+  /** [HYPOTHÈSE H47] Le statut d'avant le rebut, rendu par une annulation (section 4). */
+  previousSafetyStatus?: SafetyStatus;
+  /** Refus par un administrateur, avec son motif. */
+  refusedBy?: string;
+  refusedOn?: IsoDate;
+  refusalReason?: string;
+  /** Annulation d'un rebut validé, par un administrateur, avec son motif (RM-06). */
+  cancelledBy?: string;
+  cancelledOn?: IsoDate;
+  cancellationReason?: string;
 }
 
 export interface EquipmentRow {

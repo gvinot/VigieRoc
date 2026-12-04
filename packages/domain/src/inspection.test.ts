@@ -135,6 +135,9 @@ describe('P7 : un équipement qui ne peut pas être contrôlé', () => {
     checklistSize: 5,
     isComponent: false,
     recordedStatus: 'to_inspect',
+    openAnomaly: false,
+    forAnomaly: false,
+    disposalProposed: false,
   };
 
   it.each([
@@ -154,8 +157,40 @@ describe('P7 : un équipement qui ne peut pas être contrôlé', () => {
     ],
     // H6 et P7 : un composant est contrôlé avec son ensemble.
     ['un composant rattaché à son ensemble', { ...ok, isComponent: true }, 'component'],
-    // La remise en service passe par la décision après l'anomalie (P8).
-    ['un équipement immobilisé', { ...ok, recordedStatus: 'immobilized' }, 'immobilized'],
+    // [HYPOTHÈSE H20] Avec une anomalie ouverte, la remise en service passe par la décision (P8).
+    [
+      'un équipement immobilisé, avec une anomalie ouverte',
+      { ...ok, recordedStatus: 'immobilized', openAnomaly: true },
+      'immobilized',
+    ],
+    // P8 : le contrôle que demande la remise en service, lié à l'anomalie (RM-05).
+    [
+      'un équipement immobilisé, contrôlé pour son anomalie',
+      { ...ok, recordedStatus: 'immobilized', openAnomaly: true, forAnomaly: true },
+      undefined,
+    ],
+    // Section 4 : « contrôle conforme après réparation ou remplacement de composant ».
+    [
+      'un équipement immobilisé sans anomalie ouverte (après un remplacement)',
+      { ...ok, recordedStatus: 'immobilized' },
+      undefined,
+    ],
+    [
+      'un contrôle pour une anomalie qui n’est plus ouverte',
+      { ...ok, recordedStatus: 'immobilized', forAnomaly: true },
+      'anomaly_not_open',
+    ],
+    // RM-06 : le rebut proposé attend un administrateur ; un contrôle ne le contourne pas (H47).
+    [
+      'un immobilisé dont le rebut est proposé (S12)',
+      { ...ok, recordedStatus: 'immobilized', disposalProposed: true },
+      'disposal_proposed',
+    ],
+    [
+      'un rebut proposé, même pour une anomalie ouverte',
+      { ...ok, openAnomaly: true, forAnomaly: true, disposalProposed: true },
+      'disposal_proposed',
+    ],
     // RM-06 : le rebut est terminal.
     ['un équipement rebuté', { ...ok, recordedStatus: 'disposed' }, 'disposed'],
   ] as const)('%s : %s', (_label, input, expected) => {
@@ -272,9 +307,32 @@ describe('P7, étape 5 : la liste d’une dégaine couvre ses trois composants',
 
 describe('Nature du contrôle (phase C)', () => {
   it.each([
-    ['jamais contrôlé conforme : mise en service', undefined, 'commissioning'],
-    ['une échéance connue : périodique', d('2026-10-12'), 'periodic'],
-  ] as const)('%s', (_label, due, expected) => {
-    expect(inspectionKind(due)).toBe(expected);
+    ['jamais contrôlé conforme : mise en service', undefined, 'authorized', false, 'commissioning'],
+    ['une échéance connue : périodique', d('2026-10-12'), 'authorized', false, 'periodic'],
+    [
+      'à contrôler, échéance dépassée : périodique',
+      d('2026-10-12'),
+      'to_inspect',
+      false,
+      'periodic',
+    ],
+    // P8 : le contrôle que demande la remise en service.
+    [
+      'pour une anomalie ouverte : après anomalie',
+      d('2026-10-12'),
+      'immobilized',
+      true,
+      'after_anomaly',
+    ],
+    // Section 4 : immobilisé sans anomalie ouverte, après un remplacement de composant.
+    [
+      'immobilisé, sans anomalie : après réparation',
+      d('2026-10-12'),
+      'immobilized',
+      false,
+      'after_repair',
+    ],
+  ] as const)('%s', (_label, due, recordedStatus, forAnomaly, expected) => {
+    expect(inspectionKind({ nextInspectionDueOn: due, recordedStatus, forAnomaly })).toBe(expected);
   });
 });

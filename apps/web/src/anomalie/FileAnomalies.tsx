@@ -1,0 +1,159 @@
+import { useQuery } from '@tanstack/react-query';
+import { ChevronRight } from 'lucide-react';
+import { useId } from 'react';
+import { useNavigate } from 'react-router';
+import { anomaliesQuery, disposalsQuery, useMe } from '../api/queries';
+import { SEVERITY_LABELS } from '../labels';
+import { BarreNavigation } from '../ui/BarreNavigation';
+import { EnTete } from '../ui/EnTete';
+import { OngletsFiles } from './OngletsFiles';
+import {
+  SEVERITY_CLASSES,
+  anomalieHref,
+  disposalAnomalyLine,
+  proposedLine,
+  queueLine,
+  rebutHref,
+} from './texte';
+
+/** Une file en attente, en erreur ou vide. */
+function EtatFile({ error, empty }: { error: unknown; empty: string | undefined }) {
+  if (error) {
+    return (
+      <div className="ep-message ep-message--stop" role="alert">
+        <p className="corps sans-marge">
+          La file n&apos;a pas pu être chargée. Réessayez dans un instant.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <p className={`corps sans-marge${empty ? '' : ' texte-doux'}`} role="status">
+      {empty ?? 'Chargement de la file…'}
+    </p>
+  );
+}
+
+/**
+ * OPS-11 · Files de travail : les anomalies ouvertes (P8, étape 1), d'après la maquette
+ * AnomalieFile. L'API les range, les plus graves d'abord, puis les plus anciennes (Q39). Sans
+ * permission de décider, la file se lit mais ne s'ouvre pas.
+ */
+export function FileAnomalies() {
+  const navigate = useNavigate();
+  const anomalies = useQuery(anomaliesQuery());
+  const permissions = useMe().data?.permissions ?? [];
+  const canDecide =
+    permissions.includes('inspection.record') || permissions.includes('disposal.propose');
+  const titleId = useId();
+  const items = anomalies.data?.items;
+
+  return (
+    <div className="ecran">
+      <EnTete title="Files de travail" />
+      <main className="ecran__contenu">
+        <OngletsFiles current="anomalies" />
+        <p id={titleId} className="legende texte-doux sans-marge">
+          Les plus graves d&apos;abord, puis les plus anciennes.
+        </p>
+        {!items || items.length === 0 ? (
+          <EtatFile error={anomalies.error} empty={items && 'Aucune anomalie ouverte.'} />
+        ) : (
+          <ul className="liste-lignes" aria-labelledby={titleId}>
+            {items.map((item) => {
+              const textes = (
+                <span className="ep-ligne__textes">
+                  <span className="ep-ligne__tete">
+                    <span className="ep-ligne__code">{`${item.code} · ${item.typeName}`}</span>
+                    {item.severity && (
+                      <span className={`ep-gravite ${SEVERITY_CLASSES[item.severity]}`}>
+                        {SEVERITY_LABELS[item.severity]}
+                      </span>
+                    )}
+                  </span>
+                  <span className="corps-fort">{item.description}</span>
+                  <span className="legende texte-doux">{queueLine(item)}</span>
+                </span>
+              );
+              return (
+                <li key={item.id}>
+                  {canDecide ? (
+                    <button
+                      type="button"
+                      className="ep-ligne ligne-bouton"
+                      onClick={() => void navigate(anomalieHref(item.id))}
+                    >
+                      {textes}
+                      <ChevronRight className="ep-icone" />
+                    </button>
+                  ) : (
+                    <div className="ep-ligne">{textes}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </main>
+      <BarreNavigation current="operations" />
+    </div>
+  );
+}
+
+/**
+ * OPS-11 · Files de travail : les rebuts proposés, en attente d'un administrateur (RM-06), les
+ * plus anciens d'abord. La file n'apparaît qu'avec `disposal.approve` ([HYPOTHÈSE H48]).
+ */
+export function FileRebuts() {
+  const navigate = useNavigate();
+  const me = useMe().data;
+  const canApprove = me?.permissions.includes('disposal.approve') ?? false;
+  const disposals = useQuery({ ...disposalsQuery(), enabled: canApprove });
+  const titleId = useId();
+  const items = disposals.data?.items;
+
+  return (
+    <div className="ecran">
+      <EnTete title="Files de travail" />
+      <main className="ecran__contenu">
+        <OngletsFiles current="rebuts" />
+        {me && !canApprove ? (
+          <p className="corps sans-marge" role="status">
+            Seul un administrateur valide un rebut.
+          </p>
+        ) : (
+          <>
+            <p id={titleId} className="legende texte-doux sans-marge">
+              Les plus anciens d&apos;abord.
+            </p>
+            {!items || items.length === 0 ? (
+              <EtatFile error={disposals.error} empty={items && 'Aucun rebut à valider.'} />
+            ) : (
+              <ul className="liste-lignes" aria-labelledby={titleId}>
+                {items.map((d) => (
+                  <li key={d.id}>
+                    <button
+                      type="button"
+                      className="ep-ligne ligne-bouton"
+                      onClick={() => void navigate(rebutHref(d.id))}
+                    >
+                      <span className="ep-ligne__textes">
+                        <span className="ep-ligne__code">{`${d.code} · ${d.typeName}`}</span>
+                        <span className="corps-fort">{d.reason}</span>
+                        <span className="legende texte-doux">
+                          {[proposedLine(d), disposalAnomalyLine(d)].filter(Boolean).join(' · ')}
+                        </span>
+                      </span>
+                      <ChevronRight className="ep-icone" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </main>
+      <BarreNavigation current="operations" />
+    </div>
+  );
+}

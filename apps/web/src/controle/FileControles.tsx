@@ -4,6 +4,7 @@ import { useId } from 'react';
 import { useNavigate } from 'react-router';
 import { inspectionsDueQuery, useMe } from '../api/queries';
 import { BarreNavigation } from '../ui/BarreNavigation';
+import { OngletsFiles } from '../anomalie/OngletsFiles';
 import { EnTete } from '../ui/EnTete';
 import { dueText } from './texte';
 
@@ -15,7 +16,7 @@ export const controleHref = (code: string) => `/equipement/${code}/controle`;
  * OPS-11 · Files de travail : contrôles à faire (P7, étape 1), d'après la maquette ControleFile.
  * La file vient de l'API, les plus anciennes échéances d'abord. Sans la permission d'enregistrer
  * un contrôle (habilitation EPI), la file se lit mais ne s'ouvre pas : une action sans permission
- * n'apparaît pas (phase B, section 2). Les autres files viendront avec leurs parcours.
+ * n'apparaît pas (phase B, section 2). Les anomalies et les rebuts à valider ont leur file (P8).
  */
 export function FileControles() {
   const navigate = useNavigate();
@@ -29,12 +30,7 @@ export function FileControles() {
     <div className="ecran">
       <EnTete title="Files de travail" />
       <main className="ecran__contenu">
-        <div className="ep-puces ep-puces--defilement" role="group" aria-label="Files de travail">
-          <button type="button" className="ep-puce corps-fort" aria-pressed="true">
-            Contrôles à faire
-            {items && <span className="ep-puce__nombre">{items.length}</span>}
-          </button>
-        </div>
+        <OngletsFiles current="controles" />
         <p id={titleId} className="legende texte-doux sans-marge">
           Les plus anciennes échéances d&apos;abord.
         </p>

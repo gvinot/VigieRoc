@@ -3,8 +3,15 @@
  */
 import {
   AlertsResponseSchema,
+  AnomaliesSchema,
+  AnomalyDecidedSchema,
+  AnomalyDetailSchema,
   BorrowerSearchResultSchema,
   DashboardSummarySchema,
+  DisposalDecidedSchema,
+  DisposalDetailSchema,
+  DisposalsSchema,
+  EquipmentCreatedSchema,
   EquipmentPageSchema,
   EquipmentTypeListSchema,
   InspectionPreviewSchema,
@@ -13,6 +20,7 @@ import {
   InspectionsDueSchema,
   LoanCreatedSchema,
   MeSchema,
+  ModelListSchema,
   NeighborsResponseSchema,
   ROUTES,
   ReturnPreviewSchema,
@@ -20,6 +28,10 @@ import {
   ScanResponseSchema,
   SiteListSchema,
   route,
+  type AnomalyDecisionRequest,
+  type DisposalApproval,
+  type DisposalCancellation,
+  type EquipmentCreate,
   type EquipmentListQuery,
   type InspectionCreate,
   type InspectionPreviewRequest,
@@ -114,13 +126,14 @@ export const inspectionsDueQuery = () =>
  * P7, OPS-07 : la liste de points d'un équipement, ou le refus du contrôle avec sa raison (Q22,
  * H6, H20). Toujours relue : le statut d'un équipement change.
  */
-export const inspectionTemplateQuery = (equipmentId: string) =>
+export const inspectionTemplateQuery = (equipmentId: string, anomalyId?: string) =>
   queryOptions({
-    queryKey: ['inspections', 'template', equipmentId],
+    queryKey: ['inspections', 'template', equipmentId, anomalyId],
     queryFn: () =>
       getJson(
         InspectionTemplateSchema,
         route(ROUTES.equipmentInspectionTemplate, { id: equipmentId }),
+        anomalyId ? { anomalyId } : {},
       ),
     staleTime: 0,
   });
@@ -136,6 +149,49 @@ export const inspectionPreviewQuery = (body: InspectionPreviewRequest) =>
 /** POST /inspections (P7). */
 export const recordInspection = (body: InspectionCreate, idempotencyKey: string) =>
   postJson(InspectionRecordedSchema, ROUTES.inspections, body, idempotencyKey);
+
+/** P8, OPS-11 : les anomalies ouvertes, les plus graves d'abord. Toujours relue. */
+export const anomaliesQuery = () =>
+  queryOptions({
+    queryKey: ['anomalies'],
+    queryFn: () => getJson(AnomaliesSchema, ROUTES.anomalies),
+    staleTime: 0,
+  });
+
+/** P8, OPS-09 : une anomalie, ce qui se contrôle et ce qu'on peut en décider. Toujours relue. */
+export const anomalyQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['anomalies', id],
+    queryFn: () => getJson(AnomalyDetailSchema, route(ROUTES.anomaly, { id })),
+    staleTime: 0,
+  });
+
+/** POST /anomalies/{id}/decision (P8). */
+export const decideAnomaly = (id: string, body: AnomalyDecisionRequest, idempotencyKey: string) =>
+  postJson(AnomalyDecidedSchema, route(ROUTES.anomalyDecision, { id }), body, idempotencyKey);
+
+/** P8, OPS-11 : les rebuts proposés, en attente d'un administrateur (RM-06). Toujours relue. */
+export const disposalsQuery = () =>
+  queryOptions({
+    queryKey: ['disposals'],
+    queryFn: () => getJson(DisposalsSchema, ROUTES.disposals),
+    staleTime: 0,
+  });
+
+export const disposalQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['disposals', id],
+    queryFn: () => getJson(DisposalDetailSchema, route(ROUTES.disposal, { id })),
+    staleTime: 0,
+  });
+
+/** POST /disposals/{id}/approval : valider ou refuser (RM-06). */
+export const approveDisposal = (id: string, body: DisposalApproval, idempotencyKey: string) =>
+  postJson(DisposalDecidedSchema, route(ROUTES.disposalApproval, { id }), body, idempotencyKey);
+
+/** POST /disposals/{id}/cancellation : annuler un rebut validé, avec motif (RM-06). */
+export const cancelDisposal = (id: string, body: DisposalCancellation, idempotencyKey: string) =>
+  postJson(DisposalDecidedSchema, route(ROUTES.disposalCancellation, { id }), body, idempotencyKey);
 
 export const useScan = (code: string | undefined) =>
   useQuery({ ...scanQuery(code ?? ''), enabled: code !== undefined });
@@ -234,3 +290,15 @@ export const equipmentCountQuery = (params: EquipmentListParams) =>
     staleTime: 0,
     placeholderData: keepPreviousData,
   });
+
+/** INV-03 : le catalogue des modèles. Créer un modèle se fait sur ordinateur (P9). */
+export const useModels = () =>
+  useQuery({
+    queryKey: ['models'],
+    queryFn: () => getJson(ModelListSchema, ROUTES.models),
+    staleTime: Infinity,
+  });
+
+/** POST /equipment (INV-03). */
+export const createEquipment = (body: EquipmentCreate, idempotencyKey: string) =>
+  postJson(EquipmentCreatedSchema, ROUTES.equipmentList, body, idempotencyKey);

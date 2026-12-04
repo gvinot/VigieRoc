@@ -6,7 +6,7 @@ Le prototype est le vrai frontend, branché sur une API simulée (D-01). Les don
 
 `buildDemoDataset(today)` construit le jeu opération par opération, comme le fera le service de l'API : chaque opération change l'état courant et écrit son événement au journal (D-09). Les dates limites et les échéances de contrôle sont calculées par `packages/domain`, jamais écrites à la main.
 
-- **Volumes (phase C).** 120 équipements principaux sur Louis Blanc et Aplemont, 40 dégaines et leurs 120 composants, 25 emprunteurs, 3 sorties, deux ans d'historique, 6 profils d'utilisateur. S'y ajoutent 11 équipements des cinq types ajoutés le 03/12 (ci-dessous).
+- **Volumes (phase C).** 120 équipements principaux sur Louis Blanc et Aplemont, 40 dégaines et leurs 120 composants, 25 emprunteurs, 3 sorties, deux ans d'historique, 6 profils d'utilisateur. S'y ajoutent 11 équipements des cinq types ajoutés le 03/12 (ci-dessous), et deux mousquetons neufs en réserve à Aplemont, MOU-00253 et MOU-00254, libres de tout ensemble : ce sont les composants que propose le remplacement de P8 (V8). Le type Mousqueton n'a pas de modèle de contrôle (H6) : ils sont autorisés dès leur création.
 - **Dates relatives.** Toutes les dates partent du jour de construction. La démonstration montre les mêmes situations quel que soit le jour où on l'ouvre, et le même jour donne toujours le même jeu. Les codes des équipements ne changent pas d'un jour à l'autre.
 - **Rien de réel.** Les fabricants s'appellent « Fabricant A » à « Fabricant D » et leurs règles de durée de vie sont marquées « données de démonstration ». Les adresses email finissent en `.invalid`. Les noms des emprunteurs sont inventés.
 - **Listes de contrôle.** Celles de [listes-controle.md](listes-controle.md), tirées des recommandations EPI de la FFME de 2009. Chaque liste garde sa source, affichée au contrôle : « Recommandations EPI FFME 2009, version à remplacer (Q22) ». Les listes du baudrier (7 points), du casque (6), de la corde à simple (6) et de la dégaine sont validées le 03/12 ; celle du baudrier remplace la grille d'exemple des maquettes. La liste de la dégaine couvre ses trois composants (P7, étape 5) : les 4 points du mousqueton s'appliquent à chacun des deux mousquetons, puis viennent les 3 points de la sangle, soit 11 points (H27). Les raquettes et le DVA n'ont pas de liste (H6, Q45).
@@ -30,7 +30,7 @@ Le prototype est le vrai frontend, branché sur une API simulée (D-01). Les don
 | S2  | Casque dont la date limite tombe dans 8 mois                       | P10 ; RM-22           | CAS-00023                         |
 | S3  | Corde de 70 m coupée à 66 m                                        | P2 ; RM-23            | COR-00035                         |
 | S4  | Dégaine à la sangle remplacée l'an dernier, date limite recalculée | P8 ; RM-15            | DEG-00047 (SAN-00050 → SAN-00225) |
-| S5  | Dégaine au mousqueton non conforme, ensemble immobilisé            | P7 ; RM-10            | DEG-00059, MOU-00061              |
+| S5  | Dégaine au mousqueton non conforme, ensemble immobilisé            | P7, P8 ; RM-10        | DEG-00059, MOU-00061              |
 | S6  | Raquettes prêtées en perso, en retard, emprunteur avec email       | P6 ; RM-25            | RAQ-00213, Hugo Lambert           |
 | S7  | Adhérent sans participation pour l'exercice en cours               | P5 ; RM-18            | Inès Robin                        |
 | S8  | Sortie falaise validée : 6 cordes et 24 dégaines réservées         | P3, P4 ; RM-19, RM-27 | Aplemont, dans 4 jours            |
@@ -43,7 +43,7 @@ Le prototype est le vrai frontend, branché sur une API simulée (D-01). Les don
 | S15 | Trésorier et éditeur, sans habilitation EPI                        | Droits                | Profil B. Morel                   |
 | V2  | Fin de vie proche : date limite dans 12 jours                      | Verdict ; RM-33       | BAU-00001                         |
 | V7  | Fin de vie : seule l'année de fabrication est connue               | Verdict ; RM-32       | BAU-00002                         |
-| V8  | Non utilisable : un mousqueton de la dégaine est immobilisé        | Verdict ; RM-10       | DEG-00063, MOU-00064              |
+| V8  | Non utilisable : un mousqueton de la dégaine est immobilisé        | Verdict, P8 ; RM-15   | DEG-00063, MOU-00064              |
 
 V2, V7 et V8 complètent la phase C pour que la démonstration montre les neuf bandeaux du composant Verdict. Les tests de `packages/fixtures` vérifient chaque scénario, les neuf titres et toutes les alertes de la phase B.
 
@@ -75,6 +75,7 @@ Routes de lecture servies aujourd'hui :
 | `GET /v1/equipment/{id}/neighbors`                        | Glissement (OPS-02)                                   |
 | `GET /v1/dashboard/summary`, `GET /v1/alerts`             | Tableau de bord (TDB-01, P1)                          |
 | `GET /v1/sites`, `GET /v1/equipment-types`                | Filtres                                               |
+| `GET /v1/models`                                          | Nouvel équipement : le catalogue (INV-03)             |
 | `GET /v1/me`                                              | Droits de l'utilisateur                               |
 | `GET /v1/borrowers?q=`                                    | Prêt, étape 2 : adhérents et participation (OPS-03)   |
 | `GET /v1/inspections/due`                                 | Contrôles à faire (OPS-11, P7)                        |
@@ -85,14 +86,15 @@ La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02. 
 
 Routes d'écriture servies aujourd'hui :
 
-| Route                                    | Parcours et règles                                        |
-| ---------------------------------------- | --------------------------------------------------------- |
-| `POST /v1/loans`                         | P5, emprunt perso : RM-03, RM-17, RM-18, RM-20, RM-24, H4 |
-| `POST /v1/borrowers/{id}/participations` | P5, OPS-13 : RM-18                                        |
-| `POST /v1/returns`                       | P6, retour : RM-18, RM-21, RM-29, section 4, Q39          |
-| `POST /v1/returns/preview`               | P6, OPS-04 : rattachement des codes, sans écriture        |
-| `POST /v1/inspections`                   | P7, contrôle : RM-04, RM-05, RM-10, RM-30, Q39, Q40, D-11 |
-| `POST /v1/inspections/preview`           | P7, OPS-07 : résultat du contrôle, sans écriture          |
+| Route                                    | Parcours et règles                                            |
+| ---------------------------------------- | ------------------------------------------------------------- |
+| `POST /v1/loans`                         | P5, emprunt perso : RM-03, RM-17, RM-18, RM-20, RM-24, H4     |
+| `POST /v1/borrowers/{id}/participations` | P5, OPS-13 : RM-18                                            |
+| `POST /v1/returns`                       | P6, retour : RM-18, RM-21, RM-29, section 4, Q39              |
+| `POST /v1/returns/preview`               | P6, OPS-04 : rattachement des codes, sans écriture            |
+| `POST /v1/inspections`                   | P7, contrôle : RM-04, RM-05, RM-10, RM-30, Q39, Q40, D-11     |
+| `POST /v1/inspections/preview`           | P7, OPS-07 : résultat du contrôle, sans écriture              |
+| `POST /v1/equipment`                     | INV-03, création : D-24, RM-08, RM-11, RM-26, RM-32, H31, H32 |
 
 - **Emprunt perso.** L'emprunteur est choisi ou créé sur place ; sa participation peut être jointe s'il vient de payer. Chaque équipement remis porte le mode d'accès à sa fiche (H7). L'API vérifie tout avant d'écrire, puis enregistre l'emprunteur, la participation, l'emprunt et les événements du journal ensemble (D-09) : un refus n'écrit rien.
 - **Participation manquante** (RM-18, modifiée le 03/12). Le prêt est enregistré quand même. La réponse porte l'avertissement `participation_missing` avec l'exercice, et l'événement « emprunt » de chaque équipement le note (H12).

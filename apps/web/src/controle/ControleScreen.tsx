@@ -36,6 +36,21 @@ function readAccess(state: unknown): AccessMode {
   return 'search';
 }
 
+/** P8 : le contrôle d'une remise en service, lié à l'anomalie, et l'écran où revenir. */
+export interface ControleAnomalie {
+  readonly id: string;
+  readonly returnTo: string;
+}
+
+function readAnomaly(state: unknown): ControleAnomalie | undefined {
+  if (typeof state !== 'object' || state === null || !('anomaly' in state)) return undefined;
+  const a = state.anomaly;
+  if (typeof a !== 'object' || a === null || !('id' in a) || !('returnTo' in a)) return undefined;
+  return typeof a.id === 'string' && typeof a.returnTo === 'string'
+    ? { id: a.id, returnTo: a.returnTo }
+    : undefined;
+}
+
 /** La raison d'un échec de l'API, terminée par un point. */
 const failureText = (error: unknown, fallback: string) =>
   error instanceof ApiError ? `${error.message}.` : fallback;
@@ -49,6 +64,9 @@ const failureText = (error: unknown, fallback: string) =>
  * Quitter une saisie (validé le 02/12) : dès qu'une réponse serait perdue, Retour, le geste retour
  * du téléphone ou un lien demandent confirmation. Depuis le résultat, Retour revient à la grille
  * sans rien perdre. La photo n'est pas encore construite.
+ *
+ * P8 : ouvert depuis « Remettre en service », le contrôle est lié à l'anomalie ([HYPOTHÈSE H43]) ;
+ * une fois enregistré, il revient à l'écran de la remise en service.
  */
 export function ControleScreen() {
   const { code = '' } = useParams();
@@ -58,11 +76,12 @@ export function ControleScreen() {
   const access = readAccess(location.state);
   /** Une série lancée depuis la sélection de l'inventaire ([HYPOTHÈSE H30]), sinon la file. */
   const series = readSerie(location.state);
+  const anomaly = readAnomaly(location.state);
 
   const scan = useScan(code);
   const equipment = scan.data?.equipment;
   const template = useQuery({
-    ...inspectionTemplateQuery(equipment?.id ?? ''),
+    ...inspectionTemplateQuery(equipment?.id ?? '', anomaly?.id),
     enabled: equipment !== undefined,
   });
   const me = useMe().data;
@@ -91,6 +110,7 @@ export function ControleScreen() {
     equipmentId: equipment?.id ?? '',
     templateId: template.data?.id ?? '',
     answers: answerList,
+    ...(anomaly ? { anomalyId: anomaly.id } : {}),
   };
   const preview = useQuery({
     ...inspectionPreviewQuery(previewBody),
@@ -98,12 +118,12 @@ export function ControleScreen() {
   });
   const due = useQuery({
     ...inspectionsDueQuery(),
-    enabled: step === 'enregistre' && series === undefined,
+    enabled: step === 'enregistre' && series === undefined && anomaly === undefined,
   });
   const answeredCount = Object.keys(answers).length;
 
   const leave = () => {
-    if (location.key === 'default') void navigate(FILE_HREF);
+    if (location.key === 'default') void navigate(anomaly?.returnTo ?? FILE_HREF);
     else void navigate(-1);
   };
 
@@ -129,7 +149,8 @@ export function ControleScreen() {
   const submit = async () => {
     const outcome = preview.data;
     if (!outcome) return;
-    const nonCompliant = outcome.result === 'non_compliant';
+    // Lié à une anomalie, un contrôle non conforme n'en ouvre pas d'autre (H43).
+    const nonCompliant = outcome.result === 'non_compliant' && anomaly === undefined;
     const next: ErreursResultat = {
       ...(condition ? {} : { condition: "Choisissez l'état physique." }),
       ...(nonCompliant && !severity ? { severity: 'Choisissez la gravité.' } : {}),
@@ -152,11 +173,20 @@ export function ControleScreen() {
     setFailure(undefined);
     try {
       const recorded = await recordInspection(body, attempt.current.key);
-      setResult(recorded);
-      setStep('enregistre');
-      // Les fiches et la file ont changé.
+      // Les fiches et les files ont changé.
       void queryClient.invalidateQueries({ queryKey: ['scan'] });
       void queryClient.invalidateQueries({ queryKey: ['inspections'] });
+      void queryClient.invalidateQueries({ queryKey: ['anomalies'] });
+      if (anomaly) {
+        // Retour à la remise en service, qui relit l'anomalie et son dernier contrôle.
+        garde.leave(() => {
+          if (location.key === 'default') void navigate(anomaly.returnTo, { replace: true });
+          else void navigate(-1);
+        });
+        return;
+      }
+      setResult(recorded);
+      setStep('enregistre');
     } catch (error) {
       setFailure(
         failureText(
@@ -321,6 +351,7 @@ export function ControleScreen() {
           failure={failure}
           pending={pending}
           onSubmit={() => void submit()}
+          forAnomaly={anomaly !== undefined}
         />
       )}
       {step === 'enregistre' && result && (

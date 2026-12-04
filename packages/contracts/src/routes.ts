@@ -7,6 +7,7 @@ import { API_PREFIX } from './common';
 export const ROUTES = {
   dashboardSummary: `${API_PREFIX}/dashboard/summary`,
   alerts: `${API_PREFIX}/alerts`,
+  /** GET : liste filtrée (INV-01) ; POST : création d'un équipement (INV-03), idempotente. */
   equipmentList: `${API_PREFIX}/equipment`,
   equipment: `${API_PREFIX}/equipment/:id`,
   equipmentEvents: `${API_PREFIX}/equipment/:id/events`,
@@ -37,7 +38,22 @@ export const ROUTES = {
   inspectionsDue: `${API_PREFIX}/inspections/due`,
   /** P7, OPS-07 : GET, la liste de points à appliquer à un équipement, ou le refus du contrôle. */
   equipmentInspectionTemplate: `${API_PREFIX}/equipment/:id/inspection-template`,
+  /** P8, OPS-11 : GET, les anomalies ouvertes. Ajoutée au contrat v0 pour la file de travail. */
+  anomalies: `${API_PREFIX}/anomalies`,
+  /** P8, OPS-09 : GET, une anomalie et ce qu'on peut en décider. */
+  anomaly: `${API_PREFIX}/anomalies/:id`,
+  /** P8 : POST, l'une des quatre décisions (RM-05, RM-06, RM-15, section 4). */
+  anomalyDecision: `${API_PREFIX}/anomalies/:id/decision`,
+  /** P8, OPS-11 : GET, les rebuts proposés. Ajoutée au contrat v0 pour la file de travail. */
+  disposals: `${API_PREFIX}/disposals`,
+  disposal: `${API_PREFIX}/disposals/:id`,
+  /** P8 : POST, valider ou refuser un rebut (RM-06, administrateur). */
+  disposalApproval: `${API_PREFIX}/disposals/:id/approval`,
+  /** P8 : POST, annuler un rebut validé, avec motif (RM-06). Ajoutée au contrat v0. */
+  disposalCancellation: `${API_PREFIX}/disposals/:id/cancellation`,
   sites: `${API_PREFIX}/sites`,
+  /** GET : le catalogue des modèles (INV-03). Créer un modèle viendra avec P9. */
+  models: `${API_PREFIX}/models`,
   equipmentTypes: `${API_PREFIX}/equipment-types`,
   me: `${API_PREFIX}/me`,
   demoProfiles: `${API_PREFIX}/demo/profiles`,

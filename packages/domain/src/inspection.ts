@@ -180,8 +180,18 @@ export type InspectionRefusal =
   | 'no_checklist'
   /** H6 et P7 : un composant est contrôlé avec son ensemble. */
   | 'component'
-  /** [HYPOTHÈSE H20] Immobilisé : la remise en service passe par la décision après l'anomalie (P8). */
+  /**
+   * [HYPOTHÈSE H20] Immobilisé avec une anomalie ouverte : la remise en service passe par la
+   * décision après l'anomalie (P8), dont le contrôle est lié à l'anomalie.
+   */
   | 'immobilized'
+  /** P8 : le contrôle est demandé pour une anomalie qui n'est plus ouverte. */
+  | 'anomaly_not_open'
+  /**
+   * RM-06 et [HYPOTHÈSE H47] : un rebut proposé attend un administrateur ; aucun contrôle ne le
+   * contourne.
+   */
+  | 'disposal_proposed'
   /** RM-06 : le rebut est terminal. */
   | 'disposed';
 
@@ -191,6 +201,12 @@ export interface InspectionRefusalInput {
   readonly checklistSize: number;
   readonly isComponent: boolean;
   readonly recordedStatus: SafetyStatus;
+  /** Une anomalie ouverte porte sur l'équipement ou sur l'un de ses composants. */
+  readonly openAnomaly: boolean;
+  /** Le contrôle est celui d'une remise en service, lié à une anomalie (P8, RM-05). */
+  readonly forAnomaly: boolean;
+  /** Un rebut proposé attend la validation d'un administrateur (RM-06). */
+  readonly disposalProposed: boolean;
 }
 
 /** L'équipement peut-il être contrôlé (P7) ? Rend la raison du refus, ou rien. */
@@ -199,7 +215,11 @@ export function inspectionRefusal(input: InspectionRefusalInput): InspectionRefu
   if (input.isComponent) return 'component';
   if (!input.hasTemplate) return 'no_template';
   if (input.checklistSize === 0) return 'no_checklist';
-  if (input.recordedStatus === 'immobilized') return 'immobilized';
+  if (input.disposalProposed) return 'disposal_proposed';
+  if (input.forAnomaly) return input.openAnomaly ? undefined : 'anomaly_not_open';
+  // Section 4 : sans anomalie ouverte, un immobilisé se remet en service par un contrôle conforme
+  // « après réparation ou remplacement de composant ».
+  if (input.recordedStatus === 'immobilized' && input.openAnomaly) return 'immobilized';
   return undefined;
 }
 
@@ -245,10 +265,18 @@ export function componentStatusAfterInspection(
 }
 
 /**
- * Nature du contrôle saisi en P7. [HYPOTHÈSE H22] Un équipement qui n'a jamais eu de contrôle
- * conforme, donc pas d'échéance, passe son contrôle de mise en service (RM-26, maquette OPS-11) ;
- * sinon le contrôle est périodique. Les contrôles après anomalie ou réparation viendront avec P8.
+ * Nature du contrôle (phase C : périodique, mise en service, après anomalie, après réparation).
+ * [HYPOTHÈSE H22] Un équipement qui n'a jamais eu de contrôle conforme, donc pas d'échéance, passe
+ * son contrôle de mise en service (RM-26, maquette OPS-11) ; sinon le contrôle est périodique.
+ * [HYPOTHÈSE H43] Le contrôle d'une remise en service, lié à l'anomalie, est « après anomalie » ;
+ * celui d'un immobilisé sans anomalie ouverte, après un remplacement, « après réparation ».
  */
-export function inspectionKind(nextInspectionDueOn: IsoDate | undefined): InspectionKind {
-  return nextInspectionDueOn === undefined ? 'commissioning' : 'periodic';
+export function inspectionKind(input: {
+  readonly nextInspectionDueOn: IsoDate | undefined;
+  readonly recordedStatus: SafetyStatus;
+  readonly forAnomaly: boolean;
+}): InspectionKind {
+  if (input.forAnomaly) return 'after_anomaly';
+  if (input.recordedStatus === 'immobilized') return 'after_repair';
+  return input.nextInspectionDueOn === undefined ? 'commissioning' : 'periodic';
 }

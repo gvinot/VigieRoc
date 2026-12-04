@@ -391,17 +391,28 @@ export class DatasetBuilder {
     if (note !== undefined) anomaly.note = note;
   }
 
-  proposeDisposal(eq: EquipmentRow, on: IsoDate, by: string, reason: string): DisposalRow {
+  proposeDisposal(
+    eq: EquipmentRow,
+    on: IsoDate,
+    by: string,
+    reason: string,
+    anomaly?: AnomalyRow,
+  ): DisposalRow {
     const disposal: DisposalRow = {
       id: this.id(on),
       equipmentId: eq.id,
+      ...(anomaly ? { anomalyId: anomaly.id } : {}),
       proposedBy: by,
       proposedOn: on,
       reason,
       status: 'proposed',
     };
     this.disposals.push(disposal);
-    this.event(eq, 'disposal_proposed', on, by, { reason, disposalId: disposal.id });
+    this.event(eq, 'disposal_proposed', on, by, {
+      reason,
+      disposalId: disposal.id,
+      ...(anomaly ? { anomalyId: anomaly.id } : {}),
+    });
     return disposal;
   }
 
@@ -411,6 +422,7 @@ export class DatasetBuilder {
     disposal.status = 'approved';
     disposal.approvedBy = adminId;
     disposal.approvedOn = on;
+    disposal.previousSafetyStatus = eq.safetyStatus;
     eq.safetyStatus = 'disposed';
     this.event(eq, 'disposal_approved', on, adminId, { disposalId: disposal.id });
   }
