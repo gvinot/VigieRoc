@@ -169,6 +169,7 @@ const WITH_NOTE: ReadonlySet<EventType> = new Set([
   'disposal_proposed',
   'sent_to_maintenance',
   'declared_missing',
+  'disposal_cancelled',
 ]);
 
 const MISSING_DATA_TEXT = {
@@ -237,7 +238,9 @@ export function verdictTrace(eq: EquipmentDetail): TraceLine[] {
     const phrase =
       t.eventType === 'inspected' && v.title === 'to_inspect'
         ? 'dernier contrôle conforme'
-        : EVENT_PHRASES[t.eventType];
+        : t.outcome === 'refused'
+          ? 'rebut refusé'
+          : EVENT_PHRASES[t.eventType];
     let note = '';
     if (t.note !== undefined && WITH_NOTE.has(t.eventType) && !notesShown.has(t.note)) {
       notesShown.add(t.note);

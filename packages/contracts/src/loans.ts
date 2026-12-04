@@ -5,7 +5,7 @@
  * Chaque écriture porte une clé d'idempotence (en-tête IDEMPOTENCY_KEY_HEADER). Le verdict de
  * chaque équipement est celui d'evaluateVerdict pour un prêt perso, sans autre calcul.
  */
-import { ACCESS_MODES } from '@app/domain';
+import { ACCESS_MODES, LOAN_KINDS } from '@app/domain';
 import { z } from 'zod';
 import {
   CentsSchema,
@@ -116,10 +116,35 @@ export const PersonalLoanCreateSchema = z.object({
 });
 export type PersonalLoanCreate = z.infer<typeof PersonalLoanCreateSchema>;
 
+/**
+ * POST /loans pour une sortie officielle (P4) : l'emprunt est rattaché à une sortie validée, au
+ * nom de son responsable (RM-19). La personne qui retire est tracée : sans nom, c'est le
+ * responsable de sortie. Sans date, le retour est prévu à la fin de la sortie (P4, étape 5).
+ */
+export const OfficialLoanCreateSchema = z.object({
+  kind: z.literal('official_outing'),
+  outingId: IdSchema,
+  lines: PersonalLoanCreateSchema.shape.lines,
+  pickedUpByName: z.string().trim().min(1).optional(),
+  dueOn: IsoDateSchema.optional(),
+});
+export type OfficialLoanCreate = z.infer<typeof OfficialLoanCreateSchema>;
+
+/** POST /loans : une sortie perso ou une sortie officielle. */
+export const LoanCreateSchema = z.discriminatedUnion('kind', [
+  PersonalLoanCreateSchema,
+  OfficialLoanCreateSchema,
+]);
+export type LoanCreate = z.infer<typeof LoanCreateSchema>;
+
 export const LoanSchema = z.object({
   id: IdSchema,
-  kind: z.literal('personal'),
+  kind: z.enum(LOAN_KINDS),
   borrowerId: IdSchema,
+  /** RM-19 : la sortie officielle de l'emprunt. */
+  outingId: IdSchema.optional(),
+  /** RM-19 : la personne qui retire le matériel d'une sortie officielle. */
+  pickedUpByName: z.string().min(1).optional(),
   /** RM-24 : le bénévole habilité qui a validé l'emprunt. */
   handedOverBy: PersonRefSchema,
   loanedOn: IsoDateSchema,
@@ -148,7 +173,7 @@ export const LoanCreatedSchema = z.object({
 export type LoanCreated = z.infer<typeof LoanCreatedSchema>;
 
 /**
- * Refus loan.not_loanable (RM-03, RM-17) : les équipements non prêtables en perso et leur verdict,
+ * Refus loan.not_loanable (RM-03, RM-17) : les équipements non prêtables pour ce prêt et leur verdict,
  * tel qu'evaluateVerdict le donne. Rien n'est enregistré.
  */
 export const LoanRefusedProblemSchema = ProblemSchema.extend({

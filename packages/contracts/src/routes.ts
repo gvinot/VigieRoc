@@ -14,7 +14,7 @@ export const ROUTES = {
   /** OPS-02, ajoutée au contrat v0 le 02/12 pour le glissement. */
   equipmentNeighbors: `${API_PREFIX}/equipment/:id/neighbors`,
   scan: `${API_PREFIX}/scan/:code`,
-  /** P5 : POST, emprunt perso. */
+  /** P5 : POST, emprunt perso ; P4 : emprunt d'une sortie officielle. */
   loans: `${API_PREFIX}/loans`,
   /** P5, OPS-13 : GET, recherche d'emprunteurs, avec leur participation de l'exercice. */
   borrowers: `${API_PREFIX}/borrowers`,
@@ -51,6 +51,20 @@ export const ROUTES = {
   disposalApproval: `${API_PREFIX}/disposals/:id/approval`,
   /** P8 : POST, annuler un rebut validé, avec motif (RM-06). Ajoutée au contrat v0. */
   disposalCancellation: `${API_PREFIX}/disposals/:id/cancellation`,
+  /** P3 : GET, les sorties à venir (ajoutée au contrat v0 pour la file) ; POST, créer une sortie. */
+  outings: `${API_PREFIX}/outings`,
+  outing: `${API_PREFIX}/outings/:id`,
+  /** P3 : POST, noter la validation par le président (RM-19). */
+  outingApproval: `${API_PREFIX}/outings/:id/approval`,
+  /**
+   * P4, OPS-01 en rafale : POST, le verdict de chaque code scanné pour la sortie, sans rien écrire.
+   * Ajoutée au contrat v0, comme l'aperçu du retour : l'écran affiche ce que l'API répond.
+   */
+  outingHandoverPreview: `${API_PREFIX}/outings/:id/handover/preview`,
+  /** P3 : POST, réserver des quantités par type, site et période (RM-27). */
+  reservations: `${API_PREFIX}/reservations`,
+  /** P3 : GET, la disponibilité par type, site et période (RM-16, RM-27). */
+  availability: `${API_PREFIX}/availability`,
   sites: `${API_PREFIX}/sites`,
   /** GET : le catalogue des modèles (INV-03). Créer un modèle viendra avec P9. */
   models: `${API_PREFIX}/models`,

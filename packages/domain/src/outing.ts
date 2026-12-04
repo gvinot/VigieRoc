@@ -1,0 +1,125 @@
+/**
+ * Sorties officielles : préparer (P3) et remettre le matériel (P4). Règles : RM-16, RM-19, RM-27 ;
+ * Q41 pour une remise incomplète. Le verdict de chaque équipement reste celui d'evaluateVerdict
+ * pour une sortie officielle : ces fonctions comptent, elles ne jugent aucun équipement.
+ */
+import { compareDates, type IsoDate } from './dates';
+
+/** Une période en jours, bornes comprises. */
+export interface Period {
+  readonly startOn: IsoDate;
+  readonly endOn: IsoDate;
+}
+
+/** Ce qui empêche d'enregistrer une sortie (phase C, table outings). */
+export type OutingRefusal = 'end_before_start' | 'approval_in_future';
+
+/**
+ * Phase C : la fin ne précède pas le début (une sortie d'un jour finit le jour où elle commence) ;
+ * une sortie validée porte la date de sa validation.
+ * [HYPOTHÈSE H49] La validation par le président se note une fois donnée : sa date ne dépasse pas
+ * le jour de la saisie.
+ */
+export function outingRefusal(
+  input: { readonly period: Period; readonly approvedOn?: IsoDate | undefined },
+  today: IsoDate,
+): OutingRefusal | undefined {
+  if (compareDates(input.period.endOn, input.period.startOn) < 0) return 'end_before_start';
+  if (input.approvedOn !== undefined && compareDates(input.approvedOn, today) > 0) {
+    return 'approval_in_future';
+  }
+  return undefined;
+}
+
+/** [HYPOTHÈSE H49] Deux périodes se chevauchent si elles ont au moins un jour en commun. */
+export function periodsOverlap(a: Period, b: Period): boolean {
+  return compareDates(a.startOn, b.endOn) <= 0 && compareDates(b.startOn, a.endOn) <= 0;
+}
+
+/** Une réservation active : une quantité d'un type, sur un site, pour une période (RM-27). */
+export interface ReservationClaim {
+  readonly outingId?: string | undefined;
+  readonly siteId: string;
+  readonly typeId: string;
+  readonly quantity: number;
+  readonly period: Period;
+}
+
+/** Ce qu'on cherche : un type, sur un site, pour une période, et la sortie qui le demande. */
+export interface AvailabilityRequest {
+  readonly siteId: string;
+  readonly typeId: string;
+  readonly period: Period;
+  /** Les réservations de cette sortie ne se déduisent pas d'elles-mêmes. */
+  readonly outingId?: string | undefined;
+}
+
+/** RM-27 : la quantité réservée par les autres sorties sur une période qui chevauche. */
+export function reservedQuantity(
+  claims: readonly ReservationClaim[],
+  request: AvailabilityRequest,
+): number {
+  return claims
+    .filter(
+      (c) =>
+        c.siteId === request.siteId &&
+        c.typeId === request.typeId &&
+        (request.outingId === undefined || c.outingId !== request.outingId) &&
+        periodsOverlap(c.period, request.period),
+    )
+    .reduce((sum, c) => sum + c.quantity, 0);
+}
+
+/**
+ * RM-16, RM-27 : la disponibilité d'un type sur un site, pour une période. On part des unités
+ * prêtables pour une sortie officielle (le verdict de chacune, compté par l'appelant) et on déduit
+ * les réservations des autres sorties qui chevauchent la période, jamais en dessous de zéro.
+ * [HYPOTHÈSE H50] Une réservation se déduit pour toute la quantité réservée, manques compris.
+ */
+export function availableQuantity(
+  loanable: number,
+  claims: readonly ReservationClaim[],
+  request: AvailabilityRequest,
+): number {
+  return Math.max(0, loanable - reservedQuantity(claims, request));
+}
+
+/** P3, étape 3 : ce qui manque pour une quantité demandée. */
+export function missingQuantity(requested: number, available: number): number {
+  return Math.max(0, requested - available);
+}
+
+/** P4 : où en est la remise d'un type, réservé contre remis. */
+export interface HandoverLine {
+  readonly typeId: string;
+  readonly reserved: number;
+  readonly handedOver: number;
+  /** Q41 : ce qui manque à la remise, noté sur la sortie. */
+  readonly missing: number;
+}
+
+/**
+ * P4, étape 1 : la réservation comme une liste à compléter, type par type, dans l'ordre de la
+ * réservation. Un type remis sans être réservé s'ajoute à la fin, sans manque.
+ */
+export function handoverProgress(
+  reserved: readonly { readonly typeId: string; readonly quantity: number }[],
+  handedOverTypeIds: readonly string[],
+): HandoverLine[] {
+  const order: string[] = [];
+  const quantities = new Map<string, number>();
+  for (const line of reserved) {
+    if (!quantities.has(line.typeId)) order.push(line.typeId);
+    quantities.set(line.typeId, (quantities.get(line.typeId) ?? 0) + line.quantity);
+  }
+  const counts = new Map<string, number>();
+  for (const typeId of handedOverTypeIds) {
+    if (!quantities.has(typeId) && !counts.has(typeId)) order.push(typeId);
+    counts.set(typeId, (counts.get(typeId) ?? 0) + 1);
+  }
+  return order.map((typeId) => {
+    const r = quantities.get(typeId) ?? 0;
+    const h = counts.get(typeId) ?? 0;
+    return { typeId, reserved: r, handedOver: h, missing: missingQuantity(r, h) };
+  });
+}

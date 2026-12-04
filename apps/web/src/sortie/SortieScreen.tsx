@@ -1,0 +1,157 @@
+import { useQuery } from '@tanstack/react-query';
+import { Check, ScanLine } from 'lucide-react';
+import { useLocation, useNavigate, useParams } from 'react-router';
+import { outingQuery, useMe } from '../api/queries';
+import { failureText } from '../anomalie/commun';
+import { countEquipment, formatDate, formatDateTime } from '../format';
+import { EnTete } from '../ui/EnTete';
+import { Avancement } from './commun';
+import { FILE_SORTIES_HREF, outingLine, pickupText, remiseHref, shortagesText } from './texte';
+
+/** Une ligne de la liste d'informations (design system, ListeInfos). */
+function Info({ label, children }: { label: string; children: string }) {
+  return (
+    <div className="ep-liste__ligne">
+      <dt className="ep-liste__libelle legende">{label}</dt>
+      <dd className="ep-liste__valeur etiquette">{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * OPS-05 · La sortie (maquette RemiseSortie) : sa validation, sa réservation comme une liste à
+ * compléter, puis « Remettre le matériel ». Une sortie non validée ne reçoit pas de matériel
+ * (RM-19) ; une sortie remise montre ses remises et ses manques (Q41). Tant que du matériel
+ * manque, « Compléter la remise » en ajoute ([PROPOSITION] H52). L'avancement vient de l'API.
+ */
+export function SortieScreen() {
+  const { id = '' } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const outing = useQuery(outingQuery(id));
+  const me = useMe().data;
+  const back = () => {
+    if (location.key === 'default') void navigate(FILE_SORTIES_HREF);
+    else void navigate(-1);
+  };
+  const header = <EnTete title="Sortie" onBack={back} />;
+  const o = outing.data;
+  if (!o) {
+    return (
+      <div className="ecran">
+        {header}
+        <main className="ecran__contenu">
+          {outing.error ? (
+            <div className="ep-message ep-message--stop" role="alert">
+              <p className="corps sans-marge">
+                {failureText(
+                  outing.error,
+                  "La sortie n'a pas pu être chargée. Réessayez dans un instant.",
+                )}
+              </p>
+            </div>
+          ) : (
+            <p className="corps texte-doux sans-marge" role="status">
+              Chargement de la sortie…
+            </p>
+          )}
+        </main>
+      </div>
+    );
+  }
+
+  const [first, ...complements] = o.handovers;
+  const incomplete = first !== undefined && o.shortages.length > 0;
+  const pickup = pickupText(o);
+  const canHandOver =
+    (me?.permissions.includes('loan.write') ?? false) &&
+    o.approval !== undefined &&
+    (!first || incomplete);
+  const distinct = (values: readonly string[]) => [...new Set(values)].join(', ');
+
+  return (
+    <div className="ecran">
+      {header}
+      <main className="ecran__contenu">
+        <div>
+          <h2 className="titre-ecran sans-marge">{o.title}</h2>
+          <p className="legende texte-doux sans-marge">{outingLine(o)}</p>
+        </div>
+        <div className="ep-rangee">
+          {o.approval ? (
+            <span className="ep-pastille ep-pastille--autorise">
+              <Check className="ep-icone" aria-hidden="true" />
+              Validée
+            </span>
+          ) : (
+            <span className="ep-pastille ep-pastille--controle">À valider</span>
+          )}
+          {first ? (
+            <span className="ep-pastille ep-pastille--info">
+              {incomplete ? 'Remise incomplète' : 'Matériel remis'}
+            </span>
+          ) : (
+            o.reservations.length > 0 && (
+              <span className="ep-pastille ep-pastille--info">Matériel réservé</span>
+            )
+          )}
+        </div>
+        <dl className="ep-liste">
+          <Info label="Lieu">{o.place}</Info>
+          <Info label="Validée par">
+            {o.approval
+              ? `${o.approval.approvedByName}, le ${formatDate(o.approval.approvedOn)}`
+              : 'Pas encore validée'}
+          </Info>
+          {first ? (
+            <>
+              <Info label="Remis le">
+                {`${formatDateTime(first.recordedAt)}, par ${first.handedOverBy.displayName}`}
+              </Info>
+              {complements.map((h) => (
+                <Info key={h.loanId} label="Complétée le">
+                  {`${formatDateTime(h.recordedAt)}, par ${h.handedOverBy.displayName}, ${countEquipment(h.count)}`}
+                </Info>
+              ))}
+              <Info label="Retiré par">{distinct(o.handovers.map((h) => h.pickedUpByName))}</Info>
+              <Info label="Retour prévu">
+                {distinct(o.handovers.map((h) => formatDate(h.dueOn)))}
+              </Info>
+              <Info label="Emprunts">
+                {`${String(o.handovers.reduce((n, h) => n + h.count, 0))}, rattachés à la sortie`}
+              </Info>
+              {incomplete && <Info label="Manquent">{shortagesText(o.shortages)}</Info>}
+            </>
+          ) : (
+            pickup && <Info label="Retrait prévu">{pickup}</Info>
+          )}
+        </dl>
+        {(!first || incomplete) && o.reservations.length > 0 && (
+          <Avancement
+            label={first ? 'Matériel remis' : 'Matériel à remettre'}
+            progress={o.progress}
+          />
+        )}
+        {!o.approval && (
+          <div className="ep-message ep-message--attente" role="status">
+            <p className="corps sans-marge">
+              Une sortie officielle doit être validée par le président pour recevoir du matériel.
+            </p>
+          </div>
+        )}
+      </main>
+      {canHandOver && (
+        <footer className="ecran__pied">
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+            onClick={() => void navigate(remiseHref(o.id))}
+          >
+            <ScanLine className="ep-icone" />
+            {first ? 'Compléter la remise' : 'Remettre le matériel'}
+          </button>
+        </footer>
+      )}
+    </div>
+  );
+}

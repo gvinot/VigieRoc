@@ -1,0 +1,156 @@
+/**
+ * Les mots des sorties officielles (P3, P4) : ce que l'API a compté, mis en phrases. L'écran ne
+ * compte rien lui-même et ne juge aucun équipement.
+ */
+import type {
+  EquipmentDetail,
+  HandoverProgress,
+  Outing,
+  OutingReservationLine,
+} from '@app/contracts';
+import { loanRefusalReason, verdictTrace } from '../fiche/verdictText';
+import { formatDate } from '../format';
+import { VERDICT_LABELS } from '../labels';
+
+/** Espace insécable avant les deux-points (design system, Rédaction). */
+const COLON = ' :';
+
+export const FILE_SORTIES_HREF = '/operations/sorties';
+export const NOUVELLE_SORTIE_HREF = '/sorties/nouvelle';
+export const sortieHref = (id: string) => `/sorties/${id}`;
+export const remiseHref = (id: string) => `/sorties/${id}/remise`;
+
+/**
+ * Le nom d'un type, accordé : « Corde à simple » → « Cordes à simple » (maquette SortieReserver).
+ * Le premier mot prend la marque du pluriel, sauf s'il l'a déjà ou s'il est un sigle (DVA).
+ */
+export function typeName(name: string, n: number): string {
+  if (n <= 1) return name;
+  const [first = '', ...rest] = name.split(' ');
+  const plural = /[sxz]$/i.test(first) || first === first.toUpperCase() ? first : `${first}s`;
+  return [plural, ...rest].join(' ');
+}
+
+/** Un nom dans une phrase, sans sa majuscule ; un sigle la garde (DVA). */
+const lower = (name: string) => name.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase());
+
+/** Le même nom, dans une phrase : « 4 baudriers ». */
+const inSentence = (name: string, n: number) => `${String(n)} ${lower(typeName(name, n))}`;
+
+/** « Du 06/12 au 07/12/2026 », ou « Le 06/12/2026 » pour une sortie d'un jour. */
+export function periodText(startOn: string, endOn: string): string {
+  if (startOn === endOn) return `Le ${formatDate(startOn)}`;
+  const start = formatDate(startOn);
+  const sameYear = startOn.slice(0, 4) === endOn.slice(0, 4);
+  return `Du ${sameYear ? start.slice(0, 5) : start} au ${formatDate(endOn)}`;
+}
+
+/** « Du 06/12 au 07/12/2026 · responsable P. Lemoine » (maquettes SortieReserver, RemiseSortie). */
+export function outingLine(outing: Pick<Outing, 'startOn' | 'endOn' | 'leader'>): string {
+  return `${periodText(outing.startOn, outing.endOn)} · responsable ${outing.leader.displayName}`;
+}
+
+/**
+ * Sous un type à réserver : « 7 disponibles », ou le manque si la quantité demandée dépasse ce
+ * que l'API compte (« 6 disponibles : il en manque 2 »).
+ */
+export function availabilityText(available: number, requested: number): string {
+  const text = `${String(available)} disponible${available > 1 ? 's' : ''}`;
+  return requested > available
+    ? `${text}${COLON} il en manque ${String(requested - available)}`
+    : text;
+}
+
+/**
+ * Le même type ailleurs, sur la période : « 4 baudriers sont disponibles à Louis Blanc sur la
+ * période. »
+ */
+export function elsewhereText(
+  name: string,
+  elsewhere: readonly { siteName: string; available: number }[],
+): string | undefined {
+  if (elsewhere.length === 0) return undefined;
+  const [only, ...more] = elsewhere;
+  if (only && more.length === 0) {
+    const verb = only.available > 1 ? 'sont disponibles' : 'est disponible';
+    return `${inSentence(name, only.available)} ${verb} à ${only.siteName} sur la période.`;
+  }
+  const parts = elsewhere.map((e) => `${inSentence(name, e.available)} à ${e.siteName}`);
+  return `Sur la période, ${parts.join(', ')}.`;
+}
+
+/** Une ligne réservée : « 6, Aplemont », « 8, Aplemont · 2 manquent » (maquette SortieReservee). */
+export function reservedText(line: OutingReservationLine): string {
+  const base = `${String(line.quantity)}, ${line.siteName}`;
+  return line.missing > 0
+    ? `${base} · ${String(line.missing)} manque${line.missing > 1 ? 'nt' : ''}`
+    : base;
+}
+
+/** « Matériel remis · 42 sur 46 ». */
+export function progressTitle(label: string, done: number, total: number): string {
+  return `${label} · ${String(done)} sur ${String(total)}`;
+}
+
+/** « 4 sur 6 ». */
+export const progressCount = (p: Pick<HandoverProgress, 'handedOver' | 'reserved'>) =>
+  `${String(p.handedOver)} sur ${String(p.reserved)}`;
+
+/**
+ * Ce qui manque à la remise (Q41), et si c'est ce qui manquait déjà à la réservation : « 2
+ * baudriers manquent, comme signalé à la réservation. » Rien si tout y est.
+ */
+export function handoverShortageText(
+  progress: readonly HandoverProgress[],
+  reservations: readonly OutingReservationLine[],
+): string | undefined {
+  const missing = progress.filter((p) => p.missing > 0);
+  if (missing.length === 0) return undefined;
+  const parts = missing.map((p) => inSentence(p.typeName, p.missing));
+  const list =
+    parts.length === 1
+      ? parts.join('')
+      : `${parts.slice(0, -1).join(', ')} et ${parts.at(-1) ?? ''}`;
+  const total = missing.reduce((n, p) => n + p.missing, 0);
+  const asReserved = missing.every(
+    (p) =>
+      reservations.filter((r) => r.typeId === p.typeId).reduce((n, r) => n + r.missing, 0) ===
+      p.missing,
+  );
+  return `${list} manque${total > 1 ? 'nt' : ''}${asReserved ? ', comme signalé à la réservation' : ''}.`;
+}
+
+/** « 2 baudriers », pour la ligne « Manquent » de la remise enregistrée. */
+export function shortagesText(shortages: readonly { typeName: string; quantity: number }[]) {
+  return shortages.map((s) => inSentence(s.typeName, s.quantity)).join(', ');
+}
+
+/**
+ * Pourquoi un équipement est refusé à la remise, lu dans le verdict que l'API a calculé pour une
+ * sortie officielle : « À contrôler : aucun contrôle enregistré. »
+ */
+export function refusalReason(eq: EquipmentDetail): string {
+  const v = eq.verdict;
+  if (v.usable) {
+    const reason = loanRefusalReason(eq) ?? 'pas prêtable';
+    return `${reason.charAt(0).toUpperCase()}${reason.slice(1)}.`;
+  }
+  const cause = verdictTrace(eq).find((l) => l.kind === 'automatic' && !l.also);
+  return `${VERDICT_LABELS[v.title]}${cause ? `${COLON} ${cause.text}` : ''}.`;
+}
+
+/** « 3 autres cordes à simple prêtables à Aplemont. » (maquette RemiseRefus) */
+export function remainingText(name: string, remaining: number, siteName: string): string {
+  if (remaining === 0) return `Plus de ${lower(typeName(name, 2))} prêtables à ${siteName}.`;
+  const s = remaining > 1 ? 's' : '';
+  return `${String(remaining)} autre${s} ${lower(typeName(name, remaining))} prêtable${s} à ${siteName}.`;
+}
+
+/**
+ * Le retrait prévu : les sites de la réservation. Aucune source ne fixe de date de retrait : il
+ * n'y en a pas tant que le club n'a pas dit s'il veut une règle ([QUESTION] Q54).
+ */
+export function pickupText(outing: Pick<Outing, 'reservations'>): string | undefined {
+  const sites = [...new Set(outing.reservations.map((r) => r.siteName))];
+  return sites.length === 0 ? undefined : sites.join(', ');
+}

@@ -158,6 +158,9 @@ export interface OutingRow {
   readonly approvedByName?: string;
   readonly approvedOn?: IsoDate;
   readonly status: 'planned' | 'approved' | 'done';
+  /** Qui a créé la sortie, et quand : le journal est celui des équipements ([HYPOTHÈSE H51]). */
+  readonly createdBy?: string;
+  readonly createdAt?: string;
 }
 
 export interface ReservationRow {
@@ -169,7 +172,13 @@ export interface ReservationRow {
   readonly endOn: IsoDate;
   readonly status: 'active' | 'fulfilled' | 'cancelled';
   readonly createdBy: string;
-  readonly lines: readonly { readonly typeId: string; readonly quantity: number }[];
+  readonly createdAt?: string;
+  readonly lines: readonly {
+    readonly typeId: string;
+    readonly quantity: number;
+    /** P3, étape 3 : les unités qui manquaient le jour de la réservation. */
+    readonly missing?: number;
+  }[];
 }
 
 export interface LoanLineRow {

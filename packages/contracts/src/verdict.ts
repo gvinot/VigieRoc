@@ -103,8 +103,13 @@ export const TraceDecisionSchema = z.object({
   eventType: z.enum(EVENT_TYPES),
   actor: PersonRefSchema,
   occurredAt: DateTimeSchema,
-  /** Précision utile, par exemple la description d'une anomalie. */
+  /** Précision utile, par exemple la description d'une anomalie ou le motif d'un rebut annulé. */
   note: z.string().optional(),
+  /**
+   * [HYPOTHÈSE H47] La nature d'un « rebut annulé » : refusé avant d'être validé, ou annulé
+   * après. Le journal n'a qu'un type d'événement pour les deux.
+   */
+  outcome: z.enum(['refused', 'cancelled']).optional(),
 });
 
 // Le domaine et le contrat ne doivent pas diverger : ces deux lignes cessent de compiler sinon.

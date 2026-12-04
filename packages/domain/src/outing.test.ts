@@ -1,0 +1,208 @@
+import { describe, expect, it } from 'vitest';
+import { isoDate as d } from './dates';
+import {
+  availableQuantity,
+  handoverProgress,
+  missingQuantity,
+  outingRefusal,
+  periodsOverlap,
+  reservedQuantity,
+  type ReservationClaim,
+} from './outing';
+
+const period = (startOn: string, endOn: string) => ({ startOn: d(startOn), endOn: d(endOn) });
+const TODAY = d('2026-12-02');
+
+describe('Phase C et H49 : une sortie qui peut s’enregistrer', () => {
+  it.each([
+    // début, fin, validée le, refus
+    ['2026-12-06', '2026-12-07', undefined, undefined],
+    // Une sortie d'un jour finit le jour où elle commence.
+    ['2026-12-06', '2026-12-06', undefined, undefined],
+    ['2026-12-07', '2026-12-06', undefined, 'end_before_start'],
+    ['2026-12-06', '2026-12-07', '2026-12-02', undefined],
+    ['2026-12-06', '2026-12-07', '2026-11-25', undefined],
+    // H49 : la validation se note une fois donnée.
+    ['2026-12-06', '2026-12-07', '2026-12-03', 'approval_in_future'],
+    // La période d'abord.
+    ['2026-12-07', '2026-12-06', '2026-12-03', 'end_before_start'],
+  ] as const)('du %s au %s, validée le %s : %s', (start, end, approvedOn, refusal) => {
+    expect(
+      outingRefusal(
+        { period: period(start, end), approvedOn: approvedOn ? d(approvedOn) : undefined },
+        TODAY,
+      ),
+    ).toBe(refusal);
+  });
+});
+
+describe('H49 : deux périodes se chevauchent si elles ont un jour en commun', () => {
+  it.each([
+    // S8, Sortie falaise, du 06/12 au 07/12, contre une autre sortie
+    [period('2026-12-06', '2026-12-07'), period('2026-12-06', '2026-12-07'), true],
+    [period('2026-12-06', '2026-12-07'), period('2026-12-07', '2026-12-08'), true],
+    [period('2026-12-06', '2026-12-07'), period('2026-12-04', '2026-12-06'), true],
+    [period('2026-12-06', '2026-12-07'), period('2026-12-01', '2026-12-31'), true],
+    [period('2026-12-06', '2026-12-07'), period('2026-12-08', '2026-12-09'), false],
+    [period('2026-12-06', '2026-12-07'), period('2026-12-03', '2026-12-05'), false],
+  ])('%o et %o : %s', (a, b, expected) => {
+    expect(periodsOverlap(a, b)).toBe(expected);
+    expect(periodsOverlap(b, a)).toBe(expected);
+  });
+});
+
+describe('RM-16, RM-27 : la disponibilité déduit les réservations qui chevauchent', () => {
+  // S8 : la Sortie falaise réserve 6 cordes à Aplemont, du 06/12 au 07/12.
+  const falaise: ReservationClaim = {
+    outingId: 'falaise',
+    siteId: 'aplemont',
+    typeId: 'COR',
+    quantity: 6,
+    period: period('2026-12-06', '2026-12-07'),
+  };
+  const claims: readonly ReservationClaim[] = [
+    falaise,
+    // Une autre sortie, après, au même site.
+    { ...falaise, outingId: 'bloc', quantity: 3, period: period('2026-12-12', '2026-12-13') },
+    // Une réservation au nom d'un emprunteur, sans sortie (phase C).
+    { siteId: 'aplemont', typeId: 'COR', quantity: 1, period: period('2026-12-07', '2026-12-07') },
+  ];
+
+  it.each([
+    // prêtables, demande, disponibles
+    [
+      'même période : 8 prêtables, 6 et 1 réservées',
+      8,
+      { period: period('2026-12-06', '2026-12-07') },
+      1,
+    ],
+    ['un jour en commun avec la falaise', 8, { period: period('2026-12-05', '2026-12-06') }, 2],
+    // Chevauchement de deux sorties et d'une réservation : 8 - 6 - 1 - 3, ramené à zéro.
+    ['chevauchement de deux sorties', 8, { period: period('2026-12-07', '2026-12-12') }, 0],
+    [
+      'chevauchement de la seconde sortie seule',
+      8,
+      { period: period('2026-12-10', '2026-12-12') },
+      5,
+    ],
+    ['aucun chevauchement', 8, { period: period('2026-12-08', '2026-12-11') }, 8],
+    ['un autre site', 8, { siteId: 'louis-blanc', period: period('2026-12-06', '2026-12-07') }, 8],
+    ['un autre type', 24, { typeId: 'DEG', period: period('2026-12-06', '2026-12-07') }, 24],
+    // P4 : les réservations de la sortie ne se déduisent pas d'elles-mêmes.
+    [
+      'la falaise elle-même',
+      8,
+      { outingId: 'falaise', period: period('2026-12-06', '2026-12-07') },
+      7,
+    ],
+    // Jamais moins de zéro.
+    ['plus réservé que prêtable', 4, { period: period('2026-12-06', '2026-12-07') }, 0],
+  ] as const)('%s', (_label, loanable, over, expected) => {
+    const request = { siteId: 'aplemont', typeId: 'COR', ...over };
+    expect(availableQuantity(loanable, claims, request)).toBe(expected);
+  });
+
+  it.each([
+    ['même période', period('2026-12-06', '2026-12-07'), 7],
+    ['chevauchement de deux sorties', period('2026-12-07', '2026-12-12'), 10],
+    ['aucun chevauchement', period('2026-12-08', '2026-12-11'), 0],
+  ])('réservé, %s : %i', (_label, p, expected) => {
+    expect(reservedQuantity(claims, { siteId: 'aplemont', typeId: 'COR', period: p })).toBe(
+      expected,
+    );
+  });
+
+  it('H50 : une réservation avec manque se déduit pour toute sa quantité', () => {
+    const baudriers: ReservationClaim = {
+      outingId: 'falaise',
+      siteId: 'aplemont',
+      typeId: 'BAU',
+      quantity: 8,
+      period: period('2026-12-06', '2026-12-07'),
+    };
+    // 6 prêtables, 8 réservés dont 2 manquent : il n'en reste aucun.
+    expect(
+      availableQuantity(6, [baudriers], {
+        siteId: 'aplemont',
+        typeId: 'BAU',
+        period: period('2026-12-06', '2026-12-07'),
+        outingId: 'autre',
+      }),
+    ).toBe(0);
+  });
+});
+
+describe('P3, étape 3 : les manques à la réservation', () => {
+  it.each([
+    // demandé, disponible, manque
+    [6, 8, 0],
+    [8, 8, 0],
+    [8, 6, 2],
+    [3, 0, 3],
+  ])('%i demandés, %i disponibles : il en manque %i', (requested, available, missing) => {
+    expect(missingQuantity(requested, available)).toBe(missing);
+  });
+});
+
+describe('P4 et Q41 : la remise, type par type', () => {
+  const reserved = [
+    { typeId: 'COR', quantity: 6 },
+    { typeId: 'DEG', quantity: 24 },
+    { typeId: 'BAU', quantity: 8 },
+  ];
+  const times = (typeId: string, n: number) => Array.from({ length: n }, () => typeId);
+
+  it.each([
+    [
+      'remise complète',
+      [...times('COR', 6), ...times('DEG', 24), ...times('BAU', 8)],
+      [
+        { typeId: 'COR', reserved: 6, handedOver: 6, missing: 0 },
+        { typeId: 'DEG', reserved: 24, handedOver: 24, missing: 0 },
+        { typeId: 'BAU', reserved: 8, handedOver: 8, missing: 0 },
+      ],
+    ],
+    [
+      'Q41 : remise incomplète, 2 baudriers manquent',
+      [...times('BAU', 6), ...times('COR', 6), ...times('DEG', 24)],
+      [
+        { typeId: 'COR', reserved: 6, handedOver: 6, missing: 0 },
+        { typeId: 'DEG', reserved: 24, handedOver: 24, missing: 0 },
+        { typeId: 'BAU', reserved: 8, handedOver: 6, missing: 2 },
+      ],
+    ],
+    [
+      'rien encore',
+      [],
+      [
+        { typeId: 'COR', reserved: 6, handedOver: 0, missing: 6 },
+        { typeId: 'DEG', reserved: 24, handedOver: 0, missing: 24 },
+        { typeId: 'BAU', reserved: 8, handedOver: 0, missing: 8 },
+      ],
+    ],
+    [
+      'un type non réservé vient à la fin, sans manque',
+      [...times('CAS', 2), ...times('COR', 7)],
+      [
+        { typeId: 'COR', reserved: 6, handedOver: 7, missing: 0 },
+        { typeId: 'DEG', reserved: 24, handedOver: 0, missing: 24 },
+        { typeId: 'BAU', reserved: 8, handedOver: 0, missing: 8 },
+        { typeId: 'CAS', reserved: 0, handedOver: 2, missing: 0 },
+      ],
+    ],
+  ])('%s', (_label, handedOver, expected) => {
+    expect(handoverProgress(reserved, handedOver)).toEqual(expected);
+  });
+
+  it('un type réservé sur deux sites se compte une fois', () => {
+    expect(
+      handoverProgress(
+        [
+          { typeId: 'BAU', quantity: 6 },
+          { typeId: 'BAU', quantity: 2 },
+        ],
+        times('BAU', 7),
+      ),
+    ).toEqual([{ typeId: 'BAU', reserved: 8, handedOver: 7, missing: 1 }]);
+  });
+});
