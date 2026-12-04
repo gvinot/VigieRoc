@@ -11,11 +11,15 @@ import { EnTete } from '../ui/EnTete';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie } from '../ui/useGardeSaisie';
 import { EquipementCree } from './EquipementCree';
+import { localToday } from '../today';
 import {
   EMPTY_DRAFT,
   anotherIdentical,
+  formatMonthYear,
   isDirty,
+  manufacturedError,
   toCreateBody,
+  typeMonthYear,
   type Draft,
   type DraftErrors,
   type DraftField,
@@ -69,6 +73,10 @@ function Champ({
  *
  * Quitter une saisie (validé le 02/12) : dès qu'un champ est rempli, Retour, le geste retour du
  * téléphone ou un lien demandent confirmation. La barre du bas reste masquée.
+ *
+ * La fabrication se tape au clavier numérique, sans « / » : la barre vient seule après le mois.
+ * Son erreur n'est dite qu'en quittant le champ, et seulement pour un mois hors de 1 à 12 ou une
+ * date dans le futur ; une saisie inachevée l'est à l'envoi.
  */
 export function EquipementNouveau() {
   const navigate = useNavigate();
@@ -270,7 +278,19 @@ export function EquipementNouveau() {
                     value={draft.manufactured}
                     {...described('manufactured', true)}
                     onChange={(e) => {
-                      set('manufactured', e.target.value);
+                      const typed = e.target.value;
+                      setDraft((d) => ({
+                        ...d,
+                        manufactured: typeMonthYear(d.manufactured, typed),
+                      }));
+                      clearError('manufactured');
+                    }}
+                    onBlur={(e) => {
+                      const typed = e.target.value;
+                      const error = manufacturedError(typed, localToday());
+                      if (error) setErrors((errs) => ({ ...errs, manufactured: error }));
+                      const shown = formatMonthYear(typed);
+                      if (shown !== typed) setDraft((d) => ({ ...d, manufactured: shown }));
                     }}
                   />
                 </div>
