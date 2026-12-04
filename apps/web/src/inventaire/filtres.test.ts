@@ -12,6 +12,7 @@ import {
   deadlinesOf,
   inventoryHref,
   listParams,
+  listSeriesText,
   placeText,
   readFilters,
   toggleDeadline,
@@ -212,5 +213,38 @@ describe('placeText : la deuxième ligne, d’après InventaireMobile et Inventa
     ],
   ])('%o, filtres %o → %s', (over, filters, text) => {
     expect(placeText(item(over), filters)).toBe(text);
+  });
+});
+
+describe('listSeriesText : la place d’une fiche ouverte depuis l’inventaire (OPS-02, 04/12)', () => {
+  it.each<
+    [string, { position?: number; total: number }, Parameters<typeof readFilters>[0], string]
+  >([
+    [
+      'un filtre de site et une échéance',
+      { position: 3, total: 12 },
+      new URLSearchParams('siteId=s1&alert=inspection_overdue'),
+      '3 sur 12 · Filtre : Aplemont, Contrôle échu',
+    ],
+    [
+      'une recherche',
+      { position: 1, total: 2 },
+      new URLSearchParams('q=bau'),
+      '1 sur 2 · Filtre : « bau »',
+    ],
+    [
+      'sans filtre',
+      { position: 40, total: 1612 },
+      new URLSearchParams(),
+      "40 sur 1 612 · Tout l'inventaire",
+    ],
+    [
+      'sortie de la liste',
+      { total: 11 },
+      new URLSearchParams('safetyStatus=immobilized'),
+      'Plus dans la liste de 11 · Filtre : Immobilisé',
+    ],
+  ])('%s', (_label, place, params, text) => {
+    expect(listSeriesText(place, readFilters(params), names)).toBe(text);
   });
 });

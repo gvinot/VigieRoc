@@ -126,12 +126,12 @@ export const InspectionCreateSchema = InspectionPreviewRequestSchema.extend({
     (b) => (isNonCompliant(b.answers) && b.anomalyId === undefined) === (b.severity !== undefined),
     {
       error:
-        'Q39 : la gravité accompagne un contrôle non conforme, et lui seul ; lié à une anomalie, il n’en ouvre pas d’autre',
+        'La gravité accompagne un contrôle non conforme, et lui seul ; lié à une anomalie, il n’en ouvre pas d’autre',
       path: ['severity'],
     },
   )
   .refine((b) => b.severity === undefined || isImmobilizationImposed(b.severity), {
-    error: 'P7 et Q39 : un contrôle non conforme immobilise, gravité majeure ou critique',
+    error: 'Un contrôle non conforme immobilise, gravité majeure ou critique',
     path: ['severity'],
   });
 export type InspectionCreate = z.infer<typeof InspectionCreateSchema>;

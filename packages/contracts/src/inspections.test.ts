@@ -103,7 +103,7 @@ describe('Contrôle (P7) : la liste de points à appliquer', () => {
     name: 'Baudrier',
     version: 1,
     periodMonths: 12,
-    sourceLabel: 'Recommandations EPI FFME 2009, version à remplacer (Q22)',
+    sourceLabel: 'Recommandations EPI FFME 2009',
     items: [{ order: 1, label: 'Sangles porteuses : ni coupure ni brûlure' }],
   };
 

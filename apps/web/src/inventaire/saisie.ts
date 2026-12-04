@@ -168,6 +168,29 @@ export function toCreateBody(
   return { body };
 }
 
+/** Sans accents ni majuscules : « pétzl » trouve « Petzl ». */
+const folded = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+
+/**
+ * La recherche du modèle ([HYPOTHÈSE H63]) : chaque mot tapé se trouve dans la désignation, la
+ * marque ou le type du modèle, sans tenir compte des accents ni des majuscules. Rien de tapé : tout
+ * le catalogue, dans son ordre.
+ */
+export function filterModels<
+  M extends { readonly name: string; readonly manufacturerName: string; readonly typeName: string },
+>(models: readonly M[], query: string): M[] {
+  const words = folded(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [...models];
+  return models.filter((m) => {
+    const text = folded(`${m.name} ${m.manufacturerName} ${m.typeName}`);
+    return words.every((w) => text.includes(w));
+  });
+}
+
 /** « Créer un autre, identique » : tout est gardé, sauf le n° de série. */
 export const anotherIdentical = (draft: Draft): Draft => ({ ...draft, serial: '' });
 

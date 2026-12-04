@@ -9,6 +9,7 @@ import {
   DRAFT_ERRORS,
   EMPTY_DRAFT,
   anotherIdentical,
+  filterModels,
   formatMonthYear,
   isDirty,
   manufacturedError,
@@ -255,5 +256,33 @@ describe('isDirty : quitter demande confirmation dès qu’un champ est rempli',
     [{ price: '12' }, true],
   ])('%o → %s', (over, dirty) => {
     expect(isDirty({ ...EMPTY_DRAFT, ...over })).toBe(dirty);
+  });
+});
+
+describe('filterModels : la recherche du modèle ([HYPOTHÈSE H63])', () => {
+  const models = [
+    { name: 'Baudrier réglable, taille M', manufacturerName: 'Fabricant A', typeName: 'Baudrier' },
+    { name: 'Corde 9,8 mm', manufacturerName: 'Béal', typeName: 'Corde à simple' },
+    { name: 'Casque Boreo', manufacturerName: 'Petzl', typeName: 'Casque' },
+    { name: 'Sirocco', manufacturerName: 'Petzl', typeName: 'Casque' },
+  ];
+  it.each([
+    // tapé, modèles trouvés
+    ['', ['Baudrier réglable, taille M', 'Corde 9,8 mm', 'Casque Boreo', 'Sirocco']],
+    ['   ', ['Baudrier réglable, taille M', 'Corde 9,8 mm', 'Casque Boreo', 'Sirocco']],
+    // La désignation, sans accents ni majuscules.
+    ['REGLABLE', ['Baudrier réglable, taille M']],
+    // La marque.
+    ['beal', ['Corde 9,8 mm']],
+    ['petzl', ['Casque Boreo', 'Sirocco']],
+    // Le type, même absent de la désignation.
+    ['casque', ['Casque Boreo', 'Sirocco']],
+    ['simple', ['Corde 9,8 mm']],
+    // Chaque mot compte, dans n'importe quel ordre.
+    ['petzl siro', ['Sirocco']],
+    ['casque béal', []],
+    ['mammut', []],
+  ])('« %s » → %o', (query, names) => {
+    expect(filterModels(models, query).map((m) => m.name)).toEqual(names);
   });
 });

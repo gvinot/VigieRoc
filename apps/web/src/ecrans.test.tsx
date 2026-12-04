@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /**
  * Parcours OPS-01 et OPS-02 sur l'API simulée : saisir un code, lire la fiche rapide, passer à
- * l'unité voisine, finir la série du site. Les gestes au doigt se vérifient sur téléphone ; ici,
- * les boutons de la barre Voisins, qui font la même chose.
+ * l'unité voisine, finir la série de l'emplacement puis du site, suivre la liste de l'inventaire
+ * (décision du 04/12). Les gestes au doigt se vérifient sur téléphone ; ici, les boutons de la
+ * barre Voisins, qui font la même chose.
  */
-import { isoDate, parseInternalCode } from '@app/domain';
+import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -42,21 +43,6 @@ function renderAt(path: string, state?: unknown) {
 const verdictTitle = async () =>
   (await screen.findByRole('region', { name: 'Verdict' })).querySelector('.ep-verdict__titre')
     ?.textContent;
-
-/** Les baudriers actifs d'un site, dans l'ordre des numéros. */
-function harnessesOf(siteName: string): string[] {
-  const site = store.dataset.sites.find((s) => s.name === siteName);
-  return store.dataset.equipment
-    .filter(
-      (e) =>
-        e.siteId === site?.id &&
-        e.internalCode.startsWith('BAU-') &&
-        e.safetyStatus !== 'disposed' &&
-        e.parentEquipmentId === undefined,
-    )
-    .map((e) => e.internalCode)
-    .sort((a, b) => (parseInternalCode(a)?.number ?? 0) - (parseInternalCode(b)?.number ?? 0));
-}
 
 describe('Scanner (OPS-01)', () => {
   it('sans caméra, invite à saisir le code', async () => {
@@ -131,57 +117,128 @@ describe('Fiche rapide (OPS-02)', () => {
     expect(await screen.findByText('Non scannée')).toBeTruthy();
   });
 
-  it('passe à l’unité suivante du site, qui devient « Non scannée »', async () => {
+  it('passe à l’unité suivante du même emplacement, qui devient « Non scannée »', async () => {
     const user = userEvent.setup();
-    const [first, second] = harnessesOf('Louis Blanc');
-    if (!first || !second) throw new Error('Pas assez de baudriers');
-    renderAt(`/fiche/${first}`, { access: 'scan' });
+    renderAt('/fiche/BAU-00001', { access: 'scan' });
 
-    const voisins = await screen.findByRole('button', { name: `Unité suivante, ${second}` });
+    const voisins = await screen.findByRole('button', { name: 'Unité suivante, BAU-00002' });
     expect(screen.getByRole('button', { name: 'Première unité de la série' })).toBeTruthy();
     await user.click(voisins);
 
-    expect(await screen.findByRole('heading', { name: second })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'BAU-00002' })).toBeTruthy();
     expect(screen.getByText('Non scannée')).toBeTruthy();
-    expect(await screen.findByRole('button', { name: `Unité précédente, ${first}` })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Unité précédente, BAU-00001' })).toBeTruthy();
+    // Le rebuté BAU-00005 est sauté : après BAU-00002, BAU-00007, au Placard sortie aussi.
+    expect(await screen.findByRole('button', { name: 'Unité suivante, BAU-00007' })).toBeTruthy();
   });
 
-  it('en fin de série du site, propose de continuer sur l’autre site', async () => {
+  it('en fin d’emplacement, propose le reste du site', async () => {
     const user = userEvent.setup();
-    const last = harnessesOf('Louis Blanc').at(-1);
-    const firstElsewhere = harnessesOf('Aplemont')[0];
-    if (!last || !firstElsewhere) throw new Error('Série vide');
-    renderAt(`/fiche/${last}`, { access: 'scan' });
+    renderAt('/fiche/BAU-00007', { access: 'scan' });
+
+    expect(await screen.findByText('Dernière unité de Louis Blanc · Placard sortie')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Dernière unité de la série' })).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: /Continuer sur Louis Blanc$/ }));
+
+    expect(await screen.findByRole('heading', { name: 'BAU-00003' })).toBeTruthy();
+    // L'option reste active : on peut revenir au Placard sortie.
+    expect(await screen.findByRole('button', { name: 'Unité précédente, BAU-00007' })).toBeTruthy();
+  });
+
+  it('en fin de site, propose de continuer sur l’autre site', async () => {
+    const user = userEvent.setup();
+    const placard = store.dataset.locations.find((l) => l.name === 'Placard sortie');
+    renderAt('/fiche/BAU-00006', {
+      access: 'scan',
+      series: {
+        originSiteId: placard?.siteId,
+        originLocationId: placard?.id,
+        includeOtherLocations: true,
+        includeOtherSites: false,
+        showDisposed: false,
+      },
+    });
 
     expect(await screen.findByText('Dernière unité du site Louis Blanc')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Dernière unité de la série' })).toBeTruthy();
-    await user.click(await screen.findByRole('button', { name: /Continuer sur Aplemont/ }));
-
-    expect(await screen.findByRole('heading', { name: firstElsewhere })).toBeTruthy();
-    // L'option reste active : on peut revenir sur Louis Blanc.
-    expect(await screen.findByRole('button', { name: `Unité précédente, ${last}` })).toBeTruthy();
+    await user.click(
+      await screen.findByRole('button', { name: /Continuer sur Aplemont · Local matériel/ }),
+    );
+    expect(await screen.findByRole('heading', { name: 'BAU-00011' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Unité précédente, BAU-00006' })).toBeTruthy();
   });
 
-  it('les options du glissement s’ouvrent dans « Plus d’actions »', async () => {
+  it('les options du glissement s’ouvrent dans « Plus d’actions » ; les paliers s’ajoutent', async () => {
     const user = userEvent.setup();
-    const last = harnessesOf('Louis Blanc').at(-1);
-    if (!last) throw new Error('Série vide');
-    renderAt(`/fiche/${last}`, { access: 'scan' });
+    renderAt('/fiche/BAU-00007', { access: 'scan' });
 
     await user.click(await screen.findByRole('button', { name: "Plus d'actions" }));
     const sheet = screen.getByRole('dialog', { name: "Plus d'actions" });
+    expect(within(sheet).getAllByRole('switch')).toHaveLength(3);
+    const otherLocations = within(sheet).getByRole('switch', {
+      name: 'Inclure les autres emplacements',
+    });
     const otherSites = within(sheet).getByRole('switch', { name: 'Inclure les autres sites' });
-    expect(otherSites.getAttribute('aria-checked')).toBe('false');
+    expect(
+      within(sheet).getByText('Après Placard sortie, continuer sur le reste de Louis Blanc.'),
+    ).toBeTruthy();
     expect(
       within(sheet).getByText(
         'Après Louis Blanc, continuer sur Aplemont, Descartes, Gonneville-la-Mallet, Saint Jo, Simone Veil.',
       ),
     ).toBeTruthy();
+    expect(otherLocations.getAttribute('aria-checked')).toBe('false');
 
+    // Les autres sites comprennent tout le site d'origine.
     await user.click(otherSites);
     expect(otherSites.getAttribute('aria-checked')).toBe('true');
+    expect(otherLocations.getAttribute('aria-checked')).toBe('true');
+    // Retirer les autres emplacements retire aussi les autres sites.
+    await user.click(otherLocations);
+    expect(otherSites.getAttribute('aria-checked')).toBe('false');
+    await user.click(otherLocations);
+
     await user.click(within(sheet).getByRole('button', { name: 'Fermer' }));
-    expect(await screen.findByRole('button', { name: /^Unité suivante, BAU-/ })).toBeTruthy();
-    expect(screen.queryByText('Dernière unité du site Louis Blanc')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Unité suivante, BAU-00003' })).toBeTruthy();
+    expect(screen.queryByText('Dernière unité de Louis Blanc · Placard sortie')).toBeNull();
+  });
+});
+
+describe('Fiche ouverte depuis l’inventaire filtré (OPS-02, décision du 04/12)', () => {
+  it('le glissement suit la liste, tous types confondus ; la place et le filtre sont affichés', async () => {
+    const user = userEvent.setup();
+    const lb = store.dataset.sites.find((s) => s.name === 'Louis Blanc')?.id ?? '';
+    const page = store.listEquipment({ siteId: lb, limit: 200 });
+    const codes = page.items.map((i) => i.code);
+    const last = codes.filter((c) => c.startsWith('BAU-')).at(-1) ?? '';
+    const at = codes.indexOf(last);
+    const after = codes[at + 1] ?? '';
+    const total = String(page.total);
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider
+          router={createMemoryRouter(appRoutes, { initialEntries: [`/inventaire?siteId=${lb}`] })}
+        />
+      </QueryClientProvider>,
+    );
+    const row = await screen.findByRole('link', { name: new RegExp(`^${last}`) });
+    await user.click(row);
+
+    expect(await screen.findByRole('heading', { name: last })).toBeTruthy();
+    expect(screen.getByText('Non scannée')).toBeTruthy();
+    expect(
+      await screen.findByText(`${String(at + 1)} sur ${total} · Filtre : Louis Blanc`),
+    ).toBeTruthy();
+    // Depuis l'inventaire, les options de la série n'ont pas d'objet.
+    expect(screen.queryByRole('button', { name: "Plus d'actions" })).toBeNull();
+
+    // L'unité suivante de la liste est d'un autre type.
+    expect(after.startsWith('BAU-')).toBe(false);
+    await user.click(await screen.findByRole('button', { name: `Unité suivante, ${after}` }));
+    expect(await screen.findByRole('heading', { name: after })).toBeTruthy();
+    expect(screen.getByText('Non scannée')).toBeTruthy();
+    expect(
+      await screen.findByText(`${String(at + 2)} sur ${total} · Filtre : Louis Blanc`),
+    ).toBeTruthy();
+    expect(await screen.findByRole('button', { name: `Unité précédente, ${last}` })).toBeTruthy();
   });
 });

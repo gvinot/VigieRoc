@@ -43,6 +43,8 @@ export const EquipmentSummarySchema = z.object({
   modelName: z.string(),
   siteId: IdSchema,
   siteName: z.string(),
+  /** L'emplacement, d'où part par défaut la série d'une fiche scannée (OPS-02, 04/12). */
+  locationId: IdSchema.optional(),
   locationName: z.string().optional(),
   /** La couleur que l'équipement reçoit de son lieu (H39). */
   placeColor: PlaceColorSchema.optional(),
@@ -173,23 +175,47 @@ export const ScanResponseSchema = z.object({
 });
 export type ScanResponse = z.infer<typeof ScanResponseSchema>;
 
-/** GET /equipment/{id}/neighbors : options de la série (OPS-02). */
-export const NeighborsQuerySchema = z.object({
+/** Les filtres de l'inventaire, sans la pagination. */
+export const EquipmentFiltersSchema = EquipmentListQuerySchema.omit({ cursor: true, limit: true });
+
+/**
+ * GET /equipment/{id}/neighbors : la série du glissement (OPS-02, décision du 04/12).
+ *
+ * - `type`, après un scan : même code de type, numéro voisin ; par défaut l'emplacement de
+ *   l'équipement s'il en a un, sinon son site. Les options élargissent : autres emplacements,
+ *   autres sites, rebutés.
+ * - `list`, depuis l'inventaire : la liste que donnent les filtres de l'inventaire, dans son ordre,
+ *   tous types confondus.
+ */
+export const NeighborsQuerySchema = EquipmentFiltersSchema.extend({
+  series: z.enum(['type', 'list']).default('type'),
   /** Site d'où part la série ; celui de l'équipement par défaut. */
   originSiteId: IdSchema.optional(),
+  /** Emplacement d'où part la série ; absent, le site entier. */
+  originLocationId: IdSchema.optional(),
+  includeOtherLocations: QueryBooleanSchema,
   includeOtherSites: QueryBooleanSchema,
   showDisposed: QueryBooleanSchema,
 });
+export type NeighborsQuery = z.infer<typeof NeighborsQuerySchema>;
 
 const NeighborRefSchema = z.object({
   id: IdSchema,
   code: InternalCodeSchema,
   siteName: z.string(),
+  locationName: z.string().optional(),
 });
 
 export const NeighborsResponseSchema = z.object({
   previous: NeighborRefSchema.optional(),
   next: NeighborRefSchema.optional(),
+  /** Série `type` tenue à l'emplacement : il reste des unités ailleurs sur le site. */
+  otherLocationsAvailable: z.boolean(),
+  /** Série `type` sans les autres sites : il reste des unités ailleurs. */
   otherSitesAvailable: z.boolean(),
+  /** Série `list` : la place de l'équipement (« 3 sur 12 »), absente s'il n'est plus dans la liste. */
+  list: z
+    .object({ position: z.number().int().min(1).optional(), total: z.number().int().min(0) })
+    .optional(),
 });
 export type NeighborsResponse = z.infer<typeof NeighborsResponseSchema>;

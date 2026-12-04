@@ -53,6 +53,16 @@ body,
   flex-shrink: 0;
 }
 
+/* Fiche ouverte depuis l'inventaire (OPS-02, 04/12) : sa place dans la liste et le filtre, sous la
+ * barre Voisins. */
+.serie-liste {
+  margin: 0;
+  padding: var(--espace-1) var(--espace-3);
+  background: var(--surface);
+  border-bottom: 1px solid var(--trait);
+  color: var(--encre-douce);
+}
+
 /* Fiche rapide (OPS-02) : un panneau par unité, l'actuel au centre, les voisins de part et d'autre */
 .ecran__glissement {
   flex: 1;

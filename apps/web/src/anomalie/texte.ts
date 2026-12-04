@@ -71,13 +71,30 @@ const PATHS: Readonly<Record<AnomalyDecision, string>> = {
 };
 
 /**
+ * [HYPOTHÈSE H55] Une décision bloquée par un rebut en attente, dite avant tout choix : « Le rebut
+ * de CAS-00024 est proposé par C. Martin le 18/11/2026 : motif. » L'API la renvoie ; l'écran ne la
+ * déduit pas.
+ */
+export function awaitingDisposalText(detail: AnomalyDetail): string | undefined {
+  const d = detail.awaitingDisposal;
+  if (!d) return undefined;
+  const reason = d.reason.trim().replace(/[.\s]+$/, '');
+  return (
+    `Le rebut de ${d.code} est proposé par ${d.proposedBy.displayName} le ${formatDate(d.proposedOn)} : ${reason}. ` +
+    "Un administrateur le valide ou le refuse d'abord ; la suite de cette anomalie se décidera ensuite."
+  );
+}
+
+/**
  * Les suites que l'utilisateur peut choisir (P8, étape 2), et une ligne pour celles qui sont sans
- * objet (design system, Choix). Q39 : après une anomalie critique, le rebut vient en premier.
+ * objet (design system, Choix). Q39 : après une anomalie critique, le rebut vient en premier. Un
+ * rebut en attente bloque toutes les suites : aucune n'est proposée (H55).
  */
 export function decisionChoices(
   detail: AnomalyDetail,
   permissions: readonly Permission[],
 ): { choices: DecisionChoice[]; notes: string[] } {
+  if (detail.awaitingDisposal) return { choices: [], notes: [] };
   const { equipment, target } = detail;
   const code = equipment.code;
   const allowed = (d: AnomalyDecision) => permissions.includes(DECISION_PERMISSION[d]);

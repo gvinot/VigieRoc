@@ -3,7 +3,15 @@ import { ChevronRight, Ellipsis, Info } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api/client';
-import { useNeighbors, useScan, type SeriesOptions } from '../api/queries';
+import {
+  useEquipmentTypes,
+  useListNeighbors,
+  useNeighbors,
+  useScan,
+  useSites,
+  type SeriesOptions,
+} from '../api/queries';
+import { listParams, listSeriesText, type InventoryFilters } from '../inventaire/filtres';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
 import { FicheContenu } from './FicheContenu';
@@ -14,13 +22,15 @@ import { Voisins, type AccessMode } from './Voisins';
 type NeighborRef = NonNullable<NeighborsResponse['next']>;
 
 /**
- * Ce que porte l'historique de navigation : le mode d'accès et les options de la série. Ni l'un
- * ni l'autre n'est mémorisé ailleurs. Sans trace d'un scan (lien direct, page rechargée), la
- * fiche est « Non scannée » : par prudence, R22.
+ * Ce que porte l'historique de navigation : le mode d'accès, les options de la série et, pour une
+ * fiche ouverte depuis l'inventaire, ses filtres. Rien n'est mémorisé ailleurs. Sans trace d'un
+ * scan (lien direct, page rechargée, inventaire), la fiche est « Non scannée » : par prudence, R22.
  */
 export interface FicheState {
   readonly access: AccessMode;
   readonly series?: SeriesOptions;
+  /** Ouverte depuis l'inventaire : le glissement suit sa liste filtrée (décision du 04/12). */
+  readonly list?: InventoryFilters;
 }
 
 function readState(state: unknown): FicheState {
@@ -29,12 +39,23 @@ function readState(state: unknown): FicheState {
   return {
     access: s.access === 'scan' ? 'scan' : 'swipe',
     ...(s.series ? { series: s.series } : {}),
+    ...(s.list ? { list: s.list } : {}),
   };
 }
 
+/** « Louis Blanc · Placard sortie » : le lieu d'une unité voisine. */
+const placeOf = (n: NeighborRef) =>
+  n.locationName ? `${n.siteName} · ${n.locationName}` : n.siteName;
+
 export const ficheHref = (code: string) => `/fiche/${code}`;
 
-/** OPS-02 : la fiche rapide, ouverte après un scan ou par glissement depuis une unité voisine. */
+/**
+ * OPS-02 : la fiche rapide, ouverte après un scan, depuis l'inventaire ou par glissement depuis
+ * une unité voisine (décision du 04/12). Depuis l'inventaire, le glissement suit la liste filtrée,
+ * dans son ordre, tous types confondus, et l'écran montre la place (« 3 sur 12 ») et le filtre.
+ * Après un scan, même code de type, par défaut au même emplacement, sinon sur le même site ; les
+ * options élargissent aux autres emplacements, puis aux autres sites.
+ */
 export function FicheRapideScreen() {
   const { code = '' } = useParams();
   const location = useLocation();
@@ -44,26 +65,43 @@ export function FicheRapideScreen() {
 
   const scan = useScan(code);
   const equipment = scan.data?.equipment;
+  const list = state.list;
   const series: SeriesOptions = state.series ?? {
     originSiteId: equipment?.siteId ?? '',
+    originLocationId: equipment?.locationId,
+    includeOtherLocations: false,
     includeOtherSites: false,
     showDisposed: false,
   };
-  const neighbors = useNeighbors(equipment?.id, series).data;
+  const byType = useNeighbors(list ? undefined : equipment?.id, series).data;
+  const inList = useListNeighbors(
+    list ? equipment?.id : undefined,
+    list ? listParams(list) : undefined,
+  ).data;
+  const neighbors = list ? inList : byType;
+  const types = useEquipmentTypes().data ?? [];
+  const sites = useSites().data ?? [];
 
   // Les fiches voisines se chargent d'avance : elles suivent le doigt pendant le glissement.
   const previous = useScan(neighbors?.previous?.code).data;
   const next = useScan(neighbors?.next?.code).data;
 
-  // Fin de la série sur le site : s'il reste des unités ailleurs, proposer de continuer (Q37).
-  const siteEnd = neighbors !== undefined && !neighbors.next && neighbors.otherSitesAvailable;
-  const beyond = useNeighbors(siteEnd ? equipment?.id : undefined, {
-    ...series,
-    includeOtherSites: true,
-  }).data?.next;
+  // Fin de la série : s'il reste des unités ailleurs, proposer de continuer, sur le reste du site
+  // d'abord, puis sur les autres sites (Q37, 04/12).
+  const end = !list && neighbors !== undefined && !neighbors.next;
+  const widen: SeriesOptions | undefined = !end
+    ? undefined
+    : neighbors.otherLocationsAvailable
+      ? { ...series, includeOtherLocations: true }
+      : neighbors.otherSitesAvailable
+        ? { ...series, includeOtherLocations: true, includeOtherSites: true }
+        : undefined;
+  const beyond = useNeighbors(widen ? equipment?.id : undefined, widen ?? series).data?.next;
 
   const open = (target: NeighborRef, options: SeriesOptions = series) => {
-    const nextState: FicheState = { access: 'swipe', series: options };
+    const nextState: FicheState = list
+      ? { access: 'swipe', list }
+      : { access: 'swipe', series: options };
     void navigate(ficheHref(target.code), { replace: true, state: nextState });
   };
   const changeOptions = (options: SeriesOptions) => {
@@ -82,6 +120,8 @@ export function FicheRapideScreen() {
       isCode
       onBack={back}
       action={
+        // Depuis l'inventaire, la série est la liste : ses options n'ont pas d'objet.
+        !list &&
         equipment && (
           <button
             type="button"
@@ -124,21 +164,24 @@ export function FicheRapideScreen() {
     );
   }
 
-  const banner = siteEnd && (
+  const shown = scan.data.equipment;
+  const banner = widen && (
     <div className="ep-message ep-message--info" role="status">
       <p className="ep-message__titre corps-fort sans-marge">
         <Info className="ep-icone" />
-        Dernière unité du site {scan.data.equipment.siteName}
+        {widen.includeOtherSites
+          ? `Dernière unité du site ${shown.siteName}`
+          : `Dernière unité de ${shown.siteName} · ${shown.locationName ?? ''}`}
       </p>
       {beyond && (
         <button
           type="button"
           className="lien-action corps-fort"
           onClick={() => {
-            open(beyond, { ...series, includeOtherSites: true });
+            open(beyond, widen);
           }}
         >
-          Continuer sur {beyond.siteName}
+          Continuer sur {placeOf(beyond)}
           <ChevronRight className="ep-icone" />
         </button>
       )}
@@ -167,6 +210,15 @@ export function FicheRapideScreen() {
         onPrevious={() => goPrevious?.()}
         onNext={() => goNext?.()}
       />
+      {list && inList?.list && (
+        <p className="serie-liste legende">
+          {listSeriesText(inList.list, list, {
+            types: new Map(types.map((t) => [t.id, t.name])),
+            sites: new Map(sites.map((s) => [s.id, s.name])),
+            categories: new Map(types.map((t) => [t.categoryId, t.categoryName])),
+          })}
+        </p>
+      )}
       <main className="ecran__glissement">
         <Glissement
           key={code}

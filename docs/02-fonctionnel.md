@@ -414,6 +414,7 @@ Le club pilote a demandé deux évolutions le 28/11/2026 ; le besoin est confirm
 - Unité voisine : même code de type, numéro immédiatement inférieur ou supérieur parmi les équipements existants. La numérotation étant unique pour tout le parc (D-24), BAU-00143 peut ne pas exister : le glissement va alors au baudrier suivant, par exemple BAU-00150.
 - Par défaut, le glissement reste sur le site de l'équipement et n'affiche pas les rebutés [VALIDÉ le 29/11, Q37].
 - Deux options élargissent la série : « Inclure les autres sites » et « Tout voir », qui montre aussi les rebutés [VALIDÉ le 29/11, Q37]. À la fin de la série du site, s'il reste des unités sur d'autres sites, la fiche propose de continuer sur ces sites. Les options valent jusqu'à la sortie de la série, sans être mémorisées [VALIDÉ le 29/11].
+- **Modifiée le 04/12** [VALIDÉ le 04/12] : depuis l'inventaire filtré, le glissement suit la liste filtrée, tous types confondus, avec la position et le filtre affichés ; après un scan, la série se tient par défaut au même emplacement, et le palier « autres emplacements » vient avant « autres sites ». Le détail est dans [06-regles-metier.md](06-regles-metier.md).
 - Au premier et au dernier de la série, le glissement s'arrête.
 - Deux boutons sous l'en-tête, « BAU-00141 » et « BAU-00143 », font la même chose sans geste, pour l'accessibilité.
 - Une fiche ouverte par glissement porte la mention « Non scannée ». Le journal note si une action suit un scan ou un glissement.

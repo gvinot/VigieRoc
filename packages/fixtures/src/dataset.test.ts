@@ -198,7 +198,7 @@ describe('Listes de contrôle (Q22, validées le 03/12)', () => {
   ] as const)('%s : %i points, source FFME « à remplacer »', (code, size) => {
     const template = templateOf(code);
     expect(template.items).toHaveLength(size);
-    expect(template.sourceLabel).toBe('Recommandations EPI FFME 2009, version à remplacer (Q22)');
+    expect(template.sourceLabel).toBe('Recommandations EPI FFME 2009');
   });
 
   it('les textiles finissent par le point commun (FFME, p. 9-10)', () => {
