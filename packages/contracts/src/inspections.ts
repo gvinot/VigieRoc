@@ -26,6 +26,7 @@ import {
   PersonRefSchema,
   ProblemSchema,
 } from './common';
+import { PhotoSchema, PhotosAttachSchema } from './documents';
 import { EquipmentDetailSchema } from './equipment';
 import { EventSchema } from './events';
 
@@ -112,6 +113,8 @@ export const InspectionCreateSchema = InspectionPreviewRequestSchema.extend({
   /** P7, étape 3 : l'état physique constaté (section 4 : mis à jour lors d'un contrôle). */
   physicalCondition: z.enum(PHYSICAL_CONDITIONS),
   notes: z.string().trim().min(1).optional(),
+  /** P7, étape 3 : les photos du contrôle, jointes au contrôle (D-23, `inspection_id`). */
+  photos: PhotosAttachSchema.optional(),
   /**
    * Q39 : la gravité de l'anomalie créée par un contrôle non conforme, choisie par la personne.
    * [HYPOTHÈSE H23] Majeure ou critique : un contrôle non conforme immobilise (P7), et la gravité
@@ -190,6 +193,7 @@ export const InspectionRecordedSchema = InspectionPreviewSchema.extend({
     physicalCondition: z.enum(PHYSICAL_CONDITIONS),
     notes: z.string().optional(),
     points: z.array(InspectionPointSchema).min(1),
+    photos: z.array(PhotoSchema),
   }),
   anomaly: InspectionAnomalySchema.optional(),
   /** La fiche après le contrôle, avec le verdict d'evaluateVerdict. */

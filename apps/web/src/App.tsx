@@ -5,6 +5,7 @@ import { ComposantScreen } from './anomalie/ComposantScreen';
 import { FileAnomalies, FileRebuts } from './anomalie/FileAnomalies';
 import { MaintenanceScreen, RebutScreen } from './anomalie/MotifScreens';
 import { RetourMaintenanceScreen } from './anomalie/RetourMaintenanceScreen';
+import { SignalementScreen } from './anomalie/SignalementScreen';
 import { RebutValidation } from './anomalie/RebutValidation';
 import { RemiseScreen } from './anomalie/RemiseScreen';
 import { AccueilScreen } from './accueil/AccueilScreen';
@@ -63,6 +64,7 @@ export function App() {
       <Route path="/anomalies/:id/rebut" element={<RebutScreen />} />
       <Route path="/equipement/:code/anomalie" element={<AnomalieDepuisFiche />} />
       <Route path="/equipement/:code/retour-maintenance" element={<RetourMaintenanceScreen />} />
+      <Route path="/equipement/:code/signalement" element={<SignalementScreen />} />
       <Route path="/rebuts/:id" element={<RebutValidation />} />
       <Route path="/operations/sorties" element={<FileSorties />} />
       <Route path="/sorties/nouvelle" element={<SortieNouvelle />} />

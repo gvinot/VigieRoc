@@ -43,7 +43,10 @@ export const ROUTES = {
   inspectionsDue: `${API_PREFIX}/inspections/due`,
   /** P7, OPS-07 : GET, la liste de points à appliquer à un équipement, ou le refus du contrôle. */
   equipmentInspectionTemplate: `${API_PREFIX}/equipment/:id/inspection-template`,
-  /** P8, OPS-11 : GET, les anomalies ouvertes. Ajoutée au contrat v0 pour la file de travail. */
+  /**
+   * P8, OPS-11 : GET, les anomalies ouvertes (ajoutée au contrat v0 pour la file de travail) ;
+   * OPS-08 : POST, signaler une anomalie depuis la fiche ([HYPOTHÈSE H55]).
+   */
   anomalies: `${API_PREFIX}/anomalies`,
   /** P8, OPS-09 : GET, une anomalie et ce qu'on peut en décider. */
   anomaly: `${API_PREFIX}/anomalies/:id`,
@@ -72,7 +75,7 @@ export const ROUTES = {
   availability: `${API_PREFIX}/availability`,
   /**
    * Section 9 et phase D : POST, autoriser l'envoi d'une photo au stockage, par une adresse signée.
-   * Ajoutée au contrat v0 pour les photos du prêt, de la remise et du problème signalé.
+   * Ajoutée au contrat v0 pour les photos du prêt, de la remise, du signalement et du contrôle.
    */
   photoUploads: `${API_PREFIX}/photo-uploads`,
   sites: `${API_PREFIX}/sites`,

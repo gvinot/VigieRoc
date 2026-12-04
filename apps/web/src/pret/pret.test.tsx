@@ -15,6 +15,7 @@ import { createQueryClient } from '../api/queries';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
+import { installImageStubs } from '../test/images';
 
 const today = isoDate('2026-12-02');
 const now = new Date('2026-12-02T10:15:00.000Z');
@@ -308,27 +309,24 @@ describe('Quitter une saisie (validé le 02/12)', () => {
   });
 });
 
-describe('Étape 3 : la photo du matériel remis (phase B, section 9, [HYPOTHÈSE H54])', () => {
+describe('Étape 3 : la photo du matériel remis (section 9, [HYPOTHÈSE H54], [PROPOSITION H58])', () => {
   beforeAll(() => {
-    // jsdom ne donne pas d'adresse locale aux fichiers : la vignette en reçoit une fictive.
-    URL.createObjectURL = () => 'blob:vignette';
-    URL.revokeObjectURL = () => undefined;
+    // jsdom ne lit pas les images : un faux lecteur, qui suit ce que fait le navigateur.
+    installImageStubs();
   });
 
   it.each([
     {
-      name: 'une photo JPEG part au stockage et suit l’emprunt',
-      file: 'materiel.jpg',
-      type: 'image/jpeg',
+      name: 'une photo HEIC est réduite en JPEG, part au stockage et suit l’emprunt',
+      file: 'materiel-4032x3024.heic',
       sent: true,
     },
     {
-      name: 'un GIF est refusé : la photo se retire, l’emprunt part sans elle',
-      file: 'materiel.gif',
-      type: 'image/gif',
+      name: 'une image illisible est refusée avec sa raison ; l’emprunt part sans elle',
+      file: 'illisible.jpg',
       sent: false,
     },
-  ])('$name', async ({ file, type, sent }) => {
+  ])('$name', async ({ file, sent }) => {
     const user = userEvent.setup();
     await startLoan();
     await user.click(screen.getByRole('button', { name: 'Continuer avec 1 équipement' }));
@@ -338,7 +336,7 @@ describe('Étape 3 : la photo du matériel remis (phase B, section 9, [HYPOTHÈS
 
     await user.upload(
       screen.getByLabelText('Photographier le matériel remis'),
-      new File(['jpeg'], file, { type }),
+      new File(['image'], file, { type: 'image/heic' }),
     );
     const taken = screen.getByRole('list', { name: 'Photos prises' });
     expect(within(taken).getByRole('img', { name: 'Photo 1' })).toBeTruthy();
@@ -350,9 +348,11 @@ describe('Étape 3 : la photo du matériel remis (phase B, section 9, [HYPOTHÈS
         );
       });
     } else {
+      const alert = await screen.findByRole('alert');
       expect(
-        await screen.findByText("Une photo n'a pas pu être envoyée. Retirez-la, puis reprenez-la."),
+        within(alert).getByText('Photo 1 refusée : Le téléphone ne sait pas lire cette image.'),
       ).toBeTruthy();
+      expect(within(alert).getByText('Retirez-la, puis reprenez la photo.')).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Retirer la photo 1' }));
       expect(screen.queryByRole('list', { name: 'Photos prises' })).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
@@ -363,10 +363,13 @@ describe('Étape 3 : la photo du matériel remis (phase B, section 9, [HYPOTHÈS
     const photos = screen.queryByRole('list', { name: 'Photos du matériel remis' });
     if (sent) {
       expect(screen.getByText("1, jointe à l'emprunt")).toBeTruthy();
-      const img = within(photos as HTMLElement).getByRole('img', { name: `Photo 1, ${file}` });
-      // La vignette se lit au stockage, comme le reste de l'application.
+      const img = within(photos as HTMLElement).getByRole('img', {
+        name: 'Photo 1, materiel-4032x3024.jpg',
+      });
+      // La vignette se lit au stockage : la photo réduite, en JPEG (H58).
       const response = await fetch(new URL(img.getAttribute('src') ?? '', location.origin));
-      expect(response.headers.get('Content-Type')).toBe(type);
+      expect(response.headers.get('Content-Type')).toBe('image/jpeg');
+      expect(await response.text()).toBe('jpeg 1600x1200');
     } else {
       expect(photos).toBeNull();
       expect(screen.queryByText('Photos')).toBeNull();

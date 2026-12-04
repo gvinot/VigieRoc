@@ -4,9 +4,11 @@ import {
   anomalyImmobilizes,
   isImmobilizationImposed,
   planReturn,
+  reportPermissions,
+  reportRefusal,
   safetyStatusAfterAnomaly,
 } from './returns';
-import { SAFETY_STATUSES, type SafetyStatus } from './statuses';
+import { AVAILABILITIES, SAFETY_STATUSES, type SafetyStatus } from './statuses';
 
 describe('Q39 (validée le 03/12) : gravité d’une anomalie et immobilisation', () => {
   it.each([
@@ -64,6 +66,80 @@ describe('Section 4 : statut de sécurité après une anomalie', () => {
           const after = safetyStatusAfterAnomaly(recorded, anomalyImmobilizes(severity, requested));
           expect(RANK[after]).toBeGreaterThanOrEqual(RANK[recorded]);
         }
+      }
+    }
+  });
+});
+
+describe('OPS-08 depuis la fiche : signaler ou non ([HYPOTHÈSE H55])', () => {
+  it.each([
+    // disponibilité, statut, refus
+    ['available', 'authorized', undefined],
+    ['reserved', 'to_inspect', undefined],
+    // Emprunté : l'emprunteur voit le défaut le premier ; l'équipement reste emprunté.
+    ['on_loan', 'authorized', undefined],
+    // Une anomalie déjà ouverte n'empêche pas d'en signaler une autre.
+    ['available', 'immobilized', undefined],
+    ['missing', 'authorized', undefined],
+    // Chez le réparateur : ce qui revient se constate au retour de maintenance (H46).
+    ['in_maintenance', 'authorized', 'in_maintenance'],
+    ['in_maintenance', 'immobilized', 'in_maintenance'],
+    ['available', 'disposed', 'disposed'],
+    ['in_maintenance', 'disposed', 'disposed'],
+  ] as const)('%s, %s : %s', (availability, safetyStatus, refusal) => {
+    expect(reportRefusal({ availability, safetyStatus })).toBe(refusal);
+  });
+
+  it.each([
+    // Rebut proposé : le statut reste tel quel (H47), Autorisé après une anomalie mineure.
+    ['authorized'],
+    ['to_inspect'],
+    ['immobilized'],
+  ] as const)('rebut proposé, %s : accepté, refuser cacherait un défaut', (safetyStatus) => {
+    expect(reportRefusal({ availability: 'available', safetyStatus })).toBeUndefined();
+  });
+
+  it('RM-29 : un composant rattaché suit la disponibilité de son ensemble', () => {
+    // L'appelant passe la disponibilité de l'ensemble : en maintenance, le composant l'est aussi.
+    for (const safetyStatus of ['authorized', 'to_inspect', 'immobilized'] as const) {
+      expect(reportRefusal({ availability: 'in_maintenance', safetyStatus })).toBe(
+        'in_maintenance',
+      );
+    }
+  });
+
+  it('seuls rebuté et maintenance refusent', () => {
+    for (const availability of AVAILABILITIES) {
+      for (const safetyStatus of SAFETY_STATUSES) {
+        const refused = reportRefusal({ availability, safetyStatus });
+        expect(refused !== undefined).toBe(
+          safetyStatus === 'disposed' || availability === 'in_maintenance',
+        );
+      }
+    }
+  });
+});
+
+describe('Q39 et section 7 : les permissions d’un signalement ([PROPOSITION H56])', () => {
+  it.each([
+    // gravité, immobiliser, permissions
+    // Imposée par Q39 : c'est une règle, pas l'action « Immobiliser ».
+    ['major', true, ['anomaly.report']],
+    ['critical', true, ['anomaly.report']],
+    // Mineure : immobiliser est un choix, l'action « Immobiliser » (safety.restrict).
+    ['minor', true, ['anomaly.report', 'safety.restrict']],
+    ['minor', false, ['anomaly.report']],
+  ] as const)('%s, immobiliser %s : %j', (severity, immobilize, permissions) => {
+    expect(reportPermissions(severity, immobilize)).toEqual(permissions);
+  });
+
+  it('safety.restrict n’est demandé que pour un choix d’immobiliser', () => {
+    for (const severity of ANOMALY_SEVERITIES) {
+      for (const requested of [false, true]) {
+        const immobilize = anomalyImmobilizes(severity, requested);
+        expect(reportPermissions(severity, immobilize).includes('safety.restrict')).toBe(
+          immobilize && !isImmobilizationImposed(severity),
+        );
       }
     }
   });

@@ -17,6 +17,8 @@ import type {
   AlertsResponse,
   Anomalies,
   AnomalyDecided,
+  AnomalyReport,
+  AnomalyReported,
   AnomalyDecisionRequest,
   AnomalyDetail,
   AnomalySummary,
@@ -70,6 +72,7 @@ import type {
   ReservationCreate,
   ReservationCreated,
   ReturnAnomaly,
+  ReturnProblem,
   ReturnCreate,
   ReturnItem,
   ReturnLoan,
@@ -86,6 +89,7 @@ import {
   DEFAULT_ALERT_HORIZONS,
   ROLE_PERMISSIONS,
   anomalyImmobilizes,
+  type ReportRefusal,
   addDays,
   availableQuantity,
   backFromMaintenance,
@@ -127,6 +131,8 @@ import {
   normalizeTypedCode,
   participationFiscalYear,
   planReturn,
+  reportPermissions,
+  reportRefusal,
   safetyStatusAfterAnomaly,
   safetyStatusAfterInspection,
   selectLifespanRules,
@@ -268,8 +274,10 @@ interface PhotoRow {
   readonly name: string;
   readonly mimeType: PhotoMimeType;
   readonly size: number;
+  /** D-23 : un seul objet de rattachement, l'emprunt, l'anomalie ou le contrôle. */
   readonly loanId?: string;
   readonly anomalyId?: string;
+  readonly inspectionId?: string;
   readonly createdBy: string;
   readonly createdAt: string;
 }
@@ -702,7 +710,7 @@ export class MockStore {
     if (active && !component && type.inspectionTemplateId && this.can('inspection.record')) {
       actions.push('inspect');
     }
-    if (active && this.can('anomaly.report')) actions.push('report_anomaly');
+    if (!this.reportRefusalOf(eq) && this.can('anomaly.report')) actions.push('report_anomaly');
     if (
       this.data.anomalies.some((a) => a.equipmentId === eq.id && a.status === 'open') &&
       (this.can('inspection.record') || this.can('disposal.propose'))
@@ -1485,6 +1493,110 @@ export class MockStore {
    * manquants s'il en a et si son adresse est connue (aucun email sans manquant), et l'alerte
    * d'une participation toujours absente pour un prêt perso (RM-18).
    */
+  /**
+   * OPS-08 : l'anomalie d'un problème signalé, au retour ou depuis la fiche. Q39 fixe
+   * l'immobilisation ; la section 4 fait passer Autorisé ou À contrôler à Immobilisé, et rien ne
+   * change sinon (RM-04, H15). Les photos sont jointes à l'anomalie (D-23). Ajoute au journal
+   * « anomalie signalée », puis « immobilisation » si le statut change.
+   */
+  private openAnomaly(
+    eq: EquipmentRow,
+    problem: ReturnProblem,
+    origin: { loanId?: string; accessMode: AccessMode },
+    events: EventRow[],
+  ): Omit<ReturnAnomaly, 'loanId'> {
+    const immobilizing = anomalyImmobilizes(problem.severity, problem.immobilize);
+    const anomaly: AnomalyRow = {
+      id: this.newId(),
+      equipmentId: eq.id,
+      reportedBy: this.user.id,
+      reportedOn: this.today,
+      description: problem.description,
+      severity: problem.severity,
+      immobilizing,
+      ...(origin.loanId ? { loanId: origin.loanId } : {}),
+      status: 'open',
+    };
+    this.data.anomalies.push(anomaly);
+    const photos = this.attachPhotos(problem.photos, { anomalyId: anomaly.id });
+    events.push(
+      this.appendEvent(eq, 'anomaly_reported', {
+        ...origin,
+        anomalyId: anomaly.id,
+        payload: { description: problem.description, severity: problem.severity },
+      }),
+    );
+    const after = safetyStatusAfterAnomaly(eq.safetyStatus, immobilizing);
+    if (after !== eq.safetyStatus) {
+      eq.safetyStatus = after;
+      eq.version += 1;
+      events.push(
+        this.appendEvent(eq, 'immobilized', {
+          ...origin,
+          anomalyId: anomaly.id,
+          reason: problem.description,
+          payload: {},
+        }),
+      );
+    }
+    return {
+      id: anomaly.id,
+      equipmentId: eq.id,
+      code: eq.internalCode,
+      typeName: this.typeOf(eq).name,
+      description: anomaly.description,
+      severity: problem.severity,
+      immobilizing,
+      photos,
+    };
+  }
+
+  /** OPS-08 depuis la fiche : ce qui empêche le signalement ([HYPOTHÈSE H55]). */
+  private reportRefusalOf(eq: EquipmentRow): ReportRefusal | undefined {
+    const parent = eq.parentEquipmentId ? this.equipmentById(eq.parentEquipmentId) : undefined;
+    return reportRefusal({
+      // RM-29 : un composant rattaché suit la disponibilité de son ensemble.
+      availability: (parent ?? eq).availability,
+      safetyStatus: eq.safetyStatus,
+    });
+  }
+
+  /**
+   * POST /anomalies : signaler une anomalie depuis la fiche (OPS-08). Section 7 : `anomaly.report`,
+   * lecteur compris. [PROPOSITION H56] L'immobilisation imposée par Q39 est une règle ; immobiliser
+   * une anomalie mineure est l'action « Immobiliser », qui demande `safety.restrict`. L'événement
+   * nomme la personne qui signale.
+   */
+  reportAnomaly(input: AnomalyReport, key: string): AnomalyReported {
+    return this.idempotent(key, 'anomalies', input, () => {
+      for (const permission of reportPermissions(
+        input.problem.severity,
+        input.problem.immobilize,
+      )) {
+        this.require(permission);
+      }
+      const eq = this.equipmentById(input.equipmentId);
+      const refusal = this.reportRefusalOf(eq);
+      if (refusal) {
+        const messages: Readonly<Record<ReportRefusal, string>> = {
+          disposed: `${eq.internalCode} est rebuté : il n'y a plus rien à signaler`,
+          in_maintenance: `${eq.internalCode} est en maintenance : ce qui revient se constate au retour de maintenance`,
+        };
+        throw new RefusedError(409, `anomaly.${refusal}`, messages[refusal]);
+      }
+      this.checkPhotos(input.problem.photos);
+
+      // Tout est vérifié : on écrit.
+      const events: EventRow[] = [];
+      const anomaly = this.openAnomaly(eq, input.problem, { accessMode: input.accessMode }, events);
+      return {
+        anomaly,
+        equipment: this.detailOf(eq),
+        events: events.map((e) => this.eventDto(e)),
+      };
+    });
+  }
+
   recordReturn(input: ReturnCreate, key: string): ReturnRecorded {
     return this.idempotent(key, 'returns', input, () => {
       const { loans, refused } = this.returnPlanOf(input.lines.map((l) => l.code));
@@ -1531,54 +1643,8 @@ export class MockStore {
         const eq = this.equipmentByCode(code);
         const loanId = loans.find((l) => l.returned.includes(eq))?.loan.id;
         if (!loanId) throw new Error(`Emprunt introuvable : ${code}`);
-        const immobilizing = anomalyImmobilizes(problem.severity, problem.immobilize);
-        const anomaly: AnomalyRow = {
-          id: this.newId(),
-          equipmentId: eq.id,
-          reportedBy: this.user.id,
-          reportedOn: this.today,
-          description: problem.description,
-          severity: problem.severity,
-          immobilizing,
-          loanId,
-          status: 'open',
-        };
-        this.data.anomalies.push(anomaly);
-        const photos = this.attachPhotos(problem.photos, { anomalyId: anomaly.id });
-        events.push(
-          this.appendEvent(eq, 'anomaly_reported', {
-            loanId,
-            accessMode: 'scan',
-            anomalyId: anomaly.id,
-            payload: { description: problem.description, severity: problem.severity },
-          }),
-        );
-        // Section 4 : Autorisé ou À contrôler → Immobilisé ; rien ne change sinon (RM-04).
-        const after = safetyStatusAfterAnomaly(eq.safetyStatus, immobilizing);
-        if (after !== eq.safetyStatus) {
-          eq.safetyStatus = after;
-          eq.version += 1;
-          events.push(
-            this.appendEvent(eq, 'immobilized', {
-              loanId,
-              accessMode: 'scan',
-              anomalyId: anomaly.id,
-              reason: problem.description,
-              payload: {},
-            }),
-          );
-        }
-        return {
-          id: anomaly.id,
-          equipmentId: eq.id,
-          code: eq.internalCode,
-          typeName: this.typeOf(eq).name,
-          description: anomaly.description,
-          severity: problem.severity,
-          immobilizing,
-          loanId,
-          photos,
-        };
+        // RM-21 : par scan ; un code saisi à la main compte comme un scan (H7).
+        return { ...this.openAnomaly(eq, problem, { loanId, accessMode: 'scan' }, events), loanId };
       });
 
       // Pour chaque emprunteur touché, dans l'ordre des scans.
@@ -1927,6 +1993,7 @@ export class MockStore {
       if (nonCompliant && !linked && severity === undefined) {
         throw new Error('Q39 : le contrat exige une gravité pour un contrôle non conforme');
       }
+      this.checkPhotos(input.photos);
 
       // Tout est vérifié : on écrit.
       const row: InspectionRow = {
@@ -1952,6 +2019,8 @@ export class MockStore {
         }),
       };
       this.data.inspections.push(row);
+      // P7, étape 3 : les photos sont jointes au contrôle (D-23, `inspection_id`).
+      const photos = this.attachPhotos(input.photos, { inspectionId: row.id });
       eq.physicalCondition = input.physicalCondition;
       if (preview.nextDueOn) eq.nextInspectionDueOn = preview.nextDueOn;
       eq.version += 1;
@@ -2071,6 +2140,7 @@ export class MockStore {
           physicalCondition: row.physicalCondition,
           ...(row.notes ? { notes: row.notes } : {}),
           points,
+          photos,
         },
         ...(anomaly && severity
           ? {
@@ -2222,6 +2292,19 @@ export class MockStore {
   }
 
   /** GET /anomalies/{id} (OPS-09) : l'anomalie, ce qui se contrôle, l'ensemble et le rebut. */
+  /**
+   * P8, étape 1 : les photos du signalement. Pour une anomalie ouverte par un contrôle non
+   * conforme, ce sont celles du contrôle, qui restent rattachées à lui seul (D-23, [HYPOTHÈSE H57]).
+   */
+  private anomalyPhotos(a: AnomalyRow): PhotoRow[] {
+    const opened = this.data.events.find(
+      (e) => e.anomalyId === a.id && e.eventType === 'anomaly_reported',
+    )?.inspectionId;
+    return this.photoRows.filter(
+      (r) => r.anomalyId === a.id || (opened !== undefined && r.inspectionId === opened),
+    );
+  }
+
   anomalyDetail(id: string): AnomalyDetail {
     const a = this.anomalyById(id);
     const eq = this.equipmentById(a.equipmentId);
@@ -2242,7 +2325,7 @@ export class MockStore {
       reportedOn: a.reportedOn,
       reportedBy: reporter,
       duringReturn: a.loanId !== undefined,
-      photos: this.photoRows.filter((r) => r.anomalyId === a.id).map((r) => this.photoDto(r)),
+      photos: this.anomalyPhotos(a).map((r) => this.photoDto(r)),
       ...(a.decision ? { decision: a.decision } : {}),
       ...(decider ? { decidedBy: decider } : {}),
       ...(a.decidedOn ? { decidedOn: a.decidedOn } : {}),
@@ -2303,6 +2386,15 @@ export class MockStore {
       else this.require(DECISION_PERMISSION[input.decision]);
       if (anomaly.status !== 'open') {
         throw new RefusedError(409, 'anomaly.not_open', 'Cette anomalie est déjà décidée');
+      }
+      // [HYPOTHÈSE H55] Un rebut proposé se décide d'abord : l'administrateur tranche (RM-06).
+      const target = this.targetOf(anomaly);
+      if (this.openDisposalOf(target)?.status === 'proposed') {
+        throw new RefusedError(
+          409,
+          'anomaly.disposal_proposed',
+          `Le rebut de ${target.internalCode} est proposé : un administrateur le valide ou le refuse d'abord (RM-06)`,
+        );
       }
       const done = (() => {
         switch (input.decision) {
@@ -2730,6 +2822,15 @@ export class MockStore {
           ...ids,
           payload: { from: d.previousSafetyStatus },
         });
+        // [HYPOTHÈSE H55] Les anomalies signalées pendant le rebut proposé le suivent : closes.
+        for (const other of this.data.anomalies) {
+          if (other.status !== 'open' || this.targetOf(other).id !== eq.id) continue;
+          other.status = 'decided';
+          other.decision = 'disposal_proposed';
+          other.decidedBy = this.user.id;
+          other.decidedOn = this.today;
+          other.note = `Close à la validation du rebut de ${eq.internalCode}`;
+        }
       } else {
         d.refusedBy = this.user.id;
         d.refusedOn = this.today;
@@ -3381,7 +3482,7 @@ export class MockStore {
   /** D-23 : chaque photo est rattachée à un seul objet, un emprunt ou une anomalie. */
   private attachPhotos(
     photos: PhotosAttach | undefined,
-    to: { loanId: string } | { anomalyId: string },
+    to: { loanId: string } | { anomalyId: string } | { inspectionId: string },
   ): Photo[] {
     return (photos ?? []).map(({ storageKey }) => {
       const object = this.storage.get(storageKey);

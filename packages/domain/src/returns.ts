@@ -2,7 +2,8 @@
  * P6 · Enregistrer un retour (RM-21) : les scans rattachés à leurs emprunts, et l'anomalie d'un
  * problème signalé au retour (OPS-08, phase B section 4, gravité Q39 validée le 03/12).
  */
-import type { SafetyStatus } from './statuses';
+import type { Permission } from './access';
+import type { Availability, SafetyStatus } from './statuses';
 
 /**
  * Gravité d'une anomalie (Q39, validée le 03/12), d'après les deux catégories des recommandations
@@ -38,6 +39,45 @@ export function safetyStatusAfterAnomaly(
 ): SafetyStatus {
   if (!immobilizing) return recorded;
   return recorded === 'authorized' || recorded === 'to_inspect' ? 'immobilized' : recorded;
+}
+
+/** OPS-08 depuis la fiche : les raisons de refuser un signalement ([HYPOTHÈSE H55]). */
+export const REPORT_REFUSALS = ['disposed', 'in_maintenance'] as const;
+export type ReportRefusal = (typeof REPORT_REFUSALS)[number];
+
+/**
+ * OPS-08 depuis la fiche : peut-on signaler une anomalie sur cet équipement ? [HYPOTHÈSE H55]
+ * Refusé pour un équipement rebuté (plus rien à décider) et en maintenance (l'équipement est chez
+ * le réparateur ; ce qui revient se constate au retour de maintenance, H46). Un composant rattaché
+ * suit la disponibilité de son ensemble (RM-29) : on passe celle de l'ensemble.
+ *
+ * Sont acceptés : un équipement emprunté (l'emprunteur voit le défaut le premier ; il reste
+ * emprunté), un composant rattaché (l'anomalie porte sur lui), un équipement qui a déjà une
+ * anomalie ouverte, et un rebut proposé : proposer le rebut laisse le statut tel quel (H47), et
+ * l'équipement peut rester prêtable. Refuser cacherait un défaut.
+ */
+export function reportRefusal(input: {
+  readonly availability: Availability;
+  readonly safetyStatus: SafetyStatus;
+}): ReportRefusal | undefined {
+  if (input.safetyStatus === 'disposed') return 'disposed';
+  if (input.availability === 'in_maintenance') return 'in_maintenance';
+  return undefined;
+}
+
+/**
+ * Q39 et section 7 : les permissions qu'un signalement demande ([PROPOSITION H56]). Une
+ * immobilisation imposée, pour une anomalie majeure ou critique, est une règle : `anomaly.report`
+ * suffit, lecteur compris. Immobiliser une anomalie mineure est un choix, l'action « Immobiliser » :
+ * il faut aussi `safety.restrict`.
+ */
+export function reportPermissions(
+  severity: AnomalySeverity,
+  immobilize: boolean,
+): readonly Permission[] {
+  return immobilize && !isImmobilizationImposed(severity)
+    ? ['anomaly.report', 'safety.restrict']
+    : ['anomaly.report'];
 }
 
 /** Une ligne d'emprunt pas encore rendue. */

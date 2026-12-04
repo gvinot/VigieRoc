@@ -7,6 +7,7 @@
  * L'écran n'affiche que ce qu'elle renvoie.
  */
 import {
+  ACCESS_MODES,
   ANOMALY_SEVERITIES,
   DECISION_OUTCOMES,
   DISPOSAL_STATUSES,
@@ -24,6 +25,7 @@ import {
 import { PhotoSchema } from './documents';
 import { EquipmentDetailSchema } from './equipment';
 import { EventSchema } from './events';
+import { ReturnAnomalySchema, ReturnProblemSchema } from './returns';
 
 const OUTCOMES = Object.values(DECISION_OUTCOMES) as [
   (typeof DECISION_OUTCOMES)[keyof typeof DECISION_OUTCOMES],
@@ -170,6 +172,31 @@ export const MaintenanceReturnedSchema = z.object({
   events: z.array(EventSchema).min(1),
 });
 export type MaintenanceReturned = z.infer<typeof MaintenanceReturnedSchema>;
+
+// --- Signalement depuis la fiche (OPS-08) ---------------------------------------------------------
+
+/**
+ * POST /anomalies (phase D : « /anomalies : signaler ») : un problème signalé depuis la fiche, avec
+ * les mêmes champs qu'au retour (description, gravité Q39, immobilisation, photos). Ouvert à
+ * `anomaly.report`, lecteur compris (section 7) ; l'API refuse selon `reportRefusal` (H55).
+ */
+export const AnomalyReportSchema = z.object({
+  equipmentId: IdSchema,
+  /** R22 : comment la fiche a été ouverte. */
+  accessMode: z.enum(ACCESS_MODES),
+  problem: ReturnProblemSchema,
+});
+export type AnomalyReport = z.infer<typeof AnomalyReportSchema>;
+
+/** POST /anomalies → 201 : l'anomalie ouverte, la fiche avec son nouveau verdict et le journal. */
+export const AnomalyReportedSchema = z.object({
+  /** Hors retour, l'anomalie n'a pas d'emprunt d'origine, même sur un équipement emprunté. */
+  anomaly: ReturnAnomalySchema.omit({ loanId: true }),
+  equipment: EquipmentDetailSchema,
+  /** « Anomalie signalée », puis « immobilisation » si le statut change. */
+  events: z.array(EventSchema).min(1),
+});
+export type AnomalyReported = z.infer<typeof AnomalyReportedSchema>;
 
 // --- Rebuts (OPS-11, administrateur) ---------------------------------------------------------------
 

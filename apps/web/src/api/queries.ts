@@ -6,6 +6,7 @@ import {
   AnomaliesSchema,
   AnomalyDecidedSchema,
   AnomalyDetailSchema,
+  AnomalyReportedSchema,
   AvailabilitySchema,
   BorrowerSearchResultSchema,
   DashboardSummarySchema,
@@ -38,6 +39,7 @@ import {
   SiteListSchema,
   route,
   type AnomalyDecisionRequest,
+  type AnomalyReport,
   type DisposalApproval,
   type DisposalCancellation,
   type EquipmentCreate,
@@ -264,6 +266,10 @@ export const anomalyQuery = (id: string) =>
     queryFn: () => getJson(AnomalyDetailSchema, route(ROUTES.anomaly, { id })),
     staleTime: 0,
   });
+
+/** POST /anomalies : signaler une anomalie depuis la fiche (OPS-08, [HYPOTHÈSE H55]). */
+export const reportAnomaly = (body: AnomalyReport, idempotencyKey: string) =>
+  postJson(AnomalyReportedSchema, ROUTES.anomalies, body, idempotencyKey);
 
 /** POST /anomalies/{id}/decision (P8). */
 export const decideAnomaly = (id: string, body: AnomalyDecisionRequest, idempotencyKey: string) =>

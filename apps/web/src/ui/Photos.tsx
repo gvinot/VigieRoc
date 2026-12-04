@@ -1,7 +1,10 @@
 import type { Photo } from '@app/contracts';
 import { Camera, X } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
+import { ApiError } from '../api/client';
 import { sendPhoto } from '../api/queries';
+import { COLON } from '../controle/texte';
+import { UnreadablePhotoError, reducePhoto } from './reduirePhoto';
 
 /** Une photo prise sur le téléphone : sa vignette, et sa clé une fois envoyée au stockage. */
 export interface PhotoPrise {
@@ -11,6 +14,15 @@ export interface PhotoPrise {
   readonly preview: string;
   readonly storageKey?: string;
   readonly state: 'sending' | 'sent' | 'failed';
+  /** Pourquoi la photo n'est pas partie : image illisible, refus de l'API ou connexion. */
+  readonly reason?: string;
+}
+
+/** La raison d'un échec, terminée par un point. */
+function failureReason(error: unknown): string {
+  if (error instanceof UnreadablePhotoError) return error.message;
+  if (error instanceof ApiError) return `${error.message}.`;
+  return "Elle n'a pas pu partir : vérifiez la connexion.";
 }
 
 const localPreview = (file: File) =>
@@ -21,7 +33,8 @@ const releasePreview = (preview: string) => {
 
 /**
  * Les photos d'une opération (phase B, section 9 : prises et affichées, perdues à la
- * réinitialisation). Chaque photo part au stockage dès qu'elle est prise ([HYPOTHÈSE H54]) ;
+ * réinitialisation). Chaque photo est réduite sur le téléphone ([PROPOSITION H58]), puis part au
+ * stockage dès qu'elle est prise ([HYPOTHÈSE H54]) ;
  * l'opération joint ensuite celles qui sont envoyées. `initial` reprend les photos d'un
  * signalement qu'on rouvre ; une vignette retirée libère sa copie locale.
  */
@@ -40,9 +53,9 @@ export function usePhotos(initial: readonly PhotoPrise[] = []) {
       { id, name: file.name, preview: localPreview(file), state: 'sending' },
     ]);
     try {
-      update(id, { storageKey: await sendPhoto(file), state: 'sent' });
-    } catch {
-      update(id, { state: 'failed' });
+      update(id, { storageKey: await sendPhoto(await reducePhoto(file)), state: 'sent' });
+    } catch (error) {
+      update(id, { state: 'failed', reason: failureReason(error) });
     }
   };
   const remove = (id: string) => {
@@ -72,7 +85,9 @@ export type Photos = ReturnType<typeof usePhotos>;
  */
 export function PrisePhotos({ label, photos }: { label: string; photos: Photos }) {
   const inputId = useId();
-  const failed = photos.photos.some((p) => p.state === 'failed');
+  const failed = photos.photos.flatMap((p, i) =>
+    p.state === 'failed' ? [{ id: p.id, n: i + 1, reason: p.reason }] : [],
+  );
   return (
     <div className="photos">
       {photos.photos.length > 0 && (
@@ -103,11 +118,14 @@ export function PrisePhotos({ label, photos }: { label: string; photos: Photos }
           ))}
         </ul>
       )}
-      {failed && (
+      {failed.length > 0 && (
         <div className="ep-message ep-message--stop" role="alert">
-          <p className="corps sans-marge">
-            Une photo n&apos;a pas pu être envoyée. Retirez-la, puis reprenez-la.
-          </p>
+          {failed.map((f) => (
+            <p key={f.id} className="corps sans-marge">
+              {`Photo ${String(f.n)} refusée${COLON} ${f.reason ?? ''}`}
+            </p>
+          ))}
+          <p className="corps sans-marge">Retirez-la, puis reprenez la photo.</p>
         </div>
       )}
       {/* Le champ reste atteignable au clavier ; le bouton visible est son libellé. */}

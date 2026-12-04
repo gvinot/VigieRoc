@@ -9,6 +9,8 @@ import {
   AnomalyDecidedSchema,
   AnomalyDecisionSchema,
   AnomalyDetailSchema,
+  AnomalyReportSchema,
+  AnomalyReportedSchema,
   AvailabilityQuerySchema,
   AvailabilitySchema,
   BorrowerSearchQuerySchema,
@@ -423,6 +425,16 @@ export function createHandlers(store: MockStore) {
     http.get(anyOrigin(ROUTES.anomalies), () =>
       guarded(store, 'equipment.read', () => ok(AnomaliesSchema, store.listAnomalies())),
     ),
+
+    // OPS-08 : signaler une anomalie depuis la fiche (section 7 : lecteur compris, H55, H56).
+    http.post(anyOrigin(ROUTES.anomalies), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'anomaly.report', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(AnomalyReportSchema, body);
+        return created(AnomalyReportedSchema, store.reportAnomaly(input, key));
+      });
+    }),
 
     // P8, OPS-09 : une anomalie et ce qu'on peut en décider.
     http.get(anyOrigin(ROUTES.anomaly), ({ params }) =>

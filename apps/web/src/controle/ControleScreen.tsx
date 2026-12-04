@@ -17,6 +17,7 @@ import { EnTete } from '../ui/EnTete';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
 import { ControleEnregistre } from './ControleEnregistre';
+import { usePhotos } from '../ui/Photos';
 import { EtapeGrille, type Reponse } from './EtapeGrille';
 import { EtapeResultat, type ErreursResultat } from './EtapeResultat';
 import { FILE_HREF, controleHref } from './FileControles';
@@ -29,7 +30,7 @@ type Step = 'grille' | 'resultat' | 'enregistre';
  * R22 : le mode d'accès suit le contrôle. Depuis une fiche, c'est le sien (scan ou glissement) ;
  * depuis la file ou un lien, l'équipement a été choisi dans une liste, sans scan.
  */
-function readAccess(state: unknown): AccessMode {
+export function readAccess(state: unknown): AccessMode {
   if (typeof state === 'object' && state !== null && 'access' in state) {
     if (state.access === 'scan' || state.access === 'swipe') return state.access;
   }
@@ -63,7 +64,7 @@ const failureText = (error: unknown, fallback: string) =>
  *
  * Quitter une saisie (validé le 02/12) : dès qu'une réponse serait perdue, Retour, le geste retour
  * du téléphone ou un lien demandent confirmation. Depuis le résultat, Retour revient à la grille
- * sans rien perdre. La photo n'est pas encore construite.
+ * sans rien perdre. Les photos du résultat sont jointes au contrôle (P7, étape 3 ; [HYPOTHÈSE H57]).
  *
  * P8 : ouvert depuis « Remettre en service », le contrôle est lié à l'anomalie ([HYPOTHÈSE H43]) ;
  * une fois enregistré, il revient à l'écran de la remise en service.
@@ -91,6 +92,7 @@ export function ControleScreen() {
   const [condition, setCondition] = useState<PhysicalCondition>();
   const [notes, setNotes] = useState('');
   const [severity, setSeverity] = useState<AnomalySeverity>();
+  const photos = usePhotos();
   const [errors, setErrors] = useState<ErreursResultat>({});
   const [quitOpen, setQuitOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -156,7 +158,7 @@ export function ControleScreen() {
       ...(nonCompliant && !severity ? { severity: 'Choisissez la gravité.' } : {}),
     };
     setErrors(next);
-    if (!condition || (nonCompliant && !severity)) return;
+    if (!condition || (nonCompliant && !severity) || photos.sending) return;
     const text = notes.trim();
     const body: InspectionCreate = {
       ...previewBody,
@@ -164,6 +166,7 @@ export function ControleScreen() {
       physicalCondition: condition,
       ...(text ? { notes: text } : {}),
       ...(nonCompliant && severity ? { severity } : {}),
+      ...(photos.attached.length > 0 ? { photos: photos.attached } : {}),
     };
     const serialized = JSON.stringify(body);
     if (attempt.current?.body !== serialized) {
@@ -351,6 +354,7 @@ export function ControleScreen() {
           failure={failure}
           pending={pending}
           onSubmit={() => void submit()}
+          photos={photos}
           forAnomaly={anomaly !== undefined}
         />
       )}
