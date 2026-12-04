@@ -15,6 +15,7 @@ import {
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { AVAILABILITY_LABELS, PHYSICAL_CONDITION_LABELS, SAFETY_STATUS_LABELS } from '../labels';
+import { Lieu } from '../ui/Lieu';
 import { Verdict } from './Verdict';
 
 export const SAFETY_PASTILLE: Readonly<
@@ -91,7 +92,9 @@ export function FicheContenu({
       {banner}
       <div>
         <h2 className="titre-carte sans-marge">{equipment.modelName}</h2>
-        <p className="legende texte-doux sans-marge">{place}</p>
+        <p className="legende texte-doux sans-marge">
+          <Lieu color={equipment.placeColor}>{place}</Lieu>
+        </p>
       </div>
       <Verdict equipment={equipment} afterScan={afterScan} historyHref={`${base}/historique`} />
       <div className="ep-rangee">

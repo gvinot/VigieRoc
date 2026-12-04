@@ -344,7 +344,7 @@ describe('Réservation avec manque : enregistrée, les manques signalés (P3, é
       [['Dégaine', 'Aplemont', 3, 0, 3]],
       [['Louis Blanc', 2]],
     ],
-    ['sans manque', [line('BAU', 'Aplemont', 8), line('CAS', 'Aplemont', 5)], [], []],
+    ['sans manque', [line('BAU', 'Aplemont', 6), line('CAS', 'Aplemont', 5)], [], []],
   ])('%s', async (_label, lines, expected, elsewhere) => {
     const outing = await createOuting();
     const { status, json } = await post(ROUTES.reservations, { outingId: outing.id, lines });

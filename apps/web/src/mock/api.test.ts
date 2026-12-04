@@ -402,9 +402,30 @@ describe('Tableau de bord (TDB-01, P1)', () => {
 });
 
 describe('Référentiels et démonstration', () => {
-  it('les deux sites et leurs emplacements', async () => {
+  it('les six sites du registre et leurs emplacements, chacun avec sa couleur (Q48, H39)', async () => {
     const sites = await get(SiteListSchema, ROUTES.sites);
-    expect(sites.map((s) => s.name)).toEqual(['Louis Blanc', 'Aplemont']);
+    expect(
+      sites.map((s) => [s.name, s.color, s.locations.map((l) => `${l.name} (${l.color ?? ''})`)]),
+    ).toEqual([
+      ['Aplemont', 'ocre', ['Coffre (ocre)', 'Local matériel (ardoise)']],
+      ['Louis Blanc', 'sarcelle', ['Placard sortie (vieux-rose)']],
+      ['Descartes', 'moutarde', ['Malle ouverture (prune)']],
+      ['Gonneville-la-Mallet', 'lavande', []],
+      ['Saint Jo', 'mousse', []],
+      ['Simone Veil', 'framboise', []],
+    ]);
+  });
+
+  it.each([
+    // équipement, lieu, couleur reçue du lieu
+    ['BAU-00001', 'Louis Blanc · Placard sortie', 'vieux-rose'],
+    ['BAU-00003', 'Louis Blanc', 'sarcelle'],
+    ['BAU-00011', 'Aplemont · Local matériel', 'ardoise'],
+    ['BAU-00226', 'Saint Jo', 'mousse'],
+  ])('%s, %s : la couleur %s vient du lieu (H39)', async (code, place, color) => {
+    const { equipment } = await get(ScanResponseSchema, route(ROUTES.scan, { code }));
+    expect([equipment.siteName, equipment.locationName].filter(Boolean).join(' · ')).toBe(place);
+    expect(equipment.placeColor).toBe(color);
   });
 
   it('la réinitialisation rend les données de départ et le profil par défaut', async () => {

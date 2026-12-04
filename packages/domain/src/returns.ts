@@ -66,7 +66,7 @@ export function reportRefusal(input: {
 }
 
 /**
- * Q39 et section 7 : les permissions qu'un signalement demande ([PROPOSITION H56]). Une
+ * Q39 et section 7 : les permissions qu'un signalement demande ([VALIDÉ H56, 04/12]). Une
  * immobilisation imposée, pour une anomalie majeure ou critique, est une règle : `anomaly.report`
  * suffit, lecteur compris. Immobiliser une anomalie mineure est un choix, l'action « Immobiliser » :
  * il faut aussi `safety.restrict`.

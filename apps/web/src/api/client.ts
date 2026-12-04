@@ -82,6 +82,29 @@ export async function postForRead<S extends z.ZodType>(
   return read(schema, response);
 }
 
+/**
+ * PUT d'une valeur qui remplace la précédente, par exemple le profil de démonstration : la
+ * renvoyer ne change rien de plus, sans clé d'idempotence.
+ */
+export async function putJson<S extends z.ZodType>(
+  schema: S,
+  path: string,
+  body: unknown,
+): Promise<z.output<S>> {
+  const response = await fetch(path, {
+    method: 'PUT',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return read(schema, response);
+}
+
+/** POST sans corps de réponse (204), par exemple la réinitialisation de la démonstration. */
+export async function postNoContent(path: string): Promise<void> {
+  const response = await fetch(path, { method: 'POST', headers: { Accept: 'application/json' } });
+  if (!response.ok) await read(ProblemSchema, response);
+}
+
 /** Une clé d'idempotence : un uuid v4, tiré aussi hors d'un contexte sécurisé. */
 export function newIdempotencyKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));

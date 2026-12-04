@@ -40,7 +40,7 @@ export function FormulaireProbleme({
   /**
    * L'action « Immobiliser » est permise (`safety.restrict`, section 7). Sans elle, le choix
    * d'immobiliser une anomalie mineure n'est pas proposé ; l'immobilisation imposée par Q39 reste
-   * ([PROPOSITION H56]).
+   * ([VALIDÉ H56, 04/12]).
    */
   canRestrict?: boolean;
   /** La raison d'un échec de l'envoi. */

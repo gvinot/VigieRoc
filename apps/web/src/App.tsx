@@ -15,6 +15,7 @@ import { ScanControle } from './controle/ScanControle';
 import { FicheRapideScreen } from './fiche/FicheRapideScreen';
 import { EquipementNouveau } from './inventaire/EquipementNouveau';
 import { InventaireScreen } from './inventaire/InventaireScreen';
+import { PlusScreen } from './plus/PlusScreen';
 import { PretScreen } from './pret/PretScreen';
 import { RetourScreen } from './retour/RetourScreen';
 import { ScannerScreen } from './scanner/ScannerScreen';
@@ -70,6 +71,7 @@ export function App() {
       <Route path="/sorties/nouvelle" element={<SortieNouvelle />} />
       <Route path="/sorties/:id" element={<SortieScreen />} />
       <Route path="/sorties/:id/remise" element={<RemiseSortie />} />
+      <Route path="/plus" element={<PlusScreen />} />
       <Route path="*" element={<AVenir />} />
     </Routes>
   );

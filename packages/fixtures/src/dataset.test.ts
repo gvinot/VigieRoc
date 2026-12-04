@@ -68,17 +68,85 @@ const first = (id: keyof DemoDataset['scenarios']) => {
   return code;
 };
 
+describe('Lieux du registre du club (Q48, H39)', () => {
+  const siteName = (id: string | undefined) => data.sites.find((s) => s.id === id)?.name;
+
+  it('six sites, chacun avec sa couleur, dans l’ordre du registre', () => {
+    expect(data.sites.map((s) => [s.name, s.color])).toEqual([
+      ['Aplemont', 'ocre'],
+      ['Louis Blanc', 'sarcelle'],
+      ['Descartes', 'moutarde'],
+      ['Gonneville-la-Mallet', 'lavande'],
+      ['Saint Jo', 'mousse'],
+      ['Simone Veil', 'framboise'],
+    ]);
+  });
+
+  it('quatre emplacements, chacun avec sa couleur', () => {
+    expect(data.locations.map((l) => [siteName(l.siteId), l.name, l.color])).toEqual([
+      ['Aplemont', 'Coffre', 'ocre'],
+      ['Aplemont', 'Local matériel', 'ardoise'],
+      ['Louis Blanc', 'Placard sortie', 'vieux-rose'],
+      ['Descartes', 'Malle ouverture', 'prune'],
+    ]);
+  });
+
+  it('aucun équipement sans site (Q53 n’est pas tranchée) ; l’emplacement est sur son site', () => {
+    for (const eq of data.equipment) {
+      expect(siteName(eq.siteId), eq.internalCode).toBeDefined();
+      const location = data.locations.find((l) => l.id === eq.locationId);
+      if (eq.locationId !== undefined) expect(location?.siteId, eq.internalCode).toBe(eq.siteId);
+    }
+  });
+
+  it('chaque site a des équipements', () => {
+    for (const site of data.sites) {
+      expect(
+        data.equipment.some((e) => e.siteId === site.id),
+        site.name,
+      ).toBe(true);
+    }
+  });
+
+  it('les équipements des scénarios gardent leurs sites', () => {
+    const SITE_OF: Record<keyof DemoDataset['scenarios'], string | undefined> = {
+      S1: 'Aplemont',
+      S2: 'Louis Blanc',
+      S3: 'Aplemont',
+      S4: 'Aplemont',
+      S5: 'Aplemont',
+      S6: 'Louis Blanc',
+      S7: undefined,
+      S8: undefined,
+      S9: 'Louis Blanc',
+      S10: 'Aplemont',
+      S11: 'Louis Blanc',
+      S12: 'Louis Blanc',
+      S13: 'Louis Blanc',
+      S14: 'Louis Blanc',
+      S15: undefined,
+      V2: 'Louis Blanc',
+      V7: 'Louis Blanc',
+      V8: 'Aplemont',
+    };
+    for (const [id, site] of Object.entries(SITE_OF) as [keyof typeof SITE_OF, string][]) {
+      for (const code of scenario(id).equipmentCodes) {
+        expect(siteName(byCode(code).siteId), `${id} ${code}`).toBe(site);
+      }
+    }
+  });
+});
+
 describe('Volumes de la phase C', () => {
   const isComponentType = (eq: EquipmentRow) => ['MOU', 'SAN'].includes(typeOf(eq).type.code);
   /** Types ajoutés le 03/12 (docs/listes-controle.md), en plus des volumes de la phase C. */
   const ADDED_TYPES = ['LON', 'CDL', 'DES', 'FRE', 'MVR'];
   const isAddedType = (eq: EquipmentRow) => ADDED_TYPES.includes(typeOf(eq).type.code);
-  it('environ 120 équipements principaux sur les 2 sites', () => {
+  it('environ 120 équipements principaux sur les six sites du registre', () => {
     const main = data.equipment.filter((e) => !isComponentType(e));
     expect(main.filter((e) => !isAddedType(e))).toHaveLength(120);
     // Quelques équipements des cinq types ajoutés le 03/12, après les autres (D-24).
     expect(main.filter(isAddedType)).toHaveLength(11);
-    expect(data.sites.map((s) => s.name)).toEqual(['Louis Blanc', 'Aplemont']);
   });
   it('40 dégaines et leurs 120 composants rattachés', () => {
     const sets = data.equipment.filter((e) => typeOf(e).type.code === 'DEG');

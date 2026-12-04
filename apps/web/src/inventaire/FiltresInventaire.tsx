@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { AVAILABILITIES, SAFETY_STATUSES, VERDICT_FILTERS } from '@app/domain';
 import { X } from 'lucide-react';
-import { useEffect, useEffectEvent, useId, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react';
 import { NavigationType, useBlocker } from 'react-router';
 import { equipmentCountQuery, useEquipmentTypes, useSites } from '../api/queries';
 import { formatCount } from '../accueil/texte';
 import { AVAILABILITY_LABELS, SAFETY_STATUS_LABELS } from '../labels';
 import { Feuille } from '../ui/Feuille';
+import { Lieu } from '../ui/Lieu';
 import {
   DEADLINES,
   VERDICT_FILTER_LABELS,
@@ -30,7 +31,7 @@ function Groupe<T extends string>({
   onToggle,
 }: {
   label: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: ReactNode }[];
   selected: readonly T[];
   onToggle: (value: T) => void;
 }) {
@@ -133,7 +134,10 @@ export function FiltresInventaire({
         />
         <Groupe
           label="Site"
-          options={sites.map((s) => ({ value: s.id, label: s.name }))}
+          options={sites.map((s) => ({
+            value: s.id,
+            label: <Lieu color={s.color}>{s.name}</Lieu>,
+          }))}
           {...single('siteId')}
         />
         <Groupe

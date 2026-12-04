@@ -25,7 +25,7 @@ export function SignalementScreen() {
   const access = readAccess(location.state);
   const scan = useScan(code);
   const permissions = useMe().data?.permissions ?? [];
-  // [PROPOSITION H56] Immobiliser une anomalie mineure est l'action « Immobiliser ».
+  // [VALIDÉ H56, 04/12] Immobiliser une anomalie mineure est l'action « Immobiliser ».
   const canRestrict = reportPermissions('minor', true).every((p) => permissions.includes(p));
   const [dirty, setDirty] = useState(false);
   const envoi = useEnvoi(

@@ -19,6 +19,7 @@ import { VERDICT_FAMILIES } from '../fiche/verdictText';
 import { VERDICT_LABELS } from '../labels';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
+import { Lieu } from '../ui/Lieu';
 import { FiltresInventaire } from './FiltresInventaire';
 import {
   activeFilters,
@@ -55,7 +56,9 @@ function Textes({ item, filters }: { item: EquipmentSummary; filters: InventoryF
         <span className="ep-ligne__code">{item.code}</span>{' '}
         <span className="corps-fort">{item.modelName}</span>
       </span>
-      <span className="legende texte-doux">{placeText(item, filters)}</span>
+      <Lieu color={item.placeColor} className="legende texte-doux">
+        {placeText(item, filters)}
+      </Lieu>
     </span>
   );
 }
@@ -224,7 +227,13 @@ export function InventaireScreen() {
                   apply(chip.without);
                 }}
               >
-                {chip.label}
+                {chip.key === 'siteId' ? (
+                  <Lieu color={sites.find((s) => s.id === filters.siteId)?.color}>
+                    {chip.label}
+                  </Lieu>
+                ) : (
+                  chip.label
+                )}
                 <X className="ep-icone" aria-hidden="true" />
               </button>
             ))}

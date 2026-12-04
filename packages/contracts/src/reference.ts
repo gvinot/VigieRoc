@@ -1,14 +1,24 @@
 /**
  * Référentiels, profil de l'utilisateur et routes propres à la démonstration.
  */
-import { LOAN_MODES, PERMISSIONS, ROLES } from '@app/domain';
+import { LOAN_MODES, PERMISSIONS, PLACE_COLORS, ROLES } from '@app/domain';
 import { z } from 'zod';
 import { IdSchema } from './common';
 
+/** La couleur d'un lieu (H39), nommée comme le jeton `--lieu-*` du design system. */
+export const PlaceColorSchema = z.enum(PLACE_COLORS);
+
+/**
+ * Un site et ses emplacements, chacun avec sa couleur. Celle d'un emplacement est déjà résolue :
+ * sans couleur propre, il prend celle de son site (composant Lieu).
+ */
 export const SiteSchema = z.object({
   id: IdSchema,
   name: z.string(),
-  locations: z.array(z.object({ id: IdSchema, name: z.string() })),
+  color: PlaceColorSchema.optional(),
+  locations: z.array(
+    z.object({ id: IdSchema, name: z.string(), color: PlaceColorSchema.optional() }),
+  ),
 });
 export const SiteListSchema = z.array(SiteSchema);
 

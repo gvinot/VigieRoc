@@ -2,7 +2,7 @@
 /**
  * OPS-08 · Signaler une anomalie depuis la fiche, sur l'API simulée : le formulaire du retour
  * (maquette RetourProbleme), le nouveau verdict renvoyé par l'API, les refus ([HYPOTHÈSE H55]), le
- * lecteur ([PROPOSITION H56]), les photos et la confirmation avant de quitter.
+ * lecteur ([VALIDÉ H56, 04/12]), les photos et la confirmation avant de quitter.
  */
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -215,7 +215,7 @@ describe('Les refus ([HYPOTHÈSE H55])', () => {
   });
 });
 
-describe('Immobiliser une anomalie mineure : l’action « Immobiliser » ([PROPOSITION H56])', () => {
+describe('Immobiliser une anomalie mineure : l’action « Immobiliser » ([VALIDÉ H56, 04/12])', () => {
   it.each([
     // qui, gravité choisie, interrupteur proposé, coché, imposé
     ['A. Roux', 'Mineure', true, false, false],

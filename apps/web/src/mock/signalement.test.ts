@@ -1,7 +1,7 @@
 /**
  * OPS-08 · Signaler une anomalie depuis la fiche, sur l'API simulée (POST /anomalies) : les mêmes
  * règles qu'un problème signalé au retour (Q39, section 4, photos), les refus de H55, le
- * signalement d'un lecteur ([PROPOSITION] H56), l'action de la fiche et la clé d'idempotence.
+ * signalement d'un lecteur (H56, validée le 04/12), l'action de la fiche et la clé d'idempotence.
  * Tests par tables de cas.
  */
 import {
@@ -264,7 +264,7 @@ describe('OPS-08 depuis la fiche : les refus ([HYPOTHÈSE H55])', () => {
 
 // --- Qui signale (section 7, H56) ----------------------------------------------------------------
 
-describe('Le signalement d’un lecteur (section 7, [PROPOSITION] H56)', () => {
+describe('Le signalement d’un lecteur (section 7, H56, validée le 04/12)', () => {
   it.each([
     // qui, gravité, immobiliser, réponse, statut après
     // Q39 impose l'immobilisation : c'est une règle, le lecteur immobilise.

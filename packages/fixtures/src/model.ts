@@ -22,6 +22,7 @@ import type {
   Role,
   SafetyStatus,
   DisposalStatus,
+  PlaceColor,
 } from '@app/domain';
 
 /** Instant ISO 8601, par exemple 2026-12-02T09:30:00.000Z. */
@@ -107,15 +108,19 @@ export interface InspectionTemplateRow {
   }[];
 }
 
+/** Phase C, `sites` : la couleur repère le lieu (H39). */
 export interface SiteRow {
   readonly id: string;
   readonly name: string;
+  readonly color?: PlaceColor;
 }
 
+/** Phase C, `locations` : sans couleur, l'emplacement prend celle de son site (composant Lieu). */
 export interface LocationRow {
   readonly id: string;
   readonly siteId: string;
   readonly name: string;
+  readonly color?: PlaceColor;
 }
 
 export interface UserRow {
