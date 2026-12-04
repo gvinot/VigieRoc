@@ -7,7 +7,7 @@
 - `composants/` : le mode d'emploi de chaque composant (anatomie, cas, règles, à faire, à éviter).
 - `apercus/` : chaque composant rendu en HTML ; ouvrir le fichier dans un navigateur, avec une connexion pour les polices.
 
-Composants : [Avancement](composants/Avancement.md), [BarreNavigation](composants/BarreNavigation.md), [Bouton](composants/Bouton.md), [Champ](composants/Champ.md), [Choix](composants/Choix.md), [Compteur](composants/Compteur.md), [EnTete](composants/EnTete.md), [Feuille](composants/Feuille.md), [FicheRapide](composants/FicheRapide.md), [Gravite](composants/Gravite.md), [Icones](composants/Icones.md), [Interrupteur](composants/Interrupteur.md), [LigneEquipement](composants/LigneEquipement.md), [ListeInfos](composants/ListeInfos.md), [MenuLateral](composants/MenuLateral.md), [Message](composants/Message.md), [Onglets](composants/Onglets.md), [Pastille](composants/Pastille.md), [Puce](composants/Puce.md), [RetourScan](composants/RetourScan.md), [Selecteur](composants/Selecteur.md), [Tableau](composants/Tableau.md), [Themes](composants/Themes.md), [Verdict](composants/Verdict.md), [Voisins](composants/Voisins.md).
+Composants : [Avancement](composants/Avancement.md), [BarreNavigation](composants/BarreNavigation.md), [Bouton](composants/Bouton.md), [Champ](composants/Champ.md), [Choix](composants/Choix.md), [Compteur](composants/Compteur.md), [EnTete](composants/EnTete.md), [Feuille](composants/Feuille.md), [FicheRapide](composants/FicheRapide.md), [Gravite](composants/Gravite.md), [Icones](composants/Icones.md), [Interrupteur](composants/Interrupteur.md), [LigneEquipement](composants/LigneEquipement.md), [Lieu](composants/Lieu.md), [ListeInfos](composants/ListeInfos.md), [MenuLateral](composants/MenuLateral.md), [Message](composants/Message.md), [Onglets](composants/Onglets.md), [Pastille](composants/Pastille.md), [Puce](composants/Puce.md), [RetourScan](composants/RetourScan.md), [Selecteur](composants/Selecteur.md), [Tableau](composants/Tableau.md), [Themes](composants/Themes.md), [Verdict](composants/Verdict.md), [Voisins](composants/Voisins.md).
 
 > Design system validé le 28/11/2026, thèmes clair et sombre compris. Le cas de verdict Fin de vie proche est validé le 29/11/2026 (voir `Verdict`).
 
@@ -80,6 +80,7 @@ Nés des maquettes du noyau (décembre 2026), ils suivent les mêmes couleurs et
 - **Contenu** : `LigneEquipement`, `Message`, `Avancement`.
 - **Actions** : `RetourScan` pour la réponse d'un scan en rafale, `Feuille` pour un panneau qui monte du bas.
 - **Navigation** : `Voisins`, la barre précédente et suivante de la fiche rapide.
+- **Lieux** : `Lieu` (repère de couleur d'un site ou d'un emplacement, H39, palette du 03/12).
 - **Ordinateur** : `MenuLateral`, `Onglets`, `Tableau`, `Gravite` (alertes du tableau de bord ; gravité des anomalies, Q39 validée le 03/12).
 
 ## Espacements, arrondis, tailles
