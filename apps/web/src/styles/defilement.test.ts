@@ -22,6 +22,14 @@ beforeAll(() => {
         <ul class="liste-groupee"></ul>
         <section class="indicateurs"></section>
       </main>
+      <div class="ep-voile">
+        <div class="ep-feuille" role="dialog">
+          <span class="ep-feuille__poignee"></span>
+          <div class="feuille__tete"></div>
+          <div class="feuille__defilement"></div>
+          <button class="ep-bouton"></button>
+        </div>
+      </div>
     </div>`;
 });
 
@@ -45,4 +53,36 @@ describe('le contenu de l’écran défile', () => {
       expect(getComputedStyle(child).flexShrink).toBe('0');
     },
   );
+});
+
+/**
+ * La feuille Filtres : quand la liste dépasse l'écran, seule elle défile, et « Voir N équipements »
+ * reste visible en bas (vérifié à la main à 390 × 844 dans un navigateur sans interface).
+ */
+describe('la feuille Filtres : seule la liste défile', () => {
+  const sheet = () => {
+    const found = document.querySelector<HTMLElement>('.ep-feuille');
+    if (!found) throw new Error('feuille absente');
+    return found;
+  };
+
+  it('la feuille ne dépasse pas l’écran, marges intérieures comprises', () => {
+    expect(getComputedStyle(sheet()).maxHeight).toMatch(/^calc\(100% - /);
+    expect(getComputedStyle(sheet()).boxSizing).toBe('border-box');
+  });
+
+  it('la liste rétrécit et défile', () => {
+    const list = sheet().querySelector<HTMLElement>('.feuille__defilement');
+    if (!list) throw new Error('liste absente');
+    const style = getComputedStyle(list);
+    expect(style.overflowY).toBe('auto');
+    expect(style.minHeight).toBe('0px');
+    expect(style.flexShrink).toBe('1');
+  });
+
+  it.each([['.feuille__tete'], ['.ep-bouton']])('%s garde sa hauteur', (selector) => {
+    const child = sheet().querySelector<HTMLElement>(`:scope > ${selector}`);
+    if (!child) throw new Error(`${selector} absent`);
+    expect(getComputedStyle(child).flexShrink).toBe('0');
+  });
 });

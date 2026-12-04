@@ -8,7 +8,7 @@
 import type { EquipmentListQuery } from '@app/contracts';
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -42,8 +42,11 @@ afterAll(() => {
   server.close();
 });
 
-function renderAt(path: string) {
-  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
+function renderAt(path: string, from?: string) {
+  const router = createMemoryRouter(appRoutes, {
+    initialEntries: from ? [from, path] : [path],
+    initialIndex: from ? 1 : 0,
+  });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -167,13 +170,14 @@ describe('Le bouton Filtres (InventaireMobile, 03/12)', () => {
   });
 });
 
-describe('Les filtres', () => {
-  async function choose(user: UserEvent, group: string, chip: string) {
-    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
-    const set = within(sheet).getByRole('group', { name: group });
-    await user.click(within(set).getByRole('button', { name: chip }));
-  }
+/** Coche une puce d'un groupe de la feuille Filtres. */
+async function choose(user: UserEvent, group: string, chip: string) {
+  const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+  const set = within(sheet).getByRole('group', { name: group });
+  await user.click(within(set).getByRole('button', { name: chip }));
+}
 
+describe('Les filtres', () => {
   it('la feuille compte avec l’API avant d’appliquer, comme la maquette', async () => {
     const user = userEvent.setup();
     const router = renderAt('/inventaire');
@@ -254,6 +258,54 @@ describe('Les filtres', () => {
     await user.click(screen.getByRole('button', { name: 'Effacer' }));
     await user.click(await screen.findByRole('button', { name: see(list().total) }));
     expect(screen.queryByRole('button', { name: /^Retirer le filtre/ })).toBeNull();
+  });
+});
+
+describe('La feuille Filtres se ferme sans quitter l’inventaire', () => {
+  it('l’en-tête : le titre, « Effacer » et la croix Fermer', async () => {
+    const user = userEvent.setup();
+    renderAt('/inventaire?alert=inspection_overdue');
+    await user.click(await screen.findByRole('button', { name: 'Filtres, 1 actif' }));
+    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+    await choose(user, 'Site', 'Aplemont');
+    await user.click(within(sheet).getByRole('button', { name: 'Fermer' }));
+    expect(screen.queryByRole('dialog', { name: 'Filtres' })).toBeNull();
+    // Rien n'est appliqué : le brouillon est perdu.
+    expect(screen.queryByRole('button', { name: 'Retirer le filtre Aplemont' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Filtres, 1 actif' })).toBeTruthy();
+  });
+
+  it('seule la liste des filtres défile : « Voir N équipements » reste hors de la liste', async () => {
+    const user = userEvent.setup();
+    renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+    const scrolling = sheet.querySelector('.feuille__defilement');
+    if (!scrolling) throw new Error('zone qui défile absente');
+    expect(within(scrolling as HTMLElement).getAllByRole('group')).toHaveLength(6);
+    const apply = await within(sheet).findByRole('button', { name: see(list().total) });
+    expect(scrolling.contains(apply)).toBe(false);
+    expect(apply.parentElement).toBe(sheet);
+    expect(scrolling.contains(within(sheet).getByRole('button', { name: 'Fermer' }))).toBe(false);
+  });
+
+  it('le geste retour ferme la feuille ; le suivant quitte l’inventaire', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/inventaire?alert=inspection_overdue', '/accueil');
+    await user.click(await screen.findByRole('button', { name: 'Filtres, 1 actif' }));
+    await choose(user, 'Site', 'Aplemont');
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(screen.queryByRole('dialog', { name: 'Filtres' })).toBeNull();
+    expect(router.state.location.pathname).toBe('/inventaire');
+    expect(router.state.location.search).toBe('?alert=inspection_overdue');
+    expect(screen.getByRole('button', { name: 'Filtres, 1 actif' })).toBeTruthy();
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(router.state.location.pathname).toBe('/accueil');
   });
 });
 

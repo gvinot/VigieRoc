@@ -7,7 +7,7 @@
  */
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -91,6 +91,10 @@ async function scanAll(user: UserEvent, codes: readonly string[]) {
   }
 }
 
+/**
+ * Le geste retour du téléphone. On l'appelle une fois l'écran dans l'état voulu (un scan affiché,
+ * une feuille ouverte), jamais après un délai : la garde suit ce qui est affiché.
+ */
 const gestureBack = async (router: ReturnType<typeof renderAt>) => {
   await act(async () => {
     await router.navigate(-1);
@@ -405,6 +409,10 @@ describe('Quitter une saisie (validé le 02/12), geste retour compris', () => {
     await gestureBack(router);
     const sheet = await screen.findByRole('dialog', { name: 'Quitter le retour ?' });
     await user.click(within(sheet).getByRole('button', { name: 'Continuer le retour' }));
+    // La feuille fermée et le scan toujours là : l'écran est revenu à la saisie.
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
     expect(router.state.location.pathname).toBe('/retour');
     expect(screen.getByText('1 scanné')).toBeTruthy();
 

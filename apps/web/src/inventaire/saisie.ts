@@ -4,7 +4,7 @@
  * vérifié ici ; les règles (D-24, RM-11, RM-26, dates dans le futur) restent à l'API.
  */
 import type { EquipmentCreate } from '@app/contracts';
-import { isIsoDate, monthDate } from '@app/domain';
+import { creationDateRefusal, isIsoDate, monthDate, type IsoDate } from '@app/domain';
 import { NBSP } from '../controle/texte';
 
 /** Les champs, en texte, tels que l'écran les garde. */
@@ -37,13 +37,71 @@ export const EMPTY_DRAFT: Draft = {
 
 export type DraftField = keyof Draft;
 
-/** « 03/2026 », « 3/2026 » ou « 03-2026 » : le mois et l'année. */
+const isMonth = (month: number) => month >= 1 && month <= 12;
+
+/** « 03/2026 », « 3/2026 », « 03-2026 » ou « 032026 » : le mois et l'année. */
 export function parseMonthYear(text: string): { year: number; month: number } | undefined {
-  const match = /^(\d{1,2})\s*[/-]\s*(\d{4})$/.exec(text.trim());
+  const match =
+    /^(\d{1,2})\s*[/-]\s*(\d{4})$/.exec(text.trim()) ?? /^(\d{2})(\d{4})$/.exec(text.trim());
   if (!match) return undefined;
   const month = Number(match[1]);
   const year = Number(match[2]);
-  return month >= 1 && month <= 12 ? { year, month } : undefined;
+  return isMonth(month) ? { year, month } : undefined;
+}
+
+/**
+ * La fabrication telle qu'on la tape au téléphone, dont le clavier numérique n'a pas de « / » :
+ * la barre vient seule après le mois. « 0 » puis « 3 » donnent « 03/ » ; un premier chiffre de 2
+ * à 9 est un mois à lui seul (« 3 » donne « 03/ ») ; « 032026 » collé donne « 03/2026 ». Une barre
+ * tapée est gardée (« 3/2026 »). En effaçant, la barre n'est pas remise, pour pouvoir effacer le
+ * mois.
+ */
+export function typeMonthYear(previous: string, next: string): string {
+  const cleaned = next.replace(/[-.]/g, '/').replace(/[^\d/]/g, '');
+  const erasing = cleaned.length < previous.length;
+  const slash = cleaned.indexOf('/');
+  if (slash >= 0) {
+    const month = cleaned.slice(0, slash).slice(0, 2);
+    const year = cleaned
+      .slice(slash + 1)
+      .replace(/\//g, '')
+      .slice(0, 4);
+    return month ? `${month}/${year}` : year;
+  }
+  const single = /^[2-9]/.test(cleaned);
+  if (!single && cleaned.length < 2) return cleaned;
+  const month = single ? `0${cleaned.slice(0, 1)}` : cleaned.slice(0, 2);
+  const year = cleaned.slice(single ? 1 : 2, single ? 5 : 6);
+  return year || !erasing ? `${month}/${year}` : month;
+}
+
+/** En quittant le champ : « 3/2026 » s'écrit « 03/2026 ». */
+export function formatMonthYear(text: string): string {
+  const value = parseMonthYear(text);
+  return value ? `${String(value.month).padStart(2, '0')}/${String(value.year)}` : text;
+}
+
+/** Le mois tapé, dès qu'il est complet : deux chiffres, ou un chiffre suivi de la barre. */
+function typedMonth(text: string): number | undefined {
+  const match = /^(\d{2}(?=[/-]|$)|\d(?=[/-]))/.exec(text.trim());
+  return match?.[1] === undefined ? undefined : Number(match[1]);
+}
+
+/**
+ * L'erreur dite en quittant le champ : un mois hors de 1 à 12, ou une date dans le futur (la règle
+ * de l'API, [HYPOTHÈSE H31], avec la date du téléphone). Une saisie inachevée n'est dite qu'à
+ * l'envoi.
+ */
+export function manufacturedError(text: string, today: IsoDate): string | undefined {
+  const month = typedMonth(text);
+  if (month !== undefined && !isMonth(month)) return DRAFT_ERRORS.month;
+  const value = parseMonthYear(text);
+  if (!value) return undefined;
+  const refusal = creationDateRefusal(
+    { manufacturedOn: monthDate(value.year, value.month), manufacturedOnPrecision: 'month' },
+    today,
+  );
+  return refusal ? DRAFT_ERRORS.manufacturedInFuture : undefined;
 }
 
 /** « 69,90 » → 6990 centimes. Phase C : un prix est vide s'il est inconnu, jamais 0. */
@@ -60,6 +118,8 @@ export const DRAFT_ERRORS = {
   modelId: 'Choisissez le modèle.',
   serial: `Saisissez le n° de série, ou cochez ${quoted('Non fourni par le fabricant')}.`,
   manufactured: "Écrivez le mois et l'année, par exemple 03/2026.",
+  month: 'Le mois va de 01 à 12.',
+  manufacturedInFuture: 'La date de fabrication ne peut pas être dans le futur.',
   siteId: 'Choisissez le site.',
   price: 'Écrivez un montant, par exemple 69,90.',
 } as const;
@@ -75,7 +135,11 @@ export function toCreateBody(
   const serial = draft.serial.trim();
   if (!draft.serialNotProvided && !serial) errors.serial = DRAFT_ERRORS.serial;
   const manufactured = draft.manufactured.trim() ? parseMonthYear(draft.manufactured) : undefined;
-  if (draft.manufactured.trim() && !manufactured) errors.manufactured = DRAFT_ERRORS.manufactured;
+  if (draft.manufactured.trim() && !manufactured) {
+    const month = typedMonth(draft.manufactured);
+    errors.manufactured =
+      month !== undefined && !isMonth(month) ? DRAFT_ERRORS.month : DRAFT_ERRORS.manufactured;
+  }
   if (!draft.siteId) errors.siteId = DRAFT_ERRORS.siteId;
   const price = draft.price.trim() ? parseEuros(draft.price) : undefined;
   if (draft.price.trim() && price === undefined) errors.price = DRAFT_ERRORS.price;

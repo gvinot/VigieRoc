@@ -16,6 +16,10 @@ import { InventaireScreen } from './inventaire/InventaireScreen';
 import { PretScreen } from './pret/PretScreen';
 import { RetourScreen } from './retour/RetourScreen';
 import { ScannerScreen } from './scanner/ScannerScreen';
+import { FileSorties } from './sortie/FileSorties';
+import { RemiseScreen as RemiseSortie } from './sortie/RemiseScreen';
+import { SortieNouvelle } from './sortie/SortieNouvelle';
+import { SortieScreen } from './sortie/SortieScreen';
 
 /** Un prêt repart de zéro à chaque navigation, « Nouvel emprunt » compris. */
 function Pret() {
@@ -58,6 +62,10 @@ export function App() {
       <Route path="/anomalies/:id/rebut" element={<RebutScreen />} />
       <Route path="/equipement/:code/anomalie" element={<AnomalieDepuisFiche />} />
       <Route path="/rebuts/:id" element={<RebutValidation />} />
+      <Route path="/operations/sorties" element={<FileSorties />} />
+      <Route path="/sorties/nouvelle" element={<SortieNouvelle />} />
+      <Route path="/sorties/:id" element={<SortieScreen />} />
+      <Route path="/sorties/:id/remise" element={<RemiseSortie />} />
       <Route path="*" element={<AVenir />} />
     </Routes>
   );

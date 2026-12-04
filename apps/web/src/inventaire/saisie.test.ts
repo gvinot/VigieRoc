@@ -3,13 +3,18 @@
  * dans les champs, et le corps envoyé à POST /v1/equipment. Les règles (D-24, RM-11, RM-26, dates
  * dans le futur) restent à l'API.
  */
+import { isoDate } from '@app/domain';
 import { describe, expect, it } from 'vitest';
 import {
+  DRAFT_ERRORS,
   EMPTY_DRAFT,
   anotherIdentical,
+  formatMonthYear,
   isDirty,
+  manufacturedError,
   parseEuros,
   parseMonthYear,
+  typeMonthYear,
   toCreateBody,
   type Draft,
 } from './saisie';
@@ -20,13 +25,84 @@ describe('parseMonthYear : la fabrication, au mois près (RM-32)', () => {
     ['3/2026', { year: 2026, month: 3 }],
     [' 12/2019 ', { year: 2019, month: 12 }],
     ['03-2026', { year: 2026, month: 3 }],
+    ['032026', { year: 2026, month: 3 }],
     ['13/2026', undefined],
+    ['132026', undefined],
     ['00/2026', undefined],
     ['03/26', undefined],
     ['mars 2026', undefined],
     ['2026', undefined],
   ])('« %s » → %o', (text, value) => {
     expect(parseMonthYear(text)).toEqual(value);
+  });
+});
+
+describe('typeMonthYear : la barre vient seule après le mois (clavier numérique)', () => {
+  it.each([
+    ['', '0', '0'],
+    ['0', '03', '03/'],
+    ['03/', '03/2', '03/2'],
+    ['03/202', '03/2026', '03/2026'],
+    ['03/2026', '03/20267', '03/2026'],
+    ['', '3', '03/'],
+    ['', '1', '1'],
+    ['1', '12', '12/'],
+    ['1', '13', '13/'],
+    ['', '032026', '03/2026'],
+    ['', '32026', '03/2026'],
+    ['', '3/2026', '3/2026'],
+    ['', '03/2026', '03/2026'],
+    ['3', '3/', '3/'],
+    ['03/', '03//', '03/'],
+    ['', '03-2026', '03/2026'],
+    ['', 'mars', ''],
+    ['03/', '03', '03'],
+    ['03', '0', '0'],
+    ['03/20', '03/2', '03/2'],
+  ])('« %s » puis « %s » → « %s »', (previous, next, shown) => {
+    expect(typeMonthYear(previous, next)).toBe(shown);
+  });
+
+  it('saisi chiffre par chiffre, « 032026 » donne « 03/2026 »', () => {
+    const shown = ['0', '3', '2', '0', '2', '6'].reduce(
+      (text, digit) => typeMonthYear(text, text + digit),
+      '',
+    );
+    expect(shown).toBe('03/2026');
+  });
+});
+
+describe('formatMonthYear : en quittant le champ', () => {
+  it.each([
+    ['3/2026', '03/2026'],
+    ['03/2026', '03/2026'],
+    ['032026', '03/2026'],
+    ['03/20', '03/20'],
+    ['', ''],
+  ])('« %s » → « %s »', (text, shown) => {
+    expect(formatMonthYear(text)).toBe(shown);
+  });
+});
+
+describe('manufacturedError : seulement un mois hors de 1 à 12, ou une date future', () => {
+  const today = isoDate('2026-12-04');
+  it.each([
+    ['', undefined],
+    ['0', undefined],
+    ['03/', undefined],
+    ['03/20', undefined],
+    ['03/2026', undefined],
+    ['3/2026', undefined],
+    ['032026', undefined],
+    ['12/2026', undefined],
+    ['13', DRAFT_ERRORS.month],
+    ['13/', DRAFT_ERRORS.month],
+    ['13/2026', DRAFT_ERRORS.month],
+    ['00/2026', DRAFT_ERRORS.month],
+    ['0/2026', DRAFT_ERRORS.month],
+    ['01/2027', DRAFT_ERRORS.manufacturedInFuture],
+  ])('« %s » → %s', (text, error) => {
+    expect(manufacturedError(text, today)).toBe(error);
   });
 });
 
@@ -132,6 +208,11 @@ describe('toCreateBody : le corps envoyé, ou ce qui manque', () => {
       'fabrication illisible',
       { manufactured: '2026' },
       { manufactured: "Écrivez le mois et l'année, par exemple 03/2026." },
+    ],
+    [
+      'mois hors de 1 à 12',
+      { manufactured: '13/2026' },
+      { manufactured: 'Le mois va de 01 à 12.' },
     ],
     ['sans site', { siteId: '' }, { siteId: 'Choisissez le site.' }],
     ['prix illisible', { price: '0' }, { price: 'Écrivez un montant, par exemple 69,90.' }],
