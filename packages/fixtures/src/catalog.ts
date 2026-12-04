@@ -3,7 +3,7 @@
  * utilisateurs et emprunteurs. Tout est inventé ; les fabricants s'appellent « Fabricant A » à
  * « Fabricant D » pour qu'aucune règle ne passe pour celle d'une vraie marque.
  */
-import { addMonths, isoDate, type IsoDate } from '@app/domain';
+import { addMonths, isoDate, type IsoDate, type PlaceColor } from '@app/domain';
 import type {
   BorrowerRow,
   CategoryRow,
@@ -272,24 +272,29 @@ export function buildCatalog(id: () => string, today: IsoDate) {
     rule(manufacturers.C, types.COR, { fromManufactureMonths: 120, fromFirstUseMonths: 60 }),
   ];
 
+  // Q48 (répondue le 03/12) : les six sites et les quatre emplacements du registre du club, dans
+  // son ordre. Couleurs de la planche « Couleurs des lieux » (H39) ; Aplemont prend celle de sa
+  // ligne du registre, comme Louis Blanc et Descartes ([HYPOTHÈSE H59]).
+  const site = (name: string, color: PlaceColor): SiteRow => ({ id: id(), name, color });
   const sites = {
-    louisBlanc: { id: id(), name: 'Louis Blanc' },
-    aplemont: { id: id(), name: 'Aplemont' },
+    aplemont: site('Aplemont', 'ocre'),
+    louisBlanc: site('Louis Blanc', 'sarcelle'),
+    descartes: site('Descartes', 'moutarde'),
+    gonneville: site('Gonneville-la-Mallet', 'lavande'),
+    saintJo: site('Saint Jo', 'mousse'),
+    simoneVeil: site('Simone Veil', 'framboise'),
   } satisfies Record<string, SiteRow>;
-  const location = (site: SiteRow, name: string): LocationRow => ({
+  const location = (at: SiteRow, name: string, color: PlaceColor): LocationRow => ({
     id: id(),
-    siteId: site.id,
+    siteId: at.id,
     name,
+    color,
   });
   const locations = {
-    lb1: location(sites.louisBlanc, 'Armoire 1'),
-    lb2: location(sites.louisBlanc, 'Armoire 2'),
-    lbBin: location(sites.louisBlanc, 'Bac 4'),
-    lbRopes: location(sites.louisBlanc, 'Étagère cordes'),
-    lbSnow: location(sites.louisBlanc, 'Bac neige'),
-    ap1: location(sites.aplemont, 'Armoire 1'),
-    ap2: location(sites.aplemont, 'Armoire 2'),
-    apRopes: location(sites.aplemont, 'Étagère cordes'),
+    apChest: location(sites.aplemont, 'Coffre', 'ocre'),
+    apStore: location(sites.aplemont, 'Local matériel', 'ardoise'),
+    lbCupboard: location(sites.louisBlanc, 'Placard sortie', 'vieux-rose'),
+    dsTrunk: location(sites.descartes, 'Malle ouverture', 'prune'),
   } satisfies Record<string, LocationRow>;
 
   const since = (months: number) => ({ grantedOn: addMonths(today, -months) });
@@ -320,7 +325,7 @@ export function buildCatalog(id: () => string, today: IsoDate) {
       'l.petit@exemple.invalid',
       ['editor'],
       [since(30)],
-      'Éditeur habilité EPI.',
+      'Éditeur habilité EPI : immobilise, prête et contrôle.',
     ),
     leroy: user(
       'A. Leroy',

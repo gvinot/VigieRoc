@@ -96,7 +96,7 @@ describe('Fiche rapide (OPS-02)', () => {
     expect(
       await screen.findByRole('heading', { name: 'Baudrier réglable, taille M' }),
     ).toBeTruthy();
-    expect(screen.getByText('Louis Blanc · Armoire 2')).toBeTruthy();
+    expect(screen.getByText('Louis Blanc · Placard sortie')).toBeTruthy();
     expect(screen.getByText('Autorisé')).toBeTruthy();
     expect(screen.getByText('Disponible')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Prêter' })).toBeTruthy();
@@ -172,7 +172,11 @@ describe('Fiche rapide (OPS-02)', () => {
     const sheet = screen.getByRole('dialog', { name: "Plus d'actions" });
     const otherSites = within(sheet).getByRole('switch', { name: 'Inclure les autres sites' });
     expect(otherSites.getAttribute('aria-checked')).toBe('false');
-    expect(within(sheet).getByText('Après Louis Blanc, continuer sur Aplemont.')).toBeTruthy();
+    expect(
+      within(sheet).getByText(
+        'Après Louis Blanc, continuer sur Aplemont, Descartes, Gonneville-la-Mallet, Saint Jo, Simone Veil.',
+      ),
+    ).toBeTruthy();
 
     await user.click(otherSites);
     expect(otherSites.getAttribute('aria-checked')).toBe('true');

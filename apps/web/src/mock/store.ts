@@ -130,6 +130,7 @@ import {
   nextInspectionDue,
   normalizeTypedCode,
   participationFiscalYear,
+  placeColor,
   planReturn,
   reportPermissions,
   reportRefusal,
@@ -441,6 +442,15 @@ export class MockStore {
     return this.data.sites.find((s) => s.id === siteId)?.name ?? '';
   }
 
+  /** La couleur d'un lieu (H39) : celle de l'emplacement, sinon celle du site. */
+  private placeColorOf(siteId: string, locationId: string | undefined) {
+    const color = placeColor({
+      site: this.data.sites.find((s) => s.id === siteId),
+      location: this.data.locations.find((l) => l.id === locationId),
+    });
+    return color ? { placeColor: color } : {};
+  }
+
   private componentsOf(eq: EquipmentRow): EquipmentRow[] {
     return this.data.equipment.filter((c) => c.parentEquipmentId === eq.id);
   }
@@ -527,6 +537,7 @@ export class MockStore {
       siteId: eq.siteId,
       siteName: this.siteName(eq.siteId),
       ...(location ? { locationName: location.name } : {}),
+      ...this.placeColorOf(eq.siteId, eq.locationId),
       safetyStatus: eq.safetyStatus,
       availability: eq.availability,
       verdict: { title: verdict.title, usable: verdict.usable, loanable: verdict.loanable },
@@ -983,9 +994,13 @@ export class MockStore {
     return this.data.sites.map((s) => ({
       id: s.id,
       name: s.name,
+      ...(s.color ? { color: s.color } : {}),
       locations: this.data.locations
         .filter((l) => l.siteId === s.id)
-        .map((l) => ({ id: l.id, name: l.name })),
+        .map((l) => {
+          const color = placeColor({ site: s, location: l });
+          return { id: l.id, name: l.name, ...(color ? { color } : {}) };
+        }),
     }));
   }
 
@@ -1563,7 +1578,7 @@ export class MockStore {
 
   /**
    * POST /anomalies : signaler une anomalie depuis la fiche (OPS-08). Section 7 : `anomaly.report`,
-   * lecteur compris. [PROPOSITION H56] L'immobilisation imposée par Q39 est une règle ; immobiliser
+   * lecteur compris. [VALIDÉ H56, 04/12] L'immobilisation imposée par Q39 est une règle ; immobiliser
    * une anomalie mineure est l'action « Immobiliser », qui demande `safety.restrict`. L'événement
    * nomme la personne qui signale.
    */

@@ -10,6 +10,7 @@ import {
   AvailabilitySchema,
   BorrowerSearchResultSchema,
   DashboardSummarySchema,
+  DemoProfileListSchema,
   DisposalDecidedSchema,
   DisposalDetailSchema,
   DisposalsSchema,
@@ -61,7 +62,7 @@ import {
   queryOptions,
   useQuery,
 } from '@tanstack/react-query';
-import { ApiError, getJson, postForRead, postJson } from './client';
+import { ApiError, getJson, postForRead, postJson, postNoContent, putJson } from './client';
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -214,6 +215,21 @@ export const recordReturn = (body: ReturnCreate, idempotencyKey: string) =>
 /** L'utilisateur connecté, ses permissions et son habilitation EPI (D-11). */
 export const useMe = () =>
   useQuery({ queryKey: ['me'], queryFn: () => getJson(MeSchema, ROUTES.me) });
+
+/** Démonstration seulement (phase B section 9) : les six profils, chacun avec ce qu'il permet. */
+export const useDemoProfiles = () =>
+  useQuery({
+    queryKey: ['demo', 'profiles'],
+    queryFn: () => getJson(DemoProfileListSchema, ROUTES.demoProfiles),
+    staleTime: Infinity,
+  });
+
+/** La connexion simulée : l'API répond comme pour ce profil. */
+export const chooseDemoProfile = (userId: string) =>
+  putJson(MeSchema, ROUTES.demoProfile, { userId });
+
+/** Le bouton de réinitialisation : le jeu fictif du jour, et le profil par défaut. */
+export const resetDemo = () => postNoContent(ROUTES.demoReset);
 
 /** P7, OPS-11 : les contrôles à faire. Toujours relue : un contrôle enregistré en sort. */
 export const inspectionsDueQuery = () =>

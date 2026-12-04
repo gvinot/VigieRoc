@@ -25,6 +25,7 @@ import {
   QueryBooleanSchema,
   pageSchema,
 } from './common';
+import { PlaceColorSchema } from './reference';
 import { EndOfLifeSchema, TraceDecisionSchema, VerdictBriefSchema, VerdictSchema } from './verdict';
 
 export const AlertTypeSchema = z.enum(ALERT_TYPES);
@@ -43,6 +44,8 @@ export const EquipmentSummarySchema = z.object({
   siteId: IdSchema,
   siteName: z.string(),
   locationName: z.string().optional(),
+  /** La couleur que l'équipement reçoit de son lieu (H39). */
+  placeColor: PlaceColorSchema.optional(),
   safetyStatus: z.enum(SAFETY_STATUSES),
   availability: z.enum(AVAILABILITIES),
   verdict: VerdictBriefSchema,

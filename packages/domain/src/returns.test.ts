@@ -120,7 +120,7 @@ describe('OPS-08 depuis la fiche : signaler ou non ([HYPOTHÈSE H55])', () => {
   });
 });
 
-describe('Q39 et section 7 : les permissions d’un signalement ([PROPOSITION H56])', () => {
+describe('Q39 et section 7 : les permissions d’un signalement ([VALIDÉ H56, 04/12])', () => {
   it.each([
     // gravité, immobiliser, permissions
     // Imposée par Q39 : c'est une règle, pas l'action « Immobiliser ».

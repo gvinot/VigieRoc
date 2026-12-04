@@ -1,6 +1,7 @@
 /**
- * Le jeu de données fictives de la phase C : environ 120 équipements principaux sur les deux
- * sites, les 120 composants de 40 dégaines, 25 emprunteurs, 3 sorties et deux ans d'historique.
+ * Le jeu de données fictives de la phase C : environ 120 équipements principaux sur les six
+ * sites du registre du club (Q48), les 120 composants de 40 dégaines, 25 emprunteurs, 3 sorties et
+ * deux ans d'historique.
  *
  * Toutes les dates sont relatives au jour de construction : la démonstration montre les mêmes
  * situations quel que soit le jour où on l'ouvre. Le même jour donne toujours le même jeu.
@@ -32,7 +33,8 @@ import { seededRandom, uuidv7 } from './random';
 
 interface ImportOptions {
   site: SiteRow;
-  location: LocationRow;
+  /** Un équipement peut être sur son site sans emplacement (H42). */
+  location?: LocationRow | undefined;
   model: ModelRow;
   /** Dernier contrôle conforme à aujourd'hui ; la chaîne annuelle en découle. */
   lastCompliant?: IsoDate;
@@ -115,7 +117,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
       type,
       model: o.model,
       siteId: o.site.id,
-      locationId: o.location.id,
+      ...(o.location ? { locationId: o.location.id } : {}),
       createdOn: importOn,
       createdBy: u.roux.id,
       source: 'import',
@@ -146,7 +148,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   /** Une dégaine et ses trois composants, numérotés à la suite (D-24). */
   function importQuickdraw(
     site: SiteRow,
-    location: LocationRow,
+    location: LocationRow | undefined,
     extra: Partial<ImportOptions> = {},
   ) {
     const manufacturedOn = randomDay(m(-84), m(-30));
@@ -167,7 +169,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
             type: typeOf(model),
             model,
             siteId: site.id,
-            locationId: location.id,
+            ...(location ? { locationId: location.id } : {}),
             createdOn: importOn,
             createdBy: u.roux.id,
             source: 'import',
@@ -202,7 +204,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   const nearEnd = dd(12);
   const v2 = importItem({
     site: sites.louisBlanc,
-    location: loc.lb2,
+    location: loc.lbCupboard,
     model: md.harnessM,
     manufacturedOn: addMonths(nearEnd, -120),
     precision: 'day',
@@ -214,7 +216,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   const oldYear = m(-121).slice(0, 4);
   const v7 = importItem({
     site: sites.louisBlanc,
-    location: loc.lb2,
+    location: loc.lbCupboard,
     model: md.harnessL,
     manufacturedOn: isoDate(`${oldYear}-07-01`),
     precision: 'year',
@@ -225,7 +227,6 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   // S11 : baudrier importé sans date de fabrication (RM-08).
   const s11 = importItem({
     site: sites.louisBlanc,
-    location: loc.lb1,
     model: md.harnessS,
     manufacturedOn: null,
     firstUsedOn: m(-40),
@@ -233,13 +234,16 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   });
   lbHarnesses.push(s11);
 
+  // Les trois derniers, libres de toute situation, sont à Saint Jo (Q48).
   for (let i = 0; i < 7; i++) {
+    // Sans emplacement ou au placard : le tirage garde la suite du jeu (null, pas undefined).
+    const location = b.pick([null, loc.lbCupboard]) ?? undefined;
     lbHarnesses.push(
-      importItem({
-        site: sites.louisBlanc,
-        location: b.pick([loc.lb1, loc.lb2]),
-        model: b.pick(harnessModels),
-      }),
+      importItem(
+        i < 4
+          ? { site: sites.louisBlanc, location, model: b.pick(harnessModels) }
+          : { site: sites.saintJo, model: b.pick(harnessModels) },
+      ),
     );
   }
 
@@ -248,20 +252,22 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   for (let i = 0; i < 6; i++) {
     const eq = importItem({
       site: sites.aplemont,
-      location: loc.ap2,
+      location: loc.apStore,
       model: b.pick(harnessModels),
       lastCompliant: addDays(m(-13), b.int(0, 15)),
     });
     s1.push(eq);
     apHarnesses.push(eq);
   }
+  // Les deux derniers sont à Gonneville-la-Mallet (Q48).
   for (let i = 0; i < 6; i++) {
+    const location = b.pick([loc.apChest, loc.apStore]);
     apHarnesses.push(
-      importItem({
-        site: sites.aplemont,
-        location: b.pick([loc.ap1, loc.ap2]),
-        model: b.pick(harnessModels),
-      }),
+      importItem(
+        i < 4
+          ? { site: sites.aplemont, location, model: b.pick(harnessModels) }
+          : { site: sites.gonneville, model: b.pick(harnessModels) },
+      ),
     );
   }
 
@@ -269,17 +275,28 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   // S2 : casque dont la date limite tombe dans 8 mois (obsolescence N-1, RM-22).
   const s2 = importItem({
     site: sites.louisBlanc,
-    location: loc.lbBin,
+    location: loc.lbCupboard,
     model: md.helmet,
     manufacturedOn: addMonths(m(8), -120),
     precision: 'day',
   });
+  // Les trois derniers de Louis Blanc sont à Descartes et à Simone Veil (Q48).
   const lbHelmets = [s2];
+  const helmetPlaces = [
+    { site: sites.descartes, location: loc.dsTrunk },
+    { site: sites.simoneVeil },
+    { site: sites.simoneVeil },
+  ];
   for (let i = 0; i < 6; i++)
-    lbHelmets.push(importItem({ site: sites.louisBlanc, location: loc.lbBin, model: md.helmet }));
+    lbHelmets.push(
+      importItem({
+        ...(helmetPlaces[i - 3] ?? { site: sites.louisBlanc, location: loc.lbCupboard }),
+        model: md.helmet,
+      }),
+    );
   const apHelmets: EquipmentRow[] = [];
   for (let i = 0; i < 5; i++)
-    apHelmets.push(importItem({ site: sites.aplemont, location: loc.ap1, model: md.helmet }));
+    apHelmets.push(importItem({ site: sites.aplemont, location: loc.apChest, model: md.helmet }));
 
   // --- Cordes : la règle compte aussi depuis la première utilisation ----------------------
   const ropeDates = () => {
@@ -291,7 +308,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     apRopes.push(
       importItem({
         site: sites.aplemont,
-        location: loc.apRopes,
+        location: loc.apStore,
         model: i < 4 ? md.rope70 : md.rope60,
         ...ropeDates(),
       }),
@@ -301,39 +318,38 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   // S9 : corde dont l'échéance de contrôle tombe pendant l'emprunt (RM-31).
   const s9 = importItem({
     site: sites.louisBlanc,
-    location: loc.lbRopes,
+    location: loc.lbCupboard,
     model: md.rope60,
     lastCompliant: addMonths(dd(-3), -12),
     ...ropeDates(),
   });
   const lbRopeOuting = importItem({
     site: sites.louisBlanc,
-    location: loc.lbRopes,
+    location: loc.lbCupboard,
     model: md.rope70,
     ...ropeDates(),
   });
   importItem({
     site: sites.louisBlanc,
-    location: loc.lbRopes,
     model: md.rope60,
     isLoanable: false,
     notes: "Réservée à l'encadrement du mur.",
     ...ropeDates(),
   });
-  importItem({ site: sites.louisBlanc, location: loc.lbRopes, model: md.rope70, ...ropeDates() });
+  importItem({ site: sites.louisBlanc, model: md.rope70, ...ropeDates() });
 
   // --- Dégaines et leurs composants --------------------------------------------------------
   const apQuickdraws: ReturnType<typeof importQuickdraw>[] = [];
   // S4 : dégaine dont la sangle a été remplacée l'an dernier.
   const s4LastCompliant = addDays(m(-11), 1);
-  const s4 = importQuickdraw(sites.aplemont, loc.ap1, {
+  const s4 = importQuickdraw(sites.aplemont, loc.apChest, {
     lastCompliant: s4LastCompliant,
     skipLastInspection: true,
   });
   apQuickdraws.push(s4);
-  for (let i = 0; i < 25; i++) apQuickdraws.push(importQuickdraw(sites.aplemont, loc.ap1));
+  for (let i = 0; i < 25; i++) apQuickdraws.push(importQuickdraw(sites.aplemont, loc.apChest));
   const lbQuickdraws: ReturnType<typeof importQuickdraw>[] = [];
-  for (let i = 0; i < 14; i++) lbQuickdraws.push(importQuickdraw(sites.louisBlanc, loc.lb1));
+  for (let i = 0; i < 14; i++) lbQuickdraws.push(importQuickdraw(sites.louisBlanc, loc.lbCupboard));
   const s5 = apQuickdraws[3];
   const v8 = apQuickdraws[4];
   if (!s3 || !s5 || !v8) throw new Error('Jeu incomplet');
@@ -342,20 +358,20 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   const transceivers: EquipmentRow[] = [];
   for (let i = 0; i < 6; i++)
     transceivers.push(
-      importItem({ site: sites.louisBlanc, location: loc.lbSnow, model: md.transceiver }),
+      importItem({ site: sites.louisBlanc, location: loc.lbCupboard, model: md.transceiver }),
     );
   const lbSnowshoes: EquipmentRow[] = [];
   for (let i = 0; i < 8; i++)
     lbSnowshoes.push(
       importItem({
         site: sites.louisBlanc,
-        location: loc.lbSnow,
+        location: loc.lbCupboard,
         model: md.snowshoes,
         serial: null,
       }),
     );
   for (let i = 0; i < 4; i++)
-    importItem({ site: sites.aplemont, location: loc.ap1, model: md.snowshoes, serial: null });
+    importItem({ site: sites.gonneville, model: md.snowshoes, serial: null });
 
   // --- Il y a onze mois : S4, la sangle remplacée (RM-15) -----------------------------------
   const s4Day = m(-11);
@@ -373,7 +389,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     type: types.SAN,
     model: md.sling,
     siteId: sites.aplemont.id,
-    locationId: loc.ap1.id,
+    locationId: loc.apChest.id,
     createdOn: addDays(s4Day, 1),
     createdBy: u.roux.id,
     source: 'purchase',
@@ -410,8 +426,10 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     const eq = b.create({
       type: types.BAU,
       model: child ? md.harnessChild : b.pick([md.harnessS, md.harnessM, md.harnessL]),
-      siteId: child ? sites.aplemont.id : sites.louisBlanc.id,
-      locationId: child ? loc.ap2.id : loc.lb2.id,
+      // S10 reste à Aplemont ; les quatre autres sont à Saint Jo (Q48).
+      ...(child
+        ? { siteId: sites.aplemont.id, locationId: loc.apStore.id }
+        : { siteId: sites.saintJo.id }),
       createdOn: purchaseOn,
       createdBy: u.roux.id,
       source: 'purchase',
@@ -695,7 +713,6 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
         type: types.CAS,
         model: md.helmet,
         siteId: sites.louisBlanc.id,
-        locationId: loc.lbBin.id,
         createdOn: dd(-3),
         createdBy: u.roux.id,
         source: 'purchase',
@@ -712,23 +729,23 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   // --- Types ajoutés le 03/12 : deux équipements par type (docs/listes-controle.md) ----------
   // Importés en dernier, ils prennent les numéros suivants : les codes d'avant ne bougent pas.
   // Un frein d'assurage a son échéance dépassée : sa liste se montre dans la file (OPS-11).
+  // Ils sont répartis sur les six sites (Q48).
   for (const [model, site, location] of [
-    [md.lanyard, sites.louisBlanc, loc.lb1],
-    [md.lanyard, sites.aplemont, loc.ap1],
-    [md.cord, sites.louisBlanc, loc.lb1],
-    [md.cord, sites.aplemont, loc.ap1],
-    [md.descender, sites.louisBlanc, loc.lb1],
-    [md.descender, sites.aplemont, loc.ap1],
-    [md.belayDevice, sites.louisBlanc, loc.lb1],
-    [md.belayDevice, sites.aplemont, loc.ap1],
-    [md.lockingCarabiner, sites.louisBlanc, loc.lb1],
-    [md.lockingCarabiner, sites.aplemont, loc.ap1],
+    [md.lanyard, sites.louisBlanc, loc.lbCupboard],
+    [md.lanyard, sites.descartes, loc.dsTrunk],
+    [md.cord, sites.aplemont, loc.apStore],
+    [md.cord, sites.gonneville, undefined],
+    [md.descender, sites.saintJo, undefined],
+    [md.descender, sites.simoneVeil, undefined],
+    [md.belayDevice, sites.louisBlanc, undefined],
+    [md.belayDevice, sites.aplemont, loc.apChest],
+    [md.lockingCarabiner, sites.descartes, undefined],
+    [md.lockingCarabiner, sites.gonneville, undefined],
   ] as const) {
     importItem({ site, location, model });
   }
   importItem({
     site: sites.louisBlanc,
-    location: loc.lb1,
     model: md.belayDevice,
     lastCompliant: addMonths(dd(-6), -12),
   });
@@ -741,7 +758,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
       type: typeOf(model),
       model,
       siteId: sites.aplemont.id,
-      locationId: loc.ap1.id,
+      locationId: loc.apChest.id,
       createdOn: dd(-20),
       createdBy: u.roux.id,
       source: 'purchase',

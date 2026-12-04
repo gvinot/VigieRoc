@@ -9,6 +9,7 @@ import { NBSP } from '../controle/texte';
 import { controleHref } from '../controle/FileControles';
 import { EnTete } from '../ui/EnTete';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
+import { CarreLieu } from '../ui/Lieu';
 import { useGardeSaisie } from '../ui/useGardeSaisie';
 import { EquipementCree } from './EquipementCree';
 import { localToday } from '../today';
@@ -318,6 +319,9 @@ export function EquipementNouveau() {
             <div className="champs-deux">
               <Champ id={field('siteId')} label="Site" error={errors.siteId}>
                 <div className="ep-champ__boite">
+                  {draft.siteId && (
+                    <CarreLieu color={sites.find((s) => s.id === draft.siteId)?.color} />
+                  )}
                   <select
                     id={field('siteId')}
                     className="corps"
