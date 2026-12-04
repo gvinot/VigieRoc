@@ -172,19 +172,32 @@ describe('OPS-08 depuis la fiche : le formulaire du retour, le verdict de l’AP
 });
 
 describe('Les refus ([HYPOTHÈSE H55])', () => {
-  it.each([
-    ['en maintenance', IN_MAINTENANCE],
-    ['rebut proposé', S12],
-  ])('%s : pas d’action sur la fiche ; l’adresse le dit', async (_label, code) => {
-    renderAt([`/fiche/${code}`]);
-    // La fiche est chargée : le nom du modèle est là.
-    await screen.findByRole('heading', { level: 2 });
-    expect(screen.queryByRole('button', { name: 'Signaler une anomalie' })).toBeNull();
-    cleanup();
-    renderAt([`/equipement/${code}/signalement`]);
-    expect(await screen.findByText('Signalement impossible')).toBeTruthy();
+  it.each([['en maintenance', IN_MAINTENANCE]])(
+    '%s : pas d’action sur la fiche ; l’adresse le dit',
+    async (_label, code) => {
+      renderAt([`/fiche/${code}`]);
+      // La fiche est chargée : le nom du modèle est là.
+      await screen.findByRole('heading', { level: 2 });
+      expect(screen.queryByRole('button', { name: 'Signaler une anomalie' })).toBeNull();
+      cleanup();
+      renderAt([`/equipement/${code}/signalement`]);
+      expect(await screen.findByText('Signalement impossible')).toBeTruthy();
+      expect(
+        screen.getByText(
+          `Votre profil ou l'état de ${code} ne permet pas de signaler une anomalie.`,
+        ),
+      ).toBeTruthy();
+    },
+  );
+
+  it('rebut proposé (S12) : accepté, refuser cacherait un défaut', async () => {
+    const user = userEvent.setup();
+    await openReport(user, S12);
+    await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Jugulaire déchirée');
+    await user.click(screen.getByRole('button', { name: 'Majeure' }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
     expect(
-      screen.getByText(`Votre profil ou l'état de ${code} ne permet pas de signaler une anomalie.`),
+      await screen.findByRole('heading', { name: `Anomalie signalée sur ${S12}` }),
     ).toBeTruthy();
   });
 
@@ -199,6 +212,37 @@ describe('Les refus ([HYPOTHÈSE H55])', () => {
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(/BAU-00001 est en maintenance/)).toBeTruthy();
     expect(equipment(V2).safetyStatus).toBe('authorized');
+  });
+});
+
+describe('Immobiliser une anomalie mineure : l’action « Immobiliser » ([PROPOSITION H56])', () => {
+  it.each([
+    // qui, gravité choisie, interrupteur proposé, coché, imposé
+    ['A. Roux', 'Mineure', true, false, false],
+    ['A. Roux', 'Majeure', true, true, true],
+    // Le lecteur n'a pas safety.restrict : pas de choix pour une mineure.
+    ['J. Durand', 'Mineure', false, false, false],
+    // Q39 impose l'immobilisation : c'est une règle, le lecteur la voit et ne la change pas.
+    ['J. Durand', 'Majeure', true, true, true],
+    ['J. Durand', 'Critique', true, true, true],
+  ] as const)('%s, %s : interrupteur %s', async (who, severity, shown, checked, imposed) => {
+    asUser(who);
+    const user = userEvent.setup();
+    await openReport(user, V2);
+    await user.click(screen.getByRole('button', { name: severity }));
+    const toggle = screen.queryByRole('switch', { name: 'Immobiliser maintenant' });
+    expect(toggle !== null).toBe(shown);
+    if (!toggle) return;
+    expect(toggle.getAttribute('aria-checked')).toBe(String(checked));
+    expect(toggle.getAttribute('aria-disabled') === 'true').toBe(imposed);
+  });
+
+  it('un lecteur, avant de choisir la gravité : l’aide ne parle pas du choix', async () => {
+    asUser('J. Durand');
+    const user = userEvent.setup();
+    await openReport(user, V2);
+    expect(screen.getByText('Imposé pour une gravité majeure ou critique.')).toBeTruthy();
+    expect(screen.queryByText(/au choix pour une mineure/)).toBeNull();
   });
 });
 

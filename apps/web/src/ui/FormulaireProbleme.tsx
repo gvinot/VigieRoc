@@ -24,6 +24,7 @@ export function FormulaireProbleme({
   initialPhotos,
   className,
   pending = false,
+  canRestrict = true,
   failure,
   onDirty,
   onSave,
@@ -36,6 +37,12 @@ export function FormulaireProbleme({
   className: string;
   /** L'envoi est en cours : le bouton attend. */
   pending?: boolean;
+  /**
+   * L'action « Immobiliser » est permise (`safety.restrict`, section 7). Sans elle, le choix
+   * d'immobiliser une anomalie mineure n'est pas proposé ; l'immobilisation imposée par Q39 reste
+   * ([PROPOSITION H56]).
+   */
+  canRestrict?: boolean;
   /** La raison d'un échec de l'envoi. */
   failure?: string | undefined;
   /** Quelque chose est saisi : quitter le perdrait. */
@@ -57,7 +64,10 @@ export function FormulaireProbleme({
   const severityHelpId = useId();
 
   const imposed = severity !== undefined && isImmobilizationImposed(severity);
-  const immobilize = severity !== undefined && anomalyImmobilizes(severity, immobilizeMinor);
+  const immobilize =
+    severity !== undefined && anomalyImmobilizes(severity, canRestrict && immobilizeMinor);
+  // Mineure, sans l'action « Immobiliser » : le choix n'est pas proposé.
+  const toggle = canRestrict || severity !== 'minor';
 
   const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -141,19 +151,23 @@ export function FormulaireProbleme({
         </p>
       </div>
 
-      <Interrupteur
-        title="Immobiliser maintenant"
-        help={
-          severity === undefined
-            ? 'Imposé pour une gravité majeure ou critique, au choix pour une mineure.'
-            : imposed
-              ? 'Imposé pour une gravité majeure ou critique.'
-              : "L'équipement ne sera plus utilisable avant la décision d'une personne habilitée."
-        }
-        checked={immobilize}
-        imposed={imposed || severity === undefined}
-        onChange={setImmobilizeMinor}
-      />
+      {toggle && (
+        <Interrupteur
+          title="Immobiliser maintenant"
+          help={
+            severity === undefined
+              ? canRestrict
+                ? 'Imposé pour une gravité majeure ou critique, au choix pour une mineure.'
+                : 'Imposé pour une gravité majeure ou critique.'
+              : imposed
+                ? 'Imposé pour une gravité majeure ou critique.'
+                : "L'équipement ne sera plus utilisable avant la décision d'une personne habilitée."
+          }
+          checked={immobilize}
+          imposed={imposed || severity === undefined}
+          onChange={setImmobilizeMinor}
+        />
+      )}
 
       <PrisePhotos label="Ajouter une photo" photos={photos} />
 

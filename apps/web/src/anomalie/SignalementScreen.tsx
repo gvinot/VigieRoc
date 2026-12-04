@@ -1,8 +1,9 @@
 import type { AnomalyReport, AnomalyReported } from '@app/contracts';
+import { reportPermissions } from '@app/domain';
 import { CircleCheckBig } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { reportAnomaly, useScan } from '../api/queries';
+import { reportAnomaly, useMe, useScan } from '../api/queries';
 import { readAccess } from '../controle/ControleScreen';
 import { Verdict } from '../fiche/Verdict';
 import { SEVERITY_LABELS } from '../labels';
@@ -13,7 +14,8 @@ import { Arret, Attente, TitreEquipement, useEnvoi, useSortieSaisie } from './co
 
 /**
  * OPS-08 · Signaler une anomalie depuis la fiche, sur téléphone : le formulaire du problème signalé
- * au retour (maquette RetourProbleme), avec `anomaly.report`, lecteur compris (section 7). L'API
+ * au retour (maquette RetourProbleme), avec `anomaly.report`, lecteur compris (section 7) ; sans
+ * `safety.restrict`, immobiliser une anomalie mineure n'est pas proposé (H56). L'API
  * applique Q39 et la section 4, refuse selon [HYPOTHÈSE H55] et renvoie le nouveau verdict, que
  * l'écran affiche sans le calculer.
  */
@@ -22,6 +24,9 @@ export function SignalementScreen() {
   const location = useLocation();
   const access = readAccess(location.state);
   const scan = useScan(code);
+  const permissions = useMe().data?.permissions ?? [];
+  // [PROPOSITION H56] Immobiliser une anomalie mineure est l'action « Immobiliser ».
+  const canRestrict = reportPermissions('minor', true).every((p) => permissions.includes(p));
   const [dirty, setDirty] = useState(false);
   const envoi = useEnvoi(
     (body: AnomalyReport, key: string) => reportAnomaly(body, key),
@@ -60,6 +65,7 @@ export function SignalementScreen() {
             <FormulaireProbleme
               className="signalement"
               pending={envoi.pending}
+              canRestrict={canRestrict}
               failure={envoi.failure}
               onDirty={setDirty}
               onSave={(problem) => {

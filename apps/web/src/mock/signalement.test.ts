@@ -228,7 +228,6 @@ describe('OPS-08 depuis la fiche : les règles du retour (Q39, section 4)', () =
 describe('OPS-08 depuis la fiche : les refus ([HYPOTHÈSE H55])', () => {
   it.each([
     ['en maintenance', (): string => IN_MAINTENANCE, 'anomaly.in_maintenance'],
-    ['rebut proposé', (): string => S12, 'anomaly.disposal_proposed'],
     ['rebuté', (): string => DISPOSED, 'anomaly.disposed'],
   ] as const)('%s : 409 %s, rien n’est écrit', async (_label, pick, code) => {
     const target = pick();
@@ -267,23 +266,131 @@ describe('OPS-08 depuis la fiche : les refus ([HYPOTHÈSE H55])', () => {
 
 describe('Le signalement d’un lecteur (section 7, [PROPOSITION] H56)', () => {
   it.each([
-    ['un lecteur', 'J. Durand'],
-    ['un éditeur', 'A. Roux'],
-  ])('%s immobilise selon Q39 ; l’événement le nomme', async (_label, name) => {
-    asUser(name);
-    expect(await actionsOf(V2)).toContain('report_anomaly');
-    const result = await reported(V2);
-    expect(equipment(V2).safetyStatus).toBe('immobilized');
-    expect(result.events.map((e) => [e.eventType, e.actor?.displayName])).toEqual([
-      ['anomaly_reported', name],
-      ['immobilized', name],
-    ]);
-    const detail = AnomalyDetailSchema.parse(
-      await get(route(ROUTES.anomaly, { id: result.anomaly.id })),
+    // qui, gravité, immobiliser, réponse, statut après
+    // Q39 impose l'immobilisation : c'est une règle, le lecteur immobilise.
+    ['J. Durand', 'major', true, 201, 'immobilized'],
+    ['J. Durand', 'critical', true, 201, 'immobilized'],
+    ['J. Durand', 'minor', false, 201, 'authorized'],
+    // Mineure : immobiliser est l'action « Immobiliser », qui demande safety.restrict.
+    ['J. Durand', 'minor', true, 403, 'authorized'],
+    ['A. Roux', 'minor', true, 201, 'immobilized'],
+    ['A. Roux', 'major', true, 201, 'immobilized'],
+  ] as const)(
+    '%s, %s, immobiliser %s : %i, %s',
+    async (name, severity, immobilize, expected, status) => {
+      asUser(name);
+      expect(await actionsOf(V2)).toContain('report_anomaly');
+      const before = {
+        anomalies: store.dataset.anomalies.length,
+        events: store.dataset.events.length,
+      };
+      const { status: code, json } = await report(V2, {
+        description: 'Sangle entaillée',
+        severity,
+        immobilize,
+      });
+      expect(code, JSON.stringify(json)).toBe(expected);
+      expect(equipment(V2).safetyStatus).toBe(status);
+      if (expected === 403) {
+        expect(ProblemSchema.parse(json).code).toBe('auth.forbidden');
+        expect(store.dataset.anomalies.length).toBe(before.anomalies);
+        expect(store.dataset.events.length).toBe(before.events);
+        return;
+      }
+      const result = AnomalyReportedSchema.parse(json);
+      // L'événement nomme la personne qui signale.
+      expect(result.events.every((e) => e.actor?.displayName === name)).toBe(true);
+      const detail = AnomalyDetailSchema.parse(
+        await get(route(ROUTES.anomaly, { id: result.anomaly.id })),
+      );
+      expect(detail.reportedBy.displayName).toBe(name);
+      expect(detail.duringReturn).toBe(false);
+    },
+  );
+});
+
+// --- Rebut proposé (H55) ---------------------------------------------------------------------
+
+describe('Rebut proposé : le signalement est accepté ([HYPOTHÈSE H55])', () => {
+  /** V2 : une anomalie mineure, puis le rebut proposé ; il reste Autorisé et prêtable (H47). */
+  async function minorThenDisposal(): Promise<{ first: string; disposal: string }> {
+    const first = (await reported(V2, LABEL)).anomaly.id;
+    const decided = await post(route(ROUTES.anomalyDecision, { id: first }), {
+      decision: 'propose_disposal',
+      reason: 'Baudrier de plus de dix ans.',
+    });
+    expect(decided.status, JSON.stringify(decided.json)).toBe(200);
+    const disposal = store.dataset.disposals.find(
+      (d) => d.equipmentId === equipment(V2).id && d.status === 'proposed',
     );
-    expect(detail.reportedBy.displayName).toBe(name);
-    expect(detail.duringReturn).toBe(false);
+    if (!disposal) throw new Error('rebut absent');
+    return { first, disposal: disposal.id };
+  }
+  const decide = (id: string) =>
+    post(route(ROUTES.anomalyDecision, { id }), {
+      decision: 'send_to_maintenance',
+      reason: 'Réparation.',
+    });
+  const openIds = async () =>
+    AnomaliesSchema.parse(await get(ROUTES.anomalies)).items.map((a) => a.id);
+
+  it.each([
+    // cas, préparation, statut avant, statut après
+    ['Autorisé et prêtable après une anomalie mineure', 'minor', 'authorized', 'immobilized'],
+    ['S12, déjà immobilisé', 'S12', 'immobilized', 'immobilized'],
+  ] as const)('%s : accepté, Q39 s’applique', async (_label, setup, before, after) => {
+    const code = setup === 'S12' ? S12 : V2;
+    if (setup === 'minor') {
+      await minorThenDisposal();
+      // Le rebut proposé laisse le statut tel quel (H47) : V2 reste prêtable.
+      const scan = ScanResponseSchema.parse(await get(route(ROUTES.scan, { code: V2 })));
+      expect(scan.equipment.verdict.loanable).toBe(true);
+    }
+    expect(equipment(code).safetyStatus).toBe(before);
+    expect(await actionsOf(code)).toContain('report_anomaly');
+    const result = await reported(code, CRACK);
+    expect(equipment(code).safetyStatus).toBe(after);
+    expect(result.equipment.verdict.usable).toBe(false);
+    expect(await openIds()).toContain(result.anomaly.id);
   });
+
+  it('entre-temps, P8 ne la décide pas : l’administrateur tranche d’abord', async () => {
+    await minorThenDisposal();
+    const second = (await reported(V2, CRACK)).anomaly.id;
+    const { status, json } = await decide(second);
+    expect(status).toBe(409);
+    expect(ProblemSchema.parse(json).code).toBe('anomaly.disposal_proposed');
+    expect(store.dataset.anomalies.find((a) => a.id === second)?.status).toBe('open');
+  });
+
+  it.each([
+    // décision de l'administrateur, statut de la première, de la nouvelle, P8 ensuite
+    ['validé', { decision: 'approve' }, 'decided', 'decided', 409],
+    ['refusé', { decision: 'refuse', reason: 'Encore en bon état.' }, 'open', 'open', 200],
+  ] as const)(
+    'rebut %s : la première anomalie %s, la nouvelle %s ; P8 répond %i',
+    async (_label, body, firstAfter, secondAfter, p8) => {
+      const { first, disposal } = await minorThenDisposal();
+      const second = (await reported(V2, CRACK)).anomaly.id;
+      asUser('A. Leroy');
+      const res = await post(route(ROUTES.disposalApproval, { id: disposal }), body);
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      const row = (id: string) => store.dataset.anomalies.find((a) => a.id === id);
+      expect(row(first)?.status).toBe(firstAfter);
+      expect(row(second)?.status).toBe(secondAfter);
+      // Validé : la nouvelle suit le rebut et sort de la file ; refusé : les deux s'y retrouvent.
+      expect((await openIds()).includes(second)).toBe(secondAfter === 'open');
+      if (secondAfter === 'decided') {
+        expect(row(second)).toMatchObject({
+          decision: 'disposal_proposed',
+          note: `Close à la validation du rebut de ${V2}`,
+        });
+        expect(equipment(V2).safetyStatus).toBe('disposed');
+      }
+      asUser('A. Roux');
+      expect((await decide(second)).status).toBe(p8);
+    },
+  );
 });
 
 // --- Photos et idempotence ---------------------------------------------------------------------

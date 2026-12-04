@@ -131,6 +131,7 @@ import {
   normalizeTypedCode,
   participationFiscalYear,
   planReturn,
+  reportPermissions,
   reportRefusal,
   safetyStatusAfterAnomaly,
   safetyStatusAfterInspection,
@@ -1557,24 +1558,28 @@ export class MockStore {
       // RM-29 : un composant rattaché suit la disponibilité de son ensemble.
       availability: (parent ?? eq).availability,
       safetyStatus: eq.safetyStatus,
-      disposalProposed: this.openDisposalOf(eq)?.status === 'proposed',
     });
   }
 
   /**
    * POST /anomalies : signaler une anomalie depuis la fiche (OPS-08). Section 7 : `anomaly.report`,
-   * lecteur compris. [PROPOSITION H56] L'immobilisation suit Q39 pour tous, sans `safety.restrict` :
-   * restreindre est toujours permis (RM-04), et l'événement nomme la personne qui signale.
+   * lecteur compris. [PROPOSITION H56] L'immobilisation imposée par Q39 est une règle ; immobiliser
+   * une anomalie mineure est l'action « Immobiliser », qui demande `safety.restrict`. L'événement
+   * nomme la personne qui signale.
    */
   reportAnomaly(input: AnomalyReport, key: string): AnomalyReported {
     return this.idempotent(key, 'anomalies', input, () => {
-      this.require('anomaly.report');
+      for (const permission of reportPermissions(
+        input.problem.severity,
+        input.problem.immobilize,
+      )) {
+        this.require(permission);
+      }
       const eq = this.equipmentById(input.equipmentId);
       const refusal = this.reportRefusalOf(eq);
       if (refusal) {
         const messages: Readonly<Record<ReportRefusal, string>> = {
           disposed: `${eq.internalCode} est rebuté : il n'y a plus rien à signaler`,
-          disposal_proposed: `${eq.internalCode} a un rebut en cours : un administrateur décide`,
           in_maintenance: `${eq.internalCode} est en maintenance : ce qui revient se constate au retour de maintenance`,
         };
         throw new RefusedError(409, `anomaly.${refusal}`, messages[refusal]);
@@ -2382,6 +2387,15 @@ export class MockStore {
       if (anomaly.status !== 'open') {
         throw new RefusedError(409, 'anomaly.not_open', 'Cette anomalie est déjà décidée');
       }
+      // [HYPOTHÈSE H55] Un rebut proposé se décide d'abord : l'administrateur tranche (RM-06).
+      const target = this.targetOf(anomaly);
+      if (this.openDisposalOf(target)?.status === 'proposed') {
+        throw new RefusedError(
+          409,
+          'anomaly.disposal_proposed',
+          `Le rebut de ${target.internalCode} est proposé : un administrateur le valide ou le refuse d'abord (RM-06)`,
+        );
+      }
       const done = (() => {
         switch (input.decision) {
           case 'return_to_service':
@@ -2808,6 +2822,15 @@ export class MockStore {
           ...ids,
           payload: { from: d.previousSafetyStatus },
         });
+        // [HYPOTHÈSE H55] Les anomalies signalées pendant le rebut proposé le suivent : closes.
+        for (const other of this.data.anomalies) {
+          if (other.status !== 'open' || this.targetOf(other).id !== eq.id) continue;
+          other.status = 'decided';
+          other.decision = 'disposal_proposed';
+          other.decidedBy = this.user.id;
+          other.decidedOn = this.today;
+          other.note = `Close à la validation du rebut de ${eq.internalCode}`;
+        }
       } else {
         d.refusedBy = this.user.id;
         d.refusedOn = this.today;

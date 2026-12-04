@@ -4,6 +4,7 @@ import {
   anomalyImmobilizes,
   isImmobilizationImposed,
   planReturn,
+  reportPermissions,
   reportRefusal,
   safetyStatusAfterAnomaly,
 } from './returns';
@@ -72,41 +73,72 @@ describe('Section 4 : statut de sécurité après une anomalie', () => {
 
 describe('OPS-08 depuis la fiche : signaler ou non ([HYPOTHÈSE H55])', () => {
   it.each([
-    // disponibilité, statut, rebut proposé, refus
-    ['available', 'authorized', false, undefined],
-    ['reserved', 'to_inspect', false, undefined],
+    // disponibilité, statut, refus
+    ['available', 'authorized', undefined],
+    ['reserved', 'to_inspect', undefined],
     // Emprunté : l'emprunteur voit le défaut le premier ; l'équipement reste emprunté.
-    ['on_loan', 'authorized', false, undefined],
+    ['on_loan', 'authorized', undefined],
     // Une anomalie déjà ouverte n'empêche pas d'en signaler une autre.
-    ['available', 'immobilized', false, undefined],
-    ['missing', 'authorized', false, undefined],
+    ['available', 'immobilized', undefined],
+    ['missing', 'authorized', undefined],
     // Chez le réparateur : ce qui revient se constate au retour de maintenance (H46).
-    ['in_maintenance', 'authorized', false, 'in_maintenance'],
-    ['in_maintenance', 'immobilized', false, 'in_maintenance'],
-    // L'administrateur décide du rebut (RM-06).
-    ['available', 'immobilized', true, 'disposal_proposed'],
-    ['in_maintenance', 'immobilized', true, 'disposal_proposed'],
-    ['available', 'disposed', false, 'disposed'],
-    ['available', 'disposed', true, 'disposed'],
-  ] as const)('%s, %s, rebut proposé %s : %s', (availability, safetyStatus, proposed, refusal) => {
-    expect(reportRefusal({ availability, safetyStatus, disposalProposed: proposed })).toBe(refusal);
+    ['in_maintenance', 'authorized', 'in_maintenance'],
+    ['in_maintenance', 'immobilized', 'in_maintenance'],
+    ['available', 'disposed', 'disposed'],
+    ['in_maintenance', 'disposed', 'disposed'],
+  ] as const)('%s, %s : %s', (availability, safetyStatus, refusal) => {
+    expect(reportRefusal({ availability, safetyStatus })).toBe(refusal);
+  });
+
+  it.each([
+    // Rebut proposé : le statut reste tel quel (H47), Autorisé après une anomalie mineure.
+    ['authorized'],
+    ['to_inspect'],
+    ['immobilized'],
+  ] as const)('rebut proposé, %s : accepté, refuser cacherait un défaut', (safetyStatus) => {
+    expect(reportRefusal({ availability: 'available', safetyStatus })).toBeUndefined();
   });
 
   it('RM-29 : un composant rattaché suit la disponibilité de son ensemble', () => {
     // L'appelant passe la disponibilité de l'ensemble : en maintenance, le composant l'est aussi.
     for (const safetyStatus of ['authorized', 'to_inspect', 'immobilized'] as const) {
-      expect(
-        reportRefusal({ availability: 'in_maintenance', safetyStatus, disposalProposed: false }),
-      ).toBe('in_maintenance');
+      expect(reportRefusal({ availability: 'in_maintenance', safetyStatus })).toBe(
+        'in_maintenance',
+      );
     }
   });
 
-  it('seuls rebuté, rebut proposé et maintenance refusent', () => {
+  it('seuls rebuté et maintenance refusent', () => {
     for (const availability of AVAILABILITIES) {
       for (const safetyStatus of SAFETY_STATUSES) {
-        const refused = reportRefusal({ availability, safetyStatus, disposalProposed: false });
+        const refused = reportRefusal({ availability, safetyStatus });
         expect(refused !== undefined).toBe(
           safetyStatus === 'disposed' || availability === 'in_maintenance',
+        );
+      }
+    }
+  });
+});
+
+describe('Q39 et section 7 : les permissions d’un signalement ([PROPOSITION H56])', () => {
+  it.each([
+    // gravité, immobiliser, permissions
+    // Imposée par Q39 : c'est une règle, pas l'action « Immobiliser ».
+    ['major', true, ['anomaly.report']],
+    ['critical', true, ['anomaly.report']],
+    // Mineure : immobiliser est un choix, l'action « Immobiliser » (safety.restrict).
+    ['minor', true, ['anomaly.report', 'safety.restrict']],
+    ['minor', false, ['anomaly.report']],
+  ] as const)('%s, immobiliser %s : %j', (severity, immobilize, permissions) => {
+    expect(reportPermissions(severity, immobilize)).toEqual(permissions);
+  });
+
+  it('safety.restrict n’est demandé que pour un choix d’immobiliser', () => {
+    for (const severity of ANOMALY_SEVERITIES) {
+      for (const requested of [false, true]) {
+        const immobilize = anomalyImmobilizes(severity, requested);
+        expect(reportPermissions(severity, immobilize).includes('safety.restrict')).toBe(
+          immobilize && !isImmobilizationImposed(severity),
         );
       }
     }
