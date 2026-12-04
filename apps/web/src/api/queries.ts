@@ -21,6 +21,7 @@ import {
   InspectionTemplateSchema,
   InspectionsDueSchema,
   LoanCreatedSchema,
+  MaintenanceReturnedSchema,
   MeSchema,
   ModelListSchema,
   NeighborsResponseSchema,
@@ -28,6 +29,7 @@ import {
   OutingCreatedSchema,
   OutingSchema,
   OutingsSchema,
+  PhotoUploadSchema,
   ReservationCreatedSchema,
   ROUTES,
   ReturnPreviewSchema,
@@ -43,6 +45,7 @@ import {
   type InspectionCreate,
   type InspectionPreviewRequest,
   type OfficialLoanCreate,
+  type OutingApproval,
   type OutingCreate,
   type PersonalLoanCreate,
   type ReservationCreate,
@@ -135,6 +138,38 @@ export const leadersQuery = () =>
     queryKey: ['borrowers', 'leaders'],
     queryFn: () => getJson(BorrowerSearchResultSchema, ROUTES.borrowers, { limit: '50' }),
   });
+
+/** POST /outings/{id}/approval (P3) : noter la validation par le président (RM-19). */
+export const approveOuting = (id: string, body: OutingApproval, idempotencyKey: string) =>
+  postJson(OutingCreatedSchema, route(ROUTES.outingApproval, { id }), body, idempotencyKey);
+
+/** POST /equipment/{id}/maintenance-return (section 4, [HYPOTHÈSE H46]). */
+export const returnFromMaintenance = (id: string, idempotencyKey: string) =>
+  postJson(
+    MaintenanceReturnedSchema,
+    route(ROUTES.equipmentMaintenanceReturn, { id }),
+    {},
+    idempotencyKey,
+  );
+
+/**
+ * Section 9, phase D : envoyer une photo. L'API autorise l'envoi et rend l'adresse du stockage ;
+ * la photo y part directement. Rend sa clé, que l'opération joint ensuite.
+ */
+export async function sendPhoto(file: File): Promise<string> {
+  const { storageKey, uploadUrl } = await postForRead(PhotoUploadSchema, ROUTES.photoUploads, {
+    name: file.name || 'photo',
+    mimeType: file.type,
+    size: file.size,
+  });
+  const response = await fetch(uploadUrl, {
+    method: 'PUT',
+    body: file,
+    headers: { 'Content-Type': file.type },
+  });
+  if (!response.ok) throw new Error(`Stockage : ${String(response.status)}`);
+  return storageKey;
+}
 
 /** POST /outings (P3, étape 1). */
 export const createOuting = (body: OutingCreate, idempotencyKey: string) =>

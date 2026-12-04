@@ -23,6 +23,8 @@ import { Codes } from '../pret/Codes';
 import { scanFailureText } from '../scanner/ScannerScreen';
 import { VueScan } from '../scanner/VueScan';
 import { EnTete } from '../ui/EnTete';
+import { DateLimiteAvantRetour, endOfLifeWarnings } from '../pret/DateLimiteAvantRetour';
+import { PrisePhotos, VignettesPhotos, photosText, usePhotos, type Photos } from '../ui/Photos';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
 import { Avancement, Champ, useEnvoi } from './commun';
@@ -62,7 +64,8 @@ interface Refused {
  * RemiseRafale et RemiseRefus), la validation (OPS-03, RemiseValider), puis « Remise
  * enregistrée ». Chaque code scanné reçoit le verdict que l'API calcule pour une sortie
  * officielle ; un refus dit combien d'unités prêtables du même type restent sur le site. L'écran
- * ne juge rien et ne compte rien : il affiche ce que l'API répond. La photo n'est pas construite.
+ * ne juge rien et ne compte rien : il affiche ce que l'API répond. À la validation, Q34 avertit
+ * d'une date limite avant le retour, et le matériel remis se photographie ([HYPOTHÈSE H54]).
  *
  * Une remise complémentaire ([PROPOSITION] H52) suit le même parcours, tant que du matériel
  * manque : l'avancement de l'API compte alors les remises déjà validées.
@@ -86,6 +89,7 @@ export function RemiseScreen() {
   const [dueOn, setDueOn] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [result, setResult] = useState<OfficialLoanCreated>();
+  const photos = usePhotos();
   const send = useEnvoi(
     createOfficialLoan,
     "La remise n'a pas pu être envoyée. Vérifiez la connexion, puis validez de nouveau.",
@@ -207,6 +211,7 @@ export function RemiseScreen() {
       }),
       ...(who && who !== o.leader.displayName ? { pickedUpByName: who } : {}),
       ...(dueOn && dueOn !== o.endOn ? { dueOn: dueOn as Outing['endOn'] } : {}),
+      ...(photos.attached.length > 0 ? { photos: photos.attached } : {}),
     };
     setNotice(undefined);
     const created = await send.submit(body, onRefused);
@@ -323,6 +328,9 @@ export function RemiseScreen() {
         outing={o}
         progress={progress}
         count={codes.length}
+        // Q34 : la date limite des équipements acceptés, telle que l'API la donne.
+        accepted={(preview.data?.items ?? []).filter((i) => i.verdict.loanable)}
+        photos={photos}
         pickedUp={pickedUp ?? o.leader.displayName}
         dueOn={dueOn ?? o.endOn}
         notice={notice}
@@ -344,6 +352,8 @@ function EtapeValider({
   outing,
   progress,
   count,
+  accepted,
+  photos,
   pickedUp,
   dueOn,
   notice,
@@ -356,6 +366,9 @@ function EtapeValider({
   outing: Outing;
   progress: Parameters<typeof Avancement>[0]['progress'];
   count: number;
+  /** Les équipements acceptés, avec leur date limite (Q34). */
+  accepted: Parameters<typeof endOfLifeWarnings>[1];
+  photos: Photos;
   pickedUp: string;
   dueOn: string;
   notice: string | undefined;
@@ -367,6 +380,7 @@ function EtapeValider({
 }) {
   const base = useId();
   const shortage = handoverShortageText(progress, outing.reservations);
+  const warnings = endOfLifeWarnings(dueOn, accepted);
   return (
     <>
       <main className="ecran__contenu">
@@ -413,6 +427,8 @@ function EtapeValider({
             />
           </div>
         </Champ>
+        <DateLimiteAvantRetour warnings={warnings} closing="La remise reste possible." />
+        <PrisePhotos label="Photographier le matériel remis" photos={photos} />
       </main>
       <footer className="ecran__pied">
         {(notice ?? failure) && (
@@ -423,10 +439,10 @@ function EtapeValider({
         <button
           type="button"
           className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
-          disabled={pending || count === 0}
+          disabled={pending || count === 0 || photos.sending}
           onClick={onSubmit}
         >
-          {`Valider la remise de ${countEquipment(count)}`}
+          {photos.sending ? 'Envoi de la photo…' : `Valider la remise de ${countEquipment(count)}`}
         </button>
       </footer>
     </>
@@ -473,6 +489,14 @@ function RemiseEnregistree({
               <dd className="ep-liste__valeur etiquette">{shortagesText(outing.shortages)}</dd>
             </div>
           )}
+          {loan.photos.length > 0 && (
+            <div className="ep-liste__ligne">
+              <dt className="ep-liste__libelle legende">Photos</dt>
+              <dd className="ep-liste__valeur etiquette">
+                {photosText(loan.photos.length, "à l'emprunt")}
+              </dd>
+            </div>
+          )}
           {refused.length > 0 && (
             <div className="ep-liste__ligne">
               <dt className="ep-liste__libelle legende">Refusé au scan</dt>
@@ -482,6 +506,7 @@ function RemiseEnregistree({
             </div>
           )}
         </dl>
+        <VignettesPhotos photos={loan.photos} label="Photos du matériel remis" />
         {handover && (
           <p className="legende sans-marge trace-ligne">
             <UserRound className="ep-icone" />

@@ -1,15 +1,17 @@
 import type { ScanResponse } from '@app/contracts';
-import { endOfLifeBeforeReturn, isIsoDate } from '@app/domain';
-import { Hourglass, OctagonX } from 'lucide-react';
+import { OctagonX } from 'lucide-react';
 import { useId } from 'react';
-import { formatCents, formatDate, formatFiscalYear } from '../format';
+import { formatCents, formatFiscalYear } from '../format';
+import { PrisePhotos, type Photos } from '../ui/Photos';
 import type { ChosenBorrower, FiscalInfo } from './brouillon';
 import { Codes } from './Codes';
+import { DateLimiteAvantRetour, endOfLifeWarnings } from './DateLimiteAvantRetour';
 
 /**
  * OPS-03, étape 3 : le récapitulatif, la date de retour facultative (RM-20) et la validation.
  * Q34 (validé le 29/11) : un retour prévu après la date limite d'un équipement donne un
- * avertissement simple, sans blocage ; la règle est dans packages/domain.
+ * avertissement simple, sans blocage ; la règle est dans packages/domain. P5, étape 5 : la photo
+ * du matériel remis (section 9), qui part au stockage dès qu'elle est prise.
  */
 export function EtapeValidation({
   equipment,
@@ -18,6 +20,7 @@ export function EtapeValidation({
   fiscal,
   dueOn,
   minDueOn,
+  photos,
   pending,
   failure,
   onDueOnChange,
@@ -30,20 +33,15 @@ export function EtapeValidation({
   dueOn: string;
   /** H9 : pas de retour avant le jour du prêt. */
   minDueOn: string;
+  photos: Photos;
   pending: boolean;
   failure: string | undefined;
   onDueOnChange: (value: string) => void;
   onSubmit: () => void;
 }) {
   const dateId = useId();
-  const titleId = useId();
   const year = formatFiscalYear(fiscal.year);
-  const warnings = isIsoDate(dueOn)
-    ? equipment.flatMap((eq) => {
-        const date = endOfLifeBeforeReturn(dueOn, eq.endOfLife);
-        return date ? [{ code: eq.code, date }] : [];
-      })
-    : [];
+  const warnings = endOfLifeWarnings(dueOn, equipment);
 
   return (
     <>
@@ -96,20 +94,8 @@ export function EtapeValidation({
             />
           </div>
         </div>
-        {warnings.length > 0 && (
-          <div className="ep-message ep-message--attente" role="status" aria-labelledby={titleId}>
-            <p id={titleId} className="ep-message__titre corps-fort sans-marge">
-              <Hourglass className="ep-icone" />
-              Date limite avant le retour
-            </p>
-            {warnings.map((w) => (
-              <p key={w.code} className="corps sans-marge">
-                {`${w.code} atteint sa date limite le ${formatDate(w.date)}, avant le retour prévu.`}
-              </p>
-            ))}
-            <p className="corps sans-marge">L&apos;emprunt reste possible.</p>
-          </div>
-        )}
+        <DateLimiteAvantRetour warnings={warnings} closing="L'emprunt reste possible." />
+        <PrisePhotos label="Photographier le matériel remis" photos={photos} />
         {failure && (
           <div className="ep-message ep-message--stop" role="alert">
             <p className="ep-message__titre corps-fort sans-marge">
@@ -124,10 +110,14 @@ export function EtapeValidation({
         <button
           type="button"
           className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
-          disabled={pending}
+          disabled={pending || photos.sending}
           onClick={onSubmit}
         >
-          {pending ? 'Enregistrement…' : "Valider l'emprunt"}
+          {pending
+            ? 'Enregistrement…'
+            : photos.sending
+              ? 'Envoi de la photo…'
+              : "Valider l'emprunt"}
         </button>
       </footer>
     </>

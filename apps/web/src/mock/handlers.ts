@@ -43,6 +43,7 @@ import {
   InspectionsDueSchema,
   LoanCreateSchema,
   LoanCreatedSchema,
+  MaintenanceReturnedSchema,
   MeSchema,
   ModelListSchema,
   NeighborsQuerySchema,
@@ -55,6 +56,8 @@ import {
   OutingsSchema,
   ParticipationCreateSchema,
   ParticipationSchema,
+  PhotoUploadRequestSchema,
+  PhotoUploadSchema,
   ROUTES,
   ReservationCreateSchema,
   ReservationCreatedSchema,
@@ -75,6 +78,7 @@ import {
   InvalidRequestError,
   NotFoundError,
   RefusedError,
+  STORAGE_PREFIX,
   type MockStore,
 } from './store';
 
@@ -288,6 +292,42 @@ export function createHandlers(store: MockStore) {
     }),
 
     // Phase D : noter la validation par le président (RM-19).
+    // Section 4 : le retour de maintenance ([HYPOTHÈSE H46]).
+    http.post(anyOrigin(ROUTES.equipmentMaintenanceReturn), ({ params, request }) =>
+      guarded(store, 'equipment.write', () => {
+        const key = idempotencyKey(request);
+        return ok(MaintenanceReturnedSchema, store.returnFromMaintenance(param(params['id']), key));
+      }),
+    ),
+
+    // Section 9 et phase D : l'API autorise l'envoi d'une photo au stockage ([HYPOTHÈSE H54]).
+    http.post(anyOrigin(ROUTES.photoUploads), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, undefined, () =>
+        created(
+          PhotoUploadSchema,
+          store.authorizePhotoUpload(parsed(PhotoUploadRequestSchema, body)),
+        ),
+      );
+    }),
+
+    // Le stockage simulé : le téléphone y envoie la photo (PUT), l'écran l'affiche (GET).
+    http.put(anyOrigin(`${STORAGE_PREFIX}/photos/:key`), async ({ params, request }) => {
+      const body = await request.arrayBuffer();
+      const stored = store.putStoredObject(
+        `photos/${param(params['key'])}`,
+        body,
+        request.headers.get('Content-Type'),
+      );
+      return new HttpResponse(null, { status: stored ? 200 : 403 });
+    }),
+    http.get(anyOrigin(`${STORAGE_PREFIX}/photos/:key`), ({ params }) => {
+      const object = store.storedObject(`photos/${param(params['key'])}`);
+      return object
+        ? new HttpResponse(object.body, { headers: { 'Content-Type': object.mimeType } })
+        : new HttpResponse(null, { status: 404 });
+    }),
+
     http.post(anyOrigin(ROUTES.outingApproval), async ({ params, request }) => {
       const body: unknown = await request.json().catch(() => undefined);
       return guarded(store, 'outing.write', () => {

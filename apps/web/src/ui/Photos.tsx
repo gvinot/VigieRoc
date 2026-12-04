@@ -1,0 +1,151 @@
+import type { Photo } from '@app/contracts';
+import { Camera, X } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import { sendPhoto } from '../api/queries';
+
+/** Une photo prise sur le téléphone : sa vignette, et sa clé une fois envoyée au stockage. */
+export interface PhotoPrise {
+  readonly id: string;
+  readonly name: string;
+  /** Adresse locale de la vignette ; vide où le navigateur n'en donne pas. */
+  readonly preview: string;
+  readonly storageKey?: string;
+  readonly state: 'sending' | 'sent' | 'failed';
+}
+
+const localPreview = (file: File) =>
+  typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : '';
+const releasePreview = (preview: string) => {
+  if (preview && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(preview);
+};
+
+/**
+ * Les photos d'une opération (phase B, section 9 : prises et affichées, perdues à la
+ * réinitialisation). Chaque photo part au stockage dès qu'elle est prise ([HYPOTHÈSE H54]) ;
+ * l'opération joint ensuite celles qui sont envoyées. `initial` reprend les photos d'un
+ * signalement qu'on rouvre ; une vignette retirée libère sa copie locale.
+ */
+export function usePhotos(initial: readonly PhotoPrise[] = []) {
+  const [photos, setPhotos] = useState<readonly PhotoPrise[]>(initial);
+  const counter = useRef(initial.length);
+
+  const update = (id: string, change: Partial<PhotoPrise>) => {
+    setPhotos((all) => all.map((p) => (p.id === id ? { ...p, ...change } : p)));
+  };
+  const add = async (file: File) => {
+    counter.current += 1;
+    const id = `${String(counter.current)}-${file.name}`;
+    setPhotos((all) => [
+      ...all,
+      { id, name: file.name, preview: localPreview(file), state: 'sending' },
+    ]);
+    try {
+      update(id, { storageKey: await sendPhoto(file), state: 'sent' });
+    } catch {
+      update(id, { state: 'failed' });
+    }
+  };
+  const remove = (id: string) => {
+    setPhotos((all) => {
+      const gone = all.find((p) => p.id === id);
+      if (gone) releasePreview(gone.preview);
+      return all.filter((p) => p.id !== id);
+    });
+  };
+  const attached = photos.flatMap((p) => (p.storageKey ? [{ storageKey: p.storageKey }] : []));
+  return {
+    photos,
+    add,
+    remove,
+    /** Les photos à joindre à l'opération : celles qui sont envoyées. */
+    attached,
+    /** Une photo part encore : l'opération attend. */
+    sending: photos.some((p) => p.state === 'sending'),
+  };
+}
+
+export type Photos = ReturnType<typeof usePhotos>;
+
+/**
+ * Le bouton qui ouvre l'appareil photo (maquettes PretValider, RemiseValider, RetourProbleme),
+ * puis les vignettes des photos prises, chacune retirable.
+ */
+export function PrisePhotos({ label, photos }: { label: string; photos: Photos }) {
+  const inputId = useId();
+  const failed = photos.photos.some((p) => p.state === 'failed');
+  return (
+    <div className="photos">
+      {photos.photos.length > 0 && (
+        <ul className="photos__liste" aria-label="Photos prises">
+          {photos.photos.map((p, i) => (
+            <li key={p.id} className="photos__vignette">
+              {p.preview ? (
+                <img src={p.preview} alt={`Photo ${String(i + 1)}`} />
+              ) : (
+                <span className="legende">{`Photo ${String(i + 1)}`}</span>
+              )}
+              {p.state === 'sending' && (
+                <span className="photos__etat legende" role="status">
+                  Envoi…
+                </span>
+              )}
+              <button
+                type="button"
+                className="photos__retirer"
+                aria-label={`Retirer la photo ${String(i + 1)}`}
+                onClick={() => {
+                  photos.remove(p.id);
+                }}
+              >
+                <X className="ep-icone" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {failed && (
+        <div className="ep-message ep-message--stop" role="alert">
+          <p className="corps sans-marge">
+            Une photo n&apos;a pas pu être envoyée. Retirez-la, puis reprenez-la.
+          </p>
+        </div>
+      )}
+      {/* Le champ reste atteignable au clavier ; le bouton visible est son libellé. */}
+      <input
+        id={inputId}
+        className="photos__fichier"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void photos.add(file);
+        }}
+      />
+      <label htmlFor={inputId} className="ep-bouton ep-bouton--pleine corps-fort photos__bouton">
+        <Camera className="ep-icone" aria-hidden="true" />
+        {label}
+      </label>
+    </div>
+  );
+}
+
+/** « 2, jointes à l'emprunt » : la ligne « Photos » d'une opération enregistrée. */
+export function photosText(count: number, to: string): string {
+  return `${String(count)}, jointe${count > 1 ? 's' : ''} ${to}`;
+}
+
+/** Les photos enregistrées avec une opération, affichées depuis le stockage. */
+export function VignettesPhotos({ photos, label }: { photos: readonly Photo[]; label: string }) {
+  if (photos.length === 0) return null;
+  return (
+    <ul className="photos__liste" aria-label={label}>
+      {photos.map((p, i) => (
+        <li key={p.id} className="photos__vignette">
+          <img src={p.url} alt={`Photo ${String(i + 1)}, ${p.name}`} />
+        </li>
+      ))}
+    </ul>
+  );
+}

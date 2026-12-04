@@ -9,6 +9,7 @@ import { useId, useState, type SubmitEvent } from 'react';
 import { SEVERITY_HELP, SEVERITY_LABELS } from '../labels';
 import { Feuille } from '../ui/Feuille';
 import { Interrupteur } from '../ui/Interrupteur';
+import { PrisePhotos, usePhotos, type PhotoPrise } from '../ui/Photos';
 
 /** Espace insécable avant les deux-points (design system, Rédaction). */
 const COLON = ' :';
@@ -17,11 +18,13 @@ const COLON = ' :';
  * OPS-08 · Signaler un problème pendant le retour (P6, étape 2) : ce qui ne va pas, la gravité
  * (Q39, validée le 03/12) et l'immobilisation. La gravité n'a pas de valeur par défaut : c'est un
  * point de sécurité (design system, Selecteur). Majeure ou critique, l'immobilisation est imposée.
- * Le signalement part avec le retour, à la validation (H14).
+ * Le signalement part avec le retour, à la validation (H14), avec ses photos (maquette
+ * RetourProbleme, section 9), jointes à l'anomalie.
  */
 export function SignalerProbleme({
   item,
   initial,
+  initialPhotos,
   onSave,
   onRemove,
   onClose,
@@ -29,7 +32,9 @@ export function SignalerProbleme({
   item: ReturnItem;
   /** Le problème déjà signalé sur cette ligne, à modifier. */
   initial?: ReturnProblem | undefined;
-  onSave: (problem: ReturnProblem) => void;
+  /** Les photos déjà prises pour ce signalement, avec leur vignette. */
+  initialPhotos?: readonly PhotoPrise[] | undefined;
+  onSave: (problem: ReturnProblem, photos: readonly PhotoPrise[]) => void;
   onRemove: () => void;
   onClose: () => void;
 }) {
@@ -40,6 +45,7 @@ export function SignalerProbleme({
     initial?.severity === 'minor' && initial.immobilize,
   );
   const [errors, setErrors] = useState<{ description?: string; severity?: string }>({});
+  const photos = usePhotos(initialPhotos);
   const descriptionId = useId();
   const descriptionHelpId = useId();
   const severityLabelId = useId();
@@ -56,8 +62,16 @@ export function SignalerProbleme({
       ...(severity ? {} : { severity: 'Choisissez la gravité.' }),
     };
     setErrors(next);
-    if (!text || !severity) return;
-    onSave({ description: text, severity, immobilize });
+    if (!text || !severity || photos.sending) return;
+    onSave(
+      {
+        description: text,
+        severity,
+        immobilize,
+        ...(photos.attached.length > 0 ? { photos: photos.attached } : {}),
+      },
+      photos.photos.filter((p) => p.state === 'sent'),
+    );
   };
 
   return (
@@ -136,8 +150,14 @@ export function SignalerProbleme({
           onChange={setImmobilizeMinor}
         />
 
-        <button type="submit" className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton">
-          Enregistrer le signalement
+        <PrisePhotos label="Ajouter une photo" photos={photos} />
+
+        <button
+          type="submit"
+          className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+          disabled={photos.sending}
+        >
+          {photos.sending ? 'Envoi de la photo…' : 'Enregistrer le signalement'}
         </button>
         {initial ? (
           <button

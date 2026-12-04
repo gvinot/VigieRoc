@@ -26,6 +26,7 @@ import { EtapeEmprunteur } from './EtapeEmprunteur';
 import { EtapeMateriel } from './EtapeMateriel';
 import { EtapeValidation } from './EtapeValidation';
 import { PretEnregistre } from './PretEnregistre';
+import { usePhotos } from '../ui/Photos';
 import { QuitterPret } from './QuitterPret';
 
 type Step = 'materiel' | 'emprunteur' | 'validation' | 'enregistre';
@@ -74,6 +75,7 @@ export function PretScreen() {
   const [borrowerDraft, setBorrowerDraft] = useState<BorrowerDraft>(EMPTY_BORROWER);
   const [fiscal, setFiscal] = useState<FiscalInfo>();
   const [dueOn, setDueOn] = useState('');
+  const photos = usePhotos();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [result, setResult] = useState<{ created: LoanCreated; borrowerName: string }>();
@@ -155,6 +157,7 @@ export function PretScreen() {
         l.data ? [{ equipmentId: l.data.equipment.id, accessMode: l.access }] : [],
       ),
       ...(isIsoDate(dueOn) ? { dueOn } : {}),
+      ...(photos.attached.length > 0 ? { photos: photos.attached } : {}),
     };
     const serialized = JSON.stringify(body);
     if (attempt.current?.body !== serialized) {
@@ -255,6 +258,7 @@ export function PretScreen() {
           fiscal={fiscal}
           dueOn={dueOn}
           minDueOn={localToday()}
+          photos={photos}
           pending={pending}
           failure={failure}
           onDueOnChange={setDueOn}

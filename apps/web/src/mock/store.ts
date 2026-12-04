@@ -7,6 +7,12 @@
  * courant et ajoute ses événements au journal ensemble (D-09) : un refus n'écrit rien.
  */
 import type {
+  MaintenanceReturned,
+  Photo,
+  PhotoMimeType,
+  PhotoUpload,
+  PhotoUploadRequest,
+  PhotosAttach,
   ActionCode,
   AlertsResponse,
   Anomalies,
@@ -82,6 +88,7 @@ import {
   anomalyImmobilizes,
   addDays,
   availableQuantity,
+  backFromMaintenance,
   checklistGaps,
   handoverProgress,
   isLoanModeCompatible,
@@ -254,6 +261,31 @@ export interface OutboxMessage extends EmailPreview {
   readonly loanIds: readonly string[];
 }
 
+/** Phase C, table `documents`, nature photo : rattachée à un emprunt ou à une anomalie (D-23). */
+interface PhotoRow {
+  readonly id: string;
+  readonly storageKey: string;
+  readonly name: string;
+  readonly mimeType: PhotoMimeType;
+  readonly size: number;
+  readonly loanId?: string;
+  readonly anomalyId?: string;
+  readonly createdBy: string;
+  readonly createdAt: string;
+}
+
+/** Un objet du stockage simulé : autorisé par l'API, puis envoyé par le téléphone. */
+interface StoredObject {
+  readonly name: string;
+  readonly mimeType: PhotoMimeType;
+  readonly size: number;
+  readonly authorizedFor: string;
+  body?: ArrayBuffer;
+}
+
+/** L'adresse du stockage simulé, hors de l'API (phase D : stockage objet, adresses signées). */
+export const STORAGE_PREFIX = '/stockage';
+
 /** Une réponse d'écriture réussie, gardée sous sa clé d'idempotence. */
 /** Un point de la liste appliquée, avec le composant qu'il vise (P7, étape 5). */
 interface ChecklistPoint {
@@ -280,6 +312,10 @@ export class MockStore {
   private currentUserId: string;
   private readonly replies = new Map<string, Reply>();
   private messages: OutboxMessage[] = [];
+  /** Phase C, table `documents` : les photos enregistrées, chacune rattachée à un seul objet. */
+  private photoRows: PhotoRow[] = [];
+  /** Le stockage simulé (section 9) : ce que le téléphone y a envoyé, perdu à la réinitialisation. */
+  private readonly storage = new Map<string, StoredObject>();
 
   /**
    * @param today date du jour passée aux règles du domaine.
@@ -300,6 +336,8 @@ export class MockStore {
     this.currentUserId = this.defaultUser().id;
     this.replies.clear();
     this.messages = [];
+    this.photoRows = [];
+    this.storage.clear();
   }
 
   /** La boîte d'envoi de la démonstration, du plus ancien au plus récent. */
@@ -602,7 +640,9 @@ export class MockStore {
         picked.push(
           verdict.restrictions[0]?.kind === 'to_inspect' &&
             verdict.restrictions[0].cause === 'recorded'
-            ? latest('created')
+            ? // H46 : un EPI revenu de maintenance attend son contrôle.
+              (latest('back_from_maintenance', (e) => e.payload['to'] === 'to_inspect') ??
+                latest('created'))
             : latest('inspected', compliant),
         );
         break;
@@ -677,6 +717,10 @@ export class MockStore {
     }
     if (active && !component && eq.availability !== 'on_loan' && this.can('movement.write')) {
       actions.push('move');
+    }
+    // Section 4 : le retour de maintenance revient à l'éditeur ([HYPOTHÈSE H46]).
+    if (!component && eq.availability === 'in_maintenance' && this.can('equipment.write')) {
+      actions.push('return_from_maintenance');
     }
     return actions;
   }
@@ -1281,6 +1325,7 @@ export class MockStore {
       }
       const participationMissing =
         !input.participation && (!existing || !this.hasParticipation(existing.id, year));
+      this.checkPhotos(input.photos);
       const warnings: LoanWarning[] = participationMissing
         ? [{ code: 'participation_missing', fiscalYear: year }]
         : [];
@@ -1301,6 +1346,7 @@ export class MockStore {
         lines: lines.map((l) => ({ equipmentId: l.eq.id })),
       };
       this.data.loans.push(loan);
+      const photos = this.attachPhotos(input.photos, { loanId: loan.id });
       const events = lines.flatMap((l) =>
         this.lend(l.eq, loan, l.accessMode, participationMissing ? year : undefined),
       );
@@ -1330,6 +1376,7 @@ export class MockStore {
           loanedOn: loan.loanedOn,
           ...(loan.dueOn ? { dueOn: loan.dueOn } : {}),
           lines: lines.map((l) => ({ equipmentId: l.eq.id, code: l.eq.internalCode })),
+          photos,
         },
         ...(participation ? { participation: this.participationDto(participation) } : {}),
         warnings,
@@ -1456,6 +1503,7 @@ export class MockStore {
       if (problems.some((p) => anomalyImmobilizes(p.problem.severity, p.problem.immobilize))) {
         this.require('safety.restrict');
       }
+      this.checkPhotos(problems.flatMap((p) => p.problem.photos ?? []));
 
       // Tout est vérifié : on écrit.
       const events: EventRow[] = [];
@@ -1496,6 +1544,7 @@ export class MockStore {
           status: 'open',
         };
         this.data.anomalies.push(anomaly);
+        const photos = this.attachPhotos(problem.photos, { anomalyId: anomaly.id });
         events.push(
           this.appendEvent(eq, 'anomaly_reported', {
             loanId,
@@ -1528,6 +1577,7 @@ export class MockStore {
           severity: problem.severity,
           immobilizing,
           loanId,
+          photos,
         };
       });
 
@@ -2192,6 +2242,7 @@ export class MockStore {
       reportedOn: a.reportedOn,
       reportedBy: reporter,
       duringReturn: a.loanId !== undefined,
+      photos: this.photoRows.filter((r) => r.anomalyId === a.id).map((r) => this.photoDto(r)),
       ...(a.decision ? { decision: a.decision } : {}),
       ...(decider ? { decidedBy: decider } : {}),
       ...(a.decidedOn ? { decidedOn: a.decidedOn } : {}),
@@ -2480,6 +2531,68 @@ export class MockStore {
       }),
     ];
     return { equipment: target, events, note: reason };
+  }
+
+  /**
+   * Section 4 : « En maintenance → Disponible ; contrôle requis si EPI » ([HYPOTHÈSE H46]). Rien ne
+   * se lève (RM-04) : immobilisé, l'équipement le reste, et l'anomalie qui l'a envoyé en
+   * maintenance est rouverte pour sa décision en P8 (RM-05) ; autorisé, un EPI qui se contrôle
+   * passe « à contrôler ». L'ensemble revient avec ses composants (RM-29).
+   */
+  returnFromMaintenance(id: string, key: string): MaintenanceReturned {
+    return this.idempotent(key, 'maintenance-return', { id }, () => {
+      this.require('equipment.write');
+      const eq = this.equipmentById(id);
+      const type = this.typeOf(eq);
+      // L'anomalie qui l'a envoyé en maintenance, si elle en est toujours la décision.
+      const sent = this.data.events.findLast(
+        (e) => e.equipmentId === eq.id && e.eventType === 'sent_to_maintenance',
+      );
+      const sentFor = this.data.anomalies.find(
+        (a) => a.id === sent?.anomalyId && a.decision === 'sent_to_maintenance',
+      );
+      const component =
+        sentFor && sentFor.equipmentId !== eq.id ? this.equipmentById(sentFor.equipmentId) : null;
+      const back = backFromMaintenance({
+        availability: eq.availability,
+        safetyStatus: eq.safetyStatus,
+        inspectedPpe: type.isPpe && type.inspectionTemplateId !== undefined,
+        ...(component ? { componentStatus: component.safetyStatus } : {}),
+      });
+      if ('refusal' in back) {
+        throw new RefusedError(
+          409,
+          'equipment.not_in_maintenance',
+          `${eq.internalCode} n'est pas en maintenance`,
+        );
+      }
+      const anomaly = back.reopenAnomaly ? sentFor : undefined;
+
+      // Tout est vérifié : on écrit.
+      for (const row of [eq, ...this.componentsOf(eq)]) {
+        row.availability = back.availability;
+        row.version += 1;
+      }
+      const restricted = back.safetyStatus !== eq.safetyStatus;
+      const event = this.appendEvent(eq, 'back_from_maintenance', {
+        ...(anomaly ? { anomalyId: anomaly.id } : {}),
+        ...(restricted ? { reason: 'Contrôle requis pour un EPI (section 4)' } : {}),
+        payload: restricted ? { from: eq.safetyStatus, to: back.safetyStatus } : {},
+      });
+      eq.safetyStatus = back.safetyStatus;
+      if (anomaly) {
+        anomaly.status = 'open';
+        delete anomaly.decision;
+        delete anomaly.decidedBy;
+        delete anomaly.decidedOn;
+        delete anomaly.note;
+      }
+      return {
+        equipment: this.detailOf(eq),
+        ...(anomaly ? { reopenedAnomalyId: anomaly.id } : {}),
+        events: [this.eventDto(event)],
+      };
+    });
   }
 
   /**
@@ -3079,6 +3192,7 @@ export class MockStore {
         modelName: this.modelOf(eq).name,
         siteName: this.siteName(eq.siteId),
         verdict,
+        endOfLife: eq.endOfLife,
         ...(verdict.loanable ? {} : { remainingOnSite: remainingOnSite(eq, type.id) }),
       })),
       progress: this.outingProgress(
@@ -3141,6 +3255,7 @@ export class MockStore {
         );
       }
       const leader = this.borrowerById(outing.leaderBorrowerId);
+      this.checkPhotos(input.photos);
 
       // Tout est vérifié : on écrit.
       const loan: LoanRow = {
@@ -3156,6 +3271,7 @@ export class MockStore {
         lines: lines.map((l) => ({ equipmentId: l.eq.id })),
       };
       this.data.loans.push(loan);
+      const photos = this.attachPhotos(input.photos, { loanId: loan.id });
       const events = lines.flatMap((l) => this.lend(l.eq, loan, l.accessMode, undefined));
 
       // La réservation est servie ; ce qui manque se lit sur la sortie (Q41).
@@ -3191,6 +3307,7 @@ export class MockStore {
           loanedOn: loan.loanedOn,
           dueOn,
           lines: lines.map((l) => ({ equipmentId: l.eq.id, code: l.eq.internalCode })),
+          photos,
         },
         warnings: [],
         events: events.map((e) => this.eventDto(e)),
@@ -3198,6 +3315,104 @@ export class MockStore {
         outing: this.outingDto(outing),
       };
     });
+  }
+
+  // --- Photos (section 9, [HYPOTHÈSE H54]) --------------------------------------------------------
+
+  /**
+   * POST /photo-uploads (phase D) : l'API autorise l'envoi d'une photo au stockage et rend
+   * l'adresse où l'envoyer. Rien n'est rattaché avant l'opération qui la joint.
+   */
+  authorizePhotoUpload(input: PhotoUploadRequest): PhotoUpload {
+    if (!this.can('loan.write') && !this.can('anomaly.report')) {
+      throw new ForbiddenError('loan.write');
+    }
+    const storageKey = `photos/${this.newId()}`;
+    this.storage.set(storageKey, {
+      name: input.name,
+      mimeType: input.mimeType,
+      size: input.size,
+      authorizedFor: this.user.id,
+    });
+    return { storageKey, uploadUrl: `${STORAGE_PREFIX}/${storageKey}` };
+  }
+
+  /** PUT sur l'adresse rendue : le stockage garde la photo, si elle est celle qu'on a autorisée. */
+  putStoredObject(storageKey: string, body: ArrayBuffer, contentType: string | null): boolean {
+    const object = this.storage.get(storageKey);
+    if (!object || object.body || contentType !== object.mimeType) return false;
+    if (body.byteLength !== object.size) return false;
+    object.body = body;
+    return true;
+  }
+
+  /** GET sur l'adresse d'une photo enregistrée : pour l'afficher. */
+  storedObject(storageKey: string): { body: ArrayBuffer; mimeType: string } | undefined {
+    const object = this.storage.get(storageKey);
+    if (!object?.body || !this.photoRows.some((r) => r.storageKey === storageKey)) return undefined;
+    return { body: object.body, mimeType: object.mimeType };
+  }
+
+  /** Avant toute écriture : chaque photo est envoyée, par la même personne, et pas déjà jointe. */
+  private checkPhotos(photos: PhotosAttach | undefined): void {
+    const keys = (photos ?? []).map((p) => p.storageKey);
+    if (new Set(keys).size !== keys.length) {
+      throw new RefusedError(422, 'photo.duplicate', 'Une photo ne se joint qu’une fois');
+    }
+    for (const key of keys) {
+      const object = this.storage.get(key);
+      if (!object?.body || object.authorizedFor !== this.user.id) {
+        throw new RefusedError(
+          422,
+          'photo.not_uploaded',
+          'Une photo n’a pas été envoyée : reprenez-la, puis validez de nouveau',
+        );
+      }
+      if (this.photoRows.some((r) => r.storageKey === key)) {
+        throw new RefusedError(
+          409,
+          'photo.already_attached',
+          'Cette photo est déjà jointe à une autre opération',
+        );
+      }
+    }
+  }
+
+  /** D-23 : chaque photo est rattachée à un seul objet, un emprunt ou une anomalie. */
+  private attachPhotos(
+    photos: PhotosAttach | undefined,
+    to: { loanId: string } | { anomalyId: string },
+  ): Photo[] {
+    return (photos ?? []).map(({ storageKey }) => {
+      const object = this.storage.get(storageKey);
+      if (!object) throw new Error(`Photo absente : ${storageKey}`);
+      const row: PhotoRow = {
+        id: this.newId(),
+        storageKey,
+        name: object.name,
+        mimeType: object.mimeType,
+        size: object.size,
+        ...to,
+        createdBy: this.user.id,
+        createdAt: this.clock().toISOString(),
+      };
+      this.photoRows.push(row);
+      return this.photoDto(row);
+    });
+  }
+
+  private photoDto(row: PhotoRow): Photo {
+    const createdBy = this.person(row.createdBy);
+    if (!createdBy) throw new Error(`Auteur inconnu : ${row.id}`);
+    return {
+      id: row.id,
+      name: row.name,
+      mimeType: row.mimeType,
+      size: row.size,
+      url: `${STORAGE_PREFIX}/${row.storageKey}`,
+      createdAt: row.createdAt,
+      createdBy,
+    };
   }
 
   private writeBorrower(choice: NewBorrower): BorrowerRow {

@@ -7,6 +7,7 @@ import {
   ANOMALY_DECISIONS,
   DECISION_OUTCOMES,
   DECISION_PERMISSION,
+  backFromMaintenance,
   disposalTransition,
   maintenanceRefusal,
   replacementRefusal,
@@ -135,6 +136,72 @@ describe('Section 4 : envoyer en maintenance', () => {
       expect(maintenanceRefusal(availability)).toBe(expected);
     },
   );
+});
+
+describe('H46 : le retour de maintenance (section 4)', () => {
+  it.each([
+    // statut, EPI qui se contrôle, statut au retour, anomalie rouverte
+    ['immobilized', true, 'immobilized', true],
+    ['immobilized', false, 'immobilized', true],
+    ['authorized', true, 'to_inspect', false],
+    ['authorized', false, 'authorized', false],
+    ['to_inspect', true, 'to_inspect', false],
+    ['to_inspect', false, 'to_inspect', false],
+    ['disposed', true, 'disposed', false],
+  ] as const)(
+    '%s, EPI contrôlé : %s → disponible, %s ; anomalie rouverte : %s',
+    (safetyStatus, inspectedPpe, expected, reopenAnomaly) => {
+      expect(
+        backFromMaintenance({ availability: 'in_maintenance', safetyStatus, inspectedPpe }),
+      ).toEqual({ availability: 'available', safetyStatus: expected, reopenAnomaly });
+    },
+  );
+
+  it.each([
+    // ensemble, composant de l'anomalie, statut de l'ensemble au retour, anomalie rouverte
+    ['authorized', 'immobilized', 'to_inspect', true],
+    ['immobilized', 'immobilized', 'immobilized', true],
+    ['authorized', 'authorized', 'to_inspect', false],
+    ['to_inspect', 'to_inspect', 'to_inspect', false],
+  ] as const)(
+    'RM-29 : ensemble %s, composant %s → ensemble %s ; anomalie rouverte : %s',
+    (safetyStatus, componentStatus, expected, reopenAnomaly) => {
+      expect(
+        backFromMaintenance({
+          availability: 'in_maintenance',
+          safetyStatus,
+          inspectedPpe: true,
+          componentStatus,
+        }),
+      ).toEqual({ availability: 'available', safetyStatus: expected, reopenAnomaly });
+    },
+  );
+
+  it.each(AVAILABILITIES.filter((a) => a !== 'in_maintenance'))(
+    'disponibilité %s : pas en maintenance, refusé',
+    (availability) => {
+      expect(
+        backFromMaintenance({ availability, safetyStatus: 'authorized', inspectedPpe: true }),
+      ).toEqual({ refusal: 'not_in_maintenance' });
+    },
+  );
+
+  it('RM-04 : le retour ne lève jamais un statut', () => {
+    const order = ['authorized', 'to_inspect', 'immobilized', 'disposed'];
+    for (const safetyStatus of SAFETY_STATUSES) {
+      for (const inspectedPpe of [true, false]) {
+        const back = backFromMaintenance({
+          availability: 'in_maintenance',
+          safetyStatus,
+          inspectedPpe,
+        });
+        if ('refusal' in back) throw new Error('refus inattendu');
+        expect(order.indexOf(back.safetyStatus)).toBeGreaterThanOrEqual(
+          order.indexOf(safetyStatus),
+        );
+      }
+    }
+  });
 });
 
 describe('RM-06 : le rebut proposé, validé, refusé ou annulé', () => {

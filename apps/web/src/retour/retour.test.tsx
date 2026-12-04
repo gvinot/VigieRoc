@@ -331,6 +331,54 @@ describe('OPS-04 : ce qui revient, ce qui manque', () => {
   });
 });
 
+describe('La photo du problème signalé (maquette RetourProbleme, [HYPOTHÈSE H54])', () => {
+  beforeAll(() => {
+    // jsdom ne donne pas d'adresse locale aux fichiers : la vignette en reçoit une fictive.
+    URL.createObjectURL = () => 'blob:vignette';
+    URL.revokeObjectURL = () => undefined;
+  });
+
+  it.each([
+    { photos: ['coque.jpg'], kept: 1 },
+    { photos: ['coque.jpg', 'sangle.png'], kept: 2 },
+    { photos: [], kept: 0 },
+  ])('$photos : $kept photo(s) jointe(s) à l’anomalie', async ({ photos, kept }) => {
+    const user = userEvent.setup();
+    await startReturn(user);
+    const [, casque = ''] = lea();
+    await scanAll(user, [casque]);
+    await openRecap(user, 1);
+    await user.click(screen.getByRole('button', { name: `Signaler un problème sur ${casque}` }));
+    let sheet = await screen.findByRole('dialog', { name: `Problème sur ${casque}` });
+    await user.type(within(sheet).getByLabelText('Ce qui ne va pas'), 'Fêlure sur la coque');
+    await user.click(within(sheet).getByRole('button', { name: 'Majeure' }));
+    for (const name of photos) {
+      const type = name.endsWith('.png') ? 'image/png' : 'image/jpeg';
+      await user.upload(
+        within(sheet).getByLabelText('Ajouter une photo'),
+        new File(['x'], name, { type }),
+      );
+    }
+    // Pendant l'envoi, le bouton dit « Envoi de la photo… » : on attend qu'il redevienne lui-même.
+    const save = await within(sheet).findByRole('button', { name: 'Enregistrer le signalement' });
+    expect(save).toHaveProperty('disabled', false);
+    await user.click(save);
+
+    // Rouvert, le signalement garde ses photos.
+    await user.click(screen.getByRole('button', { name: `Modifier le problème sur ${casque}` }));
+    sheet = await screen.findByRole('dialog', { name: `Problème sur ${casque}` });
+    expect(within(sheet).queryAllByRole('button', { name: /^Retirer la photo/ })).toHaveLength(
+      kept,
+    );
+    await user.click(within(sheet).getByRole('button', { name: 'Enregistrer le signalement' }));
+
+    await validate(user, 1);
+    const anomaly = store.dataset.anomalies.at(-1);
+    expect(anomaly?.description).toBe('Fêlure sur la coque');
+    expect(store.anomalyDetail(anomaly?.id ?? '').photos.map((p) => p.name)).toEqual(photos);
+  });
+});
+
 describe('Retour enregistré : manquants, email, participation', () => {
   it('un manquant reste emprunté ; l’emprunteur reçoit la liste par email', async () => {
     const user = userEvent.setup();

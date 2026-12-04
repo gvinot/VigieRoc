@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check, ScanLine } from 'lucide-react';
+import { Check, ScanLine, Stamp } from 'lucide-react';
+import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { outingQuery, useMe } from '../api/queries';
 import { failureText } from '../anomalie/commun';
 import { countEquipment, formatDate, formatDateTime } from '../format';
 import { EnTete } from '../ui/EnTete';
 import { Avancement } from './commun';
+import { NoterValidation } from './NoterValidation';
 import { FILE_SORTIES_HREF, outingLine, pickupText, remiseHref, shortagesText } from './texte';
 
 /** Une ligne de la liste d'informations (design system, ListeInfos). */
@@ -23,6 +25,7 @@ function Info({ label, children }: { label: string; children: string }) {
  * compléter, puis « Remettre le matériel ». Une sortie non validée ne reçoit pas de matériel
  * (RM-19) ; une sortie remise montre ses remises et ses manques (Q41). Tant que du matériel
  * manque, « Compléter la remise » en ajoute ([PROPOSITION] H52). L'avancement vient de l'API.
+ * Une sortie créée sans validation la reçoit ici, par « Noter la validation ».
  */
 export function SortieScreen() {
   const { id = '' } = useParams();
@@ -30,6 +33,7 @@ export function SortieScreen() {
   const navigate = useNavigate();
   const outing = useQuery(outingQuery(id));
   const me = useMe().data;
+  const [approving, setApproving] = useState(false);
   const back = () => {
     if (location.key === 'default') void navigate(FILE_SORTIES_HREF);
     else void navigate(-1);
@@ -67,6 +71,8 @@ export function SortieScreen() {
     (me?.permissions.includes('loan.write') ?? false) &&
     o.approval !== undefined &&
     (!first || incomplete);
+  // [HYPOTHÈSE H53] La validation se note après coup, avec le droit d'écrire les sorties.
+  const canApprove = (me?.permissions.includes('outing.write') ?? false) && !o.approval;
   const distinct = (values: readonly string[]) => [...new Set(values)].join(', ');
 
   return (
@@ -140,6 +146,20 @@ export function SortieScreen() {
           </div>
         )}
       </main>
+      {canApprove && (
+        <footer className="ecran__pied">
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+            onClick={() => {
+              setApproving(true);
+            }}
+          >
+            <Stamp className="ep-icone" />
+            Noter la validation
+          </button>
+        </footer>
+      )}
       {canHandOver && (
         <footer className="ecran__pied">
           <button
@@ -151,6 +171,15 @@ export function SortieScreen() {
             {first ? 'Compléter la remise' : 'Remettre le matériel'}
           </button>
         </footer>
+      )}
+      {approving && (
+        <NoterValidation
+          outingId={o.id}
+          title={o.title}
+          onClose={() => {
+            setApproving(false);
+          }}
+        />
       )}
     </div>
   );

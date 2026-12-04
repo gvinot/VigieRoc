@@ -9,6 +9,7 @@ import {
   OctagonX,
   TriangleAlert,
   Undo2,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -35,7 +36,8 @@ interface PrimaryAction {
 /**
  * Le bouton principal adapté au verdict (composant FicheRapide) : Prêter si Prêtable,
  * Enregistrer le retour si Emprunté, Contrôler si À contrôler ; Traiter l'anomalie pour un
- * équipement immobilisé (phase B, fiche équipement). Seules les actions que l'API permet
+ * équipement immobilisé (phase B, fiche équipement) ; Retour de maintenance pour un équipement en
+ * maintenance (section 4). Seules les actions que l'API permet
  * apparaissent. « Compléter la fiche » (À compléter) viendra avec INV-03.
  */
 function primaryAction({ equipment, actions }: ScanResponse): PrimaryAction | undefined {
@@ -45,6 +47,14 @@ function primaryAction({ equipment, actions }: ScanResponse): PrimaryAction | un
   }
   if (actions.includes('return')) {
     return { code: 'return', label: 'Enregistrer le retour', Icon: Undo2, path: 'retour' };
+  }
+  if (actions.includes('return_from_maintenance')) {
+    return {
+      code: 'return_from_maintenance',
+      label: 'Retour de maintenance',
+      Icon: Wrench,
+      path: 'retour-maintenance',
+    };
   }
   if (verdict.title === 'to_inspect' && actions.includes('inspect')) {
     return { code: 'inspect', label: 'Contrôler', Icon: ClipboardCheck, path: 'controle' };

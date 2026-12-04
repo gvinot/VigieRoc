@@ -15,6 +15,7 @@ import {
   PersonRefSchema,
   ProblemSchema,
 } from './common';
+import { PhotoSchema, PhotosAttachSchema } from './documents';
 import { EmailPreviewSchema } from './emails';
 import { EventSchema } from './events';
 import { VerdictSchema } from './verdict';
@@ -113,6 +114,8 @@ export const PersonalLoanCreateSchema = z.object({
     ),
   /** RM-20 : facultative. */
   dueOn: IsoDateSchema.optional(),
+  /** P5, étape 5 : les photos du matériel remis, jointes à l'emprunt. */
+  photos: PhotosAttachSchema.optional(),
 });
 export type PersonalLoanCreate = z.infer<typeof PersonalLoanCreateSchema>;
 
@@ -127,6 +130,8 @@ export const OfficialLoanCreateSchema = z.object({
   lines: PersonalLoanCreateSchema.shape.lines,
   pickedUpByName: z.string().trim().min(1).optional(),
   dueOn: IsoDateSchema.optional(),
+  /** P4, étape 4 : les photos du matériel remis, jointes à l'emprunt. */
+  photos: PhotosAttachSchema.optional(),
 });
 export type OfficialLoanCreate = z.infer<typeof OfficialLoanCreateSchema>;
 
@@ -150,6 +155,8 @@ export const LoanSchema = z.object({
   loanedOn: IsoDateSchema,
   dueOn: IsoDateSchema.optional(),
   lines: z.array(z.object({ equipmentId: IdSchema, code: InternalCodeSchema })).min(1),
+  /** Les photos du matériel remis (section 9). */
+  photos: z.array(PhotoSchema),
 });
 export type LoanDto = z.infer<typeof LoanSchema>;
 
