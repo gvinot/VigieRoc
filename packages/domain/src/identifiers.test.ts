@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   findNeighbors,
   formatInternalCode,
+  listNeighbors,
   normalizeTypedCode,
   parseInternalCode,
   type SeriesOptions,
@@ -115,5 +116,146 @@ describe('OPS-02 : unité voisine', () => {
 
   it('un rebuté ouvert par la recherche a quand même des voisins', () => {
     expect(at('BAU-00145')).toMatchObject({ previous: 'BAU-00142', next: 'BAU-00150' });
+  });
+});
+
+describe('OPS-02 : par défaut, l’emplacement de l’équipement scanné (décision du 04/12)', () => {
+  const lb = 'site-louis-blanc';
+  const ap = 'site-aplemont';
+  const placard = 'loc-placard-sortie';
+  const coffre = 'loc-coffre';
+  const local = 'loc-local-materiel';
+  const unit = (code: string, siteId: string, locationId?: string, disposed = false) => ({
+    id: code,
+    code,
+    siteId,
+    locationId,
+    disposed,
+  });
+  // Aplemont : Coffre (10, 30, 50 rebuté), Local matériel (20, 40), sans emplacement (35).
+  // Louis Blanc : Placard sortie (15), sans emplacement (25).
+  const units: SeriesUnit[] = [
+    unit('BAU-00010', ap, coffre),
+    unit('BAU-00030', ap, coffre),
+    unit('BAU-00050', ap, coffre, true),
+    unit('BAU-00020', ap, local),
+    unit('BAU-00040', ap, local),
+    unit('BAU-00035', ap),
+    unit('BAU-00015', lb, placard),
+    unit('BAU-00025', lb),
+    unit('CAS-00011', ap, coffre),
+  ];
+  const fromCoffre: SeriesOptions = {
+    originSiteId: ap,
+    originLocationId: coffre,
+    includeOtherSites: false,
+    showDisposed: false,
+    siteOrder: [ap, lb],
+  };
+  const at = (code: string, opts: Partial<SeriesOptions> = {}) => {
+    const current = units.find((u) => u.code === code) ?? unit(code, ap, coffre);
+    const n = findNeighbors(current, units, { ...fromCoffre, ...opts });
+    return {
+      previous: n.previous?.code,
+      next: n.next?.code,
+      locations: n.otherLocationsAvailable,
+      sites: n.otherSitesAvailable,
+    };
+  };
+
+  it.each<[string, string, Partial<SeriesOptions>, ReturnType<typeof at>]>([
+    // cas, unité, options, voisins et suites possibles
+    [
+      'par défaut : le Coffre seul, sans les rebutés',
+      'BAU-00010',
+      {},
+      { previous: undefined, next: 'BAU-00030', locations: true, sites: true },
+    ],
+    [
+      'fin du Coffre : le glissement s’arrête, les autres emplacements restent proposés',
+      'BAU-00030',
+      {},
+      { previous: 'BAU-00010', next: undefined, locations: true, sites: true },
+    ],
+    [
+      '« Tout voir » : le rebuté du Coffre aussi',
+      'BAU-00030',
+      { showDisposed: true },
+      { previous: 'BAU-00010', next: 'BAU-00050', locations: true, sites: true },
+    ],
+    [
+      'autres emplacements : après le Coffre, le reste d’Aplemont par numéro, sans emplacement compris',
+      'BAU-00030',
+      { includeOtherLocations: true },
+      { previous: 'BAU-00010', next: 'BAU-00020', locations: false, sites: true },
+    ],
+    [
+      'autres emplacements : dans le reste du site, l’ordre des numéros',
+      'BAU-00035',
+      { includeOtherLocations: true },
+      { previous: 'BAU-00020', next: 'BAU-00040', locations: false, sites: true },
+    ],
+    [
+      'fin du site : il reste Louis Blanc',
+      'BAU-00040',
+      { includeOtherLocations: true },
+      { previous: 'BAU-00035', next: undefined, locations: false, sites: true },
+    ],
+    [
+      'autres sites : le site d’origine passe en entier, puis Louis Blanc',
+      'BAU-00040',
+      { includeOtherSites: true },
+      { previous: 'BAU-00035', next: 'BAU-00015', locations: false, sites: false },
+    ],
+    [
+      'autres sites, depuis la fin du Coffre : le reste d’Aplemont d’abord',
+      'BAU-00030',
+      { includeOtherSites: true },
+      { previous: 'BAU-00010', next: 'BAU-00020', locations: false, sites: false },
+    ],
+    [
+      'sans emplacement : par défaut, le site entier, comme avant le 04/12',
+      'BAU-00035',
+      { originLocationId: undefined },
+      { previous: 'BAU-00030', next: 'BAU-00040', locations: false, sites: true },
+    ],
+    [
+      'Louis Blanc, Placard sortie : seul de son type à l’emplacement',
+      'BAU-00015',
+      { originSiteId: lb, originLocationId: placard },
+      { previous: undefined, next: undefined, locations: true, sites: true },
+    ],
+  ])('%s', (_label, code, opts, expected) => {
+    expect(at(code, opts)).toEqual(expected);
+  });
+
+  it('un autre type au même emplacement n’entre pas dans la série', () => {
+    expect(at('CAS-00011')).toEqual({
+      previous: undefined,
+      next: undefined,
+      locations: false,
+      sites: false,
+    });
+  });
+});
+
+describe('OPS-02 : depuis l’inventaire, la liste filtrée (décision du 04/12)', () => {
+  // Tous types confondus, dans l'ordre de la liste.
+  const codes = ['BAU-00003', 'CAS-00027', 'BAU-00001', 'COR-00030'];
+  it.each<[string, string, ReturnType<typeof listNeighbors>]>([
+    ['le premier : pas de précédent', 'BAU-00003', { next: 'CAS-00027', position: 1, total: 4 }],
+    [
+      'au milieu : les voisins de la liste, d’un autre type',
+      'CAS-00027',
+      { previous: 'BAU-00003', next: 'BAU-00001', position: 2, total: 4 },
+    ],
+    ['le dernier : pas de suivant', 'COR-00030', { previous: 'BAU-00001', position: 4, total: 4 }],
+    ['hors de la liste : pas de place, pas de voisin', 'BAU-00099', { total: 4 }],
+  ])('%s', (_label, code, expected) => {
+    expect(listNeighbors(codes, code)).toEqual(expected);
+  });
+
+  it('une liste d’un seul : « 1 sur 1 », sans voisin', () => {
+    expect(listNeighbors(['BAU-00001'], 'BAU-00001')).toEqual({ position: 1, total: 1 });
   });
 });

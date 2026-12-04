@@ -58,6 +58,7 @@ import type {
   LoanWarning,
   Me,
   NewBorrower,
+  NeighborsQuery,
   NeighborsResponse,
   OfficialLoanCreate,
   OfficialLoanCreated,
@@ -119,6 +120,7 @@ import {
   equipmentAlerts,
   evaluateVerdict,
   findNeighbors,
+  listNeighbors,
   appliedChecklist,
   componentStatusAfterInspection,
   inspectionKind,
@@ -536,7 +538,7 @@ export class MockStore {
       modelName: this.modelOf(eq).name,
       siteId: eq.siteId,
       siteName: this.siteName(eq.siteId),
-      ...(location ? { locationName: location.name } : {}),
+      ...(location ? { locationId: location.id, locationName: location.name } : {}),
       ...this.placeColorOf(eq.siteId, eq.locationId),
       safetyStatus: eq.safetyStatus,
       availability: eq.availability,
@@ -777,7 +779,8 @@ export class MockStore {
     return true;
   }
 
-  listEquipment(query: EquipmentListQuery) {
+  /** L'inventaire filtré, dans son ordre : la liste de INV-01 et la série d'une fiche (OPS-02). */
+  private filteredSummaries(query: Omit<EquipmentListQuery, 'cursor' | 'limit'>) {
     const text = query.q?.toLowerCase();
     const typed = query.q ? normalizeTypedCode(query.q) : undefined;
     const rows = this.browsable(query.includeDisposed ?? false)
@@ -807,7 +810,11 @@ export class MockStore {
       )
       .filter((s) => !query.alert || query.alert.some((a) => s.alerts.includes(a)))
       .sort((a, b) => (a.code < b.code ? -1 : 1));
+    return rows;
+  }
 
+  listEquipment(query: EquipmentListQuery) {
+    const rows = this.filteredSummaries(query);
     const start = query.cursor ? Number(query.cursor) : 0;
     if (!Number.isInteger(start) || start < 0) {
       throw new InvalidRequestError('page.invalid_cursor', 'Curseur de page invalide');
@@ -854,40 +861,72 @@ export class MockStore {
     };
   }
 
-  /** OPS-02 : unités voisines, par défaut sur le site de l'équipement et sans les rebutés. */
-  neighbors(
-    eq: EquipmentRow,
-    options: {
-      originSiteId?: string | undefined;
-      includeOtherSites?: boolean | undefined;
-      showDisposed?: boolean | undefined;
-    },
-  ): NeighborsResponse {
-    const units = this.browsable(true).map((e) => ({
+  /**
+   * OPS-02 : unités voisines (décision du 04/12). Depuis l'inventaire, la liste filtrée dans son
+   * ordre (`listNeighbors`) ; après un scan, même code de type, par défaut à l'emplacement de
+   * l'équipement, sinon sur son site, sans les rebutés (`findNeighbors`).
+   */
+  neighbors(eq: EquipmentRow, query: Partial<NeighborsQuery>): NeighborsResponse {
+    const locationName = (id: string | undefined) =>
+      this.data.locations.find((l) => l.id === id)?.name;
+    const ref = (u: EquipmentRow | undefined) => {
+      if (!u) return undefined;
+      const location = locationName(u.locationId);
+      return {
+        id: u.id,
+        code: u.internalCode,
+        siteName: this.siteName(u.siteId),
+        ...(location ? { locationName: location } : {}),
+      };
+    };
+    const byCode = (code: string | undefined) =>
+      code === undefined ? undefined : this.data.equipment.find((e) => e.internalCode === code);
+
+    const {
+      series,
+      originSiteId: askedSite,
+      originLocationId: askedLocation,
+      includeOtherLocations,
+      includeOtherSites,
+      showDisposed,
+      ...filters
+    } = query;
+    if (series === 'list') {
+      const codes = this.filteredSummaries(filters).map((s) => s.code);
+      const n = listNeighbors(codes, eq.internalCode);
+      const previous = ref(byCode(n.previous));
+      const next = ref(byCode(n.next));
+      return {
+        ...(previous ? { previous } : {}),
+        ...(next ? { next } : {}),
+        otherLocationsAvailable: false,
+        otherSitesAvailable: false,
+        list: { ...(n.position !== undefined ? { position: n.position } : {}), total: n.total },
+      };
+    }
+
+    const unit = (e: EquipmentRow) => ({
       id: e.id,
       code: e.internalCode,
       siteId: e.siteId,
+      locationId: e.locationId,
       disposed: e.safetyStatus === 'disposed',
-    }));
-    const current = {
-      id: eq.id,
-      code: eq.internalCode,
-      siteId: eq.siteId,
-      disposed: eq.safetyStatus === 'disposed',
-    };
-    const n = findNeighbors(current, units, {
-      originSiteId: options.originSiteId ?? eq.siteId,
-      includeOtherSites: options.includeOtherSites ?? false,
-      showDisposed: options.showDisposed ?? false,
+    });
+    // Sans origine donnée, la série part du lieu de l'équipement : son emplacement, sinon son site.
+    const n = findNeighbors(unit(eq), this.browsable(true).map(unit), {
+      originSiteId: askedSite ?? eq.siteId,
+      originLocationId: askedSite === undefined ? eq.locationId : askedLocation,
+      includeOtherLocations: includeOtherLocations ?? false,
+      includeOtherSites: includeOtherSites ?? false,
+      showDisposed: showDisposed ?? false,
       siteOrder: this.data.sites.map((s) => s.id),
     });
-    const ref = (u: { id: string; code: string; siteId: string } | undefined) =>
-      u ? { id: u.id, code: u.code, siteName: this.siteName(u.siteId) } : undefined;
-    const previous = ref(n.previous);
-    const next = ref(n.next);
+    const previous = ref(byCode(n.previous?.code));
+    const next = ref(byCode(n.next?.code));
     return {
       ...(previous ? { previous } : {}),
       ...(next ? { next } : {}),
+      otherLocationsAvailable: n.otherLocationsAvailable,
       otherSitesAvailable: n.otherSitesAvailable,
     };
   }
@@ -1821,7 +1860,7 @@ export class MockStore {
         throw new RefusedError(
           422,
           'inspection.disposed',
-          `${code} est rebuté : il ne se contrôle plus (RM-06)`,
+          `${code} est rebuté : il ne se contrôle plus`,
         );
       case 'component': {
         const set = this.equipmentById(eq.parentEquipmentId ?? '');
@@ -1836,13 +1875,13 @@ export class MockStore {
         throw new RefusedError(
           422,
           'inspection.no_template',
-          `Le type ${typeName} n'a pas de modèle de contrôle : ${code} ne se contrôle pas dans l'application (H6)`,
+          `Le type ${typeName} n'a pas de modèle de contrôle : ${code} ne se contrôle pas dans l'application`,
         );
       case 'no_checklist':
         throw new RefusedError(
           422,
           'inspection.no_checklist',
-          `La liste de points du type ${typeName} n'est pas encore fournie : le contrôle de ${code} ne peut pas être enregistré. La grille FFME est attendue (Q22) et l'application n'invente aucun critère`,
+          `La liste de points du type ${typeName} n'est pas encore fournie : le contrôle de ${code} ne peut pas être enregistré. La grille FFME est attendue et l'application n'invente aucun critère`,
         );
       case 'immobilized':
         throw new RefusedError(
@@ -1854,7 +1893,7 @@ export class MockStore {
         throw new RefusedError(
           422,
           'inspection.disposal_proposed',
-          `Le rebut de ${code} est proposé : il attend la décision d'un administrateur (RM-06)`,
+          `Le rebut de ${code} est proposé : il attend la décision d'un administrateur`,
         );
       case 'anomaly_not_open':
         throw new RefusedError(
@@ -2124,7 +2163,7 @@ export class MockStore {
                 ? anomaly.description
                 : linked
                   ? `Contrôle de remise en service non conforme : ${linked.description}`
-                  : `RM-10 : l'ensemble suit son composant ${preview.restrictingComponents.map((c) => c.code).join(', ')}`,
+                  : `L'ensemble suit son composant ${preview.restrictingComponents.map((c) => c.code).join(', ')}`,
               payload: {},
             }),
           );
@@ -2227,6 +2266,16 @@ export class MockStore {
     return this.data.disposals.find(
       (d) => d.equipmentId === eq.id && (d.status === 'proposed' || d.status === 'approved'),
     );
+  }
+
+  /**
+   * [HYPOTHÈSE H55] Le rebut proposé qui bloque toute décision sur une anomalie ouverte : celui de
+   * l'équipement, ou de l'ensemble d'un composant rattaché.
+   */
+  private awaitingDisposalOf(anomaly: AnomalyRow): DisposalRow | undefined {
+    if (anomaly.status !== 'open') return undefined;
+    const disposal = this.openDisposalOf(this.targetOf(anomaly));
+    return disposal?.status === 'proposed' ? disposal : undefined;
   }
 
   /** L'immobilisé qui attend son contrôle après réparation (section 4, [HYPOTHÈSE H44]). */
@@ -2332,6 +2381,8 @@ export class MockStore {
     );
     const disposal =
       this.data.disposals.filter((d) => d.anomalyId === a.id).at(-1) ?? this.openDisposalOf(eq);
+    const awaiting = this.awaitingDisposalOf(a);
+    const proposer = this.person(awaiting?.proposedBy);
     return {
       id: a.id,
       status: a.status,
@@ -2386,6 +2437,17 @@ export class MockStore {
           }
         : {}),
       ...(disposal ? { disposal: { id: disposal.id, status: disposal.status } } : {}),
+      ...(awaiting && proposer
+        ? {
+            awaitingDisposal: {
+              id: awaiting.id,
+              code: this.equipmentById(awaiting.equipmentId).internalCode,
+              proposedBy: proposer,
+              proposedOn: awaiting.proposedOn,
+              reason: awaiting.reason,
+            },
+          }
+        : {}),
     };
   }
 
@@ -2403,12 +2465,12 @@ export class MockStore {
         throw new RefusedError(409, 'anomaly.not_open', 'Cette anomalie est déjà décidée');
       }
       // [HYPOTHÈSE H55] Un rebut proposé se décide d'abord : l'administrateur tranche (RM-06).
-      const target = this.targetOf(anomaly);
-      if (this.openDisposalOf(target)?.status === 'proposed') {
+      const awaiting = this.awaitingDisposalOf(anomaly);
+      if (awaiting) {
         throw new RefusedError(
           409,
           'anomaly.disposal_proposed',
-          `Le rebut de ${target.internalCode} est proposé : un administrateur le valide ou le refuse d'abord (RM-06)`,
+          `Le rebut de ${this.equipmentById(awaiting.equipmentId).internalCode} est proposé : un administrateur le valide ou le refuse d'abord`,
         );
       }
       const done = (() => {
@@ -2449,14 +2511,14 @@ export class MockStore {
       throw new RefusedError(
         422,
         'anomaly.inspection_missing',
-        'La remise en service demande un contrôle conforme lié à cette anomalie (RM-05)',
+        'La remise en service demande un contrôle conforme lié à cette anomalie',
       );
     }
     if (refusal === 'inspection_non_compliant') {
       throw new RefusedError(
         422,
         'anomaly.inspection_non_compliant',
-        'Le dernier contrôle lié à cette anomalie est non conforme : elle reste ouverte (RM-05)',
+        'Le dernier contrôle lié à cette anomalie est non conforme : elle reste ouverte',
       );
     }
     const inspected = this.equipmentById(latest.equipmentId);
@@ -2471,7 +2533,7 @@ export class MockStore {
       throw new RefusedError(
         422,
         'anomaly.other_open',
-        `Une autre anomalie est ouverte sur ${codes.join(', ')} : décidez-la d'abord (RM-04)`,
+        `Une autre anomalie est ouverte sur ${codes.join(', ')} : décidez-la d'abord`,
       );
     }
 
@@ -2511,7 +2573,7 @@ export class MockStore {
       throw new RefusedError(
         422,
         'anomaly.not_a_set',
-        `${set.internalCode} n'a pas de composants : il n'y a rien à remplacer (RM-15)`,
+        `${set.internalCode} n'a pas de composants : il n'y a rien à remplacer`,
       );
     }
     const removed = this.equipmentByCode(input.removedCode);
@@ -2543,7 +2605,7 @@ export class MockStore {
       throw new RefusedError(
         422,
         'anomaly.replacement_unsuitable',
-        `${added.internalCode} ${why} : il ne peut pas entrer dans ${set.internalCode} (RM-15)`,
+        `${added.internalCode} ${why} : il ne peut pas entrer dans ${set.internalCode}`,
         { reason: refusal },
       );
     }
@@ -2713,7 +2775,7 @@ export class MockStore {
       throw new RefusedError(
         422,
         'anomaly.attached_component',
-        `${eq.internalCode} est un composant de ${set.internalCode} : remplacez-le, en le rebutant (RM-15)`,
+        `${eq.internalCode} est un composant de ${set.internalCode} : remplacez-le, en le rebutant`,
         { setCode: set.internalCode },
       );
     }
@@ -3198,7 +3260,7 @@ export class MockStore {
           throw new RefusedError(
             422,
             'reservation.type_not_loanable',
-            `${this.typeName(l.typeId) || 'Ce type'} : une sortie officielle ne l'emprunte pas à ${this.siteName(l.siteId) || 'ce site'} (RM-17)`,
+            `${this.typeName(l.typeId) || 'Ce type'} : une sortie officielle ne l'emprunte pas à ${this.siteName(l.siteId) || 'ce site'}`,
           );
         }
         return { ...l, item, missing: missingQuantity(l.quantity, item.available) };
@@ -3332,7 +3394,7 @@ export class MockStore {
         throw new RefusedError(
           422,
           'outing.not_approved',
-          `${outing.title} n'est pas validée par le président : elle ne reçoit pas de matériel (RM-19)`,
+          `${outing.title} n'est pas validée par le président : elle ne reçoit pas de matériel`,
         );
       }
       // [PROPOSITION H52] Une remise complémentaire, tant que du matériel manque.

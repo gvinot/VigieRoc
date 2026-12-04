@@ -19,6 +19,7 @@ import {
 } from '@app/domain';
 import { alertLabel, formatCount } from '../accueil/texte';
 import type { EquipmentListParams } from '../api/queries';
+import { NBSP } from '../controle/texte';
 import { formatDate } from '../format';
 import { AVAILABILITY_LABELS, SAFETY_STATUS_LABELS, VERDICT_LABELS } from '../labels';
 
@@ -106,10 +107,10 @@ export const VERDICT_FILTER_LABELS: Readonly<Record<VerdictFilter, string>> = {
 // --- Échéances --------------------------------------------------------------------------------
 
 /**
- * Le groupe Échéances : les alertes de la phase B sur les dates, et le verdict « Fin de vie
- * proche ». Plusieurs alertes se cochent ensemble, pour que la tuile Obsolescence de l'accueil
- * ouvre N-1, N-2 et date limite dépassée (TDB-01) ; « Fin de vie proche », qui est un verdict, se
- * coche seul.
+ * Le groupe Échéances : les alertes de la phase B sur les dates, dont « Emprunt en retard »
+ * (priorité haute, ajoutée le 04/12), et le verdict « Fin de vie proche ». Plusieurs alertes se
+ * cochent ensemble, pour que la tuile Obsolescence de l'accueil ouvre N-1, N-2 et date limite
+ * dépassée (TDB-01) ; « Fin de vie proche », qui est un verdict, se coche seul.
  */
 export const DEADLINES = [
   { key: 'inspection_overdue', label: 'Contrôle échu' },
@@ -117,6 +118,7 @@ export const DEADLINES = [
   { key: 'obsolescence_n1', label: 'Obsolescence N-1' },
   { key: 'obsolescence_n2', label: 'Obsolescence N-2' },
   { key: 'end_of_life_passed', label: 'Date limite dépassée' },
+  { key: 'loan_overdue', label: 'Emprunt en retard' },
   { key: 'end_of_life_near', label: 'Fin de vie proche' },
 ] as const;
 export type Deadline = (typeof DEADLINES)[number]['key'];
@@ -216,6 +218,31 @@ export function activeFilters(filters: InventoryFilters, names: ReferenceNames):
     if (!text) return [];
     return [{ id: key, key, label: text, without: withoutFilter(filters, key) }];
   });
+}
+
+// --- Fiche ouverte depuis la liste ---------------------------------------------------------------
+
+/**
+ * La place d'une fiche ouverte depuis l'inventaire, et le filtre qui fait la liste (OPS-02,
+ * décision du 04/12) : « 3 sur 12 · Filtre : Contrôle échu, Louis Blanc ». La recherche se cite
+ * entre guillemets ; sans filtre, « Tout l'inventaire ». L'API donne la place ; un équipement sorti
+ * de la liste n'en a plus.
+ */
+export function listSeriesText(
+  place: { readonly position?: number | undefined; readonly total: number },
+  filters: InventoryFilters,
+  names: ReferenceNames,
+): string {
+  const labels = [
+    ...(filters.q ? [`«${NBSP}${filters.q}${NBSP}»`] : []),
+    ...activeFilters(filters, names).map((f) => f.label),
+  ];
+  const scope = labels.length > 0 ? `Filtre : ${labels.join(', ')}` : "Tout l'inventaire";
+  const where =
+    place.position !== undefined
+      ? `${formatCount(place.position)} sur ${formatCount(place.total)}`
+      : `Plus dans la liste de ${formatCount(place.total)}`;
+  return `${where} · ${scope}`;
 }
 
 // --- Textes de la liste ---------------------------------------------------------------------------

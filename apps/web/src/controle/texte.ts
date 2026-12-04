@@ -46,5 +46,5 @@ export function dueText(item: InspectionDueItem): string {
     }
   })();
   // Q22 : le contrôle sera refusé tant que la liste de points du type manque.
-  return item.checklistAvailable ? why : `${why} · liste de points à venir (Q22)`;
+  return item.checklistAvailable ? why : `${why} · liste de points à venir`;
 }

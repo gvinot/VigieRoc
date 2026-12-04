@@ -39,7 +39,7 @@ export const ReturnProblemSchema = z
     photos: PhotosAttachSchema.optional(),
   })
   .refine((p) => p.immobilize || !isImmobilizationImposed(p.severity), {
-    error: 'Q39 : une anomalie majeure ou critique immobilise toujours',
+    error: 'Une anomalie majeure ou critique immobilise toujours',
     path: ['immobilize'],
   });
 export type ReturnProblem = z.infer<typeof ReturnProblemSchema>;

@@ -318,9 +318,13 @@ export const useScan = (code: string | undefined) =>
   useQuery({ ...scanQuery(code ?? ''), enabled: code !== undefined });
 
 /** Options de la série (OPS-02) : elles valent jusqu'à la sortie de la série. */
+/** La série d'une fiche scannée (OPS-02, décision du 04/12). */
 export interface SeriesOptions {
   /** Site de l'équipement d'où part la série. */
   readonly originSiteId: string;
+  /** Son emplacement : par défaut, la série s'y tient. Absent : le site entier. */
+  readonly originLocationId?: string | undefined;
+  readonly includeOtherLocations: boolean;
   readonly includeOtherSites: boolean;
   readonly showDisposed: boolean;
 }
@@ -331,6 +335,8 @@ export const neighborsQuery = (equipmentId: string, options: SeriesOptions) =>
     queryFn: () =>
       getJson(NeighborsResponseSchema, route(ROUTES.equipmentNeighbors, { id: equipmentId }), {
         originSiteId: options.originSiteId,
+        originLocationId: options.originLocationId,
+        includeOtherLocations: options.includeOtherLocations,
         includeOtherSites: options.includeOtherSites,
         showDisposed: options.showDisposed,
       }),
@@ -338,6 +344,29 @@ export const neighborsQuery = (equipmentId: string, options: SeriesOptions) =>
 
 export const useNeighbors = (equipmentId: string | undefined, options: SeriesOptions) =>
   useQuery({ ...neighborsQuery(equipmentId ?? '', options), enabled: equipmentId !== undefined });
+
+/**
+ * OPS-02 depuis l'inventaire (décision du 04/12) : les voisins dans la liste filtrée et la place
+ * de l'équipement, calculés par l'API. Toujours relus, comme la liste.
+ */
+export const useListNeighbors = (
+  equipmentId: string | undefined,
+  params: EquipmentListParams | undefined,
+) =>
+  useQuery({
+    queryKey: ['neighbors', equipmentId, 'list', params],
+    queryFn: () =>
+      getJson(
+        NeighborsResponseSchema,
+        route(ROUTES.equipmentNeighbors, { id: equipmentId ?? '' }),
+        {
+          ...params,
+          series: 'list',
+        },
+      ),
+    enabled: equipmentId !== undefined && params !== undefined,
+    staleTime: 0,
+  });
 
 export const useSites = () =>
   useQuery({

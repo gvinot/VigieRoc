@@ -44,11 +44,11 @@ export const EquipmentCreateSchema = z
     purchasePriceCents: CentsSchema.optional(),
   })
   .refine((b) => (b.serialNumber === undefined) !== (b.serialMissingReason === undefined), {
-    error: 'RM-11 : un n° de série, ou le motif de son absence, mais pas les deux',
+    error: 'Un n° de série, ou le motif de son absence, mais pas les deux',
     path: ['serialMissingReason'],
   })
   .refine((b) => (b.manufacturedOn === undefined) === (b.manufacturedOnPrecision === undefined), {
-    error: 'RM-32 : une date de fabrication va avec sa précision',
+    error: 'Une date de fabrication va avec sa précision',
     path: ['manufacturedOnPrecision'],
   });
 export type EquipmentCreate = z.infer<typeof EquipmentCreateSchema>;

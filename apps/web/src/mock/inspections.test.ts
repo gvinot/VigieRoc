@@ -169,14 +169,14 @@ function emptyChecklist(code: string) {
 // --- Liste de points ---------------------------------------------------------------------------
 
 describe('La liste de points d’un équipement : GET /v1/equipment/{id}/inspection-template', () => {
-  it('un baudrier : les sept points de la FFME, version à remplacer (Q22)', async () => {
+  it('un baudrier : les sept points de la FFME, avec leur source', async () => {
     const { status, json } = await get(
       route(ROUTES.equipmentInspectionTemplate, { id: equipment(S1).id }),
     );
     expect(status).toBe(200);
     const template = InspectionTemplateSchema.parse(json);
     expect(template.items).toEqual(HARNESS_POINTS.map((label, i) => ({ order: i + 1, label })));
-    expect(template.sourceLabel).toBe('Recommandations EPI FFME 2009, version à remplacer (Q22)');
+    expect(template.sourceLabel).toBe('Recommandations EPI FFME 2009');
     expect(template.periodMonths).toBe(12);
   });
 
@@ -223,7 +223,7 @@ describe('La liste de points d’un équipement : GET /v1/equipment/{id}/inspect
     expect(status).toBe(422);
     const problem = ProblemSchema.parse(json);
     expect(problem.code).toBe('inspection.no_checklist');
-    expect(problem.detail).toMatch(/Casque.*(Q22).*aucun critère/);
+    expect(problem.detail).toMatch(/Casque.*attendue et l'application.*aucun critère/);
     expect(templateOf(NEW_HELMET).items).toEqual([]);
   });
 });
@@ -739,7 +739,7 @@ describe('RM-10 : pour un ensemble, le statut le plus restrictif de ses composan
     // RM-30 : le contrôle est conforme, son échéance est calculée.
     expect(recorded.nextDueOn).toBe('2027-12-02');
     expect(recorded.events.map((e) => e.eventType)).toEqual(['inspected', 'immobilized']);
-    expect(recorded.events[1]?.reason).toMatch(/RM-10.*MOU-00064/);
+    expect(recorded.events[1]?.reason).toBe("L'ensemble suit son composant MOU-00064");
     // RM-04 : le contrôle de l'ensemble ne lève pas la restriction du composant.
     expect(bolt.safetyStatus).toBe('immobilized');
     expect(set.safetyStatus).toBe('immobilized');

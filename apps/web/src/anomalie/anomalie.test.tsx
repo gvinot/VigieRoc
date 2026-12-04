@@ -199,6 +199,66 @@ describe('OPS-09 : chaque décision n’apparaît qu’avec sa permission', () =
   });
 });
 
+describe('P8 : une décision bloquée par un rebut en attente ([HYPOTHÈSE H55])', () => {
+  /** L'anomalie mineure de BAU-00019 propose le rebut ; une autre est signalée ensuite. */
+  function secondAfterDisposal(): string {
+    store.decideAnomaly(
+      anomalyOf(MINOR).id,
+      { decision: 'propose_disposal', reason: 'Étiquette illisible, baudrier ancien.' },
+      'rebut-minor',
+    );
+    return store.reportAnomaly(
+      {
+        equipmentId: equipment(MINOR).id,
+        accessMode: 'scan',
+        problem: { description: 'Sangle entaillée', severity: 'major', immobilize: true },
+      },
+      'signalement-minor',
+    ).anomaly.id;
+  }
+
+  it.each(['A. Roux', 'A. Leroy'])(
+    '%s : l’anomalie le dit en haut, avec sa raison ; aucune suite proposée',
+    async (name) => {
+      const id = secondAfterDisposal();
+      asUser(name);
+      renderAt([`/anomalies/${id}`]);
+      const alert = await screen.findByRole('alert');
+      expect(within(alert).getByText('Décision en attente du rebut')).toBeTruthy();
+      expect(alert.textContent).toContain(
+        `Le rebut de ${MINOR} est proposé par A. Roux le 02/12/2026 : Étiquette illisible, baudrier ancien. Un administrateur le valide ou le refuse d'abord`,
+      );
+      // Avant tout choix : le message précède la carte de l'anomalie.
+      const card = screen.getByText('Sangle entaillée');
+      expect(alert.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryAllByRole('radio')).toEqual([]);
+      expect(screen.queryByRole('button', { name: 'Continuer' })).toBeNull();
+      expect(screen.queryByText(/Votre profil ne permet pas/)).toBeNull();
+    },
+  );
+
+  it('l’API garde sa garde : une suite demandée par l’adresse est refusée', () => {
+    const id = secondAfterDisposal();
+    expect(() =>
+      store.decideAnomaly(id, { decision: 'send_to_maintenance', reason: 'Réparation.' }, 'k'),
+    ).toThrow(/est proposé : un administrateur le valide ou le refuse d'abord/);
+  });
+
+  it('rebut refusé : les suites reviennent', async () => {
+    const id = secondAfterDisposal();
+    asUser('A. Leroy');
+    store.approveDisposal(
+      disposalOf(MINOR).id,
+      { decision: 'refuse', reason: 'Encore en bon état.' },
+      'refus-minor',
+    );
+    asUser('A. Roux');
+    renderAt([`/anomalies/${id}`]);
+    await screen.findByRole('radiogroup', { name: `Que faire de ${MINOR} ?` });
+    expect(screen.queryByText('Décision en attente du rebut')).toBeNull();
+  });
+});
+
 // --- Remettre en service (RM-05) ------------------------------------------------------------
 
 describe('Remettre en service : la grille de P7, puis le motif', () => {

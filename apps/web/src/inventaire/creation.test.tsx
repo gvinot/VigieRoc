@@ -110,6 +110,41 @@ describe('La saisie', () => {
     ).toBeTruthy();
   });
 
+  it('la liste des modèles se filtre pendant la frappe ; sans résultat, l’écran le dit', async () => {
+    const user = userEvent.setup();
+    renderAt([...NEW]);
+    const select = await screen.findByLabelText<HTMLSelectElement>('Modèle');
+    await screen.findByRole('option', { name: HARNESS });
+    const shown = () => [...select.options].slice(1).map((o) => o.text);
+    const all = shown();
+    const search = screen.getByLabelText('Chercher un modèle');
+    expect(screen.getByText('Désignation, marque ou type.')).toBeTruthy();
+
+    // Par le type : tous les baudriers du catalogue, et rien d'autre.
+    await user.type(search, 'baudrier');
+    const harnesses = store.dataset.models.filter((m) =>
+      store.dataset.types.some((t) => t.id === m.typeId && t.name === 'Baudrier'),
+    );
+    expect(shown()).toHaveLength(harnesses.length);
+    expect(shown()).toContain(HARNESS);
+    expect(select.options[0]?.text).toMatch(/^Choisir parmi \d+ modèles?$/);
+    await user.selectOptions(select, HARNESS);
+
+    // Le modèle choisi reste, même quand la recherche ne le trouve plus.
+    await user.clear(search);
+    await user.type(search, 'zzz');
+    expect(shown()).toEqual([HARNESS]);
+    expect(select.value).not.toBe('');
+    expect(
+      screen.getByText(
+        'Aucun modèle ne correspond à « zzz ». Un modèle absent du catalogue se crée depuis un ordinateur.',
+      ),
+    ).toBeTruthy();
+
+    await user.clear(search);
+    expect(shown()).toEqual(all);
+  });
+
   it('RM-26 : la note « À contrôler » suit un type qui se contrôle', async () => {
     const user = userEvent.setup();
     renderAt([...NEW]);

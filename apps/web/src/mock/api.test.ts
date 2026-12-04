@@ -232,21 +232,127 @@ describe('Unité voisine (OPS-02)', () => {
     expect(n.otherSitesAvailable).toBe(true);
   });
 
-  it('« Inclure les autres sites » continue après le dernier baudrier du site', async () => {
-    const list = await get(EquipmentPageSchema, ROUTES.equipmentList, {
-      q: 'Baudrier',
-      limit: '200',
+  // Louis Blanc : Placard sortie BAU-00001, BAU-00002, BAU-00005 (rebuté), BAU-00007 ; sans
+  // emplacement BAU-00003, BAU-00004, BAU-00006. Aplemont commence par BAU-00011 (Local matériel).
+  const idOf = (code: string) => store.dataset.equipment.find((e) => e.internalCode === code)?.id;
+  const siteId = (name: string) => store.dataset.sites.find((s) => s.name === name)?.id ?? '';
+  const placard = () => store.dataset.locations.find((l) => l.name === 'Placard sortie')?.id ?? '';
+  const neighbors = (code: string, params: Record<string, string> = {}) =>
+    get(
+      NeighborsResponseSchema,
+      route(ROUTES.equipmentNeighbors, { id: idOf(code) ?? '' }),
+      params,
+    );
+
+  /** Les voisins, leur lieu et les suites possibles, en une ligne de table. */
+  const view = async (code: string, params: Record<string, string>) => {
+    const n = await neighbors(code, params);
+    const place = (r: typeof n.next) =>
+      r && [r.code, r.siteName, r.locationName].filter(Boolean).join(' · ');
+    return {
+      previous: place(n.previous),
+      next: place(n.next),
+      locations: n.otherLocationsAvailable,
+      sites: n.otherSitesAvailable,
+    };
+  };
+  const fromPlacard = () => ({
+    originSiteId: siteId('Louis Blanc'),
+    originLocationId: placard(),
+    includeOtherLocations: 'true',
+  });
+
+  it.each<[string, string, () => Record<string, string>, Awaited<ReturnType<typeof view>>]>([
+    // cas, équipement scanné, options, voisins et suites possibles
+    [
+      'par défaut, le même emplacement, sans le rebuté',
+      'BAU-00002',
+      () => ({}),
+      {
+        previous: 'BAU-00001 · Louis Blanc · Placard sortie',
+        next: 'BAU-00007 · Louis Blanc · Placard sortie',
+        locations: true,
+        sites: true,
+      },
+    ],
+    [
+      'fin du Placard sortie : le glissement s’arrête',
+      'BAU-00007',
+      () => ({}),
+      {
+        previous: 'BAU-00002 · Louis Blanc · Placard sortie',
+        next: undefined,
+        locations: true,
+        sites: true,
+      },
+    ],
+    [
+      'autres emplacements : le reste de Louis Blanc, sans emplacement compris',
+      'BAU-00007',
+      () => ({ includeOtherLocations: 'true' }),
+      {
+        previous: 'BAU-00002 · Louis Blanc · Placard sortie',
+        next: 'BAU-00003 · Louis Blanc',
+        locations: false,
+        sites: true,
+      },
+    ],
+    [
+      'fin de Louis Blanc, la série partie du Placard : il reste Aplemont',
+      'BAU-00006',
+      fromPlacard,
+      { previous: 'BAU-00004 · Louis Blanc', next: undefined, locations: false, sites: true },
+    ],
+    [
+      'autres sites : après Louis Blanc, Aplemont',
+      'BAU-00006',
+      () => ({ ...fromPlacard(), includeOtherSites: 'true' }),
+      {
+        previous: 'BAU-00004 · Louis Blanc',
+        next: 'BAU-00011 · Aplemont · Local matériel',
+        locations: false,
+        sites: false,
+      },
+    ],
+    [
+      'sans emplacement : le site entier, par numéro',
+      'BAU-00003',
+      () => ({}),
+      {
+        previous: 'BAU-00002 · Louis Blanc · Placard sortie',
+        next: 'BAU-00004 · Louis Blanc',
+        locations: false,
+        sites: true,
+      },
+    ],
+  ])('après un scan, %s', async (_label, code, params, expected) => {
+    expect(await view(code, params())).toEqual(expected);
+  });
+
+  it('depuis l’inventaire : la liste filtrée, dans son ordre, tous types confondus', async () => {
+    const filters = { siteId: siteId('Louis Blanc') };
+    const page = await get(EquipmentPageSchema, ROUTES.equipmentList, { ...filters, limit: '200' });
+    const codes = page.items.map((i) => i.code);
+    // Le dernier baudrier de la liste : la suivante est d'un autre type.
+    const last = codes.filter((c) => c.startsWith('BAU-')).at(-1) ?? '';
+    const at = codes.indexOf(last);
+    expect(at).toBeGreaterThan(0);
+    const n = await neighbors(last, { ...filters, series: 'list' });
+    expect(n).toMatchObject({
+      previous: { code: codes[at - 1] },
+      next: { code: codes[at + 1] },
+      list: { position: at + 1, total: page.total },
+      otherSitesAvailable: false,
     });
-    const lbId = store.dataset.sites.find((s) => s.name === 'Louis Blanc')?.id;
-    const last = list.items.filter((i) => i.siteId === lbId && i.typeCode === 'BAU').at(-1);
-    if (!last) throw new Error('aucun baudrier');
-    const id = last.id;
-    const alone = await get(NeighborsResponseSchema, route(ROUTES.equipmentNeighbors, { id }));
-    expect(alone.next).toBeUndefined();
-    const extended = await get(NeighborsResponseSchema, route(ROUTES.equipmentNeighbors, { id }), {
-      includeOtherSites: 'true',
+    // L'unité suivante de la liste n'est pas un baudrier.
+    expect(codes[at + 1]?.startsWith('BAU-')).toBe(false);
+    // Hors de la liste : ni place, ni voisin.
+    const outside = await neighbors('BAU-00011', { ...filters, series: 'list' });
+    expect(outside).toEqual({
+      otherLocationsAvailable: false,
+      otherSitesAvailable: false,
+      list: { total: page.total },
     });
-    expect(extended.next?.siteName).toBe('Aplemont');
   });
 });
 

@@ -41,7 +41,7 @@ export const DEMO_SETTINGS: ClubSettingsRow = {
  * Q22 : les listes de contrôle viennent des recommandations EPI de la FFME de 2009, en attendant
  * la liste officielle de la FFCAM. Les libellés sont ceux de docs/listes-controle.md.
  */
-export const FFME_SOURCE = 'Recommandations EPI FFME 2009, version à remplacer (Q22)';
+export const FFME_SOURCE = 'Recommandations EPI FFME 2009';
 
 /** Le point commun aux équipements textiles (FFME, p. 9-10), en dernier de chaque liste. */
 const TEXTILE_COMMON = 'Ni produit chimique ni chaleur anormale connus';

@@ -5,12 +5,20 @@ import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { anomalyQuery, useMe, useScan } from '../api/queries';
 import { EnTete } from '../ui/EnTete';
 import { Arret, Attente, CarteAnomalie, TitreEquipement } from './commun';
-import { FILE_ANOMALIES_HREF, anomalieHref, decidedLine, decisionChoices } from './texte';
+import {
+  FILE_ANOMALIES_HREF,
+  anomalieHref,
+  awaitingDisposalText,
+  decidedLine,
+  decisionChoices,
+} from './texte';
 
 /**
  * OPS-09 · Traiter une anomalie : choisir la suite (P8, étape 2), d'après la maquette
  * AnomalieDecision. Chaque décision n'apparaît qu'avec sa permission ; une suite sans objet est
  * expliquée en une ligne (design system, Choix). Les photos du signalement suivent sa description.
+ * Un rebut en attente bloque toute décision ([HYPOTHÈSE H55]) : l'anomalie le dit en haut, avec sa
+ * raison, et aucune suite n'est proposée.
  */
 export function AnomalieScreen() {
   const { id = '' } = useParams();
@@ -42,6 +50,7 @@ export function AnomalieScreen() {
 
   const { equipment } = detail;
   const decided = decidedLine(detail);
+  const awaiting = decided ? undefined : awaitingDisposalText(detail);
   const { choices, notes } = decisionChoices(detail, me.permissions);
   const selected = choices.find((c) => c.decision === choice);
 
@@ -50,12 +59,13 @@ export function AnomalieScreen() {
       {header}
       <main className="ecran__contenu">
         <TitreEquipement code={equipment.code} modelName={equipment.modelName} />
+        {awaiting && <Arret title="Décision en attente du rebut">{awaiting}</Arret>}
         <CarteAnomalie detail={detail} />
         {decided ? (
           <p className="corps sans-marge" role="status">
             {decided}
           </p>
-        ) : choices.length === 0 ? (
+        ) : awaiting ? null : choices.length === 0 ? (
           <Arret title="Décision impossible">
             Votre profil ne permet pas de décider de la suite d&apos;une anomalie.
           </Arret>

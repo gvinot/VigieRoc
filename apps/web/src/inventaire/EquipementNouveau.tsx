@@ -1,6 +1,6 @@
 import type { EquipmentCreated } from '@app/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, OctagonX, TriangleAlert } from 'lucide-react';
+import { CalendarDays, OctagonX, Search, TriangleAlert } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
@@ -16,6 +16,7 @@ import { localToday } from '../today';
 import {
   EMPTY_DRAFT,
   anotherIdentical,
+  filterModels,
   formatMonthYear,
   isDirty,
   manufacturedError,
@@ -75,6 +76,10 @@ function Champ({
  * Quitter une saisie (validé le 02/12) : dès qu'un champ est rempli, Retour, le geste retour du
  * téléphone ou un lien demandent confirmation. La barre du bas reste masquée.
  *
+ * Le modèle se cherche par sa désignation, sa marque ou son type ([HYPOTHÈSE H63]) : la liste se
+ * filtre pendant la frappe ; sans résultat, l'écran le dit et rappelle que les modèles se créent
+ * sur ordinateur (validé le 03/12).
+ *
  * La fabrication se tape au clavier numérique, sans « / » : la barre vient seule après le mois.
  * Son erreur n'est dite qu'en quittant le champ, et seulement pour un mois hors de 1 à 12 ou une
  * date dans le futur ; une saisie inachevée l'est à l'envoi.
@@ -91,6 +96,8 @@ export function EquipementNouveau() {
   const sites = useSites().data ?? [];
 
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  /** La recherche du modèle : elle filtre la liste et n'est pas une saisie à perdre. */
+  const [modelQuery, setModelQuery] = useState('');
   const [errors, setErrors] = useState<DraftErrors>({});
   const [failure, setFailure] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -102,6 +109,10 @@ export function EquipementNouveau() {
   const id = useId();
 
   const model = models.find((m) => m.id === draft.modelId);
+  const found = filterModels(models, modelQuery);
+  // Le modèle choisi reste dans la liste, même s'il ne répond plus à la recherche.
+  const shownModels = model && !found.includes(model) ? [model, ...found] : found;
+  const searching = modelQuery.trim() !== '';
   const inspectionRequired = types.find((t) => t.id === model?.typeId)?.inspectionRequired;
   const locations = sites.find((s) => s.id === draft.siteId)?.locations ?? [];
 
@@ -204,6 +215,31 @@ export function EquipementNouveau() {
         <>
           <main className="ecran__contenu">
             <Champ
+              id={`${id}-recherche-modele`}
+              label="Chercher un modèle"
+              help={
+                <span role="status">
+                  {searching && found.length === 0
+                    ? `Aucun modèle ne correspond à «${NBSP}${modelQuery.trim()}${NBSP}». Un modèle absent du catalogue se crée depuis un ordinateur.`
+                    : 'Désignation, marque ou type.'}
+                </span>
+              }
+            >
+              <div className="ep-champ__boite">
+                <Search className="ep-icone" aria-hidden="true" />
+                <input
+                  id={`${id}-recherche-modele`}
+                  type="search"
+                  autoComplete="off"
+                  value={modelQuery}
+                  aria-describedby={`${id}-recherche-modele-aide`}
+                  onChange={(e) => {
+                    setModelQuery(e.target.value);
+                  }}
+                />
+              </div>
+            </Champ>
+            <Champ
               id={field('modelId')}
               label="Modèle"
               error={errors.modelId}
@@ -224,8 +260,14 @@ export function EquipementNouveau() {
                     set('modelId', e.target.value);
                   }}
                 >
-                  <option value="">Choisir un modèle</option>
-                  {models.map((m) => (
+                  <option value="">
+                    {!searching
+                      ? 'Choisir un modèle'
+                      : found.length === 0
+                        ? 'Aucun modèle trouvé'
+                        : `Choisir parmi ${String(found.length)} modèle${found.length > 1 ? 's' : ''}`}
+                  </option>
+                  {shownModels.map((m) => (
                     <option key={m.id} value={m.id}>
                       {`${m.name} · ${m.manufacturerName}`}
                     </option>

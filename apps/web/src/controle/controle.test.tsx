@@ -168,7 +168,9 @@ describe('Le contrôle depuis le scan', () => {
     // Code saisi : la raison du refus s'affiche sous le champ.
     const sheet = screen.getByRole('dialog', { name: 'Saisir le code' });
     expect(
-      await within(sheet).findByText(/liste de points du type Casque.*(Q22).*aucun critère/),
+      await within(sheet).findByText(
+        /liste de points du type Casque.*attendue et l'application.*aucun critère/,
+      ),
     ).toBeTruthy();
     expect(store.dataset.inspections.some((i) => i.inspectedOn === today)).toBe(false);
   });
@@ -198,7 +200,9 @@ describe('Le contrôle depuis le scan', () => {
     renderAt([`/fiche/${NEW_HELMET}`, `/equipement/${NEW_HELMET}/controle`], { access: 'scan' });
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText('Contrôle impossible')).toBeTruthy();
-    expect(within(alert).getByText(/grille FFME est attendue \(Q22\)/)).toBeTruthy();
+    expect(
+      within(alert).getByText(/grille FFME est attendue et l'application n'invente aucun critère/),
+    ).toBeTruthy();
     expect(screen.queryByRole('group')).toBeNull();
   });
 });
@@ -209,9 +213,7 @@ describe('OPS-07 : la grille', () => {
     await openFromQueue(user, S1);
     expect(screen.getByRole('heading', { name: 'Contrôle' })).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Navigation principale' })).toBeNull();
-    expect(
-      screen.getByText('Recommandations EPI FFME 2009, version à remplacer (Q22).'),
-    ).toBeTruthy();
+    expect(screen.getByText('Recommandations EPI FFME 2009.')).toBeTruthy();
     const blocked = screen.getByRole<HTMLButtonElement>('button', {
       name: 'Répondre aux 7 points pour continuer',
     });

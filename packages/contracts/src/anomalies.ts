@@ -124,6 +124,20 @@ export const AnomalyDetailSchema = z.object({
     .optional(),
   /** Le rebut en cours, proposé ou validé (RM-06). */
   disposal: z.object({ id: IdSchema, status: z.enum(DISPOSAL_STATUSES) }).optional(),
+  /**
+   * [HYPOTHÈSE H55] Une anomalie ouverte dont aucune décision ne passe : le rebut de l'équipement,
+   * ou de son ensemble, est proposé et attend l'administrateur (`anomaly.disposal_proposed`,
+   * RM-06). L'écran le dit avant tout choix.
+   */
+  awaitingDisposal: z
+    .object({
+      id: IdSchema,
+      code: InternalCodeSchema,
+      proposedBy: PersonRefSchema,
+      proposedOn: IsoDateSchema,
+      reason: z.string(),
+    })
+    .optional(),
 });
 export type AnomalyDetail = z.infer<typeof AnomalyDetailSchema>;
 

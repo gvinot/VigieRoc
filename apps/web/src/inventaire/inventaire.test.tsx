@@ -205,6 +205,8 @@ describe('Les filtres', () => {
     ['Statut de sécurité', 'Immobilisé', { safetyStatus: 'immobilized' }],
     ['Disponibilité', 'Introuvable', { availability: 'missing' }],
     ['Échéances', 'Fin de vie proche', { verdict: 'end_of_life_near' }],
+    // L'alerte de priorité haute, cochable avec les autres échéances depuis le 04/12.
+    ['Échéances', 'Emprunt en retard', { alert: ['loan_overdue'] as ['loan_overdue'] }],
   ] as const)('%s, %s : la liste de l’API', async (group, chip, query) => {
     const user = userEvent.setup();
     renderAt('/inventaire');

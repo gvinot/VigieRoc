@@ -14,6 +14,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { equipmentListQuery, useEquipmentTypes, useMe, useSites } from '../api/queries';
 import { controleHref } from '../controle/FileControles';
 import type { ControleSerie } from '../controle/serie';
+import type { FicheState } from '../fiche/FicheRapideScreen';
 import { FAMILY_ICON } from '../fiche/Verdict';
 import { VERDICT_FAMILIES } from '../fiche/verdictText';
 import { VERDICT_LABELS } from '../labels';
@@ -272,7 +273,11 @@ export function InventaireScreen() {
                         <VerdictIcone item={item} />
                       </label>
                     ) : (
-                      <Link className="ep-ligne ligne-inventaire" to={`/fiche/${item.code}`}>
+                      <Link
+                        className="ep-ligne ligne-inventaire"
+                        to={`/fiche/${item.code}`}
+                        state={{ access: 'swipe', list: filters } satisfies FicheState}
+                      >
                         <Textes item={item} filters={filters} />
                         <VerdictIcone item={item} />
                       </Link>
