@@ -13,6 +13,7 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   InspectionRecordedSchema,
   InspectionsDueSchema,
+  MaintenanceReturnedSchema,
   ProblemSchema,
   ROUTES,
   route,
@@ -504,6 +505,113 @@ describe('Envoyer en maintenance', () => {
       409,
       'anomaly.not_available',
     );
+  });
+});
+
+// --- Retour de maintenance (section 4, H46) ---------------------------------------------------
+
+describe('Retour de maintenance (section 4, H46)', () => {
+  const back = (code: string, key?: string | null) =>
+    post(route(ROUTES.equipmentMaintenanceReturn, { id: equipment(code).id }), {}, key);
+
+  it.each([
+    // départ, ce qui revient, statut au retour, anomalie rouverte, raison dans la trace
+    ['S5 : la dégaine immobilisée', () => openAnomaly(S5_SET), S5_SET, 'immobilized', true],
+    [
+      'V8 : la dégaine dont le mousqueton est immobilisé',
+      () => openAnomaly(V8_BOLT),
+      V8_SET,
+      'to_inspect',
+      true,
+    ],
+    [
+      'BAU-00019 : un baudrier autorisé, EPI',
+      () => minorAnomaly(),
+      'BAU-00019',
+      'to_inspect',
+      false,
+    ],
+  ] as const)('%s → disponible, %s', async (_label, pick, target, status, reopened) => {
+    const anomaly = pick();
+    await decided(anomaly, { decision: 'send_to_maintenance', reason: 'Réparation.' });
+    const { status: code, json } = await back(target);
+    expect(code, JSON.stringify(json)).toBe(200);
+    const result = MaintenanceReturnedSchema.parse(json);
+    const set = equipment(target);
+    // RM-29 : l'ensemble revient avec ses composants.
+    for (const row of [
+      set,
+      ...store.dataset.equipment.filter((e) => e.parentEquipmentId === set.id),
+    ]) {
+      expect(row.availability).toBe('available');
+    }
+    // RM-04 : rien ne se lève.
+    expect(set.safetyStatus).toBe(status);
+    expect(result.equipment.verdict.loanable).toBe(false);
+    expect(eventsOf(result.events)).toEqual([`${target}:back_from_maintenance`]);
+    // L'anomalie rouverte revient dans la file de P8, pour la remise en service (RM-05).
+    expect(result.reopenedAnomalyId).toBe(reopened ? anomaly.id : undefined);
+    expect(anomaly.status).toBe(reopened ? 'open' : 'decided');
+    const { items } = AnomaliesSchema.parse((await get(ROUTES.anomalies)).json);
+    expect(items.some((a) => a.id === anomaly.id)).toBe(reopened);
+  });
+
+  it('un EPI autorisé passe « à contrôler » : la trace dit pourquoi', async () => {
+    await decided(minorAnomaly(), { decision: 'send_to_maintenance', reason: 'Réparation.' });
+    const result = MaintenanceReturnedSchema.parse((await back('BAU-00019')).json);
+    expect(result.equipment.verdict.title).toBe('to_inspect');
+    expect(verdictTrace(result.equipment).map((l) => l.text)).toContainEqual(
+      expect.stringMatching(/revenu de maintenance.*Contrôle requis pour un EPI \(section 4\)/),
+    );
+  });
+
+  it('RAQ-00214 : une raquette, pas un EPI, revient disponible et autorisée', async () => {
+    const result = MaintenanceReturnedSchema.parse((await back('RAQ-00214')).json);
+    expect(result.equipment).toMatchObject({
+      availability: 'available',
+      safetyStatus: 'authorized',
+    });
+    expect(result.equipment.verdict.loanable).toBe(true);
+    expect(result.reopenedAnomalyId).toBeUndefined();
+  });
+
+  it('immobilisée, la dégaine se remet en service par P8 : contrôle conforme, puis décision', async () => {
+    const anomaly = openAnomaly(S5_SET);
+    await decided(anomaly, { decision: 'send_to_maintenance', reason: 'Doigt remplacé.' });
+    await back(S5_SET);
+    const detail = AnomalyDetailSchema.parse(
+      (await get(route(ROUTES.anomaly, { id: anomaly.id }))).json,
+    );
+    expect(detail.status).toBe('open');
+    expect(detail.equipment.availability).toBe('available');
+    // Sans contrôle lié, la remise en service est refusée (RM-05).
+    await refused(
+      anomaly,
+      { decision: 'return_to_service', inspectionId: anomaly.id, reason: 'Réparée.' },
+      422,
+      'anomaly.inspection_missing',
+    );
+  });
+
+  it.each([
+    ['pas en maintenance', 'BAU-00019', 'Gestionnaire', 409, 'equipment.not_in_maintenance'],
+    ['un lecteur', 'RAQ-00214', 'J. Durand', 403, 'auth.forbidden'],
+  ])('refus : %s', async (_label, code, user, status, problem) => {
+    if (user !== 'Gestionnaire') asUser(user);
+    const before = equipment(code).version;
+    const { status: got, json } = await back(code);
+    expect(got).toBe(status);
+    expect(ProblemSchema.parse(json).code).toBe(problem);
+    expect(equipment(code).version).toBe(before);
+  });
+
+  it('envoi répété : la même clé rend la même réponse, sans écrire deux fois', async () => {
+    const key = newKey();
+    const first = await back('RAQ-00214', key);
+    const events = store.dataset.events.length;
+    const again = await back('RAQ-00214', key);
+    expect(again).toEqual(first);
+    expect(store.dataset.events.length).toBe(events);
   });
 });
 

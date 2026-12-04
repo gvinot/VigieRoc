@@ -12,6 +12,11 @@ export const ROUTES = {
   equipment: `${API_PREFIX}/equipment/:id`,
   equipmentEvents: `${API_PREFIX}/equipment/:id/events`,
   /** OPS-02, ajoutée au contrat v0 le 02/12 pour le glissement. */
+  /**
+   * Section 4 : POST, retour de maintenance ([HYPOTHÈSE H46]). Ajoutée au contrat v0 : le départ
+   * en maintenance se décide en P8, son retour n'avait pas de route.
+   */
+  equipmentMaintenanceReturn: `${API_PREFIX}/equipment/:id/maintenance-return`,
   equipmentNeighbors: `${API_PREFIX}/equipment/:id/neighbors`,
   scan: `${API_PREFIX}/scan/:code`,
   /** P5 : POST, emprunt perso ; P4 : emprunt d'une sortie officielle. */
@@ -65,6 +70,11 @@ export const ROUTES = {
   reservations: `${API_PREFIX}/reservations`,
   /** P3 : GET, la disponibilité par type, site et période (RM-16, RM-27). */
   availability: `${API_PREFIX}/availability`,
+  /**
+   * Section 9 et phase D : POST, autoriser l'envoi d'une photo au stockage, par une adresse signée.
+   * Ajoutée au contrat v0 pour les photos du prêt, de la remise et du problème signalé.
+   */
+  photoUploads: `${API_PREFIX}/photo-uploads`,
   sites: `${API_PREFIX}/sites`,
   /** GET : le catalogue des modèles (INV-03). Créer un modèle viendra avec P9. */
   models: `${API_PREFIX}/models`,

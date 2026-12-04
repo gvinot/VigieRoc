@@ -21,6 +21,7 @@ import {
   IsoDateSchema,
   PersonRefSchema,
 } from './common';
+import { PhotoSchema } from './documents';
 import { EquipmentDetailSchema } from './equipment';
 import { EventSchema } from './events';
 
@@ -95,6 +96,8 @@ export const AnomalyDetailSchema = z.object({
   reportedBy: PersonRefSchema,
   /** Signalée pendant un retour (P6). */
   duringReturn: z.boolean(),
+  /** P8, étape 1 : les photos du signalement. */
+  photos: z.array(PhotoSchema),
   decision: z.enum(OUTCOMES).optional(),
   decidedBy: PersonRefSchema.optional(),
   decidedOn: IsoDateSchema.optional(),
@@ -154,6 +157,19 @@ export const AnomalyDecidedSchema = z.object({
   events: z.array(EventSchema).min(1),
 });
 export type AnomalyDecided = z.infer<typeof AnomalyDecidedSchema>;
+
+// --- Retour de maintenance (section 4) ------------------------------------------------------------
+
+/**
+ * POST /equipment/{id}/maintenance-return → 200 ([HYPOTHÈSE H46]) : l'équipement, redevenu
+ * disponible, avec son verdict ; l'anomalie rouverte s'il est immobilisé, pour la décision de P8.
+ */
+export const MaintenanceReturnedSchema = z.object({
+  equipment: EquipmentDetailSchema,
+  reopenedAnomalyId: IdSchema.optional(),
+  events: z.array(EventSchema).min(1),
+});
+export type MaintenanceReturned = z.infer<typeof MaintenanceReturnedSchema>;
 
 // --- Rebuts (OPS-11, administrateur) ---------------------------------------------------------------
 

@@ -16,6 +16,7 @@ import {
   PersonRefSchema,
   ProblemSchema,
 } from './common';
+import { PhotoSchema, PhotosAttachSchema } from './documents';
 import { EmailPreviewSchema } from './emails';
 import { EventSchema } from './events';
 
@@ -34,6 +35,8 @@ export const ReturnProblemSchema = z
     description: z.string().trim().min(1),
     severity: z.enum(ANOMALY_SEVERITIES),
     immobilize: z.boolean(),
+    /** OPS-08 : les photos du problème, jointes à l'anomalie. */
+    photos: PhotosAttachSchema.optional(),
   })
   .refine((p) => p.immobilize || !isImmobilizationImposed(p.severity), {
     error: 'Q39 : une anomalie majeure ou critique immobilise toujours',
@@ -139,6 +142,7 @@ export const ReturnAnomalySchema = z.object({
   immobilizing: z.boolean(),
   /** L'emprunt de la ligne d'origine (phase C). */
   loanId: IdSchema,
+  photos: z.array(PhotoSchema),
 });
 export type ReturnAnomaly = z.infer<typeof ReturnAnomalySchema>;
 

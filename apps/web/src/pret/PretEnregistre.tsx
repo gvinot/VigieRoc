@@ -9,6 +9,7 @@ import {
   formatTime,
 } from '../format';
 import { ApercuEmail } from '../ui/ApercuEmail';
+import { VignettesPhotos, photosText } from '../ui/Photos';
 import { Codes } from './Codes';
 
 /**
@@ -64,7 +65,16 @@ export function PretEnregistre({
               </dd>
             </div>
           )}
+          {loan.photos.length > 0 && (
+            <div className="ep-liste__ligne">
+              <dt className="ep-liste__libelle legende">Photos</dt>
+              <dd className="ep-liste__valeur etiquette">
+                {photosText(loan.photos.length, "à l'emprunt")}
+              </dd>
+            </div>
+          )}
         </dl>
+        <VignettesPhotos photos={loan.photos} label="Photos du matériel remis" />
         {recordedAt && (
           <p className="legende sans-marge trace-ligne">
             <UserRound className="ep-icone" />

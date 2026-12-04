@@ -168,6 +168,7 @@ const WITH_NOTE: ReadonlySet<EventType> = new Set([
   'immobilized',
   'disposal_proposed',
   'sent_to_maintenance',
+  'back_from_maintenance',
   'declared_missing',
   'disposal_cancelled',
 ]);

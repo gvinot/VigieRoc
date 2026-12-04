@@ -12,6 +12,7 @@ import { decideAnomaly } from '../api/queries';
 import { Verdict } from '../fiche/Verdict';
 import { SEVERITY_LABELS } from '../labels';
 import { EnTete } from '../ui/EnTete';
+import { VignettesPhotos } from '../ui/Photos';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie } from '../ui/useGardeSaisie';
 import { FILE_ANOMALIES_HREF, SEVERITY_CLASSES, decidedTitle, reportedLine } from './texte';
@@ -30,7 +31,7 @@ export function TitreEquipement({ code, modelName }: { code: string; modelName: 
   );
 }
 
-/** Ce qui a été vu, sa gravité en toutes lettres (design system, Gravite), par qui et quand. */
+/** Ce qui a été vu, sa gravité en toutes lettres (design system, Gravite), par qui, quand, et les photos prises au signalement. */
 export function CarteAnomalie({ detail }: { detail: AnomalyDetail }) {
   return (
     <div className="ep-ligne">
@@ -44,6 +45,7 @@ export function CarteAnomalie({ detail }: { detail: AnomalyDetail }) {
           )}
         </span>
         <span className="legende texte-doux">{reportedLine(detail)}</span>
+        <VignettesPhotos photos={detail.photos} label="Photos du signalement" />
       </span>
     </div>
   );

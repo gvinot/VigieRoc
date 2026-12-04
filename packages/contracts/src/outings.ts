@@ -16,7 +16,7 @@ import {
 } from './common';
 import { EmailPreviewSchema } from './emails';
 import { LoanCreatedSchema } from './loans';
-import { VerdictSchema } from './verdict';
+import { EndOfLifeSchema, VerdictSchema } from './verdict';
 
 const Quantity = z.number().int().positive();
 const Count = z.number().int().nonnegative();
@@ -217,6 +217,8 @@ export const HandoverItemSchema = z.object({
   modelName: z.string(),
   siteName: z.string(),
   verdict: VerdictSchema,
+  /** Q34 : la date limite, pour l'avertissement quand le retour prévu tombe après. */
+  endOfLife: EndOfLifeSchema,
   /**
    * P4, étape 3 : pour un équipement refusé, les unités prêtables du même type qui restent sur
    * son site, hors celles déjà scannées et celles réservées par d'autres sorties.

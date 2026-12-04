@@ -117,6 +117,42 @@ export function maintenanceRefusal(availability: Availability): 'not_available' 
   return availability === 'available' ? undefined : 'not_available';
 }
 
+/** Ce que devient un équipement qui revient de maintenance. */
+export type BackFromMaintenance =
+  | { readonly refusal: 'not_in_maintenance' }
+  | {
+      readonly availability: 'available';
+      readonly safetyStatus: SafetyStatus;
+      /** L'anomalie qui l'a envoyé en maintenance est rouverte, pour la décision de P8. */
+      readonly reopenAnomaly: boolean;
+    };
+
+/**
+ * Section 4 : « En maintenance → Disponible : retour de maintenance ; contrôle requis si EPI ».
+ * [HYPOTHÈSE H46] L'équipement redevient disponible, et rien ne se lève (RM-04) :
+ * - immobilisé, il le reste ; sa remise en service passe par la décision de P8, après un contrôle
+ *   conforme (RM-05) : l'anomalie qui l'a envoyé en maintenance est rouverte ;
+ * - autorisé, un EPI qui se contrôle passe « à contrôler » : c'est le contrôle requis ;
+ * - sinon, son statut ne change pas.
+ */
+export function backFromMaintenance(input: {
+  readonly availability: Availability;
+  /** Le statut de ce qui revient : l'équipement, ou l'ensemble d'un composant rattaché. */
+  readonly safetyStatus: SafetyStatus;
+  /** Un EPI dont le type a une liste de contrôle. */
+  readonly inspectedPpe: boolean;
+  /** Le statut du composant de l'anomalie, quand c'est l'ensemble qui est parti (RM-29). */
+  readonly componentStatus?: SafetyStatus;
+}): BackFromMaintenance {
+  if (input.availability !== 'in_maintenance') return { refusal: 'not_in_maintenance' };
+  const restricted = input.safetyStatus === 'authorized' && input.inspectedPpe;
+  return {
+    availability: 'available',
+    safetyStatus: restricted ? 'to_inspect' : input.safetyStatus,
+    reopenAnomaly: [input.safetyStatus, input.componentStatus].includes('immobilized'),
+  };
+}
+
 // --- Rebut ---------------------------------------------------------------------------------------
 
 /** Phase C, table `disposals` : proposé, approuvé, refusé, annulé. */

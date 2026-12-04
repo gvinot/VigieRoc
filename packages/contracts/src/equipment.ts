@@ -151,6 +151,7 @@ export const ACTION_CODES = [
   'decide_anomaly',
   'approve_disposal',
   'move',
+  'return_from_maintenance',
 ] as const;
 export const ActionCodeSchema = z.enum(ACTION_CODES);
 export type ActionCode = z.infer<typeof ActionCodeSchema>;

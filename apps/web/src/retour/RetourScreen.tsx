@@ -21,6 +21,7 @@ import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
 import { RecapRetour } from './RecapRetour';
 import { RetourEnregistre } from './RetourEnregistre';
 import { SignalerProbleme } from './SignalerProbleme';
+import type { PhotoPrise } from '../ui/Photos';
 import { countWith, loanShort, refusalText } from './texte';
 
 /** Espace insécable avant les deux-points (design system, Rédaction). */
@@ -65,6 +66,10 @@ export function RetourScreen() {
   const [step, setStep] = useState<Step>('scan');
   const [refusal, setRefusal] = useState<Refusal>();
   const [problems, setProblems] = useState<Readonly<Record<string, ReturnProblem>>>({});
+  /** Les vignettes des photos de chaque signalement, pour le rouvrir. */
+  const [problemPhotos, setProblemPhotos] = useState<
+    Readonly<Record<string, readonly PhotoPrise[]>>
+  >({});
   const [reporting, setReporting] = useState<ReturnItem>();
   const [quitOpen, setQuitOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -298,8 +303,10 @@ export function RetourScreen() {
         <SignalerProbleme
           item={reporting}
           initial={problems[reporting.code]}
-          onSave={(problem) => {
+          initialPhotos={problemPhotos[reporting.code]}
+          onSave={(problem, photos) => {
             setProblems({ ...problems, [reporting.code]: problem });
+            setProblemPhotos({ ...problemPhotos, [reporting.code]: photos });
             setReporting(undefined);
           }}
           onRemove={() => {

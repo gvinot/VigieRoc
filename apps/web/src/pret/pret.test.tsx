@@ -6,7 +6,7 @@
  */
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -305,5 +305,71 @@ describe('Quitter une saisie (validé le 02/12)', () => {
     await user.click(screen.getByRole('button', { name: 'Retour' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await lineOf(V2)).toBeTruthy();
+  });
+});
+
+describe('Étape 3 : la photo du matériel remis (phase B, section 9, [HYPOTHÈSE H54])', () => {
+  beforeAll(() => {
+    // jsdom ne donne pas d'adresse locale aux fichiers : la vignette en reçoit une fictive.
+    URL.createObjectURL = () => 'blob:vignette';
+    URL.revokeObjectURL = () => undefined;
+  });
+
+  it.each([
+    {
+      name: 'une photo JPEG part au stockage et suit l’emprunt',
+      file: 'materiel.jpg',
+      type: 'image/jpeg',
+      sent: true,
+    },
+    {
+      name: 'un GIF est refusé : la photo se retire, l’emprunt part sans elle',
+      file: 'materiel.gif',
+      type: 'image/gif',
+      sent: false,
+    },
+  ])('$name', async ({ file, type, sent }) => {
+    const user = userEvent.setup();
+    await startLoan();
+    await user.click(screen.getByRole('button', { name: 'Continuer avec 1 équipement' }));
+    await chooseBorrower(user, 'Bernard', 'Léa Bernard');
+    await user.click(continueButton());
+    await screen.findByText('Étape 3 sur 3 · Valider');
+
+    await user.upload(
+      screen.getByLabelText('Photographier le matériel remis'),
+      new File(['jpeg'], file, { type }),
+    );
+    const taken = screen.getByRole('list', { name: 'Photos prises' });
+    expect(within(taken).getByRole('img', { name: 'Photo 1' })).toBeTruthy();
+    if (sent) {
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: "Valider l'emprunt" })).toHaveProperty(
+          'disabled',
+          false,
+        );
+      });
+    } else {
+      expect(
+        await screen.findByText("Une photo n'a pas pu être envoyée. Retirez-la, puis reprenez-la."),
+      ).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Retirer la photo 1' }));
+      expect(screen.queryByRole('list', { name: 'Photos prises' })).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+    }
+
+    await user.click(screen.getByRole('button', { name: "Valider l'emprunt" }));
+    expect(await screen.findByText('1 équipement prêté à Léa Bernard')).toBeTruthy();
+    const photos = screen.queryByRole('list', { name: 'Photos du matériel remis' });
+    if (sent) {
+      expect(screen.getByText("1, jointe à l'emprunt")).toBeTruthy();
+      const img = within(photos as HTMLElement).getByRole('img', { name: `Photo 1, ${file}` });
+      // La vignette se lit au stockage, comme le reste de l'application.
+      const response = await fetch(new URL(img.getAttribute('src') ?? '', location.origin));
+      expect(response.headers.get('Content-Type')).toBe(type);
+    } else {
+      expect(photos).toBeNull();
+      expect(screen.queryByText('Photos')).toBeNull();
+    }
   });
 });

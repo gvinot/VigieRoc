@@ -3,6 +3,7 @@ export * from './verdict';
 export * from './equipment';
 export * from './events';
 export * from './emails';
+export * from './documents';
 export * from './loans';
 export * from './returns';
 export * from './inspections';

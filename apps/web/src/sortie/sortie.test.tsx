@@ -390,3 +390,127 @@ describe('P4 : remettre le matériel de la sortie', () => {
     },
   );
 });
+
+describe('P4 : à la validation, la date limite (Q34) et la photo ([HYPOTHÈSE H54])', () => {
+  beforeAll(() => {
+    // jsdom ne donne pas d'adresse locale aux fichiers : la vignette en reçoit une fictive.
+    URL.createObjectURL = () => 'blob:vignette';
+    URL.revokeObjectURL = () => undefined;
+  });
+
+  it.each([
+    { dueOn: '2026-12-07', warned: false },
+    { dueOn: '2045-01-01', warned: true },
+  ])('retour prévu le $dueOn : avertissement $warned, sans blocage', async ({ dueOn, warned }) => {
+    const user = userEvent.setup();
+    await startHandover(user);
+    const cord = units('COR', true)[0] ?? '';
+    await scanCode(user, cord);
+    await screen.findByText(`${cord} · Prêtable`);
+    await user.click(screen.getByRole('button', { name: 'Terminer les scans' }));
+    await screen.findByRole('button', { name: 'Valider la remise de 1 équipement' });
+
+    fireEvent.change(screen.getByLabelText('Date de retour'), { target: { value: dueOn } });
+    const warning = screen.queryByRole('status', { name: 'Date limite avant le retour' });
+    expect(warning !== null).toBe(warned);
+    if (warning) {
+      expect(
+        within(warning).getByText(
+          new RegExp(`^${cord} atteint sa date limite le .*, avant le retour prévu\\.$`),
+        ),
+      ).toBeTruthy();
+      expect(within(warning).getByText('La remise reste possible.')).toBeTruthy();
+    }
+
+    await user.upload(
+      screen.getByLabelText('Photographier le matériel remis'),
+      new File(['jpeg'], 'cordes.jpg', { type: 'image/jpeg' }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Valider la remise de 1 équipement' }),
+      ).toHaveProperty('disabled', false);
+    });
+    await user.click(screen.getByRole('button', { name: 'Valider la remise de 1 équipement' }));
+    expect(
+      await screen.findByRole('heading', { name: '1 équipement remis à Paul Lemoine' }),
+    ).toBeTruthy();
+    expect(screen.getByText("1, jointe à l'emprunt")).toBeTruthy();
+    const photos = screen.getByRole('list', { name: 'Photos du matériel remis' });
+    expect(within(photos).getByRole('img', { name: 'Photo 1, cordes.jpg' })).toBeTruthy();
+  });
+});
+
+describe('Noter la validation par le président (RM-19, [HYPOTHÈSE H53])', () => {
+  /** Une sortie créée sans validation, comme le permet P3. */
+  function unapprovedOuting(): string {
+    const falaise = store.dataset.outings.find((o) => o.id === falaiseId());
+    const { outing } = store.createOuting(
+      {
+        title: 'Sortie bloc',
+        startOn: isoDate('2026-12-12'),
+        endOn: isoDate('2026-12-13'),
+        place: 'Fontainebleau',
+        leaderBorrowerId: falaise?.leaderBorrowerId ?? '',
+      },
+      'sortie-bloc',
+    );
+    return outing.id;
+  }
+
+  it.each([
+    {
+      name: 'validée hier : la sortie peut recevoir du matériel',
+      by: 'M. Garnier',
+      on: '2026-12-01',
+      error: undefined,
+    },
+    {
+      name: 'une date future est refusée par l’API',
+      by: 'M. Garnier',
+      on: '2026-12-03',
+      error: 'La validation par le président se note une fois donnée.',
+    },
+    { name: 'sans nom, rien ne part', by: '', on: '2026-12-01', error: 'Saisissez qui a validé.' },
+  ])('$name', async ({ by, on, error }) => {
+    const id = unapprovedOuting();
+    const user = userEvent.setup();
+    renderAt([`/sorties/${id}`]);
+    await screen.findByRole('heading', { name: 'Sortie bloc' });
+    expect(screen.getByText('À valider')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remettre le matériel' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Noter la validation' }));
+    const sheet = screen.getByRole('dialog', { name: 'Noter la validation' });
+    // La date du jour est proposée.
+    const date = within(sheet).getByLabelText<HTMLInputElement>('Le');
+    expect(date.value).toBe('2026-12-02');
+    if (by) await user.type(within(sheet).getByLabelText('Par'), by);
+    fireEvent.change(date, { target: { value: on } });
+    await user.click(within(sheet).getByRole('button', { name: 'Enregistrer la validation' }));
+
+    if (error) {
+      expect(await within(sheet).findByText(error)).toBeTruthy();
+      expect(store.dataset.outings.find((o) => o.id === id)?.approvedOn).toBeUndefined();
+      return;
+    }
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(await screen.findByText('Validée')).toBeTruthy();
+    expect(screen.getByText('M. Garnier, le 01/12/2026')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remettre le matériel' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Noter la validation' })).toBeNull();
+  });
+
+  it.each([
+    ['une sortie déjà validée', 'A. Roux', true],
+    ['un lecteur', 'J. Durand', false],
+  ])('%s : pas de « Noter la validation »', async (_label, name, approved) => {
+    const id = approved ? falaiseId() : unapprovedOuting();
+    asUser(name);
+    renderAt([`/sorties/${id}`]);
+    await screen.findByRole('heading', { name: approved ? 'Sortie falaise' : 'Sortie bloc' });
+    expect(screen.queryByRole('button', { name: 'Noter la validation' })).toBeNull();
+  });
+});

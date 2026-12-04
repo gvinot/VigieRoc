@@ -10,7 +10,7 @@ import { FILE_ANOMALIES_HREF, anomalieHref, decidedLine, decisionChoices } from 
 /**
  * OPS-09 · Traiter une anomalie : choisir la suite (P8, étape 2), d'après la maquette
  * AnomalieDecision. Chaque décision n'apparaît qu'avec sa permission ; une suite sans objet est
- * expliquée en une ligne (design system, Choix). La photo n'est pas encore construite.
+ * expliquée en une ligne (design system, Choix). Les photos du signalement suivent sa description.
  */
 export function AnomalieScreen() {
   const { id = '' } = useParams();

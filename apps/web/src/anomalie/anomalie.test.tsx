@@ -439,3 +439,137 @@ describe('Envoi répété : la même clé, une seule décision', () => {
     ).toHaveLength(1);
   });
 });
+
+describe('Les photos du signalement (P8, étape 1, [HYPOTHÈSE H54])', () => {
+  /** Un casque rendu par Léa Bernard avec un problème majeur, photographié ou non. */
+  function reportedWith(names: readonly string[]): string {
+    const photos = names.map((name) => {
+      const { storageKey } = store.authorizePhotoUpload({ name, mimeType: 'image/png', size: 4 });
+      store.putStoredObject(storageKey, new Uint8Array([1, 2, 3, 4]).buffer, 'image/png');
+      return { storageKey };
+    });
+    const lea = store.dataset.borrowers.find((b) => b.lastName === 'Bernard');
+    const loan = store.dataset.loans.find((l) => l.borrowerId === lea?.id && l.status === 'open');
+    const line = loan?.lines.find((l) => l.returnedOn === undefined);
+    const code = store.dataset.equipment.find((e) => e.id === line?.equipmentId)?.internalCode;
+    const { anomalies } = store.recordReturn(
+      {
+        lines: [
+          {
+            code: code ?? '',
+            problem: {
+              description: 'Fêlure sur la coque',
+              severity: 'major',
+              immobilize: true,
+              ...(photos.length > 0 ? { photos } : {}),
+            },
+          },
+        ],
+      },
+      'retour-photo',
+    );
+    return anomalies[0]?.id ?? '';
+  }
+
+  it.each([
+    { names: ['fissure.png'], alts: ['Photo 1, fissure.png'] },
+    { names: ['fissure.png', 'sangle.png'], alts: ['Photo 1, fissure.png', 'Photo 2, sangle.png'] },
+    { names: [], alts: [] },
+  ])('$names : affichées sous la description', async ({ names, alts }) => {
+    const id = reportedWith(names);
+    renderAt([`/anomalies/${id}`]);
+    await screen.findByText('Fêlure sur la coque');
+    const list = screen.queryByRole('list', { name: 'Photos du signalement' });
+    const images = list ? within(list).getAllByRole('img') : [];
+    expect(images.map((img) => img.getAttribute('alt'))).toEqual(alts);
+    // L'adresse est celle du stockage : la photo s'y lit.
+    for (const img of images) {
+      const response = await fetch(new URL(img.getAttribute('src') ?? '', location.origin));
+      expect(response.status).toBe(200);
+    }
+  });
+});
+
+describe('Retour de maintenance (section 4, [HYPOTHÈSE H46])', () => {
+  /** Envoyer l'équipement de l'anomalie en maintenance, comme P8 le fait. */
+  function sendToMaintenance(code: string) {
+    store.decideAnomaly(
+      anomalyOf(code).id,
+      { decision: 'send_to_maintenance', reason: 'Réparation.' },
+      `maintenance-${code}`,
+    );
+  }
+
+  it.each([
+    // ce qui part, ce qui revient, statut au retour, anomalie rouverte
+    {
+      name: 'S5 : la dégaine immobilisée le reste',
+      sent: S5_SET,
+      target: S5_SET,
+      status: 'immobilized',
+      reopened: true,
+    },
+    {
+      name: 'V8 : la dégaine au mousqueton immobilisé',
+      sent: V8_BOLT,
+      target: V8_SET,
+      status: 'to_inspect',
+      reopened: true,
+    },
+    {
+      name: 'BAU-00019 : un EPI autorisé passe à contrôler',
+      sent: MINOR,
+      target: MINOR,
+      status: 'to_inspect',
+      reopened: false,
+    },
+  ] as const)('$name', async ({ sent, target, status, reopened }) => {
+    sendToMaintenance(sent);
+    const anomalyId = store.dataset.anomalies.find(
+      (a) => a.equipmentId === equipment(sent).id && a.decision === 'sent_to_maintenance',
+    )?.id;
+    const user = userEvent.setup();
+    const router = renderAt([`/fiche/${target}`]);
+    await user.click(await screen.findByRole('button', { name: 'Retour de maintenance' }));
+    expect(await screen.findByRole('heading', { name: 'Retour de maintenance' })).toBeTruthy();
+    expect(
+      screen.getByText(/redevient disponible\. Un équipement immobilisé le reste/),
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: `Enregistrer le retour de ${target}` }));
+    expect(
+      await screen.findByRole('heading', { name: `${target} est de retour de maintenance` }),
+    ).toBeTruthy();
+    expect(equipment(target)).toMatchObject({ availability: 'available', safetyStatus: status });
+    const note = screen.queryByText(/L'anomalie est rouverte/);
+    expect(note !== null).toBe(reopened);
+
+    if (reopened) {
+      await user.click(screen.getByRole('button', { name: "Traiter l'anomalie" }));
+      expect(router.state.location.pathname).toBe(`/anomalies/${anomalyId ?? ''}`);
+    } else {
+      await user.click(screen.getByRole('button', { name: 'Voir la fiche' }));
+      expect(router.state.location.pathname).toBe(`/fiche/${target}`);
+      expect(await screen.findByRole('button', { name: 'Contrôler' })).toBeTruthy();
+    }
+  });
+
+  it.each([
+    [
+      'un lecteur',
+      'J. Durand',
+      'RAQ-00214',
+      'Votre profil ne permet pas de noter un retour de maintenance.',
+    ],
+    ['un équipement disponible', 'A. Roux', MINOR, `${MINOR} n'est pas en maintenance.`],
+  ])('%s : pas de retour de maintenance', async (_label, name, code, text) => {
+    asUser(name);
+    renderAt([`/fiche/${code}`]);
+    // La fiche est chargée : son verdict est là.
+    await screen.findByText(code === MINOR ? 'Disponible' : 'En maintenance');
+    expect(screen.queryByRole('button', { name: 'Retour de maintenance' })).toBeNull();
+    cleanup();
+    renderAt([`/equipement/${code}/retour-maintenance`]);
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+});
