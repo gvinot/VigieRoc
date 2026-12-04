@@ -357,6 +357,18 @@ describe('Unité voisine (OPS-02)', () => {
 });
 
 describe('Inventaire (INV-01)', () => {
+  it('un emprunt en retard donne sa date de retour prévue, passée ([HYPOTHÈSE H70])', async () => {
+    const page = await get(EquipmentPageSchema, ROUTES.equipmentList, {
+      alert: 'loan_overdue',
+      limit: '200',
+    });
+    expect(page.total).toBeGreaterThan(0);
+    for (const item of page.items) {
+      expect(item.loanDueOn, item.code).toBeDefined();
+      expect((item.loanDueOn ?? '') < today, item.code).toBe(true);
+    }
+  });
+
   it('exclut les rebutés et les composants rattachés, sauf demande', async () => {
     const page = await get(EquipmentPageSchema, ROUTES.equipmentList, { limit: '200' });
     // 119 de la phase C, les 11 des types ajoutés le 03/12 et les 2 mousquetons libres (P8).

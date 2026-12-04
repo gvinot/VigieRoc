@@ -70,6 +70,9 @@ export function FileAnomalies() {
                         {SEVERITY_LABELS[item.severity]}
                       </span>
                     )}
+                    {item.awaitingDisposal && (
+                      <span className="ep-pastille etiquette">Rebut en attente</span>
+                    )}
                   </span>
                   <span className="corps-fort">{item.description}</span>
                   <span className="legende texte-doux">{queueLine(item)}</span>

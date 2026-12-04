@@ -17,6 +17,8 @@ export const controleHref = (code: string) => `/equipement/${code}/controle`;
  * La file vient de l'API, les plus anciennes échéances d'abord. Sans la permission d'enregistrer
  * un contrôle (habilitation EPI), la file se lit mais ne s'ouvre pas : une action sans permission
  * n'apparaît pas (phase B, section 2). Les anomalies et les rebuts à valider ont leur file (P8).
+ * Un équipement dont le rebut est proposé reste dans la file, avec la mention « Rebut en attente »,
+ * sans ouvrir le contrôle, qui serait refusé ([HYPOTHÈSE H68]).
  */
 export function FileControles() {
   const navigate = useNavigate();
@@ -53,14 +55,19 @@ export function FileControles() {
             {items.map((item) => {
               const textes = (
                 <span className="ep-ligne__textes">
-                  <span className="ep-ligne__code">{item.code}</span>
+                  <span className="ep-ligne__tete">
+                    <span className="ep-ligne__code">{item.code}</span>
+                    {item.disposalProposed && (
+                      <span className="ep-pastille etiquette">Rebut en attente</span>
+                    )}
+                  </span>
                   <span className="corps-fort">{item.modelName}</span>
                   <span className="legende texte-doux">{dueText(item)}</span>
                 </span>
               );
               return (
                 <li key={item.equipmentId}>
-                  {canInspect ? (
+                  {canInspect && !item.disposalProposed ? (
                     <button
                       type="button"
                       className="ep-ligne ligne-bouton"

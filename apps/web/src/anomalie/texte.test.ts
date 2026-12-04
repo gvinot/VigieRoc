@@ -39,6 +39,7 @@ const summary = (over: Partial<AnomalySummary>): AnomalySummary => ({
   reportedOn: isoDate('2026-11-27'),
   reportedBy: person,
   immobilized: true,
+  awaitingDisposal: false,
   ...over,
 });
 

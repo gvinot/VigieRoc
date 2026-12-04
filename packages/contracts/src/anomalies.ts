@@ -53,6 +53,8 @@ export const AnomalySummarySchema = z.object({
   immobilized: z.boolean(),
   /** L'ensemble d'un composant rattaché : la dégaine d'un mousqueton. */
   setCode: InternalCodeSchema.optional(),
+  /** [HYPOTHÈSE H69] Aucune décision ne passe : un rebut proposé attend l'administrateur (H65). */
+  awaitingDisposal: z.boolean(),
 });
 export type AnomalySummary = z.infer<typeof AnomalySummarySchema>;
 

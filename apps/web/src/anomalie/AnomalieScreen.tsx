@@ -1,7 +1,8 @@
 import type { AnomalyDecision } from '@app/domain';
 import { useQuery } from '@tanstack/react-query';
+import { ChevronRight } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { anomalyQuery, useMe, useScan } from '../api/queries';
 import { EnTete } from '../ui/EnTete';
 import { Arret, Attente, CarteAnomalie, TitreEquipement } from './commun';
@@ -11,6 +12,7 @@ import {
   awaitingDisposalText,
   decidedLine,
   decisionChoices,
+  rebutHref,
 } from './texte';
 
 /**
@@ -18,7 +20,7 @@ import {
  * AnomalieDecision. Chaque décision n'apparaît qu'avec sa permission ; une suite sans objet est
  * expliquée en une ligne (design system, Choix). Les photos du signalement suivent sa description.
  * Un rebut en attente bloque toute décision ([HYPOTHÈSE H55]) : l'anomalie le dit en haut, avec sa
- * raison, et aucune suite n'est proposée.
+ * raison, et aucune suite n'est proposée. Pour qui valide les rebuts, le message y mène (H69).
  */
 export function AnomalieScreen() {
   const { id = '' } = useParams();
@@ -59,7 +61,22 @@ export function AnomalieScreen() {
       {header}
       <main className="ecran__contenu">
         <TitreEquipement code={equipment.code} modelName={equipment.modelName} />
-        {awaiting && <Arret title="Décision en attente du rebut">{awaiting}</Arret>}
+        {awaiting && (
+          <Arret
+            title="Décision en attente du rebut"
+            action={
+              detail.awaitingDisposal &&
+              me.permissions.includes('disposal.approve') && (
+                <Link className="lien-action corps-fort" to={rebutHref(detail.awaitingDisposal.id)}>
+                  Valider ou refuser le rebut
+                  <ChevronRight className="ep-icone" />
+                </Link>
+              )
+            }
+          >
+            {awaiting}
+          </Arret>
+        )}
         <CarteAnomalie detail={detail} />
         {decided ? (
           <p className="corps sans-marge" role="status">

@@ -53,6 +53,8 @@ export const EquipmentSummarySchema = z.object({
   verdict: VerdictBriefSchema,
   endOfLifeOn: IsoDateSchema.optional(),
   nextInspectionDueOn: IsoDateSchema.optional(),
+  /** [HYPOTHÈSE H70] La date de retour prévue de l'emprunt en cours, s'il en a une. */
+  loanDueOn: IsoDateSchema.optional(),
   alerts: z.array(AlertTypeSchema),
 });
 export type EquipmentSummary = z.infer<typeof EquipmentSummarySchema>;

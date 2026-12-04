@@ -217,9 +217,13 @@ describe('P8 : une décision bloquée par un rebut en attente ([HYPOTHÈSE H55])
     ).anomaly.id;
   }
 
-  it.each(['A. Roux', 'A. Leroy'])(
+  it.each([
+    // qui, le message mène à la validation du rebut (disposal.approve)
+    ['A. Roux', false],
+    ['A. Leroy', true],
+  ])(
     '%s : l’anomalie le dit en haut, avec sa raison ; aucune suite proposée',
-    async (name) => {
+    async (name, link) => {
       const id = secondAfterDisposal();
       asUser(name);
       renderAt([`/anomalies/${id}`]);
@@ -234,8 +238,25 @@ describe('P8 : une décision bloquée par un rebut en attente ([HYPOTHÈSE H55])
       expect(screen.queryAllByRole('radio')).toEqual([]);
       expect(screen.queryByRole('button', { name: 'Continuer' })).toBeNull();
       expect(screen.queryByText(/Votre profil ne permet pas/)).toBeNull();
+      const toDisposal = within(alert).queryByRole('link', { name: 'Valider ou refuser le rebut' });
+      expect(toDisposal !== null).toBe(link);
+      if (toDisposal) {
+        await userEvent.setup().click(toDisposal);
+        expect(await screen.findByText('Le rebut est définitif')).toBeTruthy();
+      }
     },
   );
+
+  it('la file signale l’anomalie bloquée, et elle seule', async () => {
+    secondAfterDisposal();
+    renderAt(['/operations/anomalies']);
+    const list = await screen.findByRole('list', { name: /Les plus graves/ });
+    const blocked = within(list)
+      .getAllByRole('listitem')
+      .filter((r) => within(r).queryByText('Rebut en attente'));
+    expect(blocked.map((r) => r.textContent.slice(0, 9))).toEqual([MINOR]);
+    expect(within(blocked[0] as HTMLElement).getByText('Sangle entaillée')).toBeTruthy();
+  });
 
   it('l’API garde sa garde : une suite demandée par l’adresse est refusée', () => {
     const id = secondAfterDisposal();

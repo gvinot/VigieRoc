@@ -5,7 +5,7 @@
 import type { AnomalyDecided, AnomalyDecisionRequest, AnomalyDetail } from '@app/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { CircleCheckBig, OctagonX } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
 import { decideAnomaly } from '../api/queries';
@@ -66,8 +66,16 @@ export function Attente({ error, children }: { error: unknown; children: string 
   );
 }
 
-/** Un message d'arrêt, par exemple une permission qui manque. */
-export function Arret({ title, children }: { title: string; children: string }) {
+/** Un message d'arrêt, par exemple une permission qui manque, et ce qu'on peut faire. */
+export function Arret({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: string;
+  action?: ReactNode;
+}) {
   return (
     <div className="ep-message ep-message--stop" role="alert">
       <p className="ep-message__titre corps-fort sans-marge">
@@ -75,6 +83,7 @@ export function Arret({ title, children }: { title: string; children: string }) 
         {title}
       </p>
       <p className="corps sans-marge">{children}</p>
+      {action}
     </div>
   );
 }

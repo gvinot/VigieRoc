@@ -529,6 +529,7 @@ export class MockStore {
     const type = this.typeOf(eq);
     const verdict = this.verdictOf(eq);
     const location = this.data.locations.find((l) => l.id === eq.locationId);
+    const loanDueOn = this.openLoanOf(eq)?.dueOn;
     return {
       id: eq.id,
       code: eq.internalCode,
@@ -545,6 +546,7 @@ export class MockStore {
       verdict: { title: verdict.title, usable: verdict.usable, loanable: verdict.loanable },
       ...(eq.endOfLife.kind === 'known' ? { endOfLifeOn: eq.endOfLife.date } : {}),
       ...(eq.nextInspectionDueOn ? { nextInspectionDueOn: eq.nextInspectionDueOn } : {}),
+      ...(loanDueOn ? { loanDueOn } : {}),
       alerts: this.alertsOf(eq, verdict),
     };
   }
@@ -2230,6 +2232,7 @@ export class MockStore {
         cause,
         ...(dueOn ? { dueOn } : {}),
         checklistAvailable: this.checklistOf(eq).length > 0,
+        disposalProposed: this.openDisposalOf(eq)?.status === 'proposed',
       });
       if (this.awaitsRepairInspection(eq)) return [item('after_repair')];
       const status = effectiveStatus(this.stateOf(eq).safety, this.today);
@@ -2306,6 +2309,7 @@ export class MockStore {
       reportedBy: reporter,
       immobilized: eq.safetyStatus === 'immobilized' || target.safetyStatus === 'immobilized',
       ...(target !== eq ? { setCode: target.internalCode } : {}),
+      awaitingDisposal: this.awaitingDisposalOf(a) !== undefined,
     };
   }
 

@@ -141,6 +141,31 @@ describe('OPS-11 : la file des contrôles à faire', () => {
     expect(screen.getByRole('button', { name: 'Scanner pour contrôler' })).toBeTruthy();
   });
 
+  it('un rebut proposé : la ligne reste, avec « Rebut en attente », sans ouvrir le contrôle', async () => {
+    // S1 reçoit une anomalie mineure, sans immobilisation, qui propose son rebut.
+    const reported = store.reportAnomaly(
+      {
+        equipmentId: equipment(S1).id,
+        accessMode: 'scan',
+        problem: { description: 'Sangle décolorée', severity: 'minor', immobilize: false },
+      },
+      'signalement-s1',
+    );
+    store.decideAnomaly(
+      reported.anomaly.id,
+      { decision: 'propose_disposal', reason: 'Baudrier trop ancien.' },
+      'rebut-s1',
+    );
+    renderAt(['/operations']);
+    const row = (await screen.findByText(S1)).closest('li') as HTMLElement;
+    expect(within(row).getByText('Rebut en attente')).toBeTruthy();
+    expect(within(row).getByText('Échéance du 14/11/2026 dépassée')).toBeTruthy();
+    expect(within(row).queryByRole('button')).toBeNull();
+    // Les autres lignes s'ouvrent toujours.
+    expect(screen.getByRole('button', { name: new RegExp(OLDEST) })).toBeTruthy();
+    expect(screen.getAllByText('Rebut en attente')).toHaveLength(1);
+  });
+
   it('D-11 : sans habilitation EPI, la file se lit mais rien ne s’ouvre', async () => {
     asUser('B. Morel');
     renderAt(['/operations']);
