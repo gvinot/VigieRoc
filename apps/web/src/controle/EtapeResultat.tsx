@@ -3,6 +3,7 @@ import { PHYSICAL_CONDITIONS, type AnomalySeverity, type PhysicalCondition } fro
 import { Check, OctagonX, TriangleAlert } from 'lucide-react';
 import { useId } from 'react';
 import { formatDate } from '../format';
+import { PrisePhotos, type Photos } from '../ui/Photos';
 import { SAFETY_STATUS_LABELS, SEVERITY_HELP, SEVERITY_LABELS } from '../labels';
 import { COLON, NBSP, PHYSICAL_CONDITION_CHOICES, countPoints } from './texte';
 
@@ -44,6 +45,12 @@ function immobilizedSentence(code: string, status: string, points: readonly Insp
  * nouveau statut et la prochaine échéance sont ceux que l'API renvoie (POST /inspections/preview),
  * jamais calculés par l'écran. Non conforme : la gravité de l'anomalie se choisit (Q39, H23).
  */
+/** « Ajouter une photo · 2 photos » (maquettes ControleResultat et ControleNonConforme). */
+const photosLabel = (count: number) =>
+  count === 0
+    ? 'Ajouter une photo'
+    : `Ajouter une photo · ${String(count)} photo${count > 1 ? 's' : ''}`;
+
 export function EtapeResultat({
   code,
   modelName,
@@ -60,6 +67,7 @@ export function EtapeResultat({
   failure,
   pending,
   onSubmit,
+  photos,
   forAnomaly = false,
 }: {
   code: string;
@@ -77,6 +85,8 @@ export function EtapeResultat({
   failure: string | undefined;
   pending: boolean;
   onSubmit: () => void;
+  /** P7, étape 3 : les photos, jointes au contrôle (D-23). */
+  photos: Photos;
   /**
    * Le contrôle d'une remise en service, lié à l'anomalie (P8, [HYPOTHÈSE H43]) : il n'ouvre pas
    * d'autre anomalie, donc pas de gravité à choisir.
@@ -153,6 +163,8 @@ export function EtapeResultat({
             />
           </div>
         </div>
+
+        <PrisePhotos label={photosLabel(photos.photos.length)} photos={photos} />
 
         {previewFailure ? (
           <div className="ep-message ep-message--stop" role="alert">
@@ -266,10 +278,14 @@ export function EtapeResultat({
         <button
           type="button"
           className={`ep-bouton ep-bouton--pleine ${nonCompliant ? 'ep-bouton--danger corps-fort' : 'ep-bouton--principal bouton'}`}
-          disabled={pending || preview === undefined}
+          disabled={pending || preview === undefined || photos.sending}
           onClick={onSubmit}
         >
-          {nonCompliant && !forAnomaly ? 'Enregistrer et immobiliser' : 'Enregistrer le contrôle'}
+          {photos.sending
+            ? 'Envoi de la photo…'
+            : nonCompliant && !forAnomaly
+              ? 'Enregistrer et immobiliser'
+              : 'Enregistrer le contrôle'}
         </button>
       </footer>
     </>

@@ -204,7 +204,9 @@ body,
 }
 
 /* Contenu d'une feuille */
-.feuille__section {
+/* Une section de feuille, et le signalement depuis la fiche (OPS-08), qui reprend son formulaire. */
+.feuille__section,
+.signalement {
   display: flex;
   flex-direction: column;
   gap: var(--espace-3);

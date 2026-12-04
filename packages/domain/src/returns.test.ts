@@ -4,9 +4,10 @@ import {
   anomalyImmobilizes,
   isImmobilizationImposed,
   planReturn,
+  reportRefusal,
   safetyStatusAfterAnomaly,
 } from './returns';
-import { SAFETY_STATUSES, type SafetyStatus } from './statuses';
+import { AVAILABILITIES, SAFETY_STATUSES, type SafetyStatus } from './statuses';
 
 describe('Q39 (validée le 03/12) : gravité d’une anomalie et immobilisation', () => {
   it.each([
@@ -64,6 +65,49 @@ describe('Section 4 : statut de sécurité après une anomalie', () => {
           const after = safetyStatusAfterAnomaly(recorded, anomalyImmobilizes(severity, requested));
           expect(RANK[after]).toBeGreaterThanOrEqual(RANK[recorded]);
         }
+      }
+    }
+  });
+});
+
+describe('OPS-08 depuis la fiche : signaler ou non ([HYPOTHÈSE H55])', () => {
+  it.each([
+    // disponibilité, statut, rebut proposé, refus
+    ['available', 'authorized', false, undefined],
+    ['reserved', 'to_inspect', false, undefined],
+    // Emprunté : l'emprunteur voit le défaut le premier ; l'équipement reste emprunté.
+    ['on_loan', 'authorized', false, undefined],
+    // Une anomalie déjà ouverte n'empêche pas d'en signaler une autre.
+    ['available', 'immobilized', false, undefined],
+    ['missing', 'authorized', false, undefined],
+    // Chez le réparateur : ce qui revient se constate au retour de maintenance (H46).
+    ['in_maintenance', 'authorized', false, 'in_maintenance'],
+    ['in_maintenance', 'immobilized', false, 'in_maintenance'],
+    // L'administrateur décide du rebut (RM-06).
+    ['available', 'immobilized', true, 'disposal_proposed'],
+    ['in_maintenance', 'immobilized', true, 'disposal_proposed'],
+    ['available', 'disposed', false, 'disposed'],
+    ['available', 'disposed', true, 'disposed'],
+  ] as const)('%s, %s, rebut proposé %s : %s', (availability, safetyStatus, proposed, refusal) => {
+    expect(reportRefusal({ availability, safetyStatus, disposalProposed: proposed })).toBe(refusal);
+  });
+
+  it('RM-29 : un composant rattaché suit la disponibilité de son ensemble', () => {
+    // L'appelant passe la disponibilité de l'ensemble : en maintenance, le composant l'est aussi.
+    for (const safetyStatus of ['authorized', 'to_inspect', 'immobilized'] as const) {
+      expect(
+        reportRefusal({ availability: 'in_maintenance', safetyStatus, disposalProposed: false }),
+      ).toBe('in_maintenance');
+    }
+  });
+
+  it('seuls rebuté, rebut proposé et maintenance refusent', () => {
+    for (const availability of AVAILABILITIES) {
+      for (const safetyStatus of SAFETY_STATUSES) {
+        const refused = reportRefusal({ availability, safetyStatus, disposalProposed: false });
+        expect(refused !== undefined).toBe(
+          safetyStatus === 'disposed' || availability === 'in_maintenance',
+        );
       }
     }
   });

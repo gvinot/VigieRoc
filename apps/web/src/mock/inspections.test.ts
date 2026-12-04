@@ -5,12 +5,14 @@
  * Tests par tables de cas.
  */
 import {
+  AnomalyDetailSchema,
   IDEMPOTENCY_KEY_HEADER,
   InspectionAnswersProblemSchema,
   InspectionPreviewSchema,
   InspectionRecordedSchema,
   InspectionTemplateSchema,
   InspectionsDueSchema,
+  PhotoUploadSchema,
   ProblemSchema,
   ROUTES,
   route,
@@ -844,5 +846,60 @@ describe('Contrôles à faire : GET /v1/inspections/due (OPS-11)', () => {
   it('un lecteur voit la file : elle se lit avec equipment.read', async () => {
     asUser('J. Durand');
     expect((await get(ROUTES.inspectionsDue)).status).toBe(200);
+  });
+});
+
+// --- Photos (P7, étape 3 ; D-23) ---------------------------------------------------------------
+
+describe('P7, étape 3 : les photos jointes au contrôle (D-23, [HYPOTHÈSE H57])', () => {
+  async function upload(name: string): Promise<string> {
+    const { status, json } = await post(
+      ROUTES.photoUploads,
+      { name, mimeType: 'image/jpeg', size: 4 },
+      null,
+    );
+    expect(status).toBe(201);
+    const { storageKey, uploadUrl } = PhotoUploadSchema.parse(json);
+    await fetch(`${BASE}${uploadUrl}`, {
+      method: 'PUT',
+      body: new Uint8Array([1, 2, 3, 4]),
+      headers: { 'Content-Type': 'image/jpeg' },
+    });
+    return storageKey;
+  }
+
+  it.each([
+    // cas, réponses, gravité, photos
+    ['conforme, une photo', answers(), undefined, ['sangles.jpg']],
+    ['non conforme, deux photos', answers({ 2: 'non_compliant' }), 'major', ['a.jpg', 'b.jpg']],
+    ['non conforme, sans photo', answers({ 2: 'non_compliant' }), 'major', []],
+  ] as const)('%s', async (_label, given, severity, names) => {
+    const keys = await Promise.all(names.map(upload));
+    const { status, json } = await post(ROUTES.inspections, {
+      ...inspection(S1, { answers: [...given], ...(severity ? { severity } : {}) }),
+      ...(keys.length > 0 ? { photos: keys.map((storageKey) => ({ storageKey })) } : {}),
+    });
+    expect(status, JSON.stringify(json)).toBe(201);
+    const recorded = InspectionRecordedSchema.parse(json);
+    expect(recorded.inspection.photos.map((p) => p.name)).toEqual(names);
+    if (!recorded.anomaly) {
+      expect(severity).toBeUndefined();
+      return;
+    }
+    // P8, étape 1 : l'anomalie ouverte par le contrôle montre ses photos, les mêmes.
+    const detail = AnomalyDetailSchema.parse(
+      (await get(route(ROUTES.anomaly, { id: recorded.anomaly.id }))).json,
+    );
+    expect(detail.photos.map((p) => p.id)).toEqual(recorded.inspection.photos.map((p) => p.id));
+  });
+
+  it('une photo déjà jointe à un contrôle ne se joint pas à un autre', async () => {
+    const photos = [{ storageKey: await upload('sangles.jpg') }];
+    expect((await post(ROUTES.inspections, { ...inspection(S1), photos })).status).toBe(201);
+    const before = counts();
+    const { status, json } = await post(ROUTES.inspections, { ...inspection(V2), photos });
+    expect(status).toBe(409);
+    expect(ProblemSchema.parse(json).code).toBe('photo.already_attached');
+    expect(counts()).toEqual(before);
   });
 });

@@ -16,6 +16,7 @@ import { createQueryClient } from '../api/queries';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
+import { installImageStubs } from '../test/images';
 
 const today = isoDate('2026-12-02');
 const now = new Date('2026-12-02T17:10:00.000Z');
@@ -333,9 +334,8 @@ describe('OPS-04 : ce qui revient, ce qui manque', () => {
 
 describe('La photo du problème signalé (maquette RetourProbleme, [HYPOTHÈSE H54])', () => {
   beforeAll(() => {
-    // jsdom ne donne pas d'adresse locale aux fichiers : la vignette en reçoit une fictive.
-    URL.createObjectURL = () => 'blob:vignette';
-    URL.revokeObjectURL = () => undefined;
+    // jsdom ne lit pas les images : un faux lecteur, qui suit ce que fait le navigateur.
+    installImageStubs();
   });
 
   it.each([
@@ -375,7 +375,10 @@ describe('La photo du problème signalé (maquette RetourProbleme, [HYPOTHÈSE H
     await validate(user, 1);
     const anomaly = store.dataset.anomalies.at(-1);
     expect(anomaly?.description).toBe('Fêlure sur la coque');
-    expect(store.anomalyDetail(anomaly?.id ?? '').photos.map((p) => p.name)).toEqual(photos);
+    // Réduites en JPEG avant l'envoi (H58).
+    expect(store.anomalyDetail(anomaly?.id ?? '').photos.map((p) => p.name)).toEqual(
+      photos.map((name) => name.replace(/\.\w+$/, '.jpg')),
+    );
   });
 });
 

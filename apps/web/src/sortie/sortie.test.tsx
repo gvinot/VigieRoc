@@ -18,6 +18,7 @@ import { createQueryClient } from '../api/queries';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
+import { installImageStubs } from '../test/images';
 
 const today = isoDate('2026-12-02');
 const now = new Date('2026-12-02T15:20:00.000Z');
@@ -393,9 +394,8 @@ describe('P4 : remettre le matériel de la sortie', () => {
 
 describe('P4 : à la validation, la date limite (Q34) et la photo ([HYPOTHÈSE H54])', () => {
   beforeAll(() => {
-    // jsdom ne donne pas d'adresse locale aux fichiers : la vignette en reçoit une fictive.
-    URL.createObjectURL = () => 'blob:vignette';
-    URL.revokeObjectURL = () => undefined;
+    // jsdom ne lit pas les images : un faux lecteur, qui suit ce que fait le navigateur.
+    installImageStubs();
   });
 
   it.each([

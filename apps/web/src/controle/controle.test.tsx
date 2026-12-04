@@ -5,6 +5,7 @@
  * enregistré » (OPS-07), et la confirmation avant de quitter, geste retour compris. La caméra
  * n'existe pas sous jsdom : les codes se saisissent.
  */
+import { ROUTES } from '@app/contracts';
 import { isoDate } from '@app/domain';
 import { HARNESS_POINTS, type InspectionTemplateRow } from '@app/fixtures';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -17,6 +18,7 @@ import { createQueryClient } from '../api/queries';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
+import { installImageStubs } from '../test/images';
 
 const today = isoDate('2026-12-02');
 const now = new Date('2026-12-02T17:10:00.000Z');
@@ -459,5 +461,81 @@ describe('Quitter une saisie (validé le 02/12), geste retour compris', () => {
     await gestureBack(router);
     await screen.findByRole('heading', { name: 'Files de travail' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('P7, étape 3 : les photos du contrôle ([HYPOTHÈSE H57])', () => {
+  beforeAll(() => {
+    // jsdom ne lit pas les images : un faux lecteur, qui suit ce que fait le navigateur.
+    installImageStubs();
+  });
+  afterEach(() => {
+    server.events.removeAllListeners();
+  });
+
+  it.each([
+    // cas, réponses, photos, bouton
+    ['conforme, une photo', {}, ['sangles.jpg'], 'Enregistrer le contrôle'],
+    [
+      'non conforme, deux photos',
+      { [LOAD_STRAPS]: 'Non conforme' },
+      ['entaille.jpg', 'cuisse.jpg'],
+      'Enregistrer et immobiliser',
+    ],
+  ] as const)('%s : jointes au contrôle', async (_label, over, names, save) => {
+    const sent: unknown[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'POST' && request.url.endsWith(ROUTES.inspections)) {
+        void request
+          .clone()
+          .json()
+          .then((body: unknown) => sent.push(body));
+      }
+    });
+    const user = userEvent.setup();
+    const router = await openFromQueue(user, S1);
+    await answer(user, over);
+    await toResult(user);
+    await user.click(screen.getByRole('button', { name: 'Bon' }));
+    if (save === 'Enregistrer et immobiliser') {
+      const severity = screen.getByRole('group', { name: "Gravité de l'anomalie" });
+      await user.click(within(severity).getByRole('button', { name: 'Majeure' }));
+    }
+
+    // Maquettes ControleResultat et ControleNonConforme : « Ajouter une photo · 2 photos ».
+    for (const [i, name] of names.entries()) {
+      const label = i === 0 ? 'Ajouter une photo' : `Ajouter une photo · ${String(i)} photo`;
+      await user.upload(
+        screen.getByLabelText(label),
+        new File(['x'], name, { type: 'image/jpeg' }),
+      );
+    }
+    const plural = names.length > 1 ? 's' : '';
+    expect(
+      screen.getByLabelText(`Ajouter une photo · ${String(names.length)} photo${plural}`),
+    ).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: save }));
+    await screen.findByRole('heading', { name: 'Contrôle enregistré' });
+    expect(sent).toEqual([
+      expect.objectContaining({
+        photos: names.map(() => ({ storageKey: expect.stringMatching(/^photos\//) as unknown })),
+      }),
+    ]);
+
+    // P8, étape 1 : l'anomalie ouverte par le contrôle montre ses photos.
+    const anomaly = store.dataset.anomalies.find(
+      (a) => a.equipmentId === equipment(S1).id && a.status === 'open',
+    );
+    expect(anomaly !== undefined).toBe(save === 'Enregistrer et immobiliser');
+    if (!anomaly) return;
+    await act(async () => {
+      await router.navigate(`/anomalies/${anomaly.id}`);
+    });
+    const list = await screen.findByRole('list', { name: 'Photos du signalement' });
+    expect(
+      within(list)
+        .getAllByRole('img')
+        .map((img) => img.getAttribute('alt')),
+    ).toEqual(names.map((name, i) => `Photo ${String(i + 1)}, ${name}`));
   });
 });

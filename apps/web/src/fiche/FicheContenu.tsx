@@ -127,7 +127,11 @@ export function FicheContenu({
           <button
             type="button"
             className="ep-bouton ep-bouton--pleine corps-fort"
-            onClick={() => void navigate(`${base}/signalement`)}
+            onClick={() => {
+              // R22 : le signalement garde le mode d'accès à la fiche.
+              const state: { access: AccessMode } = { access: afterScan ? 'scan' : 'swipe' };
+              void navigate(`${base}/signalement`, { state });
+            }}
           >
             <MessageSquareWarning className="ep-icone" />
             Signaler une anomalie
