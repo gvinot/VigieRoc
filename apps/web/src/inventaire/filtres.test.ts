@@ -211,6 +211,18 @@ describe('placeText : la deuxième ligne, d’après InventaireMobile et Inventa
       {},
       'Aplemont · Armoire 2',
     ],
+    // H70 : un emprunt en retard donne sa date de retour prévue, filtré ou non.
+    [
+      { availability: 'on_loan', loanDueOn: isoDate('2026-11-28'), alerts: ['loan_overdue'] },
+      {},
+      'Aplemont · Armoire 2 · emprunté · retour prévu le 28/11/2026',
+    ],
+    // À temps, la date ne s'affiche pas.
+    [
+      { availability: 'on_loan', loanDueOn: isoDate('2026-12-14'), alerts: [] },
+      { alert: ['loan_overdue'] },
+      'Aplemont · Armoire 2 · emprunté',
+    ],
   ])('%o, filtres %o → %s', (over, filters, text) => {
     expect(placeText(item(over), filters)).toBe(text);
   });

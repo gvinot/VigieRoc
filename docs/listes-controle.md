@@ -1,6 +1,6 @@
 # Listes de contrôle par type, d'après la FFME
 
-[VALIDÉ le 03/12 par le club pour le baudrier, le casque, la corde et la dégaine ; PROPOSITION du 03/12 pour les cinq types ajoutés ensuite.] Ces listes remplacent les listes vides du jeu fictif (Q22). Elles servent au contrôle complet d'un équipement (P7, OPS-07).
+[VALIDÉ le 03/12 par le club pour le baudrier, le casque, la corde et la dégaine ; VALIDÉ le 04/12 pour les cinq types ajoutés ensuite.] Ces listes remplacent les listes vides du jeu fictif (Q22). Elles servent au contrôle complet d'un équipement (P7, OPS-07).
 
 ## Source et limites
 
@@ -88,7 +88,7 @@ Il n'y a pas d'entrée « dégaine » dans la FFME. Ses composants relèvent des
 
 ## Types ajoutés le 03/12
 
-Le club possède aussi ces équipements. Leurs listes suivent la même méthode que les précédentes. [PROPOSITION] Les codes de type entre parenthèses sont à confirmer avec le registre du club (Q46).
+Le club possède aussi ces équipements. Leurs listes suivent la même méthode que les précédentes. [VALIDÉ le 04/12] Le club a validé les cinq listes. [PROPOSITION] Les codes de type entre parenthèses sont à confirmer avec le registre du club (Q46).
 
 ### Longe (LON)
 
@@ -159,4 +159,4 @@ Un maillon rapide relève aussi de cette section : son écrou doit se fermer à 
 
 ## À valider
 
-Les listes du baudrier, du casque, de la corde et de la dégaine sont validées par le club le 03/12. Restent à valider les cinq listes ajoutées le 03/12 et leurs codes de type.
+Les listes du baudrier, du casque, de la corde et de la dégaine sont validées par le club le 03/12, et les cinq listes ajoutées ensuite le 04/12. Restent à confirmer les codes de type de ces cinq types (Q46).

@@ -255,7 +255,8 @@ export function countText(total: number, includeDisposed: boolean): string {
 
 /**
  * La deuxième ligne : site et emplacement, la disponibilité si l'équipement n'est pas disponible,
- * et la date échue quand la liste est filtrée sur « Contrôle échu ».
+ * la date échue quand la liste est filtrée sur « Contrôle échu », et la date de retour prévue d'un
+ * emprunt en retard.
  */
 export function placeText(item: EquipmentSummary, filters: InventoryFilters): string {
   const parts: string[] = [item.siteName];
@@ -265,6 +266,10 @@ export function placeText(item: EquipmentSummary, filters: InventoryFilters): st
   }
   if (filters.alert?.includes('inspection_overdue') && item.nextInspectionDueOn) {
     parts.push(`échu le ${formatDate(item.nextInspectionDueOn)}`);
+  }
+  // [HYPOTHÈSE H70] Un emprunt en retard donne sa date de retour prévue, filtré ou non.
+  if (item.alerts.includes('loan_overdue') && item.loanDueOn) {
+    parts.push(`retour prévu le ${formatDate(item.loanDueOn)}`);
   }
   return parts.join(' · ');
 }

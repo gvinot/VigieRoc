@@ -231,7 +231,8 @@ export function ControleScreen() {
 
   const remaining = series
     ? remainingAfter(series, code)
-    : due.data?.items.filter((i) => i.code !== code).map((i) => i.code);
+    : // Un rebut en attente n'ouvre pas le contrôle (H68) : il n'est pas le suivant.
+      due.data?.items.filter((i) => i.code !== code && !i.disposalProposed).map((i) => i.code);
   const nextCode = remaining?.[0];
   const goNext = nextCode
     ? () => {

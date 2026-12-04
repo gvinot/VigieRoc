@@ -235,6 +235,11 @@ export const InspectionDueItemSchema = z.object({
   dueOn: IsoDateSchema.optional(),
   /** Q22 : le type a-t-il une liste de points ? Sans elle, le contrôle est refusé. */
   checklistAvailable: z.boolean(),
+  /**
+   * [HYPOTHÈSE H68] Le rebut est proposé : l'équipement reste dans la file, mais son contrôle
+   * serait refusé (`inspection.disposal_proposed`) tant qu'un administrateur n'a pas tranché.
+   */
+  disposalProposed: z.boolean(),
 });
 export type InspectionDueItem = z.infer<typeof InspectionDueItemSchema>;
 

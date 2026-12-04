@@ -391,7 +391,8 @@ export function buildCatalog(id: () => string, today: IsoDate) {
 
   // --- Types ajoutés le 03/12 (docs/listes-controle.md) ---------------------------------------
   // [PROPOSITION] Codes de type LON, CDL, DES, FRE et MVR, à confirmer avec le registre du club
-  // (Q46). Listes en PROPOSITION. Créés après le reste : les identifiants d'avant ne bougent pas.
+  // (Q46). Listes validées par le club le 04/12. Créés après le reste : les identifiants d'avant
+  // ne bougent pas.
   const addedIds = {
     lanyard: id(),
     cord: id(),

@@ -6,8 +6,10 @@ La barre sous l'en-tête de la fiche rapide (OPS-02) : l'unité précédente, le
 
 - Deux boutons `ep-voisins__lien` avec l'identifiant voisin et un `aria-label` complet ; `disabled` et « Dernier » ou « Premier » en bout de série.
 - Au centre, « Scannée » pour une fiche ouverte par scan, ou la pastille d'information « Non scannée » pour une fiche ouverte par glissement.
+- Fiche ouverte depuis l'inventaire filtré : la position et le filtre actif, par exemple « 3 sur 12 · Filtre : Louis Blanc ».
 
-## Règles (validées le 29/11/2026)
+## Règles (validées le 29/11/2026, modifiées le 04/12/2026)
 
 - Glisser vers la gauche ouvre l'unité suivante, vers la droite la précédente.
-- Même code de type, même site, sans les rebutés, sauf options « Inclure les autres sites » et « Tout voir ».
+- Fiche ouverte par un scan : même code de type, même emplacement si l'équipement en a un, sinon même site, sans les rebutés, sauf options « Inclure les autres emplacements », « Inclure les autres sites » et « Tout voir ».
+- Fiche ouverte depuis l'inventaire filtré : la liste filtrée, dans son ordre, tous types confondus.
