@@ -2728,7 +2728,8 @@ export class MockStore {
     const reservations = this.reservationsOf(o);
     const first = reservations[0];
     const reservedBy = this.person(first?.createdBy);
-    const loan = this.data.loans.find((l) => l.outingId === o.id);
+    const loans = this.handoversOf(o);
+    const progress = this.outingProgress(o);
     const createdBy = this.person(o.createdBy);
     return {
       id: o.id,
@@ -2759,8 +2760,39 @@ export class MockStore {
       ),
       ...(first?.createdAt ? { reservedOn: first.createdAt } : {}),
       ...(reservedBy ? { reservedBy } : {}),
-      ...(loan ? { handover: this.handoverDto(o, loan, leader) } : {}),
+      handovers: loans.map((l) => this.handoverDto(o, l, leader)),
+      progress: progress.map((p) => ({ ...p, typeName: this.typeName(p.typeId) })),
+      // Q41 : les manques ne se notent qu'une fois le matériel remis.
+      shortages:
+        loans.length === 0
+          ? []
+          : progress
+              .filter((p) => p.missing > 0)
+              .map((p) => ({
+                typeId: p.typeId,
+                typeName: this.typeName(p.typeId),
+                quantity: p.missing,
+              })),
     };
+  }
+
+  /** Les remises d'une sortie : ses emprunts, la première d'abord. */
+  private handoversOf(o: OutingRow): LoanRow[] {
+    return this.data.loans.filter((l) => l.outingId === o.id);
+  }
+
+  /**
+   * Réservé contre remis, par type, toutes remises comprises, plus des types remis à l'instant
+   * (l'aperçu, ou la remise qu'on écrit).
+   */
+  private outingProgress(o: OutingRow, more: readonly string[] = []) {
+    const handedOver = this.handoversOf(o).flatMap((l) =>
+      l.lines.map((line) => this.typeOf(this.equipmentById(line.equipmentId)).id),
+    );
+    return handoverProgress(
+      this.reservationsOf(o).flatMap((r) => r.lines),
+      [...handedOver, ...more],
+    );
   }
 
   private handoverDto(o: OutingRow, loan: LoanRow, leader: BorrowerRow): OutingHandover {
@@ -2775,11 +2807,6 @@ export class MockStore {
       pickedUpByName: loan.pickedUpByName ?? `${leader.firstName} ${leader.lastName}`,
       dueOn: loan.dueOn ?? o.endOn,
       count: loan.lines.length,
-      shortages: (o.shortages ?? []).map((s) => ({
-        typeId: s.typeId,
-        typeName: this.typeName(s.typeId),
-        quantity: s.quantity,
-      })),
     };
   }
 
@@ -3054,8 +3081,8 @@ export class MockStore {
         verdict,
         ...(verdict.loanable ? {} : { remainingOnSite: remainingOnSite(eq, type.id) }),
       })),
-      progress: handoverProgress(
-        reserved,
+      progress: this.outingProgress(
+        outing,
         accepted.map((s) => s.type.id),
       ).map((p) => ({ ...p, typeName: this.typeName(p.typeId) })),
       reserved: reserved.reduce((n, l) => n + l.quantity, 0),
@@ -3078,12 +3105,15 @@ export class MockStore {
           `${outing.title} n'est pas validée par le président : elle ne reçoit pas de matériel (RM-19)`,
         );
       }
-      // [HYPOTHÈSE H52] Une remise par sortie.
-      if (this.data.loans.some((l) => l.outingId === outing.id)) {
+      // [PROPOSITION H52] Une remise complémentaire, tant que du matériel manque.
+      if (
+        this.handoversOf(outing).length > 0 &&
+        this.outingProgress(outing).every((p) => p.missing === 0)
+      ) {
         throw new RefusedError(
           409,
           'outing.already_handed_over',
-          `Le matériel de ${outing.title} est déjà remis`,
+          `Le matériel de ${outing.title} est déjà remis, sans manque`,
         );
       }
       const lines = input.lines.map((l) => {
@@ -3128,21 +3158,10 @@ export class MockStore {
       this.data.loans.push(loan);
       const events = lines.flatMap((l) => this.lend(l.eq, loan, l.accessMode, undefined));
 
-      // Q41 : ce qui manque à la remise reste noté sur la sortie ; la réservation est servie.
-      const reservations = this.reservationsOf(outing);
-      const progress = handoverProgress(
-        reservations.flatMap((r) => r.lines),
-        lines.map((l) => this.typeOf(l.eq).id),
-      );
+      // La réservation est servie ; ce qui manque se lit sur la sortie (Q41).
       this.data.reservations = this.data.reservations.map((r) =>
         r.outingId === outing.id && r.status === 'active' ? { ...r, status: 'fulfilled' } : r,
       );
-      const row = this.replaceOuting({
-        ...outing,
-        shortages: progress
-          .filter((p) => p.missing > 0)
-          .map((p) => ({ typeId: p.typeId, quantity: p.missing })),
-      });
 
       // Phase B, section 8 : l'emprunt validé, à l'emprunteur, si son email est connu.
       const email = leader.email
@@ -3176,7 +3195,7 @@ export class MockStore {
         warnings: [],
         events: events.map((e) => this.eventDto(e)),
         email,
-        outing: this.outingDto(row),
+        outing: this.outingDto(outing),
       };
     });
   }

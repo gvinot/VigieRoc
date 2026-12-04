@@ -26,7 +26,6 @@ import { EnTete } from '../ui/EnTete';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
 import { Avancement, Champ, useEnvoi } from './commun';
-import { toHandOver } from './SortieScreen';
 import {
   FILE_SORTIES_HREF,
   handoverShortageText,
@@ -64,6 +63,9 @@ interface Refused {
  * enregistrée ». Chaque code scanné reçoit le verdict que l'API calcule pour une sortie
  * officielle ; un refus dit combien d'unités prêtables du même type restent sur le site. L'écran
  * ne juge rien et ne compte rien : il affiche ce que l'API répond. La photo n'est pas construite.
+ *
+ * Une remise complémentaire ([PROPOSITION] H52) suit le même parcours, tant que du matériel
+ * manque : l'avancement de l'API compte alors les remises déjà validées.
  *
  * Quitter la saisie (validé le 02/12) : dès qu'un scan serait perdu, Retour et le geste retour
  * demandent confirmation ; depuis la validation, ils reviennent au scan sans rien perdre.
@@ -120,8 +122,8 @@ export function RemiseScreen() {
         ? 'Votre profil ne permet pas de remettre du matériel.'
         : !o.approval
           ? `${o.title} n'est pas validée par le président${COLON} elle ne reçoit pas de matériel.`
-          : o.handover
-            ? `Le matériel de ${o.title} est déjà remis.`
+          : o.handovers.length > 0 && o.shortages.length === 0
+            ? `Le matériel de ${o.title} est déjà remis, sans manque.`
             : undefined;
   if (!o || blocked) {
     return (
@@ -144,7 +146,8 @@ export function RemiseScreen() {
     );
   }
 
-  const progress = codes.length > 0 && preview.data ? preview.data.progress : toHandOver(o);
+  const progress = codes.length > 0 && preview.data ? preview.data.progress : o.progress;
+  const complement = o.handovers.length > 0;
 
   /** Ajoute un code scanné à la remise, ou rend la raison pour laquelle il ne l'est pas. */
   const addScanned = async (raw: string, typed: boolean): Promise<string | undefined> => {
@@ -259,7 +262,11 @@ export function RemiseScreen() {
           title={title}
           onBack={back}
           resolve={addScanned}
-          readyText="Scannez chaque équipement remis, dans n'importe quel ordre."
+          readyText={
+            complement
+              ? "Scannez le matériel qui manquait, dans n'importe quel ordre."
+              : "Scannez chaque équipement remis, dans n'importe quel ordre."
+          }
           pendingText="Verdict pour la sortie…"
           failureTitle="Équipement non ajouté"
           submitLabel="Ajouter à la remise"
@@ -436,7 +443,7 @@ function RemiseEnregistree({
 }) {
   const navigate = useNavigate();
   const { outing, loan, email } = result;
-  const handover = outing.handover;
+  const handover = outing.handovers.find((h) => h.loanId === loan.id);
   const n = loan.lines.length;
   return (
     <div className="ecran">
@@ -460,10 +467,10 @@ function RemiseEnregistree({
             <dt className="ep-liste__libelle legende">Emprunts</dt>
             <dd className="ep-liste__valeur etiquette">{`${String(n)}, rattachés à la sortie`}</dd>
           </div>
-          {handover && handover.shortages.length > 0 && (
+          {outing.shortages.length > 0 && (
             <div className="ep-liste__ligne">
               <dt className="ep-liste__libelle legende">Manquent</dt>
-              <dd className="ep-liste__valeur etiquette">{shortagesText(handover.shortages)}</dd>
+              <dd className="ep-liste__valeur etiquette">{shortagesText(outing.shortages)}</dd>
             </div>
           )}
           {refused.length > 0 && (

@@ -59,8 +59,10 @@ export function FileSorties() {
                     <span className="legende texte-doux">
                       {[
                         o.approval ? 'Validée' : 'À valider',
-                        o.handover
-                          ? 'Matériel remis'
+                        o.handovers.length > 0
+                          ? o.shortages.length > 0
+                            ? 'Remise incomplète'
+                            : 'Matériel remis'
                           : o.reservations.length > 0
                             ? 'Matériel réservé'
                             : 'Rien de réservé',

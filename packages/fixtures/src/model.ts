@@ -161,8 +161,6 @@ export interface OutingRow {
   /** Qui a créé la sortie, et quand : le journal est celui des équipements ([HYPOTHÈSE H51]). */
   readonly createdBy?: string;
   readonly createdAt?: string;
-  /** Q41 : ce qui manquait à la remise, par type, noté sur la sortie. */
-  readonly shortages?: readonly { readonly typeId: string; readonly quantity: number }[];
 }
 
 export interface ReservationRow {

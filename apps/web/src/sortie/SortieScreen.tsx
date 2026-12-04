@@ -1,30 +1,12 @@
-import type { HandoverProgress, Outing } from '@app/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Check, ScanLine } from 'lucide-react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { outingQuery, useMe } from '../api/queries';
 import { failureText } from '../anomalie/commun';
-import { formatDate, formatDateTime } from '../format';
+import { countEquipment, formatDate, formatDateTime } from '../format';
 import { EnTete } from '../ui/EnTete';
 import { Avancement } from './commun';
 import { FILE_SORTIES_HREF, outingLine, pickupText, remiseHref, shortagesText } from './texte';
-
-/** La réservation comme une liste à compléter (P4, étape 1) : rien n'est encore remis. */
-export function toHandOver(outing: Outing): HandoverProgress[] {
-  const byType = new Map<string, HandoverProgress>();
-  for (const r of outing.reservations) {
-    const known = byType.get(r.typeId);
-    const reserved = (known?.reserved ?? 0) + r.quantity;
-    byType.set(r.typeId, {
-      typeId: r.typeId,
-      typeName: r.typeName,
-      reserved,
-      handedOver: 0,
-      missing: reserved,
-    });
-  }
-  return [...byType.values()];
-}
 
 /** Une ligne de la liste d'informations (design system, ListeInfos). */
 function Info({ label, children }: { label: string; children: string }) {
@@ -39,7 +21,8 @@ function Info({ label, children }: { label: string; children: string }) {
 /**
  * OPS-05 · La sortie (maquette RemiseSortie) : sa validation, sa réservation comme une liste à
  * compléter, puis « Remettre le matériel ». Une sortie non validée ne reçoit pas de matériel
- * (RM-19) ; une sortie remise montre sa remise et ses manques (Q41).
+ * (RM-19) ; une sortie remise montre ses remises et ses manques (Q41). Tant que du matériel
+ * manque, « Compléter la remise » en ajoute ([PROPOSITION] H52). L'avancement vient de l'API.
  */
 export function SortieScreen() {
   const { id = '' } = useParams();
@@ -77,10 +60,14 @@ export function SortieScreen() {
     );
   }
 
-  const { handover } = o;
+  const [first, ...complements] = o.handovers;
+  const incomplete = first !== undefined && o.shortages.length > 0;
   const pickup = pickupText(o);
   const canHandOver =
-    (me?.permissions.includes('loan.write') ?? false) && o.approval !== undefined && !handover;
+    (me?.permissions.includes('loan.write') ?? false) &&
+    o.approval !== undefined &&
+    (!first || incomplete);
+  const distinct = (values: readonly string[]) => [...new Set(values)].join(', ');
 
   return (
     <div className="ecran">
@@ -99,8 +86,10 @@ export function SortieScreen() {
           ) : (
             <span className="ep-pastille ep-pastille--controle">À valider</span>
           )}
-          {handover ? (
-            <span className="ep-pastille ep-pastille--info">Matériel remis</span>
+          {first ? (
+            <span className="ep-pastille ep-pastille--info">
+              {incomplete ? 'Remise incomplète' : 'Matériel remis'}
+            </span>
           ) : (
             o.reservations.length > 0 && (
               <span className="ep-pastille ep-pastille--info">Matériel réservé</span>
@@ -114,24 +103,34 @@ export function SortieScreen() {
               ? `${o.approval.approvedByName}, le ${formatDate(o.approval.approvedOn)}`
               : 'Pas encore validée'}
           </Info>
-          {handover ? (
+          {first ? (
             <>
               <Info label="Remis le">
-                {`${formatDateTime(handover.recordedAt)}, par ${handover.handedOverBy.displayName}`}
+                {`${formatDateTime(first.recordedAt)}, par ${first.handedOverBy.displayName}`}
               </Info>
-              <Info label="Retiré par">{handover.pickedUpByName}</Info>
-              <Info label="Retour prévu">{formatDate(handover.dueOn)}</Info>
-              <Info label="Emprunts">{`${String(handover.count)}, rattachés à la sortie`}</Info>
-              {handover.shortages.length > 0 && (
-                <Info label="Manquent">{shortagesText(handover.shortages)}</Info>
-              )}
+              {complements.map((h) => (
+                <Info key={h.loanId} label="Complétée le">
+                  {`${formatDateTime(h.recordedAt)}, par ${h.handedOverBy.displayName}, ${countEquipment(h.count)}`}
+                </Info>
+              ))}
+              <Info label="Retiré par">{distinct(o.handovers.map((h) => h.pickedUpByName))}</Info>
+              <Info label="Retour prévu">
+                {distinct(o.handovers.map((h) => formatDate(h.dueOn)))}
+              </Info>
+              <Info label="Emprunts">
+                {`${String(o.handovers.reduce((n, h) => n + h.count, 0))}, rattachés à la sortie`}
+              </Info>
+              {incomplete && <Info label="Manquent">{shortagesText(o.shortages)}</Info>}
             </>
           ) : (
             pickup && <Info label="Retrait prévu">{pickup}</Info>
           )}
         </dl>
-        {!handover && o.reservations.length > 0 && (
-          <Avancement label="Matériel à remettre" progress={toHandOver(o)} />
+        {(!first || incomplete) && o.reservations.length > 0 && (
+          <Avancement
+            label={first ? 'Matériel remis' : 'Matériel à remettre'}
+            progress={o.progress}
+          />
         )}
         {!o.approval && (
           <div className="ep-message ep-message--attente" role="status">
@@ -149,7 +148,7 @@ export function SortieScreen() {
             onClick={() => void navigate(remiseHref(o.id))}
           >
             <ScanLine className="ep-icone" />
-            Remettre le matériel
+            {first ? 'Compléter la remise' : 'Remettre le matériel'}
           </button>
         </footer>
       )}

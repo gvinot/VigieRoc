@@ -225,7 +225,9 @@ describe('P4 : remettre le matériel de la sortie', () => {
     expect(screen.getByText('Validée')).toBeTruthy();
     expect(screen.getByText('Matériel réservé')).toBeTruthy();
     expect(screen.getByText(/^M\. Garnier, le /)).toBeTruthy();
-    expect(screen.getByText('Aplemont, avant le 06/12/2026')).toBeTruthy();
+    // Aucune source ne fixe de date de retrait (Q54) : seulement le site.
+    expect(screen.getByText('Aplemont')).toBeTruthy();
+    expect(screen.queryByText(/avant le/)).toBeNull();
     expect(screen.getByText('Matériel à remettre · 0 sur 30')).toBeTruthy();
     expect(screen.getByLabelText(/Cordes à simple.*0 sur 6/)).toBeTruthy();
   });
@@ -270,6 +272,8 @@ describe('P4 : remettre le matériel de la sortie', () => {
     expect(loan).toMatchObject({ kind: 'official_outing', pickedUpByName: 'Sarah Leclerc' });
   });
 
+  // Test d'écran lourd : 30 scans, chacun avec son verdict et son aperçu (3,5 s seul, mesuré le
+  // 04/12). Seul ce test dépasse le délai par défaut de 5 s, avec une marge.
   it('remise complète : le responsable retire, la sortie montre sa remise', async () => {
     const user = userEvent.setup();
     const router = await startHandover(user);
@@ -292,8 +296,58 @@ describe('P4 : remettre le matériel de la sortie', () => {
     expect(await screen.findByText('Matériel remis')).toBeTruthy();
     expect(screen.getByText('30, rattachés à la sortie')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Remettre le matériel' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Compléter la remise' })).toBeNull();
     expect(router.state.location.pathname).toBe(`/sorties/${falaiseId()}`);
-  }, 30_000);
+  }, 15_000);
+
+  it('remise incomplète, puis « Compléter la remise » solde les manques ([PROPOSITION] H52)', async () => {
+    const cords = units('COR', true).slice(0, 6);
+    const quickdraws = units('DEG', true).slice(0, 24);
+    const id = (code: string) => store.dataset.equipment.find((e) => e.internalCode === code)?.id;
+    store.recordOfficialLoan(
+      {
+        kind: 'official_outing',
+        outingId: falaiseId(),
+        lines: [...cords, ...quickdraws.slice(0, 22)].map((c) => ({
+          equipmentId: id(c) ?? '',
+          accessMode: 'scan' as const,
+        })),
+      },
+      'remise-falaise-1',
+    );
+
+    const user = userEvent.setup();
+    const router = renderAt([`/sorties/${falaiseId()}`]);
+    expect(await screen.findByText('Remise incomplète')).toBeTruthy();
+    expect(screen.getByText('2 dégaines')).toBeTruthy();
+    expect(screen.getByText('Matériel remis · 28 sur 30')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Compléter la remise' }));
+    await screen.findByRole('heading', { name: 'Remise · Sortie falaise' });
+    // L'avancement compte la première remise.
+    expect(screen.getByText('Matériel remis · 28 sur 30')).toBeTruthy();
+
+    for (const code of quickdraws.slice(22)) {
+      await scanCode(user, code);
+      await screen.findByText(`${code} · Prêtable`);
+    }
+    expect(screen.getByText('Matériel remis · 30 sur 30')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Terminer les scans' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Valider la remise de 2 équipements' }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: '2 équipements remis à Paul Lemoine' }),
+    ).toBeTruthy();
+    expect(screen.queryByText('Manquent')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Voir la sortie' }));
+    expect(await screen.findByText('Matériel remis')).toBeTruthy();
+    expect(screen.getByText('Complétée le')).toBeTruthy();
+    expect(screen.getByText('30, rattachés à la sortie')).toBeTruthy();
+    expect(screen.queryByText('Manquent')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Compléter la remise' })).toBeNull();
+    expect(router.state.location.pathname).toBe(`/sorties/${falaiseId()}`);
+  });
 
   it('quitter la remise demande confirmation, geste retour compris', async () => {
     const user = userEvent.setup();

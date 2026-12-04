@@ -62,7 +62,10 @@ export const OutingShortageSchema = z.object({
 });
 export type OutingShortage = z.infer<typeof OutingShortageSchema>;
 
-/** La remise, une fois validée : l'emprunt rattaché à la sortie (RM-19). */
+/**
+ * Une remise validée : un emprunt rattaché à la sortie (RM-19). Tant qu'il manque du matériel,
+ * une remise complémentaire peut suivre ([PROPOSITION] H52).
+ */
 export const OutingHandoverSchema = z.object({
   loanId: IdSchema,
   loanedOn: IsoDateSchema,
@@ -72,10 +75,18 @@ export const OutingHandoverSchema = z.object({
   pickedUpByName: z.string().min(1),
   dueOn: IsoDateSchema,
   count: Quantity,
-  /** Q41 : les manques restent notés sur la sortie. */
-  shortages: z.array(OutingShortageSchema),
 });
 export type OutingHandover = z.infer<typeof OutingHandoverSchema>;
+
+/** Où en est la remise d'un type : réservé contre remis. */
+export const HandoverProgressSchema = z.object({
+  typeId: IdSchema,
+  typeName: z.string(),
+  reserved: Count,
+  handedOver: Count,
+  missing: Count,
+});
+export type HandoverProgress = z.infer<typeof HandoverProgressSchema>;
 
 export const OutingSchema = z.object({
   id: IdSchema,
@@ -99,7 +110,12 @@ export const OutingSchema = z.object({
   reservations: z.array(OutingReservationLineSchema),
   reservedOn: DateTimeSchema.optional(),
   reservedBy: PersonRefSchema.optional(),
-  handover: OutingHandoverSchema.optional(),
+  /** Les remises, la première d'abord. */
+  handovers: z.array(OutingHandoverSchema),
+  /** Réservé contre remis, par type, toutes remises comprises. */
+  progress: z.array(HandoverProgressSchema),
+  /** Q41 : après une remise, ce qui manque encore, par type ; vide avant toute remise. */
+  shortages: z.array(OutingShortageSchema),
 });
 export type Outing = z.infer<typeof OutingSchema>;
 
@@ -209,20 +225,12 @@ export const HandoverItemSchema = z.object({
 });
 export type HandoverItem = z.infer<typeof HandoverItemSchema>;
 
-/** Où en est la remise d'un type : réservé contre remis. */
-export const HandoverProgressSchema = z.object({
-  typeId: IdSchema,
-  typeName: z.string(),
-  reserved: Count,
-  handedOver: Count,
-  missing: Count,
-});
-export type HandoverProgress = z.infer<typeof HandoverProgressSchema>;
-
 export const HandoverPreviewSchema = z.object({
   items: z.array(HandoverItemSchema),
+  /** Réservé contre remis : les remises déjà validées, plus les codes acceptés de celle-ci. */
   progress: z.array(HandoverProgressSchema),
   reserved: Count,
+  /** Les codes acceptés de cette remise. */
   accepted: Count,
 });
 export type HandoverPreview = z.infer<typeof HandoverPreviewSchema>;

@@ -250,7 +250,13 @@ describe('P3, étape 1 : créer une sortie, avec sa validation par le président
         ['Dégaine', 'Aplemont', 24, 0],
       ],
     );
-    expect(outing.handover).toBeUndefined();
+    // Rien n'est remis : l'avancement est la réservation, sans manque noté.
+    expect(outing.handovers).toEqual([]);
+    expect(outing.progress.map((p) => [p.typeName, p.reserved, p.handedOver, p.missing])).toEqual([
+      ['Corde à simple', 6, 0, 6],
+      ['Dégaine', 24, 0, 24],
+    ]);
+    expect(outing.shortages).toEqual([]);
   });
 });
 
@@ -534,10 +540,9 @@ describe('Remise complète et remise incomplète (P4, Q41)', () => {
     expect(result.events.filter((e) => e.eventType === 'loaned')).toHaveLength(count);
     expect(result.events.every((e) => e.payload['kind'] === 'official_outing')).toBe(true);
     // Q41 : les manques restent notés sur la sortie.
-    expect(result.outing.handover).toMatchObject({ count, dueOn: '2026-12-07' });
-    expect(result.outing.handover?.shortages.map((s) => [s.typeName, s.quantity])).toEqual(
-      shortages,
-    );
+    expect(result.outing.handovers).toHaveLength(1);
+    expect(result.outing.handovers[0]).toMatchObject({ count, dueOn: '2026-12-07' });
+    expect(result.outing.shortages.map((s) => [s.typeName, s.quantity])).toEqual(shortages);
     // Chaque équipement remis est emprunté.
     for (const code of codes) {
       expect(store.dataset.equipment.find((e) => e.internalCode === code)?.availability).toBe(
@@ -566,7 +571,7 @@ describe('Remise complète et remise incomplète (P4, Q41)', () => {
       422,
       'outing.not_approved',
     ],
-    ['une sortie déjà remise', undefined, {}, 409, 'outing.already_handed_over'],
+    ['une sortie déjà remise, sans manque', undefined, {}, 409, 'outing.already_handed_over'],
     [
       'H9 : un retour avant le jour du prêt',
       undefined,
@@ -576,7 +581,8 @@ describe('Remise complète et remise incomplète (P4, Q41)', () => {
     ],
   ])('refus : %s', async (_label, outing, over, status, code) => {
     if (code === 'outing.already_handed_over') {
-      expect((await post(ROUTES.loans, loanBody({ codes: cords().slice(0, 1) }))).status).toBe(201);
+      const all = [...cords(), ...quickdraws(24)];
+      expect((await post(ROUTES.loans, loanBody({ codes: all }))).status).toBe(201);
     }
     const outingId = outing ? await outing() : falaise().id;
     const before = counts();
@@ -587,6 +593,67 @@ describe('Remise complète et remise incomplète (P4, Q41)', () => {
     expect(got).toBe(status);
     expect(ProblemSchema.parse(json).code).toBe(code);
     expect(counts()).toEqual(before);
+  });
+});
+
+/** Des cordes et des dégaines : combien de chaque. */
+type Counts = readonly [cords: number, quickdraws: number];
+
+describe('Remise complémentaire, tant que du matériel manque ([PROPOSITION] H52)', () => {
+  it.each<[string, Counts, Counts, [string, number][]]>([
+    // première remise (cordes, dégaines), complément (cordes, dégaines), manques ensuite
+    ['le complément solde les manques', [6, 22], [0, 2], []],
+    ['le complément en solde une partie', [5, 20], [0, 4], [['Corde à simple', 1]]],
+    ['un complément d’un seul type', [5, 20], [1, 0], [['Dégaine', 4]]],
+  ])('%s', async (_label, [cor1, deg1], [cor2, deg2], shortages) => {
+    // Les unités se choisissent avant la remise : une unité remise n'est plus prêtable.
+    const cords = units('COR', 'Aplemont', true).slice(0, 6);
+    const quickdraws = units('DEG', 'Aplemont', true).slice(0, 24);
+    const first = [...cords.slice(0, cor1), ...quickdraws.slice(0, deg1)];
+    const more = [...cords.slice(cor1, cor1 + cor2), ...quickdraws.slice(deg1, deg1 + deg2)];
+    expect((await post(ROUTES.loans, loanBody({ codes: first }))).status).toBe(201);
+
+    // L'aperçu compte la remise déjà validée.
+    const progress = await preview(more);
+    expect(progress.progress.map((p) => [p.typeName, p.handedOver])).toEqual([
+      ['Corde à simple', cor1 + cor2],
+      ['Dégaine', deg1 + deg2],
+    ]);
+    expect(progress.accepted).toBe(more.length);
+
+    const { status, json } = await post(ROUTES.loans, loanBody({ codes: more }));
+    expect(status).toBe(201);
+    const result = OfficialLoanCreatedSchema.parse(json);
+    expect(result.loan.lines.map((l) => l.code)).toEqual(more);
+    expect(result.outing.handovers.map((h) => h.count)).toEqual([first.length, more.length]);
+    expect(result.outing.shortages.map((s) => [s.typeName, s.quantity])).toEqual(shortages);
+    // Chaque remise a son email « Emprunt validé », avec ses équipements.
+    expect(result.email?.text).toContain(more[0]);
+    expect(store.dataset.loans.filter((l) => l.outingId === falaise().id)).toHaveLength(2);
+  });
+
+  it('une fois tout remis, une autre remise est refusée ; la sortie liste ses remises', async () => {
+    const cords = units('COR', 'Aplemont', true).slice(0, 6);
+    const quickdraws = units('DEG', 'Aplemont', true).slice(0, 24);
+    expect(
+      (await post(ROUTES.loans, loanBody({ codes: [...cords, ...quickdraws.slice(0, 20)] })))
+        .status,
+    ).toBe(201);
+    expect((await post(ROUTES.loans, loanBody({ codes: quickdraws.slice(20) }))).status).toBe(201);
+    const { status, json } = await post(
+      ROUTES.loans,
+      loanBody({ codes: units('BAU', 'Aplemont', true).slice(0, 1) }),
+    );
+    expect(status).toBe(409);
+    expect(ProblemSchema.parse(json).code).toBe('outing.already_handed_over');
+
+    const outing = OutingSchema.parse((await get(route(ROUTES.outing, { id: falaise().id }))).json);
+    expect(outing.handovers.map((h) => h.count)).toEqual([26, 4]);
+    expect(outing.progress.map((p) => [p.typeName, p.reserved, p.handedOver, p.missing])).toEqual([
+      ['Corde à simple', 6, 6, 0],
+      ['Dégaine', 24, 24, 0],
+    ]);
+    expect(outing.shortages).toEqual([]);
   });
 });
 
@@ -603,7 +670,7 @@ describe('RM-19 : la personne qui retire est tracée', () => {
     expect(status).toBe(201);
     const result = OfficialLoanCreatedSchema.parse(json);
     expect(result.loan.pickedUpByName).toBe(expected);
-    expect(result.outing.handover?.pickedUpByName).toBe(expected);
+    expect(result.outing.handovers[0]?.pickedUpByName).toBe(expected);
     // L'emprunt reste au nom du responsable de sortie.
     expect(result.loan.borrowerId).toBe(borrowerId('Paul Lemoine'));
     expect(store.dataset.loans.at(-1)?.pickedUpByName).toBe(expected);

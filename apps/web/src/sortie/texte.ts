@@ -146,9 +146,11 @@ export function remainingText(name: string, remaining: number, siteName: string)
   return `${String(remaining)} autre${s} ${lower(typeName(name, remaining))} prêtable${s} à ${siteName}.`;
 }
 
-/** Le retrait prévu : les sites de la réservation, avant le début de la sortie ([HYPOTHÈSE H53]). */
-export function pickupText(outing: Pick<Outing, 'reservations' | 'startOn'>): string | undefined {
+/**
+ * Le retrait prévu : les sites de la réservation. Aucune source ne fixe de date de retrait : il
+ * n'y en a pas tant que le club n'a pas dit s'il veut une règle ([QUESTION] Q54).
+ */
+export function pickupText(outing: Pick<Outing, 'reservations'>): string | undefined {
   const sites = [...new Set(outing.reservations.map((r) => r.siteName))];
-  if (sites.length === 0) return undefined;
-  return `${sites.join(', ')}, avant le ${formatDate(outing.startOn)}`;
+  return sites.length === 0 ? undefined : sites.join(', ');
 }
