@@ -138,7 +138,9 @@ describe('P3 : préparer une sortie officielle', () => {
     }
     expect(within(cords).getByText('2 disponibles : il en manque 2')).toBeTruthy();
     expect(
-      screen.getByText('1 corde à simple est disponible à Louis Blanc sur la période.'),
+      screen.getByText(
+        'Sur la période, 1 corde à simple à Louis Blanc, 1 corde à simple à Gonneville-la-Mallet, 1 corde à simple à Saint Jo, 1 corde à simple à Simone Veil.',
+      ),
     ).toBeTruthy();
     const harnesses = within(list).getByText('Baudriers').closest('li');
     if (!harnesses) throw new Error('Baudriers');

@@ -116,7 +116,7 @@ async function inspect(user: UserEvent, nonCompliant = false) {
 describe('OPS-11 : la file des anomalies', () => {
   it('les plus graves d’abord, avec la gravité en toutes lettres et l’ensemble d’un composant', async () => {
     renderAt(['/operations/anomalies']);
-    const list = await screen.findByRole('list', { name: 'Anomalies' });
+    const list = await screen.findByRole('list', { name: 'Anomalies ouvertes' });
     const rows = within(list).getAllByRole('listitem');
     expect(rows.map((r) => r.textContent.slice(0, 9))).toEqual([S5_SET, V8_BOLT, MINOR]);
     expect(rows[1]?.textContent).toContain('Majeure');
@@ -145,7 +145,7 @@ describe('OPS-11 : la file des anomalies', () => {
     await within(anomalies).findByText(String(store.listAnomalies().items.length));
     const panel = screen.getByRole('tabpanel', { name: /^Anomalies/ });
     expect(anomalies.getAttribute('aria-controls')).toBe(panel.id);
-    expect(within(panel).getByRole('heading', { name: 'Anomalies' })).toBeTruthy();
+    expect(within(panel).getByRole('heading', { name: 'Anomalies ouvertes' })).toBeTruthy();
   });
 
   it.each([
@@ -292,7 +292,7 @@ describe('P8 : une décision bloquée par un rebut en attente ([HYPOTHÈSE H55])
   it('la file signale l’anomalie bloquée, et elle seule', async () => {
     secondAfterDisposal();
     renderAt(['/operations/anomalies']);
-    const list = await screen.findByRole('list', { name: 'Anomalies' });
+    const list = await screen.findByRole('list', { name: 'Anomalies ouvertes' });
     const blocked = within(list)
       .getAllByRole('listitem')
       .filter((r) => within(r).queryByText('Rebut en attente'));

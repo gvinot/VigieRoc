@@ -19,7 +19,13 @@ export type FileTravail = 'controles' | 'anomalies' | 'rebuts' | 'sorties';
  */
 const FILES: readonly { file: FileTravail; tab: string; title: string; href: string }[] = [
   { file: 'controles', tab: 'Contrôles', title: 'Contrôles à faire', href: '/operations' },
-  { file: 'anomalies', tab: 'Anomalies', title: 'Anomalies', href: FILE_ANOMALIES_HREF },
+  // Phase B, OPS-11 : « anomalies ouvertes » ; l'onglet garde le nom court.
+  {
+    file: 'anomalies',
+    tab: 'Anomalies',
+    title: 'Anomalies ouvertes',
+    href: FILE_ANOMALIES_HREF,
+  },
   { file: 'rebuts', tab: 'Rebuts', title: 'Rebuts à valider', href: FILE_REBUTS_HREF },
   // [HYPOTHÈSE H53] Les sorties officielles à venir (P3, P4).
   { file: 'sorties', tab: 'Sorties', title: 'Sorties', href: FILE_SORTIES_HREF },

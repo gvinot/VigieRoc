@@ -339,13 +339,24 @@ describe('Réservation avec manque : enregistrée, les manques signalés (P3, é
       'sur la période de la falaise : il manque 2 cordes',
       [line('COR', 'Aplemont', 4), line('BAU', 'Aplemont', 6)],
       [['Corde à simple', 'Aplemont', 4, 2, 2]],
-      [['Louis Blanc', 1]],
+      // Ailleurs, dans l'ordre du registre ; la Malle ouverture de Descartes ne se prête pas (H95).
+      [
+        ['Louis Blanc', 1],
+        ['Gonneville-la-Mallet', 1],
+        ['Saint Jo', 1],
+        ['Simone Veil', 1],
+      ],
     ],
     [
       'toutes les dégaines sont réservées par la falaise',
       [line('DEG', 'Aplemont', 3)],
       [['Dégaine', 'Aplemont', 3, 0, 3]],
-      [['Louis Blanc', 2]],
+      [
+        ['Louis Blanc', 2],
+        ['Gonneville-la-Mallet', 2],
+        ['Saint Jo', 2],
+        ['Simone Veil', 2],
+      ],
     ],
     ['sans manque', [line('BAU', 'Aplemont', 6), line('CAS', 'Aplemont', 5)], [], []],
   ])('%s', async (_label, lines, expected, elsewhere) => {

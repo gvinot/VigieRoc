@@ -19,6 +19,7 @@ import { VERDICT_LABELS } from '../labels';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
+import { ligneInventaire, listeInventaire } from '../test/inventaire';
 import { formatCount } from '../accueil/texte';
 import { countText } from './filtres';
 
@@ -106,7 +107,7 @@ describe('La liste resserrée', () => {
     ].map((i) => [VERDICT_LABELS[i.verdict.title], i.code, i.safetyStatus === 'disposed'] as const),
   )('%s : l’icône du verdict de %s', async (label, code, disposed) => {
     renderAt(disposed ? '/inventaire?safetyStatus=disposed' : `/inventaire?q=${code}`);
-    const row = await screen.findByRole('link', { name: new RegExp(`^${code}`) });
+    const row = await ligneInventaire(code);
     const icon = within(row).getByRole('img', { name: label });
     expect(icon.textContent).toBe('');
   });
@@ -115,7 +116,7 @@ describe('La liste resserrée', () => {
     const loaned = list({ availability: 'on_loan' }).items.find((i) => i.loanDueOn);
     if (!loaned?.loanDueOn) throw new Error('aucun emprunt daté');
     renderAt(`/inventaire?q=${loaned.code}`);
-    const row = await screen.findByRole('link', { name: new RegExp(`^${loaned.code}`) });
+    const row = await ligneInventaire(loaned.code);
     // Réponse du club du 05/12 (H81) : la date de retour prévue sur chaque ligne empruntée, dite
     // « retour le » à la demande du club.
     const due = loaned.loanDueOn.split('-').reverse().join('/');
@@ -204,7 +205,9 @@ describe('Les filtres', () => {
     expect(router.state.location.search).toContain('alert=inspection_overdue');
     const first = items[0];
     if (!first?.nextInspectionDueOn) throw new Error('aucun contrôle échu');
-    const row = await screen.findByRole('link', { name: new RegExp(`^${first.code}`) });
+    // La liste d'avant reste affichée jusqu'à la nouvelle : attendre le nouveau nombre.
+    await listeInventaire(countText(total, false));
+    const row = await ligneInventaire(first.code);
     expect(within(row).getByText(/· échu le \d\d\/\d\d\/\d{4}$/)).toBeTruthy();
     expect(screen.getAllByRole('link', { name: /^BAU-/ })).toHaveLength(items.length);
   });
@@ -351,7 +354,7 @@ describe('Le tri et le filtre Emprunteur (demandes du club du 05/12)', () => {
 
   it('triée par obsolescence : un intitulé devant chaque groupe que l’API donne ([HYPOTHÈSE H93])', async () => {
     renderAt('/inventaire?sort=end_of_life');
-    const listEl = await screen.findByRole('list', { name: 'Équipements' });
+    const listEl = await listeInventaire();
     const rows = within(listEl).getAllByRole('listitem');
     const headings = rows
       .filter((li) => li.classList.contains('ligne-groupe'))
@@ -382,7 +385,7 @@ describe('Le tri et le filtre Emprunteur (demandes du club du 05/12)', () => {
     ['sans équipement des échéances d’obsolescence', '/inventaire?sort=end_of_life&q=raquettes'],
   ])('pas d’intitulé : %s', async (_label, path) => {
     renderAt(path);
-    const listEl = await screen.findByRole('list', { name: 'Équipements' });
+    const listEl = await listeInventaire();
     expect(listEl.querySelector('.ligne-groupe')).toBeNull();
   });
 
@@ -477,9 +480,8 @@ describe('Droits : une action sans permission n’apparaît pas', () => {
     const user = userEvent.setup();
     asUser(name);
     renderAt('/inventaire');
-    await screen.findAllByRole('link', { name: /^[A-Z]{3}-\d{5}/ });
     // /me part avant la liste : quand la liste est là, les permissions sont lues.
-    await screen.findByText(/équipements, hors rebutés/);
+    await listeInventaire();
     expect(screen.queryByRole('link', { name: 'Nouvel équipement' }) !== null).toBe(canCreate);
     const selectButton = screen.queryByRole('button', { name: 'Sélectionner' });
     expect(selectButton !== null).toBe(actions.length > 0);

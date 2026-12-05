@@ -15,6 +15,7 @@ import { createQueryClient } from './api/queries';
 import { createHandlers } from './mock/handlers';
 import { MockStore } from './mock/store';
 import { appRoutes } from './routes';
+import { ligneInventaire } from './test/inventaire';
 
 const today = isoDate('2026-12-02');
 const now = new Date('2026-12-02T17:10:00.000Z');
@@ -73,7 +74,7 @@ describe('Le carré Lieu, de la couleur du lieu (H39)', () => {
     ['BAU-00226', 'Aplemont', 'indigo'],
   ])('ligne de l’inventaire, %s : %s en %s', async (code, place, color) => {
     renderAt(`/inventaire?q=${code}`);
-    const row = await screen.findByRole('link', { name: new RegExp(`^${code}`) });
+    const row = await ligneInventaire(code);
     expect(lieu(row)).toEqual({
       color: `var(--lieu-${color})`,
       squareFirst: true,

@@ -374,14 +374,15 @@ describe('Inventaire (INV-01)', () => {
 
   it('exclut les rebutés et les composants rattachés, sauf demande', async () => {
     const page = await get(EquipmentPageSchema, ROUTES.equipmentList, { limit: '200' });
-    // 119 de la phase C, les 11 des types ajoutés le 03/12 et les 2 mousquetons libres (P8).
-    expect(page.total).toBe(132);
+    // 119 de la phase C, les 11 des types ajoutés le 03/12, les 2 mousquetons libres (P8) et les
+    // 12 équipements des quatre autres sites (H95).
+    expect(page.total).toBe(144);
     expect(page.items.every((i) => i.safetyStatus !== 'disposed')).toBe(true);
     const all = await get(EquipmentPageSchema, ROUTES.equipmentList, {
       includeDisposed: 'true',
       limit: '1',
     });
-    expect(all.total).toBe(134);
+    expect(all.total).toBe(146);
   });
 
   it('P1 : « contrôles échus » ouvre la liste déjà filtrée', async () => {
@@ -555,7 +556,7 @@ describe('Inventaire : tri et filtre Emprunteur (demandes du club du 05/12)', ()
 describe('Tableau de bord (TDB-01, P1)', () => {
   it('les indicateurs se recoupent', async () => {
     const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
-    expect(s.inService).toBe(132);
+    expect(s.inService).toBe(144);
     expect(s.usable + s.notUsable.total).toBe(s.inService);
     const n = s.notUsable;
     expect(
