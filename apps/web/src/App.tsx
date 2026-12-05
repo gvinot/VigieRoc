@@ -10,6 +10,10 @@ import { RebutValidation } from './anomalie/RebutValidation';
 import { RemiseScreen } from './anomalie/RemiseScreen';
 import { AccueilScreen } from './accueil/AccueilScreen';
 import { ControleScreen } from './controle/ControleScreen';
+import { AProposScreen } from './demo/AProposScreen';
+import { A_PROPOS_HREF, BandeauDemo } from './demo/BandeauDemo';
+import { isSimulatedApi } from './demo/mode';
+import { EtiquettesScreen, ETIQUETTES_HREF } from './etiquettes/EtiquettesScreen';
 import { FileControles } from './controle/FileControles';
 import { ScanControle } from './controle/ScanControle';
 import { FicheRapideScreen } from './fiche/FicheRapideScreen';
@@ -39,40 +43,48 @@ function Controle() {
   return <ControleScreen key={useLocation().key} />;
 }
 
-/** Les écrans du prototype. Ceux qui ne sont pas encore construits tombent sur « À venir ». */
+/**
+ * Les écrans du prototype. Ceux qui ne sont pas encore construits tombent sur « À venir ». Avec
+ * l'API simulée, le bandeau « Démonstration » les surmonte tous (phase B, section 9).
+ */
 export function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Navigate to="/scanner" replace />} />
-      <Route path="/scanner" element={<ScannerScreen />} />
-      <Route path="/accueil" element={<AccueilScreen />} />
-      <Route path="/inventaire" element={<InventaireScreen />} />
-      <Route path="/inventaire/nouveau" element={<EquipementNouveau />} />
-      <Route path="/fiche/:code" element={<FicheRapideScreen />} />
-      <Route path="/equipement/:code/pret" element={<Pret />} />
-      <Route path="/pret" element={<Pret />} />
-      <Route path="/equipement/:code/retour" element={<Retour />} />
-      <Route path="/retour" element={<Retour />} />
-      <Route path="/operations" element={<FileControles />} />
-      <Route path="/controle" element={<ScanControle />} />
-      <Route path="/equipement/:code/controle" element={<Controle />} />
-      <Route path="/operations/anomalies" element={<FileAnomalies />} />
-      <Route path="/operations/rebuts" element={<FileRebuts />} />
-      <Route path="/anomalies/:id" element={<AnomalieScreen />} />
-      <Route path="/anomalies/:id/remise" element={<RemiseScreen />} />
-      <Route path="/anomalies/:id/composant" element={<ComposantScreen />} />
-      <Route path="/anomalies/:id/maintenance" element={<MaintenanceScreen />} />
-      <Route path="/anomalies/:id/rebut" element={<RebutScreen />} />
-      <Route path="/equipement/:code/anomalie" element={<AnomalieDepuisFiche />} />
-      <Route path="/equipement/:code/retour-maintenance" element={<RetourMaintenanceScreen />} />
-      <Route path="/equipement/:code/signalement" element={<SignalementScreen />} />
-      <Route path="/rebuts/:id" element={<RebutValidation />} />
-      <Route path="/operations/sorties" element={<FileSorties />} />
-      <Route path="/sorties/nouvelle" element={<SortieNouvelle />} />
-      <Route path="/sorties/:id" element={<SortieScreen />} />
-      <Route path="/sorties/:id/remise" element={<RemiseSortie />} />
-      <Route path="/plus" element={<PlusScreen />} />
-      <Route path="*" element={<AVenir />} />
-    </Routes>
+    <>
+      {isSimulatedApi() && <BandeauDemo />}
+      <Routes>
+        <Route path="/" element={<Navigate to="/scanner" replace />} />
+        <Route path="/scanner" element={<ScannerScreen />} />
+        <Route path="/accueil" element={<AccueilScreen />} />
+        <Route path="/inventaire" element={<InventaireScreen />} />
+        <Route path="/inventaire/nouveau" element={<EquipementNouveau />} />
+        <Route path="/fiche/:code" element={<FicheRapideScreen />} />
+        <Route path="/equipement/:code/pret" element={<Pret />} />
+        <Route path="/pret" element={<Pret />} />
+        <Route path="/equipement/:code/retour" element={<Retour />} />
+        <Route path="/retour" element={<Retour />} />
+        <Route path="/operations" element={<FileControles />} />
+        <Route path="/controle" element={<ScanControle />} />
+        <Route path="/equipement/:code/controle" element={<Controle />} />
+        <Route path="/operations/anomalies" element={<FileAnomalies />} />
+        <Route path="/operations/rebuts" element={<FileRebuts />} />
+        <Route path="/anomalies/:id" element={<AnomalieScreen />} />
+        <Route path="/anomalies/:id/remise" element={<RemiseScreen />} />
+        <Route path="/anomalies/:id/composant" element={<ComposantScreen />} />
+        <Route path="/anomalies/:id/maintenance" element={<MaintenanceScreen />} />
+        <Route path="/anomalies/:id/rebut" element={<RebutScreen />} />
+        <Route path="/equipement/:code/anomalie" element={<AnomalieDepuisFiche />} />
+        <Route path="/equipement/:code/retour-maintenance" element={<RetourMaintenanceScreen />} />
+        <Route path="/equipement/:code/signalement" element={<SignalementScreen />} />
+        <Route path="/rebuts/:id" element={<RebutValidation />} />
+        <Route path="/operations/sorties" element={<FileSorties />} />
+        <Route path="/sorties/nouvelle" element={<SortieNouvelle />} />
+        <Route path="/sorties/:id" element={<SortieScreen />} />
+        <Route path="/sorties/:id/remise" element={<RemiseSortie />} />
+        <Route path="/plus" element={<PlusScreen />} />
+        <Route path={A_PROPOS_HREF} element={<AProposScreen />} />
+        <Route path={ETIQUETTES_HREF} element={<EtiquettesScreen />} />
+        <Route path="*" element={<AVenir />} />
+      </Routes>
+    </>
   );
 }

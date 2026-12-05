@@ -2,8 +2,9 @@
 /**
  * INV-01 · Inventaire sur téléphone, sur l'API simulée, d'après InventaireMobile,
  * InventaireFiltresMobile et InventaireSelectionMobile : la liste resserrée, deux lignes par
- * équipement, le verdict réduit à son icône ; les filtres ; la sélection, qui ne propose que
- * « Contrôler » (P7). Le bouton + et la sélection n'apparaissent qu'avec leur permission.
+ * équipement, le verdict réduit à son icône ; les filtres ; la sélection, qui propose
+ * « Contrôler » (P7) et « Imprimer les étiquettes » (INV-07), chacune avec sa permission. Le
+ * bouton + et la sélection n'apparaissent qu'avec leur permission.
  */
 import type { EquipmentListQuery } from '@app/contracts';
 import { isoDate } from '@app/domain';
@@ -313,18 +314,28 @@ describe('La feuille Filtres se ferme sans quitter l’inventaire', () => {
 
 describe('Droits : une action sans permission n’apparaît pas', () => {
   it.each([
-    ['A. Roux', 'éditeur habilité EPI', true, true],
-    ['A. Leroy', 'administrateur, sans habilitation EPI', true, false],
-    ['J. Durand', 'lecteur', false, false],
-    ['B. Morel', 'trésorier et éditeur, sans habilitation EPI', true, false],
-  ] as const)('%s (%s) : + %s, sélection %s', async (name, _role, canCreate, canSelect) => {
+    ['A. Roux', 'éditeur habilité EPI', true, ['Imprimer les étiquettes', 'Contrôler']],
+    ['A. Leroy', 'administrateur, sans habilitation EPI', true, ['Imprimer les étiquettes']],
+    ['J. Durand', 'lecteur', false, []],
+    ['B. Morel', 'trésorier et éditeur, sans habilitation EPI', true, ['Imprimer les étiquettes']],
+  ] as const)('%s (%s) : + %s, sélection %j', async (name, _role, canCreate, actions) => {
+    const user = userEvent.setup();
     asUser(name);
     renderAt('/inventaire');
     await screen.findAllByRole('link', { name: /^[A-Z]{3}-\d{5}/ });
     // /me part avant la liste : quand la liste est là, les permissions sont lues.
     await screen.findByText(/équipements, hors rebutés/);
     expect(screen.queryByRole('link', { name: 'Nouvel équipement' }) !== null).toBe(canCreate);
-    expect(screen.queryByRole('button', { name: 'Sélectionner' }) !== null).toBe(canSelect);
+    const selectButton = screen.queryByRole('button', { name: 'Sélectionner' });
+    expect(selectButton !== null).toBe(actions.length > 0);
+    if (!selectButton) return;
+    await user.click(selectButton);
+    const footer = screen.getByRole('contentinfo');
+    expect(
+      within(footer)
+        .getAllByRole('button')
+        .map((x) => x.textContent),
+    ).toEqual(actions);
   });
 
   it('le + mène à la création d’un équipement (INV-03)', async () => {
@@ -350,7 +361,7 @@ describe('La sélection, pour contrôler (P7)', () => {
   const filtered = () =>
     `/inventaire?typeId=${typeId('BAU')}&siteId=${siteId('Aplemont')}&alert=inspection_overdue`;
 
-  it('l’en-tête compte la sélection ; seule l’action « Contrôler » est proposée', async () => {
+  it('l’en-tête compte la sélection ; « Imprimer les étiquettes », puis « Contrôler »', async () => {
     const user = userEvent.setup();
     renderAt(filtered());
     const [a, b] = overdue();
@@ -361,7 +372,7 @@ describe('La sélection, pour contrôler (P7)', () => {
       within(footer)
         .getAllByRole('button')
         .map((x) => x.textContent),
-    ).toEqual(['Contrôler 2']);
+    ).toEqual(['Imprimer les étiquettes', 'Contrôler 2']);
     expect(screen.queryByRole('navigation', { name: 'Navigation principale' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Nouvel équipement' })).toBeNull();
 

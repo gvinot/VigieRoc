@@ -312,6 +312,16 @@ interface Reply {
   readonly result: unknown;
 }
 
+/** L'état complet de la démonstration, gardé dans le navigateur (voir `MockStore.snapshot`). */
+export interface StoreSnapshot {
+  readonly data: StoreData;
+  readonly currentUserId: string;
+  readonly replies: readonly (readonly [string, Reply])[];
+  readonly messages: OutboxMessage[];
+  readonly photoRows: PhotoRow[];
+  readonly storage: readonly (readonly [string, StoredObject])[];
+}
+
 /** Filtres communs au tableau de bord et aux alertes. */
 interface ScopeFilter {
   siteId?: string | undefined;
@@ -349,6 +359,56 @@ export class MockStore {
     this.messages = [];
     this.photoRows = [];
     this.storage.clear();
+  }
+
+  /**
+   * L'état de la démonstration, à garder dans le navigateur (section 9, Q57) : des objets simples,
+   * que le clonage structuré d'IndexedDB copie tels quels, photos comprises. La date du jour n'en
+   * fait pas partie : les règles lisent toujours le jour réel (H74).
+   */
+  snapshot(): StoreSnapshot {
+    return {
+      data: this.data,
+      currentUserId: this.currentUserId,
+      replies: [...this.replies],
+      messages: this.messages,
+      photoRows: this.photoRows,
+      storage: [...this.storage],
+    };
+  }
+
+  /** Reprend un état gardé. Tout est vérifié avant d'écrire : un état illisible ne change rien. */
+  restore(snapshot: StoreSnapshot): void {
+    const { data, currentUserId, replies, messages, photoRows, storage } = snapshot;
+    const tables = [
+      data.equipment,
+      data.borrowers,
+      data.participations,
+      data.loans,
+      data.inspections,
+      data.anomalies,
+      data.disposals,
+      data.events,
+      data.outings,
+      data.reservations,
+      data.users,
+    ];
+    if (!tables.every(Array.isArray) || typeof currentUserId !== 'string') {
+      throw new Error('État de la démonstration illisible');
+    }
+    const restoredReplies = new Map(replies);
+    const restoredStorage = new Map(storage);
+    if (![messages, photoRows].every(Array.isArray)) {
+      throw new Error('État de la démonstration illisible');
+    }
+    this.data = data;
+    this.currentUserId = currentUserId;
+    this.replies.clear();
+    for (const [key, reply] of restoredReplies) this.replies.set(key, reply);
+    this.messages = messages;
+    this.photoRows = photoRows;
+    this.storage.clear();
+    for (const [key, object] of restoredStorage) this.storage.set(key, object);
   }
 
   /** La boîte d'envoi de la démonstration, du plus ancien au plus récent. */
