@@ -6,4 +6,7 @@ coverage/
 .env
 .env.*
 !.env.example
+# Choix de l'API du frontend (VITE_API), sans secret : versionnés.
+!apps/web/.env.development
+!apps/web/.env.demo
 .DS_Store

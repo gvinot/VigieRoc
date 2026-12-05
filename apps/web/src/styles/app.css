@@ -37,6 +37,30 @@ body,
 .ecran > .ep-nav {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+/* Bandeau « Démonstration » (phase B, section 9) : au-dessus de chaque écran, qui prend la place
+ * restante. Il porte la marge de l'encoche, que l'en-tête n'a plus à prendre. */
+#racine:has(> .bandeau-demo) {
+  display: flex;
+  flex-direction: column;
+}
+.bandeau-demo {
+  flex: none;
+  margin: 0;
+  padding: calc(var(--espace-1) + env(safe-area-inset-top, 0px)) var(--espace-5) var(--espace-1);
+  background: var(--brun-clair);
+  color: var(--encre-douce);
+  text-align: center;
+}
+.bandeau-demo + .ecran {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: auto;
+}
+.bandeau-demo + .ecran > .ep-entete {
+  padding-top: var(--espace-5);
+}
+
 .ecran__contenu {
   flex: 1;
   min-height: 0;
