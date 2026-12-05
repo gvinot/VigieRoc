@@ -82,6 +82,8 @@ export const ROUTES = {
   /** GET : le catalogue des modèles (INV-03). Créer un modèle viendra avec P9. */
   models: `${API_PREFIX}/models`,
   equipmentTypes: `${API_PREFIX}/equipment-types`,
+  /** INV-07 : GET, le nom du club imprimé sur les étiquettes (Q58). Ajoutée au contrat v0. */
+  club: `${API_PREFIX}/club`,
   me: `${API_PREFIX}/me`,
   demoProfiles: `${API_PREFIX}/demo/profiles`,
   demoProfile: `${API_PREFIX}/demo/profile`,

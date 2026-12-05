@@ -15,6 +15,7 @@ import {
   AvailabilitySchema,
   BorrowerSearchQuerySchema,
   BorrowerSearchResultSchema,
+  ClubSchema,
   DashboardQuerySchema,
   DashboardSummarySchema,
   DemoProfileChoiceSchema,
@@ -237,6 +238,10 @@ export function createHandlers(store: MockStore) {
       guarded(store, 'dashboard.read', () =>
         ok(AlertsResponseSchema, store.alerts(parsed(DashboardQuerySchema, query(request)))),
       ),
+    ),
+
+    http.get(anyOrigin(ROUTES.club), () =>
+      guarded(store, 'equipment.read', () => ok(ClubSchema, store.club())),
     ),
 
     http.get(anyOrigin(ROUTES.sites), () =>

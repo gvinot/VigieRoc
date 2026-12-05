@@ -2,7 +2,7 @@ import { parseInternalCode } from '@app/domain';
 import { useQuery } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { useMe } from '../api/queries';
+import { useClub, useMe } from '../api/queries';
 import { EnTete } from '../ui/EnTete';
 import { qrMatrix, qrPath, QUIET_ZONE, type QrMatrix } from './qr';
 
@@ -48,8 +48,8 @@ function QrCode({ code, matrix }: { code: string; matrix: QrMatrix }) {
 
 /**
  * INV-07 · Étiquettes QR, au plus simple (section 9 : « planche imprimable ») : les équipements
- * choisis dans la sélection de l'inventaire, un QR qui contient le code seul et le code lisible
- * dessous, imprimés par le navigateur. Pas de maquette : l'écran reste sobre ; le choix du
+ * choisis dans la sélection de l'inventaire, un QR qui contient le code seul, le code lisible
+ * dessous et le nom du club (Q58), imprimés par le navigateur. Pas de maquette : l'écran reste sobre ; le choix du
  * gabarit viendra après.
  */
 export function EtiquettesScreen() {
@@ -67,7 +67,10 @@ export function EtiquettesScreen() {
     staleTime: Infinity,
   });
   const sheets = chunk(codes, LABELS_PER_SHEET);
-  const ready = qr.data !== undefined;
+  // Le nom du club, à côté du QR (phase D, révision de D-24 ; Q58).
+  const club = useClub();
+  const clubName = club.data?.name;
+  const ready = qr.data !== undefined && clubName !== undefined;
 
   let content;
   if (!me) {
@@ -93,11 +96,11 @@ export function EtiquettesScreen() {
         </p>
       </div>
     );
-  } else if (qr.error) {
+  } else if (qr.error || club.error) {
     content = (
       <div className="ep-message ep-message--stop" role="alert">
         <p className="corps sans-marge">
-          Les QR n&apos;ont pas pu être préparés. Réessayez dans un instant.
+          Les étiquettes n&apos;ont pas pu être préparées. Réessayez dans un instant.
         </p>
       </div>
     );
@@ -125,6 +128,7 @@ export function EtiquettesScreen() {
                     <div key={code} className="etiquette-qr">
                       {matrix && <QrCode code={code} matrix={matrix} />}
                       <span className="etiquette-qr__code">{code}</span>
+                      <span className="etiquette-qr__club">{clubName}</span>
                     </div>
                   );
                 })}

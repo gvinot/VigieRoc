@@ -1091,6 +1091,11 @@ export class MockStore {
     };
   }
 
+  /** Le nom du club, depuis ses paramètres : il s'imprime sur les étiquettes (Q58). */
+  club() {
+    return { name: this.data.settings.clubName };
+  }
+
   sites() {
     return this.data.sites.map((s) => ({
       id: s.id,

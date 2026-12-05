@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * INV-07 · Étiquettes QR (section 9 : « planche imprimable »), avec equipment.write : depuis la
- * sélection de l'inventaire, une planche A4 de 24 étiquettes, un QR et le code lisible dessous,
- * imprimée par le navigateur. Le QR lui-même est vérifié dans qr.test.ts ; ici, il est simulé.
+ * sélection de l'inventaire, une planche A4 de 24 étiquettes, un QR, le code lisible dessous et
+ * le nom du club (Q58), imprimée par le navigateur. Le QR lui-même est vérifié dans qr.test.ts ; ici, il est simulé.
  */
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -15,6 +15,7 @@ import { createQueryClient } from '../api/queries';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
+import app from '../styles/app.css?raw';
 import { etiquettesHref, LABELS_PER_SHEET, readCodes } from './EtiquettesScreen';
 
 vi.mock('./qr', async (importOriginal) => ({
@@ -90,6 +91,12 @@ describe('La planche d’étiquettes', () => {
         .map((i) => i.getAttribute('aria-label')),
     ).toEqual(['QR BAU-00011', 'QR BAU-00001']);
     expect(within(sheet).getByText('BAU-00011')).toBeTruthy();
+    // Q58 : le nom du club des paramètres, sur chaque étiquette, sous le code.
+    const labels = sheet.querySelectorAll('.etiquette-qr');
+    expect([...labels].map((l) => [...l.children].map((c) => c.textContent))).toEqual([
+      ['', 'BAU-00011', 'Club de démonstration'],
+      ['', 'BAU-00001', 'Club de démonstration'],
+    ]);
     expect(screen.getByText(/2 étiquettes sur 1 planche A4 de 24 étiquettes/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Imprimer' }));
     expect(print).toHaveBeenCalledOnce();
@@ -116,6 +123,27 @@ describe('La planche d’étiquettes', () => {
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Imprimer' })).toBeNull();
     expect(screen.queryByRole('region', { name: /Planche/ })).toBeNull();
+  });
+});
+
+describe('Le nom du club sur l’étiquette (Q58)', () => {
+  it('un nom trop long se coupe sur une ligne, sans déborder de l’étiquette', () => {
+    const style = document.createElement('style');
+    style.textContent = app;
+    document.head.append(style);
+    document.body.innerHTML =
+      '<div class="etiquette-qr"><span class="etiquette-qr__club">x</span></div>';
+    const name = document.querySelector<HTMLElement>('.etiquette-qr__club');
+    if (!name) throw new Error('nom absent');
+    const css = getComputedStyle(name);
+    expect([css.whiteSpace, css.overflow, css.textOverflow, css.maxWidth]).toEqual([
+      'nowrap',
+      'hidden',
+      'ellipsis',
+      '100%',
+    ]);
+    style.remove();
+    document.body.innerHTML = '';
   });
 });
 
