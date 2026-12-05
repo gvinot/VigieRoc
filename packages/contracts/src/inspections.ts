@@ -68,12 +68,22 @@ export type InspectionTemplate = z.infer<typeof InspectionTemplateSchema>;
 
 // --- Demande -----------------------------------------------------------------------------------
 
-/** La réponse à un point : conforme, à surveiller ou non conforme, et un commentaire facultatif. */
-export const InspectionAnswerSchema = z.object({
-  order: z.number().int().positive(),
-  result: z.enum(INSPECTION_ITEM_RESULTS),
-  comment: z.string().trim().min(1).optional(),
-});
+/**
+ * La réponse à un point : conforme, à surveiller ou non conforme, et un commentaire facultatif.
+ * Décision du 05/12 : un point non conforme reçoit ses photos ; elles vont avec celles du contrôle
+ * (H57).
+ */
+export const InspectionAnswerSchema = z
+  .object({
+    order: z.number().int().positive(),
+    result: z.enum(INSPECTION_ITEM_RESULTS),
+    comment: z.string().trim().min(1).optional(),
+    photos: PhotosAttachSchema.optional(),
+  })
+  .refine((a) => a.photos === undefined || a.result === 'non_compliant', {
+    error: 'Une photo de point accompagne un point non conforme',
+    path: ['photos'],
+  });
 export type InspectionAnswer = z.infer<typeof InspectionAnswerSchema>;
 
 /** P7 : une réponse par point. La complétude face à la liste du type est vérifiée par l'API. */
@@ -99,6 +109,11 @@ export const InspectionPreviewRequestSchema = z.object({
    * d'un de ses composants (RM-05, [HYPOTHÈSE H43]). Il ne change pas le statut lui-même.
    */
   anomalyId: IdSchema.optional(),
+  /**
+   * Décision du 05/12 : la date du contrôle, aujourd'hui si elle manque, modifiable vers le passé,
+   * jamais dans le futur (`inspectionDateRefusal`). La prochaine échéance en part (RM-30).
+   */
+  inspectedOn: IsoDateSchema.optional(),
 });
 export type InspectionPreviewRequest = z.infer<typeof InspectionPreviewRequestSchema>;
 
@@ -115,6 +130,11 @@ export const InspectionCreateSchema = InspectionPreviewRequestSchema.extend({
   notes: z.string().trim().min(1).optional(),
   /** P7, étape 3 : les photos du contrôle, jointes au contrôle (D-23, `inspection_id`). */
   photos: PhotosAttachSchema.optional(),
+  /**
+   * Décision du 05/12 : les points cochés Conforme d'un coup par « Tout conforme », et encore
+   * conformes à l'enregistrement. Le contrôle le garde, et le journal le montre.
+   */
+  bulkCompliant: z.array(z.number().int().positive()).min(1).optional(),
   /**
    * Q39 : la gravité de l'anomalie créée par un contrôle non conforme, choisie par la personne.
    * [HYPOTHÈSE H23] Majeure ou critique : un contrôle non conforme immobilise (P7), et la gravité
@@ -133,7 +153,23 @@ export const InspectionCreateSchema = InspectionPreviewRequestSchema.extend({
   .refine((b) => b.severity === undefined || isImmobilizationImposed(b.severity), {
     error: 'Un contrôle non conforme immobilise, gravité majeure ou critique',
     path: ['severity'],
-  });
+  })
+  .refine(
+    (b) =>
+      (b.bulkCompliant ?? []).every(
+        (order) => b.answers.find((a) => a.order === order)?.result === 'compliant',
+      ),
+    { error: 'Un point coché d’un coup est conforme', path: ['bulkCompliant'] },
+  )
+  .refine(
+    (b) => {
+      const keys = [...(b.photos ?? []), ...b.answers.flatMap((a) => a.photos ?? [])].map(
+        (p) => p.storageKey,
+      );
+      return new Set(keys).size === keys.length;
+    },
+    { error: 'Une photo ne se joint qu’une fois', path: ['photos'] },
+  );
 export type InspectionCreate = z.infer<typeof InspectionCreateSchema>;
 
 // --- Réponses ----------------------------------------------------------------------------------
@@ -155,6 +191,14 @@ export const RestrictingComponentSchema = z.object({
 /** POST /inspections/preview → 200 : ce que l'enregistrement donnerait. */
 export const InspectionPreviewSchema = z.object({
   kind: z.enum(INSPECTION_KINDS),
+  /** La date du contrôle retenue : celle demandée, ou aujourd'hui. */
+  inspectedOn: IsoDateSchema,
+  /**
+   * Les états physiques que ce contrôle peut noter (réponse du club du 05/12) : non conforme,
+   * jamais « Bon », et « Neuf » seulement au contrôle de mise en service. L'écran ne propose
+   * qu'eux.
+   */
+  physicalConditions: z.array(z.enum(PHYSICAL_CONDITIONS)).min(1),
   /** Q40 : « à surveiller » laisse le contrôle conforme. */
   result: z.enum(INSPECTION_RESULTS),
   safetyStatusBefore: z.enum(SAFETY_STATUSES),
@@ -193,7 +237,10 @@ export const InspectionRecordedSchema = InspectionPreviewSchema.extend({
     physicalCondition: z.enum(PHYSICAL_CONDITIONS),
     notes: z.string().optional(),
     points: z.array(InspectionPointSchema).min(1),
+    /** Toutes les photos du contrôle : celles de l'état et du résultat, puis celles des points. */
     photos: z.array(PhotoSchema),
+    /** Les points cochés d'un coup par « Tout conforme » (05/12). */
+    bulkCompliant: z.array(z.number().int().positive()).optional(),
   }),
   anomaly: InspectionAnomalySchema.optional(),
   /** La fiche après le contrôle, avec le verdict d'evaluateVerdict. */

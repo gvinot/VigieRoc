@@ -70,6 +70,7 @@ import type {
   ParticipationCreate,
   ParticipationDto,
   PersonalLoanCreate,
+  Place,
   ReservationCreate,
   ReservationCreated,
   ReturnAnomaly,
@@ -105,6 +106,10 @@ import {
   computeEndOfLife,
   creationDateRefusal,
   disposalTransition,
+  dueOnRefusal,
+  allowedPhysicalConditions,
+  inspectionDateRefusal,
+  sortInventory,
   maintenanceRefusal,
   replacementRefusal,
   returnToServiceRefusal,
@@ -281,6 +286,8 @@ interface PhotoRow {
   readonly loanId?: string;
   readonly anomalyId?: string;
   readonly inspectionId?: string;
+  /** Décision du 05/12 : la photo d'un point non conforme, jointe au contrôle avec les autres. */
+  readonly inspectionPointOrder?: number;
   readonly createdBy: string;
   readonly createdAt: string;
 }
@@ -639,6 +646,9 @@ export class MockStore {
       ...(eq.purchasedOn ? { purchasedOn: eq.purchasedOn } : {}),
       firstUseStatus: eq.firstUseStatus,
       ...(eq.firstUsedOn ? { firstUsedOn: eq.firstUsedOn } : {}),
+      ...(eq.firstUsedOn && eq.firstUsedOnPrecision
+        ? { firstUsedOnPrecision: eq.firstUsedOnPrecision }
+        : {}),
       tracksLength: type.tracksLength,
       ...(eq.lengthM !== undefined ? { lengthM: eq.lengthM } : {}),
       physicalCondition: eq.physicalCondition,
@@ -757,7 +767,14 @@ export class MockStore {
         const actor = this.person(e.actorUserId);
         if (!actor) throw new Error(`Auteur inconnu : ${e.id}`);
         const description = e.payload['description'];
-        const note = typeof description === 'string' ? description : e.reason;
+        // Décision du 05/12 : un contrôle dont les points ont été cochés d'un coup le dit.
+        const bulk = e.payload['bulkCompliant'];
+        const note =
+          typeof description === 'string'
+            ? description
+            : e.eventType === 'inspected' && Array.isArray(bulk)
+              ? `${String(bulk.length)} point${bulk.length > 1 ? 's' : ''} coché${bulk.length > 1 ? 's' : ''} d’un coup, « Tout conforme »`
+              : e.reason;
         const outcome = e.payload['outcome'];
         return {
           eventId: e.id,
@@ -845,8 +862,15 @@ export class MockStore {
   private filteredSummaries(query: Omit<EquipmentListQuery, 'cursor' | 'limit'>) {
     const text = query.q?.toLowerCase();
     const typed = query.q ? normalizeTypedCode(query.q) : undefined;
+    // Demande du club du 05/12 : le filtre « Emprunteur » lit des données personnelles ; il demande
+    // la permission de l'annuaire (section 7, minimisation de la phase D).
+    if (query.borrowerId !== undefined) this.require('borrower.read');
     const rows = this.browsable(query.includeDisposed ?? false)
       .filter((eq) => this.inScope(eq, query))
+      .filter(
+        (eq) =>
+          query.borrowerId === undefined || this.openLoanOf(eq)?.borrowerId === query.borrowerId,
+      )
       .filter((eq) => !query.typeId || this.typeOf(eq).id === query.typeId)
       .filter((eq) => !query.safetyStatus || eq.safetyStatus === query.safetyStatus)
       .filter((eq) => !query.availability || eq.availability === query.availability)
@@ -870,9 +894,9 @@ export class MockStore {
           !query.verdictFilter ||
           matchesVerdictFilter(s.verdict, s.availability, query.verdictFilter),
       )
-      .filter((s) => !query.alert || query.alert.some((a) => s.alerts.includes(a)))
-      .sort((a, b) => (a.code < b.code ? -1 : 1));
-    return rows;
+      .filter((s) => !query.alert || query.alert.some((a) => s.alerts.includes(a)));
+    // Demande du club du 05/12 : identifiant par défaut, site, obsolescence ou nom du matériel.
+    return sortInventory(rows, query.sort ?? 'code');
   }
 
   listEquipment(query: EquipmentListQuery) {
@@ -1205,7 +1229,7 @@ export class MockStore {
       }
 
       // Tout est vérifié : on écrit.
-      const firstUse = firstUseOnCreation(input.firstUsedOn);
+      const firstUse = firstUseOnCreation(input.firstUsedOn, input.firstUsedOnPrecision);
       const lengthM = type.tracksLength ? model.lengthM : undefined;
       const row: EquipmentRow = {
         id: this.newId(),
@@ -1279,6 +1303,55 @@ export class MockStore {
 
   private require(permission: Permission): void {
     if (!this.can(permission)) throw new ForbiddenError(permission);
+  }
+
+  /**
+   * RM-20 modifiée le 05/12 : un emprunt perso exige une date de retour ; aucune n'est dans le
+   * passé ([VALIDÉ le 03/12] H9).
+   */
+  private checkDueOn(kind: LoanKind, dueOn: IsoDate | undefined): void {
+    const refusal = dueOnRefusal(kind, dueOn, this.today);
+    if (refusal === 'due_required') {
+      throw new RefusedError(422, 'loan.due_required', 'Choisissez la date de retour de l’emprunt');
+    }
+    if (refusal === 'due_before_loan') {
+      throw new RefusedError(
+        422,
+        'loan.due_before_loan',
+        'La date de retour ne peut pas précéder le jour du prêt',
+      );
+    }
+  }
+
+  /**
+   * Un lieu : un site, et un emplacement de ce site s'il est donné, avec la couleur qu'il donne
+   * (H39). Un équipement donne le sien ; un lieu choisi est vérifié.
+   */
+  private placeOf(place: { siteId: string; locationId?: string | undefined }): Place {
+    const site = this.data.sites.find((x) => x.id === place.siteId);
+    if (!site) throw new NotFoundError('site.not_found', 'Ce site n’existe pas');
+    const location =
+      place.locationId === undefined
+        ? undefined
+        : this.data.locations.find((l) => l.id === place.locationId);
+    if (place.locationId !== undefined && location?.siteId !== site.id) {
+      throw new RefusedError(
+        422,
+        'place.location_not_in_site',
+        'Cet emplacement n’est pas sur le site choisi',
+      );
+    }
+    return {
+      siteId: site.id,
+      siteName: site.name,
+      ...(location ? { locationId: location.id, locationName: location.name } : {}),
+      ...this.placeColorOf(site.id, location?.id),
+    };
+  }
+
+  /** « Aplemont · Coffre », ou le site seul. */
+  private placeText(place: Place): string {
+    return place.locationName ? `${place.siteName} · ${place.locationName}` : place.siteName;
   }
 
   private borrowerById(id: string): BorrowerRow {
@@ -1366,8 +1439,13 @@ export class MockStore {
         .toLowerCase();
     const q = query.q ? fold(query.q) : '';
     const year = this.currentFiscalYear;
+    // Le filtre « Emprunteur » de l'inventaire ne propose que ceux qui ont un emprunt en cours.
+    const onLoan = new Set(
+      this.data.loans.filter((l) => l.status === 'open').map((l) => l.borrowerId),
+    );
     const items = this.data.borrowers
       .filter((b) => q === '' || fold(`${b.firstName} ${b.lastName}`).includes(q))
+      .filter((b) => !query.onLoan || onLoan.has(b.id))
       .sort(
         (a, b) =>
           a.lastName.localeCompare(b.lastName, 'fr') ||
@@ -1436,14 +1514,9 @@ export class MockStore {
         );
       }
 
-      // [HYPOTHÈSE H9] Le retour prévu ne précède pas le prêt.
-      if (input.dueOn !== undefined && compareDates(input.dueOn, this.today) < 0) {
-        throw new RefusedError(
-          422,
-          'loan.due_before_loan',
-          'La date de retour ne peut pas précéder le jour du prêt',
-        );
-      }
+      // RM-20 modifiée le 05/12 : une date de retour, jamais dans le passé (H9).
+      this.checkDueOn('personal', input.dueOn);
+      const returnPlace = input.returnPlace ? this.placeOf(input.returnPlace) : undefined;
 
       const year = this.currentFiscalYear;
       if (input.participation) {
@@ -1470,10 +1543,20 @@ export class MockStore {
         borrowerId: borrower.id,
         handedOverBy: this.user.id,
         loanedOn: this.today,
-        ...(input.dueOn ? { dueOn: input.dueOn } : {}),
+        dueOn: input.dueOn,
+        ...(returnPlace
+          ? {
+              returnPlace: {
+                siteId: returnPlace.siteId,
+                ...(returnPlace.locationId ? { locationId: returnPlace.locationId } : {}),
+              },
+            }
+          : {}),
         status: 'open',
         lines: lines.map((l) => ({ equipmentId: l.eq.id })),
       };
+      // OPS-03, 05/12 : le lieu d'emprunt est celui de chaque équipement au moment du prêt.
+      const loanPlaces = [...new Set(lines.map((l) => this.placeText(this.placeOf(l.eq))))];
       this.data.loans.push(loan);
       const photos = this.attachPhotos(input.photos, { loanId: loan.id });
       const events = lines.flatMap((l) =>
@@ -1489,8 +1572,13 @@ export class MockStore {
               code: l.eq.internalCode,
               designation: this.typeOf(l.eq).name,
             })),
-            // Validé le 03/12 : la date de retour, quand elle est fixée (RM-20).
-            ...(loan.dueOn ? { outro: `Date de retour prévue : ${formatDate(loan.dueOn)}.` } : {}),
+            // Validé le 03/12 : la date de retour, obligatoire depuis le 05/12 (RM-20). Puis le lieu
+            // d'emprunt et le lieu de retour s'il est renseigné (OPS-03, 05/12).
+            outro: [
+              `Date de retour prévue : ${formatDate(input.dueOn)}.`,
+              `${loanPlaces.length > 1 ? "Lieux d'emprunt" : "Lieu d'emprunt"} : ${loanPlaces.join(', ')}.`,
+              ...(returnPlace ? [`Lieu de retour : ${this.placeText(returnPlace)}.`] : []),
+            ].join('\n'),
           })
         : null;
 
@@ -1503,7 +1591,8 @@ export class MockStore {
           borrowerId: borrower.id,
           handedOverBy,
           loanedOn: loan.loanedOn,
-          ...(loan.dueOn ? { dueOn: loan.dueOn } : {}),
+          dueOn: input.dueOn,
+          ...(returnPlace ? { returnPlace } : {}),
           lines: lines.map((l) => ({ equipmentId: l.eq.id, code: l.eq.internalCode })),
           photos,
         },
@@ -1589,6 +1678,7 @@ export class MockStore {
       ...(outing
         ? { outing: { id: outing.id, title: outing.title, startOn: outing.startOn } }
         : {}),
+      ...(loan.returnPlace ? { returnPlace: this.placeOf(loan.returnPlace) } : {}),
       returned: returned.map((eq) => this.returnItem(eq)),
       missing: missing.map((eq) => this.returnItem(eq)),
     };
@@ -1998,7 +2088,8 @@ export class MockStore {
   /**
    * Ce que donnerait le contrôle, sans rien écrire : P7, une réponse par point de la liste, tous
    * obligatoires ; Q40 pour le résultat ; section 4 et RM-10 pour le statut ; RM-30 pour la
-   * prochaine échéance, comptée depuis aujourd'hui.
+   * prochaine échéance, comptée depuis la date du contrôle (décision du 05/12 : aujourd'hui par
+   * défaut, modifiable vers le passé) ; les états physiques que le contrôle peut noter.
    */
   private evaluateInspection(input: InspectionPreviewRequest) {
     this.requireQualified();
@@ -2049,18 +2140,65 @@ export class MockStore {
         points.filter((p) => p.component?.code === component.internalCode).map((p) => p.result),
       ),
     }));
+    const kind = inspectionKind({
+      nextInspectionDueOn: eq.nextInspectionDueOn,
+      recordedStatus: eq.safetyStatus,
+      forAnomaly: anomaly !== undefined,
+    });
+    // Décision du 05/12 : la date du contrôle, jamais dans le futur, ni avant la mise en service ni
+    // avant le dernier contrôle ([HYPOTHÈSE H84]).
+    const inspectedOn = input.inspectedOn ?? this.today;
+    const lastInspectedOn = this.data.inspections
+      .filter((i) => i.equipmentId === eq.id)
+      .map((i) => i.inspectedOn)
+      .reduce<IsoDate | undefined>(
+        (last, d) => (last === undefined || compareDates(d, last) > 0 ? d : last),
+        undefined,
+      );
+    const dateRefusal = inspectionDateRefusal({
+      inspectedOn,
+      today: this.today,
+      kind,
+      firstUsedOn: eq.firstUsedOn,
+      firstUsedOnPrecision: eq.firstUsedOnPrecision,
+      lastInspectedOn,
+    });
+    if (dateRefusal === 'in_future') {
+      throw new RefusedError(
+        422,
+        'inspection.date_in_future',
+        'La date du contrôle ne peut pas être dans le futur',
+      );
+    }
+    if (dateRefusal === 'before_first_use' && eq.firstUsedOn) {
+      const firstUse =
+        eq.firstUsedOnPrecision === 'month'
+          ? formatDate(eq.firstUsedOn).slice(3)
+          : formatDate(eq.firstUsedOn);
+      throw new RefusedError(
+        422,
+        'inspection.date_before_first_use',
+        `La date du contrôle ne peut pas précéder la mise en service de ${eq.internalCode}, le ${firstUse}`,
+      );
+    }
+    if (dateRefusal === 'before_last_inspection' && lastInspectedOn) {
+      throw new RefusedError(
+        422,
+        'inspection.date_before_last_inspection',
+        `La date du contrôle ne peut pas précéder le dernier contrôle de ${eq.internalCode}, le ${formatDate(lastInspectedOn)}`,
+      );
+    }
     const nextDueOn =
-      result === 'compliant' ? nextInspectionDue(this.today, template.periodMonths) : undefined;
+      result === 'compliant' ? nextInspectionDue(inspectedOn, template.periodMonths) : undefined;
     const after = safetyStatusAfterInspection(
       result,
       components.map((c) => c.after),
     );
     const preview: InspectionPreview = {
-      kind: inspectionKind({
-        nextInspectionDueOn: eq.nextInspectionDueOn,
-        recordedStatus: eq.safetyStatus,
-        forAnomaly: anomaly !== undefined,
-      }),
+      kind,
+      inspectedOn,
+      // Réponse du club du 05/12 : non conforme, jamais « Bon » ; « Neuf » à la mise en service.
+      physicalConditions: allowedPhysicalConditions(result, kind),
       result,
       safetyStatusBefore: eq.safetyStatus,
       // [HYPOTHÈSE H43] Lié à une anomalie, un contrôle conforme ne lève rien : c'est la décision
@@ -2114,7 +2252,21 @@ export class MockStore {
       if (nonCompliant && !linked && severity === undefined) {
         throw new Error('Q39 : le contrat exige une gravité pour un contrôle non conforme');
       }
-      this.checkPhotos(input.photos);
+      // Réponse du club du 05/12 : l'état physique que ce contrôle peut noter.
+      if (!preview.physicalConditions.includes(input.physicalCondition)) {
+        throw new RefusedError(
+          422,
+          'inspection.condition_not_allowed',
+          preview.kind === 'commissioning'
+            ? 'Un contrôle non conforme note l’état Neuf, Usé, Endommagé ou Hors d’usage'
+            : 'Un contrôle non conforme note l’état Usé, Endommagé ou Hors d’usage',
+        );
+      }
+      // Décision du 05/12 : les photos des points non conformes vont avec celles du contrôle.
+      const pointPhotos = input.answers.flatMap((a) =>
+        (a.photos ?? []).map((photo) => ({ order: a.order, photo })),
+      );
+      this.checkPhotos([...(input.photos ?? []), ...pointPhotos.map((p) => p.photo)]);
 
       // Tout est vérifié : on écrit.
       const row: InspectionRow = {
@@ -2123,12 +2275,13 @@ export class MockStore {
         templateId: template.id,
         kind: preview.kind,
         inspectorId: this.user.id,
-        inspectedOn: this.today,
+        inspectedOn: preview.inspectedOn,
         result: preview.result,
         physicalCondition: input.physicalCondition,
         ...(input.notes ? { notes: input.notes } : {}),
         ...(preview.nextDueOn ? { nextDueOn: preview.nextDueOn } : {}),
         ...(linked ? { anomalyId: linked.id } : {}),
+        ...(input.bulkCompliant ? { bulkCompliant: input.bulkCompliant } : {}),
         results: points.map((p, i) => {
           const component = checklist[i]?.component;
           return {
@@ -2140,8 +2293,14 @@ export class MockStore {
         }),
       };
       this.data.inspections.push(row);
-      // P7, étape 3 : les photos sont jointes au contrôle (D-23, `inspection_id`).
-      const photos = this.attachPhotos(input.photos, { inspectionId: row.id });
+      // P7, étape 3 : les photos sont jointes au contrôle (D-23, `inspection_id`), celles des
+      // points non conformes ensuite, avec leur point (décision du 05/12).
+      const photos = [
+        ...this.attachPhotos(input.photos, { inspectionId: row.id }),
+        ...pointPhotos.flatMap(({ order, photo }) =>
+          this.attachPhotos([photo], { inspectionId: row.id, inspectionPointOrder: order }),
+        ),
+      ];
       eq.physicalCondition = input.physicalCondition;
       if (preview.nextDueOn) eq.nextInspectionDueOn = preview.nextDueOn;
       eq.version += 1;
@@ -2157,12 +2316,19 @@ export class MockStore {
         accessMode: input.accessMode,
         ...(linked ? { anomalyId: linked.id } : {}),
       };
+      // Décision du 05/12 : un contrôle antidaté a lieu le jour du contrôle ; le moment réel de la
+      // saisie reste dans l'événement (recorded_at).
+      const backdated = compareDates(preview.inspectedOn, this.today) < 0;
       const events: EventRow[] = [
         this.appendEvent(eq, 'inspected', {
           ...access,
+          ...(backdated ? { occurredAt: `${preview.inspectedOn}T12:00:00.000Z` } : {}),
           payload: {
             result: preview.result,
             kind: preview.kind,
+            inspectedOn: preview.inspectedOn,
+            // Décision du 05/12 : « Tout conforme » se lit au journal ([RISQUE] H85).
+            ...(input.bulkCompliant ? { bulkCompliant: input.bulkCompliant } : {}),
             templateVersion: template.version,
             physicalCondition: input.physicalCondition,
             ...(preview.nextDueOn ? { nextDueOn: preview.nextDueOn } : {}),
@@ -2262,6 +2428,7 @@ export class MockStore {
           ...(row.notes ? { notes: row.notes } : {}),
           points,
           photos,
+          ...(row.bulkCompliant ? { bulkCompliant: [...row.bulkCompliant] } : {}),
         },
         ...(anomaly && severity
           ? {
@@ -3116,6 +3283,8 @@ export class MockStore {
           siteName: this.siteName(r.siteId),
           quantity: l.quantity,
           missing: l.missing ?? 0,
+          startOn: r.startOn,
+          endOn: r.endOn,
         })),
       ),
       ...(first?.createdAt ? { reservedOn: first.createdAt } : {}),
@@ -3492,15 +3661,9 @@ export class MockStore {
           { lines: refused },
         );
       }
+      // P4, étape 5 : la fin de la sortie par défaut, modifiable, jamais dans le passé (H9).
       const dueOn = input.dueOn ?? outing.endOn;
-      // [HYPOTHÈSE H9] Le retour prévu ne précède pas le prêt.
-      if (compareDates(dueOn, this.today) < 0) {
-        throw new RefusedError(
-          422,
-          'loan.due_before_loan',
-          'La date de retour ne peut pas précéder le jour du prêt',
-        );
-      }
+      this.checkDueOn('official_outing', dueOn);
       const leader = this.borrowerById(outing.leaderBorrowerId);
       this.checkPhotos(input.photos);
 
@@ -3628,7 +3791,10 @@ export class MockStore {
   /** D-23 : chaque photo est rattachée à un seul objet, un emprunt ou une anomalie. */
   private attachPhotos(
     photos: PhotosAttach | undefined,
-    to: { loanId: string } | { anomalyId: string } | { inspectionId: string },
+    to:
+      | { loanId: string }
+      | { anomalyId: string }
+      | { inspectionId: string; inspectionPointOrder?: number },
   ): Photo[] {
     return (photos ?? []).map(({ storageKey }) => {
       const object = this.storage.get(storageKey);
@@ -3726,6 +3892,8 @@ export class MockStore {
       reason?: string;
       anomalyId?: string;
       disposalId?: string;
+      /** Un fait antérieur à sa saisie : un contrôle antidaté (05/12). Sinon, l'instant présent. */
+      occurredAt?: string;
       payload: Record<string, unknown>;
     },
   ): EventRow {
@@ -3734,7 +3902,7 @@ export class MockStore {
       id: this.newId(),
       equipmentId: eq.id,
       eventType,
-      occurredAt: at,
+      occurredAt: extra.occurredAt ?? at,
       recordedAt: at,
       actorUserId: this.user.id,
       ...(extra.reason ? { reason: extra.reason } : {}),

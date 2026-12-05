@@ -201,6 +201,8 @@ export interface LoanRow {
   readonly handedOverBy: string;
   readonly loanedOn: IsoDate;
   readonly dueOn?: IsoDate;
+  /** OPS-03, 05/12 : le lieu de retour, facultatif ; un emplacement seulement avec son site. */
+  readonly returnPlace?: { readonly siteId: string; readonly locationId?: string };
   status: 'open' | 'closed';
   readonly lines: LoanLineRow[];
 }
@@ -221,6 +223,8 @@ export interface InspectionRow {
   readonly nextDueOn?: IsoDate;
   /** [HYPOTHÈSE H43] Le contrôle d'une remise en service, lié à son anomalie (P8, RM-05). */
   readonly anomalyId?: string;
+  /** Décision du 05/12 : les points cochés Conforme d'un coup par « Tout conforme ». */
+  readonly bulkCompliant?: readonly number[];
   readonly results: readonly {
     readonly item: string;
     /** Le composant sur lequel porte le point (P7, étape 5 ; [HYPOTHÈSE H27]). */
@@ -289,6 +293,11 @@ export interface EquipmentRow {
   readonly purchasedOn?: IsoDate;
   firstUseStatus: FirstUseStatus;
   firstUsedOn?: IsoDate;
+  /**
+   * Phase C, à ajouter : `first_used_on_precision`, comme pour la fabrication. Au mois pour une mise
+   * en service saisie à la création (05/12) ; absente, au jour.
+   */
+  firstUsedOnPrecision?: DatePrecision;
   lengthM?: number;
   siteId: string;
   locationId?: string;

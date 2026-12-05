@@ -22,6 +22,23 @@ export const SiteSchema = z.object({
 });
 export const SiteListSchema = z.array(SiteSchema);
 
+/**
+ * Un lieu tel qu'une opération le note : un site, et un emplacement de ce site si on veut, avec
+ * la couleur qu'il donne (composant Lieu). Le lieu de retour d'un emprunt (OPS-03, 05/12).
+ */
+export const PlaceSchema = z.object({
+  siteId: IdSchema,
+  siteName: z.string(),
+  locationId: IdSchema.optional(),
+  locationName: z.string().optional(),
+  placeColor: PlaceColorSchema.optional(),
+});
+export type Place = z.infer<typeof PlaceSchema>;
+
+/** Le lieu choisi dans une demande : un site, et un emplacement de ce site, facultatif. */
+export const PlaceChoiceSchema = z.object({ siteId: IdSchema, locationId: IdSchema.optional() });
+export type PlaceChoice = z.infer<typeof PlaceChoiceSchema>;
+
 export const EquipmentTypeSchema = z.object({
   id: IdSchema,
   code: z.string().regex(/^[A-Z]{3}$/),

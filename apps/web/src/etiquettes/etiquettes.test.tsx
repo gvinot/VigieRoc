@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * INV-07 · Étiquettes QR (section 9 : « planche imprimable »), avec equipment.write : depuis la
- * sélection de l'inventaire, une planche A4 de 24 étiquettes, un QR, le code lisible dessous et
- * le nom du club (Q58), imprimée par le navigateur. Le QR lui-même est vérifié dans qr.test.ts ; ici, il est simulé.
+ * sélection de l'inventaire, une planche A4 selon la taille du QR (10, 15 ou 24 mm, 05/12), un
+ * QR, le code lisible dessous et le nom du club (Q58), imprimée par le navigateur. Le QR lui-même est vérifié dans qr.test.ts ; ici, il est simulé.
  */
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -16,7 +16,11 @@ import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
 import app from '../styles/app.css?raw';
-import { etiquettesHref, LABELS_PER_SHEET, readCodes } from './EtiquettesScreen';
+import { etiquettesHref, readCodes } from './EtiquettesScreen';
+import { labelsPerSheet } from './gabarits';
+
+/** Le gabarit par défaut : QR de 10 mm (demande du club du 05/12). */
+const LABELS_PER_SHEET = labelsPerSheet(10);
 
 vi.mock('./qr', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./qr')>()),
@@ -97,7 +101,11 @@ describe('La planche d’étiquettes', () => {
       ['', 'BAU-00011', 'Club de démonstration'],
       ['', 'BAU-00001', 'Club de démonstration'],
     ]);
-    expect(screen.getByText(/2 étiquettes sur 1 planche A4 de 24 étiquettes/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        '2 étiquettes sur 1 planche A4 de 160 étiquettes (10 × 16, 20 × 17,5 mm), QR de 10 mm.',
+      ),
+    ).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Imprimer' }));
     expect(print).toHaveBeenCalledOnce();
   });
@@ -113,6 +121,38 @@ describe('La planche d’étiquettes', () => {
         .getAllByRole('img')
         .map((i) => i.getAttribute('aria-label')),
     ).toEqual([`QR ${chosen[LABELS_PER_SHEET] ?? ''}`]);
+  });
+
+  it('la taille du QR : 10 mm par défaut ; 24 mm, la planche passe à 24 étiquettes', async () => {
+    const user = userEvent.setup();
+    const router = renderAt(etiquettesHref(codes(30)));
+    const sizes = await screen.findByRole('group', { name: 'Taille du QR' });
+    expect(
+      within(sizes)
+        .getAllByRole('button')
+        .map((b) => [b.textContent, b.getAttribute('aria-pressed')]),
+    ).toEqual([
+      ['10 mm', 'true'],
+      ['15 mm', 'false'],
+      ['24 mm', 'false'],
+    ]);
+    expect(await screen.findByRole('region', { name: 'Planche 1 sur 1' })).toBeTruthy();
+    const sheets = document.querySelector<HTMLElement>('.planches');
+    expect(sheets?.style.getPropertyValue('--qr-cote')).toBe('10mm');
+
+    await user.click(within(sizes).getByRole('button', { name: '24 mm' }));
+    expect(router.state.location.search).toContain('taille=24');
+    expect(await screen.findByRole('region', { name: 'Planche 2 sur 2' })).toBeTruthy();
+    expect(
+      screen.getByText(
+        '30 étiquettes sur 2 planches A4 de 24 étiquettes (3 × 8, 70 × 37 mm), QR de 24 mm.',
+      ),
+    ).toBeTruthy();
+    expect(
+      document.querySelector<HTMLElement>('.planches')?.style.getPropertyValue('--qr-cote'),
+    ).toBe('24mm');
+    // Les codes restent dans l'adresse.
+    expect(readCodes(new URLSearchParams(router.state.location.search))).toHaveLength(30);
   });
 
   it('sans equipment.write, rien à imprimer', async () => {

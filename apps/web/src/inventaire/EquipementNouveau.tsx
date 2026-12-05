@@ -19,6 +19,7 @@ import {
   filterModels,
   formatMonthYear,
   isDirty,
+  firstUsedError,
   manufacturedError,
   toCreateBody,
   typeMonthYear,
@@ -341,17 +342,33 @@ export function EquipementNouveau() {
               <Champ
                 id={field('firstUsedOn')}
                 label="Mise en service"
-                help="Vide : au premier prêt"
+                help="Au mois près ; vide : au premier prêt"
                 error={errors.firstUsedOn}
               >
                 <div className="ep-champ__boite">
+                  <CalendarDays className="ep-icone" aria-hidden="true" />
                   <input
                     id={field('firstUsedOn')}
-                    type="date"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="MM/AAAA"
+                    autoComplete="off"
                     value={draft.firstUsedOn}
                     {...described('firstUsedOn', true)}
                     onChange={(e) => {
-                      set('firstUsedOn', e.target.value);
+                      const typed = e.target.value;
+                      setDraft((d) => ({
+                        ...d,
+                        firstUsedOn: typeMonthYear(d.firstUsedOn, typed),
+                      }));
+                      clearError('firstUsedOn');
+                    }}
+                    onBlur={(e) => {
+                      const typed = e.target.value;
+                      const error = firstUsedError(typed, localToday());
+                      if (error) setErrors((errs) => ({ ...errs, firstUsedOn: error }));
+                      const shown = formatMonthYear(typed);
+                      if (shown !== typed) setDraft((d) => ({ ...d, firstUsedOn: shown }));
                     }}
                   />
                 </div>

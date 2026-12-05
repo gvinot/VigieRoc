@@ -1,19 +1,28 @@
 import { useQuery } from '@tanstack/react-query';
-import { AVAILABILITIES, SAFETY_STATUSES, VERDICT_FILTERS } from '@app/domain';
+import { AVAILABILITIES, INVENTORY_SORTS, SAFETY_STATUSES, VERDICT_FILTERS } from '@app/domain';
 import { X } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react';
 import { NavigationType, useBlocker } from 'react-router';
-import { equipmentCountQuery, useEquipmentTypes, useSites } from '../api/queries';
+import {
+  equipmentCountQuery,
+  onLoanBorrowersQuery,
+  useEquipmentTypes,
+  useMe,
+  useSites,
+} from '../api/queries';
 import { formatCount } from '../accueil/texte';
 import { AVAILABILITY_LABELS, SAFETY_STATUS_LABELS } from '../labels';
 import { Feuille } from '../ui/Feuille';
 import { Lieu } from '../ui/Lieu';
 import {
   DEADLINES,
+  SORT_LABELS,
   VERDICT_FILTER_LABELS,
+  clearedFilters,
   deadlinesOf,
   listParams,
   toggleDeadline,
+  withSort,
   withoutFilter,
   type InventoryFilters,
 } from './filtres';
@@ -82,6 +91,11 @@ export function FiltresInventaire({
   const types = [...(useEquipmentTypes().data ?? [])].sort(byName);
   const sites = [...(useSites().data ?? [])].sort(byName);
   const count = useQuery(equipmentCountQuery(listParams(draft))).data;
+  // Demande du club du 05/12 : le groupe Emprunteur n'apparaît qu'avec l'accès aux emprunteurs
+  // (section 7), et ne propose que ceux qui ont un emprunt en cours (minimisation, phase D).
+  const canReadBorrowers = useMe().data?.permissions.includes('borrower.read') ?? false;
+  const borrowers =
+    useQuery({ ...onLoanBorrowersQuery(), enabled: canReadBorrowers }).data?.items ?? [];
   const titleId = useId();
 
   // Le geste retour (ou le bouton du navigateur) est retenu : il ferme la feuille, et l'adresse
@@ -97,7 +111,8 @@ export function FiltresInventaire({
 
   /** Les groupes à une seule valeur : la puce cochée remplace l'autre, ou se décoche. */
   const single = <
-    K extends 'typeId' | 'siteId' | 'verdictFilter' | 'safetyStatus' | 'availability',
+    K extends
+      'typeId' | 'siteId' | 'verdictFilter' | 'safetyStatus' | 'availability' | 'borrowerId',
   >(
     key: K,
   ) => ({
@@ -117,7 +132,7 @@ export function FiltresInventaire({
           type="button"
           className="lien-action corps-fort"
           onClick={() => {
-            setDraft(draft.q ? { q: draft.q } : {});
+            setDraft(clearedFilters(draft));
           }}
         >
           Effacer
@@ -127,6 +142,15 @@ export function FiltresInventaire({
         </button>
       </div>
       <div className="feuille__defilement">
+        {/* Demande du club du 05/12 : un tri, qui se combine avec les filtres. */}
+        <Groupe
+          label="Trier par"
+          options={INVENTORY_SORTS.map((v) => ({ value: v, label: SORT_LABELS[v] }))}
+          selected={[draft.sort ?? 'code']}
+          onToggle={(v) => {
+            setDraft(withSort(draft, v));
+          }}
+        />
         <Groupe
           label="Type"
           options={types.map((t) => ({ value: t.id, label: t.name }))}
@@ -163,6 +187,13 @@ export function FiltresInventaire({
           options={AVAILABILITIES.map((a) => ({ value: a, label: AVAILABILITY_LABELS[a] }))}
           {...single('availability')}
         />
+        {canReadBorrowers && borrowers.length > 0 && (
+          <Groupe
+            label="Emprunteur"
+            options={borrowers.map((b) => ({ value: b.id, label: `${b.firstName} ${b.lastName}` }))}
+            {...single('borrowerId')}
+          />
+        )}
       </div>
       <button
         type="button"

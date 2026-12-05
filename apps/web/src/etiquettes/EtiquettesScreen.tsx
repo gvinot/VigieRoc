@@ -1,18 +1,21 @@
 import { parseInternalCode } from '@app/domain';
 import { useQuery } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
+import { useId, type CSSProperties } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useClub, useMe } from '../api/queries';
 import { EnTete } from '../ui/EnTete';
+import {
+  formatText,
+  LABEL_FORMATS,
+  LABEL_SIZES,
+  labelsPerSheet,
+  readLabelSize,
+  type LabelSize,
+} from './gabarits';
 import { qrMatrix, qrPath, QUIET_ZONE, type QrMatrix } from './qr';
 
 export const ETIQUETTES_HREF = '/etiquettes';
-
-/**
- * Le gabarit unique ([HYPOTHÈSE H77]) : une planche A4 de 3 × 8 étiquettes de 70 × 37 mm, sans
- * marge sur les côtés. Les dimensions sont dans app.css (.planche).
- */
-export const LABELS_PER_SHEET = 24;
 
 /** L'adresse de la planche : les codes dans l'ordre de la sélection, gardés au rechargement. */
 export function etiquettesHref(codes: readonly string[]): string {
@@ -46,15 +49,37 @@ function QrCode({ code, matrix }: { code: string; matrix: QrMatrix }) {
   );
 }
 
+/** Les dimensions du gabarit, lues par app.css (.planche, .etiquette-qr). */
+function sheetStyle(size: LabelSize): CSSProperties {
+  const f = LABEL_FORMATS[size];
+  const mm = (n: number) => `${String(n)}mm`;
+  return {
+    '--colonnes': String(f.columns),
+    '--etiquette-largeur': mm(f.widthMm),
+    '--etiquette-hauteur': mm(f.heightMm),
+    '--planche-marge-haut': mm(f.marginTopMm),
+    '--planche-marge-cote': mm(f.marginSideMm),
+    '--etiquette-retrait': mm(f.paddingMm),
+    '--etiquette-ecart': mm(f.gapMm),
+    '--qr-cote': mm(f.qrMm),
+    '--code-corps': `${String(f.codePt)}pt`,
+    '--club-corps': `${String(f.clubPt)}pt`,
+  } as CSSProperties;
+}
+
 /**
  * INV-07 · Étiquettes QR, au plus simple (section 9 : « planche imprimable ») : les équipements
  * choisis dans la sélection de l'inventaire, un QR qui contient le code seul, le code lisible
- * dessous et le nom du club (Q58), imprimés par le navigateur. Pas de maquette : l'écran reste sobre ; le choix du
- * gabarit viendra après.
+ * dessous et le nom du club (Q58), imprimés par le navigateur. Pas de maquette : l'écran reste
+ * sobre. Demande du club du 05/12 : la taille du QR se choisit, 10, 15 ou 24 mm, 10 mm par
+ * défaut ; la planche s'adapte (gabarits.ts, [HYPOTHÈSE H88]).
  */
 export function EtiquettesScreen() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const codes = readCodes(params);
+  const size = readLabelSize(params);
+  const perSheet = labelsPerSheet(size);
+  const sizeLabelId = useId();
   const navigate = useNavigate();
   const location = useLocation();
   const me = useMe().data;
@@ -66,7 +91,7 @@ export function EtiquettesScreen() {
     enabled: canPrint && codes.length > 0,
     staleTime: Infinity,
   });
-  const sheets = chunk(codes, LABELS_PER_SHEET);
+  const sheets = chunk(codes, perSheet);
   // Le nom du club, à côté du QR (phase D, révision de D-24 ; Q58).
   const club = useClub();
   const clubName = club.data?.name;
@@ -107,15 +132,37 @@ export function EtiquettesScreen() {
   } else {
     content = (
       <>
+        <div className="ep-champ">
+          <p id={sizeLabelId} className="ep-champ__libelle legende sans-marge">
+            Taille du QR
+          </p>
+          <div className="ep-puces" role="group" aria-labelledby={sizeLabelId}>
+            {LABEL_SIZES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="ep-puce corps-fort"
+                aria-pressed={s === size}
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.set('taille', String(s));
+                  setParams(next, { replace: true });
+                }}
+              >
+                {`${String(s)} mm`}
+              </button>
+            ))}
+          </div>
+        </div>
         <p className="corps sans-marge" role="status">
-          {`${String(codes.length)} étiquette${codes.length > 1 ? 's' : ''} sur ${String(sheets.length)} planche${sheets.length > 1 ? 's' : ''} A4 de ${String(LABELS_PER_SHEET)} étiquettes (3 × 8, 70 × 37 mm).`}
+          {`${String(codes.length)} étiquette${codes.length > 1 ? 's' : ''} sur ${String(sheets.length)} planche${sheets.length > 1 ? 's' : ''} A4 de ${String(perSheet)} étiquettes (${formatText(size)}), QR de ${String(size)} mm.`}
         </p>
         <p className="legende texte-doux sans-marge">
           Dans la fenêtre d&apos;impression, choisissez : papier A4, échelle 100 %, marges « Aucune
           ».
         </p>
         {ready ? (
-          <div className="planches" data-theme="clair">
+          <div className="planches" data-theme="clair" style={sheetStyle(size)}>
             {sheets.map((sheet, s) => (
               <section
                 key={sheet[0]}
@@ -123,7 +170,7 @@ export function EtiquettesScreen() {
                 aria-label={`Planche ${String(s + 1)} sur ${String(sheets.length)}`}
               >
                 {sheet.map((code, i) => {
-                  const matrix = qr.data[s * LABELS_PER_SHEET + i];
+                  const matrix = qr.data[s * perSheet + i];
                   return (
                     <div key={code} className="etiquette-qr">
                       {matrix && <QrCode code={code} matrix={matrix} />}

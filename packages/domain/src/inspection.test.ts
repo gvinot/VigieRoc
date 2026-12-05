@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { isoDate as d } from './dates';
 import {
   INSPECTION_ITEM_RESULTS,
+  INSPECTION_KINDS,
+  allowedPhysicalConditions,
   appliedChecklist,
   checklistGaps,
   componentStatusAfterInspection,
   effectiveStatus,
+  inspectionDateRefusal,
   inspectionKind,
   inspectionRefusal,
   inspectionResult,
@@ -334,5 +337,74 @@ describe('Nature du contrôle (phase C)', () => {
     ],
   ] as const)('%s', (_label, due, recordedStatus, forAnomaly, expected) => {
     expect(inspectionKind({ nextInspectionDueOn: due, recordedStatus, forAnomaly })).toBe(expected);
+  });
+});
+
+describe('Date du contrôle (décision du 05/12)', () => {
+  const today = d('2026-12-05');
+  it.each([
+    // date, nature, mise en service, précision, dernier contrôle, refus
+    ['2026-12-05', 'periodic', undefined, undefined, undefined, undefined],
+    // Modifiable vers le passé.
+    ['2026-11-20', 'periodic', '2024-03-10', 'day', '2025-11-20', undefined],
+    // Jamais dans le futur.
+    ['2026-12-06', 'periodic', undefined, undefined, undefined, 'in_future'],
+    ['2026-12-06', 'commissioning', undefined, undefined, undefined, 'in_future'],
+    // Pas avant la mise en service.
+    ['2024-03-09', 'periodic', '2024-03-10', 'day', undefined, 'before_first_use'],
+    ['2024-03-10', 'periodic', '2024-03-10', 'day', undefined, undefined],
+    // Mise en service au mois près : le mois compte depuis son premier jour (RM-32, H84).
+    ['2024-03-01', 'periodic', '2024-03-01', 'month', undefined, undefined],
+    ['2024-02-29', 'periodic', '2024-03-01', 'month', undefined, 'before_first_use'],
+    // H84 : le contrôle de mise en service précède d'ordinaire la première utilisation.
+    ['2024-02-29', 'commissioning', '2024-03-10', 'day', undefined, undefined],
+    // Après une anomalie ou une réparation : comparé à la mise en service, comme le périodique.
+    ['2024-03-09', 'after_anomaly', '2024-03-10', 'day', undefined, 'before_first_use'],
+    ['2024-03-09', 'after_repair', '2024-03-10', 'day', undefined, 'before_first_use'],
+    // Pas avant le dernier contrôle ; le même jour est accepté.
+    ['2026-11-19', 'periodic', undefined, undefined, '2026-11-20', 'before_last_inspection'],
+    ['2026-11-20', 'periodic', undefined, undefined, '2026-11-20', undefined],
+    ['2026-11-19', 'commissioning', undefined, undefined, '2026-11-20', 'before_last_inspection'],
+    // Le futur l'emporte sur les autres raisons.
+    ['2026-12-06', 'periodic', '2027-01-01', 'day', '2026-12-10', 'in_future'],
+  ] as const)(
+    '%s (%s), mise en service %s au %s près, dernier contrôle %s : %s',
+    (inspectedOn, kind, firstUsedOn, precision, lastInspectedOn, refusal) => {
+      expect(
+        inspectionDateRefusal({
+          inspectedOn: d(inspectedOn),
+          today,
+          kind,
+          ...(firstUsedOn ? { firstUsedOn: d(firstUsedOn) } : {}),
+          ...(precision ? { firstUsedOnPrecision: precision } : {}),
+          ...(lastInspectedOn ? { lastInspectedOn: d(lastInspectedOn) } : {}),
+        }),
+      ).toBe(refusal);
+    },
+  );
+
+  it('RM-30 : la prochaine échéance part de la date du contrôle, pas du jour de la saisie', () => {
+    expect(nextInspectionDue(d('2026-11-20'), 12)).toBe('2027-11-20');
+  });
+});
+
+describe('État physique d’un contrôle (réponse du club du 05/12)', () => {
+  it.each([
+    ['compliant', 'periodic', ['new', 'good', 'worn', 'damaged', 'unusable']],
+    ['compliant', 'commissioning', ['new', 'good', 'worn', 'damaged', 'unusable']],
+    // Non conforme : jamais « Bon ».
+    ['non_compliant', 'periodic', ['worn', 'damaged', 'unusable']],
+    ['non_compliant', 'after_anomaly', ['worn', 'damaged', 'unusable']],
+    ['non_compliant', 'after_repair', ['worn', 'damaged', 'unusable']],
+    // « Neuf » seulement au contrôle de mise en service : un produit neuf défectueux.
+    ['non_compliant', 'commissioning', ['new', 'worn', 'damaged', 'unusable']],
+  ] as const)('%s, %s : %o', (result, kind, expected) => {
+    expect(allowedPhysicalConditions(result, kind)).toEqual(expected);
+  });
+
+  it('« Bon » n’est jamais proposé pour un contrôle non conforme', () => {
+    for (const kind of INSPECTION_KINDS) {
+      expect(allowedPhysicalConditions('non_compliant', kind)).not.toContain('good');
+    }
   });
 });

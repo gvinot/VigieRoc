@@ -71,21 +71,33 @@ export function monthDate(year: number, month: number): IsoDate {
 
 /**
  * Mise en service : vide, l'équipement n'a jamais servi et la date se fixe au premier prêt
- * (glossaire, P5) ; renseignée, il est en service depuis ce jour.
+ * (glossaire, P5) ; renseignée, il est en service depuis ce jour. Décision du 05/12 : elle se
+ * saisit au mois et à l'année ; sa précision est gardée avec elle, comme celle de la fabrication
+ * (RM-32), et la date limite part du premier jour du mois.
  */
-export function firstUseOnCreation(firstUsedOn: IsoDate | undefined): {
+export function firstUseOnCreation(
+  firstUsedOn: IsoDate | undefined,
+  precision: DatePrecision = 'day',
+): {
   readonly firstUseStatus: FirstUseStatus;
   readonly firstUsedOn?: IsoDate;
+  readonly firstUsedOnPrecision?: DatePrecision;
 } {
   return firstUsedOn === undefined
     ? { firstUseStatus: 'never_used' }
-    : { firstUseStatus: 'in_service', firstUsedOn };
+    : {
+        firstUseStatus: 'in_service',
+        firstUsedOn: earliestPossibleDate(firstUsedOn, precision),
+        firstUsedOnPrecision: precision,
+      };
 }
 
 export interface CreationDates {
   readonly manufacturedOn?: IsoDate | undefined;
   readonly manufacturedOnPrecision?: DatePrecision | undefined;
   readonly firstUsedOn?: IsoDate | undefined;
+  /** Au mois près depuis le 05/12 : le mois en cours est accepté (RM-32, H31). */
+  readonly firstUsedOnPrecision?: DatePrecision | undefined;
   readonly purchasedOn?: IsoDate | undefined;
 }
 
@@ -103,7 +115,7 @@ export function creationDateRefusal(
   const future = (date: IsoDate | undefined, precision: DatePrecision = 'day') =>
     date !== undefined && compareDates(earliestPossibleDate(date, precision), today) > 0;
   if (future(dates.manufacturedOn, dates.manufacturedOnPrecision)) return 'manufactured_in_future';
-  if (future(dates.firstUsedOn)) return 'first_use_in_future';
+  if (future(dates.firstUsedOn, dates.firstUsedOnPrecision)) return 'first_use_in_future';
   if (future(dates.purchasedOn)) return 'purchased_in_future';
   return undefined;
 }

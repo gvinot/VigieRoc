@@ -14,6 +14,8 @@ export const PLACE_COLORS = [
   'prune',
   'framboise',
   'vieux-rose',
+  // H59 corrigée (réponse du club du 05/12) : le site Aplemont, dont le Coffre garde l'ocre.
+  'indigo',
 ] as const;
 export type PlaceColor = (typeof PLACE_COLORS)[number];
 

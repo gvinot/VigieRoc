@@ -217,11 +217,16 @@ describe('placeText : la deuxième ligne, d’après InventaireMobile et Inventa
       {},
       'Aplemont · Armoire 2 · emprunté · retour prévu le 28/11/2026',
     ],
-    // À temps, la date ne s'affiche pas.
+    // À temps aussi, la date de retour prévue s'affiche (réponse du club du 05/12, H81).
     [
       { availability: 'on_loan', loanDueOn: isoDate('2026-12-14'), alerts: [] },
       { alert: ['loan_overdue'] },
-      'Aplemont · Armoire 2 · emprunté',
+      'Aplemont · Armoire 2 · emprunté · retour prévu le 14/12/2026',
+    ],
+    [
+      { availability: 'on_loan', loanDueOn: isoDate('2026-12-14'), alerts: [] },
+      {},
+      'Aplemont · Armoire 2 · emprunté · retour prévu le 14/12/2026',
     ],
   ])('%o, filtres %o → %s', (over, filters, text) => {
     expect(placeText(item(over), filters)).toBe(text);

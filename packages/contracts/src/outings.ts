@@ -51,6 +51,12 @@ export const OutingReservationLineSchema = z.object({
   quantity: Quantity,
   /** P3, étape 3 : les unités qui manquaient le jour de la réservation. */
   missing: Count,
+  /**
+   * La période de la réservation, qui peut déborder celle de la sortie (préparation la veille).
+   * Demande du club du 05/12 : la liste des sorties la montre.
+   */
+  startOn: IsoDateSchema,
+  endOn: IsoDateSchema,
 });
 export type OutingReservationLine = z.infer<typeof OutingReservationLineSchema>;
 

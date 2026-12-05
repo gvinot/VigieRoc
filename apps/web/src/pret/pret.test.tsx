@@ -94,6 +94,11 @@ async function chooseBorrower(user: UserEvent, search: string, name: string) {
 
 const continueButton = () => screen.getByRole('button', { name: 'Continuer' });
 
+/** RM-20, modifiée le 05/12 : un prêt perso a une date de retour. */
+const setDueOn = (value = '2026-12-10') => {
+  fireEvent.change(screen.getByLabelText('Date de retour'), { target: { value } });
+};
+
 describe('Étape 1 : le matériel', () => {
   it('BAU-00230 est refusé avec sa raison, puis retiré avant de continuer (S10, H11)', async () => {
     const user = userEvent.setup();
@@ -113,6 +118,12 @@ describe('Étape 1 : le matériel', () => {
     await screen.findByText('Étape 3 sur 3 · Valider');
     expect(screen.queryByText(new RegExp(S10))).toBeNull();
 
+    // RM-20, modifiée le 05/12 : sans date de retour, rien n'est enregistré.
+    const loansBefore = store.dataset.loans.length;
+    await user.click(screen.getByRole('button', { name: "Valider l'emprunt" }));
+    expect(screen.getByText('Choisissez la date de retour.')).toBeTruthy();
+    expect(store.dataset.loans.length).toBe(loansBefore);
+    setDueOn();
     await user.click(screen.getByRole('button', { name: "Valider l'emprunt" }));
     expect(await screen.findByText('1 équipement prêté à Léa Bernard')).toBeTruthy();
     expect(store.dataset.loans.at(-1)?.lines).toHaveLength(1);
@@ -120,6 +131,30 @@ describe('Étape 1 : le matériel', () => {
     const email = screen.getByRole('region', { name: "Email à l'emprunteur" });
     expect(within(email).getByText('lea.bernard@exemple.invalid')).toBeTruthy();
     expect(within(email).getByText(/BAU-00001 · Baudrier/)).toBeTruthy();
+  });
+
+  it('le lieu de retour, facultatif : sur l’emprunt et dans l’email (OPS-03, modifiée le 05/12)', async () => {
+    const user = userEvent.setup();
+    await startLoan();
+    await user.click(screen.getByRole('button', { name: 'Continuer avec 1 équipement' }));
+    await chooseBorrower(user, 'Bernard', 'Léa Bernard');
+    await user.click(continueButton());
+    await screen.findByText('Étape 3 sur 3 · Valider');
+    setDueOn();
+    const place = screen.getByRole('group', { name: 'Lieu de retour (facultatif)' });
+    const location = within(place).getByLabelText('Emplacement');
+    // Pas d'emplacement sans site.
+    expect(location).toHaveProperty('disabled', true);
+    await user.selectOptions(await within(place).findByLabelText('Site'), 'Louis Blanc');
+    expect(location).toHaveProperty('disabled', false);
+
+    await user.click(screen.getByRole('button', { name: "Valider l'emprunt" }));
+    expect(await screen.findByText('1 équipement prêté à Léa Bernard')).toBeTruthy();
+    expect(screen.getByText('Lieu de retour')).toBeTruthy();
+    expect(store.dataset.loans.at(-1)?.returnPlace?.siteId).toBeTruthy();
+    const email = screen.getByRole('region', { name: "Email à l'emprunteur" });
+    expect(within(email).getByText(/Lieu d'emprunt : /)).toBeTruthy();
+    expect(within(email).getByText(/Lieu de retour : Louis Blanc\./)).toBeTruthy();
   });
 
   it('un code déjà dans la liste n’est pas ajouté deux fois', async () => {
@@ -167,7 +202,7 @@ describe('Étape 2 : participation manquante (RM-18, modifiée le 03/12)', () =>
     await screen.findByText('Étape 3 sur 3 · Valider');
 
     // Q34 : un retour après la date limite avertit, sans bloquer.
-    fireEvent.change(screen.getByLabelText('Date de retour (facultative)'), {
+    fireEvent.change(screen.getByLabelText('Date de retour'), {
       target: { value: '2026-12-20' },
     });
     expect(
@@ -209,7 +244,7 @@ describe('Étape 2 : participation manquante (RM-18, modifiée le 03/12)', () =>
     await user.click(screen.getByRole('button', { name: 'Enregistrer la participation' }));
     await user.click(continueButton());
     await screen.findByText('Étape 3 sur 3 · Valider');
-    fireEvent.change(screen.getByLabelText('Date de retour (facultative)'), {
+    fireEvent.change(screen.getByLabelText('Date de retour'), {
       target: { value: '2026-12-10' },
     });
     await user.click(screen.getByRole('button', { name: "Valider l'emprunt" }));
@@ -290,7 +325,9 @@ describe('Quitter une saisie (validé le 02/12)', () => {
     await user.click(screen.getByRole('button', { name: 'Continuer avec 1 équipement' }));
     await chooseBorrower(user, 'Bernard', 'Léa Bernard');
     await user.click(continueButton());
-    await user.click(await screen.findByRole('button', { name: "Valider l'emprunt" }));
+    await screen.findByText('Étape 3 sur 3 · Valider');
+    setDueOn();
+    await user.click(screen.getByRole('button', { name: "Valider l'emprunt" }));
     await screen.findByText('1 équipement prêté à Léa Bernard');
 
     await gestureBack(router);
@@ -358,6 +395,7 @@ describe('Étape 3 : la photo du matériel remis (section 9, [HYPOTHÈSE H54], [
       expect(screen.queryByRole('alert')).toBeNull();
     }
 
+    setDueOn();
     await user.click(screen.getByRole('button', { name: "Valider l'emprunt" }));
     expect(await screen.findByText('1 équipement prêté à Léa Bernard')).toBeTruthy();
     const photos = screen.queryByRole('list', { name: 'Photos du matériel remis' });

@@ -109,12 +109,16 @@ describe('La liste resserrée', () => {
     expect(icon.textContent).toBe('');
   });
 
-  it('la deuxième ligne : site, emplacement, et « emprunté » le cas échéant', async () => {
-    const loaned = list({ availability: 'on_loan' }).items[0];
-    if (!loaned) throw new Error('aucun emprunt');
+  it('la deuxième ligne : site, emplacement, « emprunté » et la date de retour prévue', async () => {
+    const loaned = list({ availability: 'on_loan' }).items.find((i) => i.loanDueOn);
+    if (!loaned?.loanDueOn) throw new Error('aucun emprunt daté');
     renderAt(`/inventaire?q=${loaned.code}`);
     const row = await screen.findByRole('link', { name: new RegExp(`^${loaned.code}`) });
-    expect(within(row).getByText(new RegExp(`${loaned.siteName}.*· emprunté$`))).toBeTruthy();
+    // Réponse du club du 05/12 (H81) : la date de retour prévue sur chaque ligne empruntée.
+    const due = loaned.loanDueOn.split('-').reverse().join('/');
+    expect(
+      within(row).getByText(new RegExp(`${loaned.siteName}.*· emprunté · retour prévu le ${due}$`)),
+    ).toBeTruthy();
   });
 
   it('la recherche porte sur l’identifiant, le n° de série ou le nom', async () => {
@@ -264,6 +268,66 @@ describe('Les filtres', () => {
   });
 });
 
+describe('Le tri et le filtre Emprunteur (demandes du club du 05/12)', () => {
+  it('Trier par : l’ordre de l’API, gardé dans l’adresse avec les filtres', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/inventaire?alert=inspection_overdue');
+    await user.click(await screen.findByRole('button', { name: 'Filtres, 1 actif' }));
+    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+    const sort = within(sheet).getByRole('group', { name: 'Trier par' });
+    expect(
+      within(sort)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Identifiant', 'Site', 'Obsolescence la plus proche', 'Nom du matériel']);
+    expect(
+      within(sort).getByRole('button', { name: 'Identifiant' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    await choose(user, 'Trier par', 'Nom du matériel');
+    const { total, items } = list({ alert: ['inspection_overdue'], sort: 'name' });
+    await user.click(await screen.findByRole('button', { name: see(total) }));
+    expect(router.state.location.search).toContain('sort=name');
+    expect(router.state.location.search).toContain('alert=inspection_overdue');
+    expect(await screen.findByText(plain(countText(total, false, 'name')))).toBeTruthy();
+    const codes = screen
+      .getAllByRole('link', { name: /^[A-Z]{3}-\d{5}/ })
+      .map((a) => /[A-Z]{3}-\d{5}/.exec(a.textContent)?.[0]);
+    expect(codes).toEqual(items.map((i) => i.code));
+  });
+
+  it('Emprunteur : ceux qui ont un emprunt en cours ; la liste de leurs emprunts', async () => {
+    const user = userEvent.setup();
+    renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+    const group = await within(sheet).findByRole('group', { name: 'Emprunteur' });
+    const open = new Set(
+      store.dataset.loans.filter((l) => l.status === 'open').map((l) => l.borrowerId),
+    );
+    expect(within(group).getAllByRole('button')).toHaveLength(open.size);
+    const hugo = store.dataset.borrowers.find((b) => b.lastName === 'Lambert');
+    if (!hugo || !open.has(hugo.id)) throw new Error('Hugo Lambert sans emprunt');
+    await choose(user, 'Emprunteur', 'Hugo Lambert');
+    const { total } = list({ borrowerId: hugo.id });
+    await user.click(await screen.findByRole('button', { name: see(total) }));
+    expect(
+      await screen.findByRole('button', { name: 'Retirer le filtre Hugo Lambert' }),
+    ).toBeTruthy();
+    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+  });
+
+  it('sans la permission de l’annuaire (section 7), pas de groupe Emprunteur', async () => {
+    const user = userEvent.setup();
+    asUser('J. Durand');
+    renderAt('/inventaire');
+    await screen.findByText(/équipements, hors rebutés/);
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+    expect(within(sheet).getByRole('group', { name: 'Trier par' })).toBeTruthy();
+    expect(within(sheet).queryByRole('group', { name: 'Emprunteur' })).toBeNull();
+  });
+});
+
 describe('La feuille Filtres se ferme sans quitter l’inventaire', () => {
   it('l’en-tête : le titre, « Effacer » et la croix Fermer', async () => {
     const user = userEvent.setup();
@@ -285,7 +349,7 @@ describe('La feuille Filtres se ferme sans quitter l’inventaire', () => {
     const sheet = screen.getByRole('dialog', { name: 'Filtres' });
     const scrolling = sheet.querySelector('.feuille__defilement');
     if (!scrolling) throw new Error('zone qui défile absente');
-    expect(within(scrolling as HTMLElement).getAllByRole('group')).toHaveLength(6);
+    expect(within(scrolling as HTMLElement).getAllByRole('group')).toHaveLength(8);
     const apply = await within(sheet).findByRole('button', { name: see(list().total) });
     expect(scrolling.contains(apply)).toBe(false);
     expect(apply.parentElement).toBe(sheet);

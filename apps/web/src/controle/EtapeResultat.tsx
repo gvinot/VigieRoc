@@ -1,5 +1,5 @@
 import type { InspectionPoint, InspectionPreview } from '@app/contracts';
-import { PHYSICAL_CONDITIONS, type AnomalySeverity, type PhysicalCondition } from '@app/domain';
+import type { AnomalySeverity, PhysicalCondition } from '@app/domain';
 import { Check, OctagonX, TriangleAlert } from 'lucide-react';
 import { useId } from 'react';
 import { formatDate } from '../format';
@@ -55,6 +55,9 @@ export function EtapeResultat({
   code,
   modelName,
   inspectorName,
+  inspectedOn,
+  maxInspectedOn,
+  onInspectedOn,
   preview,
   previewFailure,
   condition,
@@ -73,6 +76,14 @@ export function EtapeResultat({
   code: string;
   modelName: string;
   inspectorName: string | undefined;
+  /**
+   * Décision du 05/12 : la date du contrôle, aujourd'hui par défaut, modifiable vers le passé.
+   * L'API la vérifie et en calcule la prochaine échéance.
+   */
+  inspectedOn: string;
+  /** Aujourd'hui : le champ ne propose pas de date future ; l'API la refuserait. */
+  maxInspectedOn: string;
+  onInspectedOn: (value: string) => void;
   preview: InspectionPreview | undefined;
   previewFailure: string | undefined;
   condition: PhysicalCondition | undefined;
@@ -94,6 +105,7 @@ export function EtapeResultat({
   forAnomaly?: boolean;
 }) {
   const ids = {
+    date: useId(),
     condition: useId(),
     conditionHelp: useId(),
     notes: useId(),
@@ -117,6 +129,24 @@ export function EtapeResultat({
         </div>
         <p className="surtitre capitales texte-doux sans-marge">Étape 2 sur 2 · État et résultat</p>
 
+        <div className="ep-champ">
+          <label className="ep-champ__libelle legende" htmlFor={ids.date}>
+            Date du contrôle
+          </label>
+          <div className="ep-champ__boite">
+            <input
+              id={ids.date}
+              type="date"
+              required
+              value={inspectedOn}
+              max={maxInspectedOn}
+              onChange={(e) => {
+                onInspectedOn(e.target.value);
+              }}
+            />
+          </div>
+        </div>
+
         <div className={`ep-champ${errors.condition ? ' ep-champ--erreur' : ''}`}>
           <p id={ids.condition} className="ep-champ__libelle legende sans-marge">
             État physique
@@ -127,7 +157,8 @@ export function EtapeResultat({
             aria-labelledby={ids.condition}
             {...(errors.condition ? { 'aria-describedby': ids.conditionHelp } : {})}
           >
-            {PHYSICAL_CONDITIONS.map((c) => (
+            {/* Réponse du club du 05/12 : seuls les états que l'API permet pour ce contrôle. */}
+            {(preview?.physicalConditions ?? []).map((c) => (
               <button
                 key={c}
                 type="button"

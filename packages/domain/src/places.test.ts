@@ -26,8 +26,8 @@ describe('H39 (validée le 03/12) : la couleur vient du lieu', () => {
     expect(placeColor({ location: { color: 'prune' } })).toBeUndefined();
   });
 
-  it('neuf couleurs, celles des jetons --lieu-* du design system', () => {
-    expect(PLACE_COLORS).toHaveLength(9);
-    expect(new Set(PLACE_COLORS).size).toBe(9);
+  it('dix couleurs, celles des jetons --lieu-* du design system (indigo ajouté le 05/12)', () => {
+    expect(PLACE_COLORS).toHaveLength(10);
+    expect(new Set(PLACE_COLORS).size).toBe(10);
   });
 });

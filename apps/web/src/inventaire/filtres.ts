@@ -8,11 +8,13 @@ import type { EquipmentSummary } from '@app/contracts';
 import {
   ALERT_TYPES,
   AVAILABILITIES,
+  INVENTORY_SORTS,
   SAFETY_STATUSES,
   VERDICT_FILTERS,
   VERDICT_TITLES,
   type AlertType,
   type Availability,
+  type InventorySort,
   type VerdictFilter,
   type SafetyStatus,
   type VerdictTitle,
@@ -35,9 +37,16 @@ export interface InventoryFilters {
   readonly verdictFilter?: VerdictFilter;
   readonly safetyStatus?: SafetyStatus;
   readonly availability?: Availability;
+  /** Demande du club du 05/12 : un emprunteur qui a un emprunt en cours (borrower.read). */
+  readonly borrowerId?: string;
+  /**
+   * Demande du club du 05/12 : le tri, absent pour l'identifiant, le tri par défaut. Ce n'est pas
+   * un filtre : il ne compte pas parmi les filtres actifs, et « Effacer » le garde.
+   */
+  readonly sort?: Exclude<InventorySort, 'code'>;
 }
 
-const ID_KEYS = ['q', 'typeId', 'categoryId', 'siteId'] as const;
+const ID_KEYS = ['q', 'typeId', 'categoryId', 'siteId', 'borrowerId'] as const;
 
 const oneOf = <T extends string>(values: readonly T[], value: string | null): T | undefined =>
   values.find((v) => v === value);
@@ -58,8 +67,10 @@ export function readFilters(params: URLSearchParams): InventoryFilters {
   const verdictFilter = oneOf(VERDICT_FILTERS, params.get('verdictFilter'));
   const safetyStatus = oneOf(SAFETY_STATUSES, params.get('safetyStatus'));
   const availability = oneOf(AVAILABILITIES, params.get('availability'));
+  const sort = oneOf(INVENTORY_SORTS, params.get('sort'));
   return {
     ...filters,
+    ...(sort && sort !== 'code' ? { sort } : {}),
     ...(alert.length > 0 ? { alert } : {}),
     ...(verdict ? { verdict } : {}),
     ...(verdictFilter ? { verdictFilter } : {}),
@@ -95,6 +106,28 @@ export function withoutFilter(
   key: keyof InventoryFilters,
 ): InventoryFilters {
   return Object.fromEntries(Object.entries(filters).filter(([k]) => k !== key));
+}
+
+/** Le tri de la feuille (demande du club du 05/12), l'identifiant d'abord : c'est le défaut. */
+export const SORT_LABELS: Readonly<Record<InventorySort, string>> = {
+  code: 'Identifiant',
+  site: 'Site',
+  end_of_life: 'Obsolescence la plus proche',
+  name: 'Nom du matériel',
+};
+
+/** Choisir un tri : l'identifiant revient au défaut, qui ne s'écrit pas dans l'adresse. */
+export function withSort(filters: InventoryFilters, sort: InventorySort): InventoryFilters {
+  const rest = withoutFilter(filters, 'sort');
+  return sort === 'code' ? rest : { ...rest, sort };
+}
+
+/** « Effacer » retire les filtres et garde la recherche et le tri, qui n'en sont pas. */
+export function clearedFilters(filters: InventoryFilters): InventoryFilters {
+  return {
+    ...(filters.q ? { q: filters.q } : {}),
+    ...(filters.sort ? { sort: filters.sort } : {}),
+  };
 }
 
 /** Le groupe « Verdict » de la feuille ([HYPOTHÈSE H33]). */
@@ -157,6 +190,8 @@ export interface ReferenceNames {
   readonly types: ReadonlyMap<string, string>;
   readonly sites: ReadonlyMap<string, string>;
   readonly categories: ReadonlyMap<string, string>;
+  /** Les emprunteurs qui ont un emprunt en cours, lus avec borrower.read. */
+  readonly borrowers?: ReadonlyMap<string, string>;
 }
 
 export interface ActiveFilter {
@@ -186,6 +221,8 @@ export function activeFilters(filters: InventoryFilters, names: ReferenceNames):
         return filters.safetyStatus && SAFETY_STATUS_LABELS[filters.safetyStatus];
       case 'availability':
         return filters.availability && AVAILABILITY_LABELS[filters.availability];
+      case 'borrowerId':
+        return filters.borrowerId && (names.borrowers?.get(filters.borrowerId) ?? 'Emprunteur');
       default:
         return undefined;
     }
@@ -199,6 +236,7 @@ export function activeFilters(filters: InventoryFilters, names: ReferenceNames):
     'verdict',
     'safetyStatus',
     'availability',
+    'borrowerId',
   ];
   return order.flatMap((key): ActiveFilter[] => {
     if (key === 'alert') {
@@ -225,8 +263,8 @@ export function activeFilters(filters: InventoryFilters, names: ReferenceNames):
 /**
  * La place d'une fiche ouverte depuis l'inventaire, et le filtre qui fait la liste (OPS-02,
  * décision du 04/12) : « 3 sur 12 · Filtre : Contrôle échu, Louis Blanc ». La recherche se cite
- * entre guillemets ; sans filtre, « Tout l'inventaire ». L'API donne la place ; un équipement sorti
- * de la liste n'en a plus.
+ * entre guillemets ; sans filtre, « Tout l'inventaire ». Un tri autre que l'identifiant suit
+ * (« · tri : site »). L'API donne la place ; un équipement sorti de la liste n'en a plus.
  */
 export function listSeriesText(
   place: { readonly position?: number | undefined; readonly total: number },
@@ -242,21 +280,33 @@ export function listSeriesText(
     place.position !== undefined
       ? `${formatCount(place.position)} sur ${formatCount(place.total)}`
       : `Plus dans la liste de ${formatCount(place.total)}`;
-  return `${where} · ${scope}`;
+  // Demande du club du 05/12 : le glissement suit la liste dans l'ordre du tri, qui se dit.
+  const sorted = filters.sort
+    ? ` · tri${COLON_TEXT} ${SORT_LABELS[filters.sort].toLowerCase()}`
+    : '';
+  return `${where} · ${scope}${sorted}`;
 }
 
 // --- Textes de la liste ---------------------------------------------------------------------------
 
-/** « 1 612 équipements, hors rebutés » : le total que donne l'API. */
-export function countText(total: number, includeDisposed: boolean): string {
+/**
+ * « 1 612 équipements, hors rebutés » : le total que donne l'API. Un autre tri que l'identifiant
+ * s'ajoute : « · tri : site ».
+ */
+export function countText(total: number, includeDisposed: boolean, sort?: InventorySort): string {
   const text = `${formatCount(total)} équipement${total > 1 ? 's' : ''}`;
-  return includeDisposed ? text : `${text}, hors rebutés`;
+  const counted = includeDisposed ? text : `${text}, hors rebutés`;
+  return sort && sort !== 'code'
+    ? `${counted} · tri${COLON_TEXT} ${SORT_LABELS[sort].toLowerCase()}`
+    : counted;
 }
+
+const COLON_TEXT = `${NBSP}:`;
 
 /**
  * La deuxième ligne : site et emplacement, la disponibilité si l'équipement n'est pas disponible,
- * la date échue quand la liste est filtrée sur « Contrôle échu », et la date de retour prévue d'un
- * emprunt en retard.
+ * la date échue quand la liste est filtrée sur « Contrôle échu », et la date de retour prévue de
+ * tout équipement emprunté (demande du club du 05/12, qui étend H70).
  */
 export function placeText(item: EquipmentSummary, filters: InventoryFilters): string {
   const parts: string[] = [item.siteName];
@@ -267,8 +317,9 @@ export function placeText(item: EquipmentSummary, filters: InventoryFilters): st
   if (filters.alert?.includes('inspection_overdue') && item.nextInspectionDueOn) {
     parts.push(`échu le ${formatDate(item.nextInspectionDueOn)}`);
   }
-  // [HYPOTHÈSE H70] Un emprunt en retard donne sa date de retour prévue, filtré ou non.
-  if (item.alerts.includes('loan_overdue') && item.loanDueOn) {
+  // Demande du club du 05/12 : tout équipement emprunté donne sa date de retour prévue, en retard
+  // ou non, filtré ou non (H70 étendue).
+  if (item.availability === 'on_loan' && item.loanDueOn) {
     parts.push(`retour prévu le ${formatDate(item.loanDueOn)}`);
   }
   return parts.join(' · ');

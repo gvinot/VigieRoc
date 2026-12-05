@@ -111,6 +111,8 @@ describe('P3 : préparer une sortie officielle', () => {
     const list = await screen.findByRole('list', { name: /sorties officielles à venir/ });
     expect(within(list).getByText('Sortie falaise')).toBeTruthy();
     expect(within(list).getByText('Validée · Matériel réservé')).toBeTruthy();
+    // Demande du club du 05/12 : la période de la réservation.
+    expect(within(list).getByText('Réservé du 06/12 au 07/12/2026')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Nouvelle sortie' }));
     expect(router.state.location.pathname).toBe('/sorties/nouvelle');
     expect(await screen.findByText('Étape 1 sur 2 · La sortie')).toBeTruthy();

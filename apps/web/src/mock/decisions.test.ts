@@ -171,7 +171,8 @@ async function inspectFor(
     anomalyId: anomaly.id,
     accessMode: 'search',
     answers: items.map((i) => ({ order: i.order, result: over[i.order] ?? 'compliant' })),
-    physicalCondition: 'good',
+    // Un contrôle non conforme note Usé, Endommagé ou Hors d'usage (réponse du 05/12).
+    physicalCondition: Object.values(over).includes('non_compliant') ? 'damaged' : 'good',
   });
   expect(res.status, JSON.stringify(res.json)).toBe(201);
   return InspectionRecordedSchema.parse(res.json);

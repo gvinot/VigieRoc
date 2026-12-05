@@ -1,7 +1,8 @@
 import type { InspectionTemplate, InspectionTemplateItem } from '@app/contracts';
 import { INSPECTION_ITEM_RESULTS, type InspectionItemResult } from '@app/domain';
-import { Info } from 'lucide-react';
+import { CheckCheck, Info } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
+import { PrisePhotos, type Photos } from '../ui/Photos';
 import { ITEM_RESULT_LABELS, NBSP, countPoints } from './texte';
 
 /** La réponse en cours de saisie pour un point : son résultat, et une précision facultative. */
@@ -16,6 +17,10 @@ export interface Reponse {
  * (design system, Selecteur). On continue quand tous les points ont une réponse.
  *
  * P7, étape 5 : pour une dégaine, les points de chaque composant suivent son code et son modèle.
+ *
+ * Décisions du 05/12 : « Tout conforme » coche Conforme sur les points sans réponse seulement ;
+ * chacun reste modifiable avant l'enregistrement, et le contrôle garde ceux qu'on a cochés d'un
+ * coup. Un point non conforme reçoit ses photos, qui vont avec celles du contrôle (H57).
  */
 export function EtapeGrille({
   code,
@@ -24,6 +29,8 @@ export function EtapeGrille({
   answers,
   onAnswer,
   onComment,
+  onAllCompliant,
+  pointPhotos,
   onContinue,
 }: {
   code: string;
@@ -32,11 +39,16 @@ export function EtapeGrille({
   answers: Readonly<Record<number, Reponse>>;
   onAnswer: (order: number, result: InspectionItemResult) => void;
   onComment: (order: number, comment: string) => void;
+  /** Coche Conforme sur les points sans réponse. */
+  onAllCompliant: (orders: readonly number[]) => void;
+  /** Les photos des points non conformes. */
+  pointPhotos: Photos;
   onContinue: () => void;
 }) {
   const total = template.items.length;
   const answered = template.items.filter((i) => answers[i.order]).length;
   const complete = answered === total;
+  const unanswered = template.items.filter((i) => !answers[i.order]).map((i) => i.order);
 
   return (
     <>
@@ -52,12 +64,28 @@ export function EtapeGrille({
           <Info className="ep-icone" />
           <span>{`${template.sourceLabel}.`}</span>
         </p>
+        {unanswered.length > 0 && (
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--pleine corps-fort"
+            onClick={() => {
+              onAllCompliant(unanswered);
+            }}
+          >
+            <CheckCheck className="ep-icone" />
+            {unanswered.length === total
+              ? 'Tout conforme'
+              : `Tout conforme · ${countPoints(unanswered.length)} sans réponse`}
+          </button>
+        )}
         {groups(template.items).map((group) => (
           <Groupe key={group.items[0]?.order} component={group.component}>
             {(headingId) =>
               group.items.map((item) => (
                 <Point
                   key={item.order}
+                  order={item.order}
+                  photos={pointPhotos}
                   label={item.label}
                   {...(headingId && group.component
                     ? { headingId, componentCode: group.component.code }
@@ -123,6 +151,8 @@ function Groupe({
 }
 
 function Point({
+  order,
+  photos,
   label,
   headingId,
   componentCode,
@@ -130,6 +160,8 @@ function Point({
   onAnswer,
   onComment,
 }: {
+  order: number;
+  photos: Photos;
   label: string;
   /** Le titre du composant : deux mousquetons ont les mêmes points. */
   headingId?: string;
@@ -179,6 +211,14 @@ function Point({
             />
           </div>
         </div>
+      )}
+      {answer?.result === 'non_compliant' && (
+        <PrisePhotos
+          label="Ajouter une photo"
+          photos={photos}
+          point={order}
+          listLabel={`Photos de «${NBSP}${label}${NBSP}»${componentCode ? `, ${componentCode}` : ''}`}
+        />
       )}
     </div>
   );

@@ -416,6 +416,7 @@ describe('Retour enregistré : manquants, email, participation', () => {
             accessMode: 'scan',
           },
         ],
+        dueOn: today,
       },
       '01938aaa-0000-7000-8000-0000000000f0',
     );

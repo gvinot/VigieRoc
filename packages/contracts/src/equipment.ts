@@ -7,6 +7,7 @@ import {
   AVAILABILITIES,
   DATE_PRECISIONS,
   FIRST_USE_STATUSES,
+  INVENTORY_SORTS,
   LOAN_KINDS,
   LOAN_MODES,
   PHYSICAL_CONDITIONS,
@@ -53,7 +54,10 @@ export const EquipmentSummarySchema = z.object({
   verdict: VerdictBriefSchema,
   endOfLifeOn: IsoDateSchema.optional(),
   nextInspectionDueOn: IsoDateSchema.optional(),
-  /** [HYPOTHÈSE H70] La date de retour prévue de l'emprunt en cours, s'il en a une. */
+  /**
+   * La date de retour prévue de l'emprunt en cours, s'il en a une ([HYPOTHÈSE H70], affichée sur
+   * toute ligne d'équipement emprunté depuis le 05/12).
+   */
   loanDueOn: IsoDateSchema.optional(),
   alerts: z.array(AlertTypeSchema),
 });
@@ -83,6 +87,16 @@ export const EquipmentListQuerySchema = PageQuerySchema.extend({
     .pipe(z.array(AlertTypeSchema).min(1))
     .optional(),
   includeDisposed: QueryBooleanSchema,
+  /**
+   * L'emprunteur d'un emprunt en cours (demande du club du 05/12). Données personnelles : le
+   * filtre demande borrower.read, comme l'annuaire (section 7, minimisation de la phase D).
+   */
+  borrowerId: IdSchema.optional(),
+  /**
+   * Le tri (demande du club du 05/12) : identifiant par défaut, site, obsolescence la plus proche
+   * ou nom du matériel. Le glissement depuis l'inventaire suit la liste dans cet ordre.
+   */
+  sort: z.enum(INVENTORY_SORTS).optional(),
 });
 export type EquipmentListQuery = z.infer<typeof EquipmentListQuerySchema>;
 
@@ -128,6 +142,8 @@ export const EquipmentDetailSchema = EquipmentSummarySchema.omit({ verdict: true
   purchasedOn: IsoDateSchema.optional(),
   firstUseStatus: z.enum(FIRST_USE_STATUSES),
   firstUsedOn: IsoDateSchema.optional(),
+  /** Au mois près pour une mise en service saisie à la création (05/12), au jour au premier prêt. */
+  firstUsedOnPrecision: z.enum(DATE_PRECISIONS).optional(),
   tracksLength: z.boolean(),
   lengthM: z.number().positive().optional(),
   physicalCondition: z.enum(PHYSICAL_CONDITIONS),

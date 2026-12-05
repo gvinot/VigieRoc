@@ -273,11 +273,11 @@ export function buildCatalog(id: () => string, today: IsoDate) {
   ];
 
   // Q48 (répondue le 03/12) : les six sites et les quatre emplacements du registre du club, dans
-  // son ordre. Couleurs de la planche « Couleurs des lieux » (H39) ; Aplemont prend celle de sa
-  // ligne du registre, comme Louis Blanc et Descartes ([HYPOTHÈSE H59]).
+  // son ordre. Couleurs de la planche « Couleurs des lieux » (H39). H59 corrigée par le club le
+  // 05/12 : le jaune de la ligne Aplemont est celui du Coffre seul ; le site prend l'indigo.
   const site = (name: string, color: PlaceColor): SiteRow => ({ id: id(), name, color });
   const sites = {
-    aplemont: site('Aplemont', 'ocre'),
+    aplemont: site('Aplemont', 'indigo'),
     louisBlanc: site('Louis Blanc', 'sarcelle'),
     descartes: site('Descartes', 'moutarde'),
     gonneville: site('Gonneville-la-Mallet', 'lavande'),
@@ -390,8 +390,8 @@ export function buildCatalog(id: () => string, today: IsoDate) {
   } satisfies Record<string, BorrowerRow>;
 
   // --- Types ajoutés le 03/12 (docs/listes-controle.md) ---------------------------------------
-  // [PROPOSITION] Codes de type LON, CDL, DES, FRE et MVR, à confirmer avec le registre du club
-  // (Q46). Listes validées par le club le 04/12. Créés après le reste : les identifiants d'avant
+  // Codes de type LON, CDL, DES, FRE et MVR [VALIDÉ le 05/12] par le club. Listes validées par le
+  // club le 04/12. Créés après le reste : les identifiants d'avant
   // ne bougent pas.
   const addedIds = {
     lanyard: id(),

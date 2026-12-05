@@ -94,7 +94,7 @@ describe('La saisie', () => {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
     expect(screen.getByText('Au mois près')).toBeTruthy();
-    expect(screen.getByText('Vide : au premier prêt')).toBeTruthy();
+    expect(screen.getByText('Au mois près ; vide : au premier prêt')).toBeTruthy();
   });
 
   it('le catalogue, sans les ensembles ; un modèle absent renvoie vers l’ordinateur', async () => {

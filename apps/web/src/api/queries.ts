@@ -136,6 +136,18 @@ export const availabilityQuery = (startOn: string, endOn: string) =>
     staleTime: 0,
   });
 
+/**
+ * Le filtre « Emprunteur » de l'inventaire (demande du club du 05/12) : seulement ceux qui ont un
+ * emprunt en cours. Demande borrower.read, comme l'annuaire. Toujours relu : un retour le change.
+ */
+export const onLoanBorrowersQuery = () =>
+  queryOptions({
+    queryKey: ['borrowers', 'on-loan'],
+    queryFn: () =>
+      getJson(BorrowerSearchResultSchema, ROUTES.borrowers, { onLoan: 'true', limit: '50' }),
+    staleTime: 0,
+  });
+
 /** P3, étape 1 : les emprunteurs connus, pour choisir le responsable de sortie. */
 export const leadersQuery = () =>
   queryOptions({

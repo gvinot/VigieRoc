@@ -88,7 +88,7 @@ Il n'y a pas d'entrée « dégaine » dans la FFME. Ses composants relèvent des
 
 ## Types ajoutés le 03/12
 
-Le club possède aussi ces équipements. Leurs listes suivent la même méthode que les précédentes. [VALIDÉ le 04/12] Le club a validé les cinq listes. [PROPOSITION] Les codes de type entre parenthèses sont à confirmer avec le registre du club (Q46).
+Le club possède aussi ces équipements. Leurs listes suivent la même méthode que les précédentes. [VALIDÉ le 04/12] Le club a validé les cinq listes. [VALIDÉ le 05/12] Le club a validé les codes de type entre parenthèses.
 
 ### Longe (LON)
 
@@ -159,4 +159,4 @@ Un maillon rapide relève aussi de cette section : son écrou doit se fermer à 
 
 ## À valider
 
-Les listes du baudrier, du casque, de la corde et de la dégaine sont validées par le club le 03/12, et les cinq listes ajoutées ensuite le 04/12. Restent à confirmer les codes de type de ces cinq types (Q46).
+Les listes du baudrier, du casque, de la corde et de la dégaine sont validées par le club le 03/12, et les cinq listes ajoutées ensuite le 04/12. Les codes de type de ces cinq types sont validés le 05/12.

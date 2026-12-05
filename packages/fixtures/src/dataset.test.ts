@@ -73,7 +73,7 @@ describe('Lieux du registre du club (Q48, H39)', () => {
 
   it('six sites, chacun avec sa couleur, dans l’ordre du registre', () => {
     expect(data.sites.map((s) => [s.name, s.color])).toEqual([
-      ['Aplemont', 'ocre'],
+      ['Aplemont', 'indigo'],
       ['Louis Blanc', 'sarcelle'],
       ['Descartes', 'moutarde'],
       ['Gonneville-la-Mallet', 'lavande'],

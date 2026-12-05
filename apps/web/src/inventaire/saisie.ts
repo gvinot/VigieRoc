@@ -14,7 +14,10 @@ export interface Draft {
   readonly serialNotProvided: boolean;
   /** « 03/2026 » : au mois près (RM-32). Vide : inconnue (RM-08). */
   readonly manufactured: string;
-  /** AAAA-MM-JJ, du champ date. Vide : la mise en service se fixe au premier prêt. */
+  /**
+   * « 03/2024 » : au mois et à l'année (décision du 05/12). Vide : la mise en service se fixe au
+   * premier prêt.
+   */
   readonly firstUsedOn: string;
   readonly siteId: string;
   readonly locationId: string;
@@ -104,6 +107,22 @@ export function manufacturedError(text: string, today: IsoDate): string | undefi
   return refusal ? DRAFT_ERRORS.manufacturedInFuture : undefined;
 }
 
+/**
+ * La même chose pour la mise en service, au mois et à l'année depuis le 05/12 : un mois hors de 1
+ * à 12, ou une date dans le futur ([HYPOTHÈSE H31], le mois en cours accepté).
+ */
+export function firstUsedError(text: string, today: IsoDate): string | undefined {
+  const month = typedMonth(text);
+  if (month !== undefined && !isMonth(month)) return DRAFT_ERRORS.month;
+  const value = parseMonthYear(text);
+  if (!value) return undefined;
+  const refusal = creationDateRefusal(
+    { firstUsedOn: monthDate(value.year, value.month), firstUsedOnPrecision: 'month' },
+    today,
+  );
+  return refusal ? DRAFT_ERRORS.firstUsedInFuture : undefined;
+}
+
 /** « 69,90 » → 6990 centimes. Phase C : un prix est vide s'il est inconnu, jamais 0. */
 export function parseEuros(text: string): number | undefined {
   const cleaned = text.replace(/[\s€]/g, '').replace(',', '.');
@@ -120,6 +139,8 @@ export const DRAFT_ERRORS = {
   manufactured: "Écrivez le mois et l'année, par exemple 03/2026.",
   month: 'Le mois va de 01 à 12.',
   manufacturedInFuture: 'La date de fabrication ne peut pas être dans le futur.',
+  firstUsedOn: "Écrivez le mois et l'année, par exemple 03/2024.",
+  firstUsedInFuture: 'La date de mise en service ne peut pas être dans le futur.',
   siteId: 'Choisissez le site.',
   price: 'Écrivez un montant, par exemple 69,90.',
 } as const;
@@ -140,13 +161,18 @@ export function toCreateBody(
     errors.manufactured =
       month !== undefined && !isMonth(month) ? DRAFT_ERRORS.month : DRAFT_ERRORS.manufactured;
   }
+  const firstUsed = draft.firstUsedOn.trim() ? parseMonthYear(draft.firstUsedOn) : undefined;
+  if (draft.firstUsedOn.trim() && !firstUsed) {
+    const month = typedMonth(draft.firstUsedOn);
+    errors.firstUsedOn =
+      month !== undefined && !isMonth(month) ? DRAFT_ERRORS.month : DRAFT_ERRORS.firstUsedOn;
+  }
   if (!draft.siteId) errors.siteId = DRAFT_ERRORS.siteId;
   const price = draft.price.trim() ? parseEuros(draft.price) : undefined;
   if (draft.price.trim() && price === undefined) errors.price = DRAFT_ERRORS.price;
   if (Object.keys(errors).length > 0) return { errors };
 
   const date = (value: string) => (isIsoDate(value) ? value : undefined);
-  const firstUsedOn = date(draft.firstUsedOn);
   const purchasedOn = date(draft.purchasedOn);
   const body: EquipmentCreate = {
     modelId: draft.modelId,
@@ -159,7 +185,13 @@ export function toCreateBody(
           manufacturedOnPrecision: 'month' as const,
         }
       : {}),
-    ...(firstUsedOn ? { firstUsedOn } : {}),
+    // Décision du 05/12 : la mise en service au mois, le premier jour du mois (RM-32).
+    ...(firstUsed
+      ? {
+          firstUsedOn: monthDate(firstUsed.year, firstUsed.month),
+          firstUsedOnPrecision: 'month' as const,
+        }
+      : {}),
     siteId: draft.siteId,
     ...(draft.locationId ? { locationId: draft.locationId } : {}),
     ...(purchasedOn ? { purchasedOn } : {}),

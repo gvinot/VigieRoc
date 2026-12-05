@@ -133,6 +133,7 @@ async function loanWithPhoto(): Promise<{ loanId: string; photoUrl: string }> {
     kind: 'personal',
     borrower: { mode: 'existing', id: borrower.id },
     lines: [{ equipmentId: equipment.id, accessMode: 'scan' }],
+    dueOn: today,
     photos: [{ storageKey }],
   });
   expect(status, JSON.stringify(json)).toBe(201);
@@ -264,8 +265,8 @@ describe('La version de l’état gardé', () => {
     // ici la nouvelle version et la nouvelle empreinte. Les testeurs repartiront du jeu fictif.
     const dataset = JSON.stringify(buildDemoDataset(isoDate('2026-01-01')));
     expect({ version: SNAPSHOT_VERSION, dataset: fingerprint(dataset) }).toEqual({
-      version: 1,
-      dataset: '7e9ce210',
+      version: 2,
+      dataset: 'eef72907',
     });
   });
 });

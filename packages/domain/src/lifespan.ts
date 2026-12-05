@@ -131,6 +131,8 @@ export interface LifespanDates {
   readonly firstUseStatus: FirstUseStatus;
   /** Vide pour un équipement en service signifie : date de mise en service inconnue. */
   readonly firstUsedOn?: IsoDate;
+  /** Précision de la mise en service (au mois depuis le 05/12) ; « day » si elle n'est pas précisée. */
+  readonly firstUsedOnPrecision?: DatePrecision;
 }
 
 /** Donnée qui manque pour connaître la date limite (alerte « fiche à compléter », RM-08). */
@@ -148,7 +150,10 @@ export type EndOfLife =
       readonly date: IsoDate;
       /** Durée qui a donné la date la plus proche. */
       readonly boundBy: EndOfLifeBound;
-      /** RM-32 : précision de la date de fabrication quand elle a été ramenée au plus tôt. */
+      /**
+       * RM-32 : précision de la date de départ, fabrication ou mise en service, quand elle a été
+       * ramenée au plus tôt.
+       */
       readonly earliestAssumed?: 'month' | 'year';
       /** Version de règle qui a produit la date (end_of_life_rule_id). */
       readonly ruleId?: string;
@@ -247,9 +252,14 @@ function endOfLifeForRule(dates: LifespanDates, rule: LifespanRule): EndOfLife {
   if (neverUsed && storageMonths !== undefined) {
     candidates.push({ date: addMonths(manufactured, storageMonths), boundBy: 'storage' });
   }
+  // RM-32 vaut aussi pour la mise en service, saisie au mois depuis le 05/12.
+  const firstUsePrecision = dates.firstUsedOnPrecision ?? 'day';
   if (!neverUsed && fromFirstUseMonths !== undefined && dates.firstUsedOn !== undefined) {
     candidates.push({
-      date: addMonths(dates.firstUsedOn, fromFirstUseMonths),
+      date: addMonths(
+        earliestPossibleDate(dates.firstUsedOn, firstUsePrecision),
+        fromFirstUseMonths,
+      ),
       boundBy: 'first_use',
     });
   }
@@ -261,12 +271,17 @@ function endOfLifeForRule(dates: LifespanDates, rule: LifespanRule): EndOfLife {
   if (!best) return { kind: 'none', reason: 'not_in_service', ruleId };
 
   const fromManufacture = best.boundBy === 'manufacture' || best.boundBy === 'storage';
+  const assumed = fromManufacture
+    ? earliestAssumed
+    : firstUsePrecision === 'day'
+      ? undefined
+      : firstUsePrecision;
   return {
     kind: 'known',
     date: best.date,
     boundBy: best.boundBy,
     ruleId,
-    ...(fromManufacture && earliestAssumed ? { earliestAssumed } : {}),
+    ...(assumed ? { earliestAssumed: assumed } : {}),
   };
 }
 
