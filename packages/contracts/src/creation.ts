@@ -38,6 +38,8 @@ export const EquipmentCreateSchema = z
     manufacturedOnPrecision: z.enum(DATE_PRECISIONS).optional(),
     /** Vide : la mise en service se fixe au premier prêt. */
     firstUsedOn: IsoDateSchema.optional(),
+    /** Décision du 05/12 : au mois et à l'année sur téléphone, le premier jour du mois (RM-32). */
+    firstUsedOnPrecision: z.enum(DATE_PRECISIONS).optional(),
     siteId: IdSchema,
     locationId: IdSchema.optional(),
     purchasedOn: IsoDateSchema.optional(),
@@ -50,6 +52,10 @@ export const EquipmentCreateSchema = z
   .refine((b) => (b.manufacturedOn === undefined) === (b.manufacturedOnPrecision === undefined), {
     error: 'Une date de fabrication va avec sa précision',
     path: ['manufacturedOnPrecision'],
+  })
+  .refine((b) => b.firstUsedOn !== undefined || b.firstUsedOnPrecision === undefined, {
+    error: 'Une précision de mise en service va avec sa date',
+    path: ['firstUsedOnPrecision'],
   });
 export type EquipmentCreate = z.infer<typeof EquipmentCreateSchema>;
 

@@ -97,6 +97,7 @@ const personalLoan = (photos: readonly string[], ids = loanable()) => ({
   kind: 'personal',
   borrower: { mode: 'existing', id: borrowerId('Léa Bernard') },
   lines: ids.map((equipmentId) => ({ equipmentId, accessMode: 'scan' })),
+  dueOn: today,
   photos: photos.map((storageKey) => ({ storageKey })),
 });
 

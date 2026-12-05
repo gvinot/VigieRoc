@@ -79,6 +79,7 @@ const lendToInes = (codes: readonly string[]) => () => {
       kind: 'personal',
       borrower: { mode: 'existing', id: borrowerId('Inès Robin') },
       lines: codes.map((c) => ({ equipmentId: equipment(c).id, accessMode: 'scan' })),
+      dueOn: today,
     },
     '01938aaa-0000-7000-8000-0000000000f0',
   );

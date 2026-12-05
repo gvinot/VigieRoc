@@ -1,8 +1,9 @@
 import type { ReturnItem, ReturnLoan, ReturnPreview, ReturnProblem } from '@app/contracts';
 import { ChevronRight, MessageSquareWarning, OctagonX } from 'lucide-react';
 import { useId, useState } from 'react';
-import { countEquipment } from '../format';
+import { countEquipment, placeLabel } from '../format';
 import { SEVERITY_LABELS } from '../labels';
+import { Lieu } from '../ui/Lieu';
 import { countWith, loanTitle } from './texte';
 
 type Problems = Readonly<Record<string, ReturnProblem>>;
@@ -103,6 +104,13 @@ function Emprunt({
       <p id={titleId} className="corps texte-doux sans-marge">
         {loanTitle(loan)}
       </p>
+      {/* OPS-03, 05/12 : le lieu de retour noté au prêt, affiché sans rien bloquer. */}
+      {loan.returnPlace && (
+        <p className="legende texte-doux sans-marge">
+          {`Lieu de retour${COLON} `}
+          <Lieu color={loan.returnPlace.placeColor}>{placeLabel(loan.returnPlace)}</Lieu>
+        </p>
+      )}
       <ul className="liste-lignes" aria-labelledby={titleId}>
         {[...byType].map(([typeName, items]) =>
           items.length > 1 ? (

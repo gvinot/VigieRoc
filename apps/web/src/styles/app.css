@@ -829,6 +829,19 @@ a.tuile,
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--espace-3);
 }
+/* Le lieu de retour d'un emprunt (OPS-03, 05/12) : un groupe sans cadre, son titre en légende. */
+.lieu-retour {
+  display: grid;
+  gap: var(--espace-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.lieu-retour legend {
+  padding: 0;
+  margin-bottom: var(--espace-2);
+}
 .case-a-cocher {
   display: flex;
   align-items: center;
@@ -1013,13 +1026,24 @@ a.tuile,
 }
 
 /* INV-07 · Étiquettes QR. La planche est à taille réelle, sur fond clair dans les deux thèmes
- * (data-theme="clair") : c'est du papier. Gabarit unique [HYPOTHÈSE H77] : A4, 3 × 8 étiquettes
- * de 70 × 37 mm, 0,5 mm en haut et en bas, aucune marge sur les côtés. Sur chaque étiquette : le
- * QR (24 mm, zone de silence comprise), le code, le nom du club. */
+ * (data-theme="clair") : c'est du papier. Un gabarit par taille de QR (05/12, [HYPOTHÈSE H88]) :
+ * ses dimensions arrivent en variables, posées par l'écran depuis gabarits.ts ; les valeurs par
+ * défaut sont celles du QR de 10 mm. Sur chaque étiquette : le QR (zone de silence comprise), le
+ * code, le nom du club. */
 .ecran--etiquettes {
   max-width: calc(210mm + 2 * var(--espace-5));
 }
 .planches {
+  --colonnes: 10;
+  --etiquette-largeur: 20mm;
+  --etiquette-hauteur: 17.5mm;
+  --planche-marge-haut: 8.5mm;
+  --planche-marge-cote: 5mm;
+  --etiquette-retrait: 1mm;
+  --etiquette-ecart: 0.5mm;
+  --qr-cote: 10mm;
+  --code-corps: 6pt;
+  --club-corps: 4.5pt;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1032,11 +1056,12 @@ a.tuile,
   flex: none;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: repeat(3, 70mm);
-  grid-auto-rows: 37mm;
+  grid-template-columns: repeat(var(--colonnes), var(--etiquette-largeur));
+  grid-auto-rows: var(--etiquette-hauteur);
+  align-content: start;
   width: 210mm;
   height: 297mm;
-  padding: 0.5mm 0;
+  padding: var(--planche-marge-haut) var(--planche-marge-cote);
   background: var(--surface);
   color: var(--encre);
   /* Un contour, pas une bordure : la planche garde ses 210 mm utiles. */
@@ -1047,21 +1072,27 @@ a.tuile,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1mm;
+  gap: var(--etiquette-ecart);
   min-width: 0;
-  padding: 0 3mm;
+  padding: 0 var(--etiquette-retrait);
   overflow: hidden;
 }
 .etiquette-qr__qr {
-  width: 24mm;
-  height: 24mm;
+  flex: none;
+  width: var(--qr-cote);
+  height: var(--qr-cote);
   fill: currentColor;
 }
+/* Le code tient en entier sur chaque gabarit (gabarits.test.ts) ; par sûreté, il se coupe net
+ * plutôt que de déborder sur l'étiquette voisine. */
 .etiquette-qr__code {
+  max-width: 100%;
+  overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 12pt;
+  font-size: var(--code-corps);
   font-weight: 600;
   line-height: 1;
+  text-overflow: clip;
   white-space: nowrap;
 }
 /* Le nom du club, sous le code (Q58) : une ligne, coupée par des points de suspension si elle
@@ -1070,7 +1101,7 @@ a.tuile,
   max-width: 100%;
   overflow: hidden;
   font-family: var(--font-sans);
-  font-size: 8pt;
+  font-size: var(--club-corps);
   font-weight: 600;
   line-height: 1.2;
   text-overflow: ellipsis;

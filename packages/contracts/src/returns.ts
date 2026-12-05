@@ -19,6 +19,7 @@ import {
 import { PhotoSchema, PhotosAttachSchema } from './documents';
 import { EmailPreviewSchema } from './emails';
 import { EventSchema } from './events';
+import { PlaceSchema } from './reference';
 
 const uniqueCodes = (codes: readonly string[]) => new Set(codes).size === codes.length;
 const UNIQUE_MESSAGE = 'Un équipement ne figure qu’une fois dans un retour';
@@ -88,6 +89,8 @@ export const ReturnLoanSchema = z.object({
   borrowerName: z.string().optional(),
   /** Sortie officielle : son titre et son premier jour. */
   outing: z.object({ id: IdSchema, title: z.string(), startOn: IsoDateSchema }).optional(),
+  /** OPS-03, 05/12 : le lieu de retour noté au prêt, affiché sans rien bloquer. */
+  returnPlace: PlaceSchema.optional(),
   /** Dans l'ordre des scans. */
   returned: z.array(ReturnItemSchema).min(1),
   /** Pas scannés : ils restent empruntés. */

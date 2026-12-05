@@ -3,6 +3,7 @@
  * phrases comme dans les maquettes SortieReserver, SortieReservee, RemiseRefus et RemiseValider.
  */
 import type { HandoverProgress, OutingReservationLine } from '@app/contracts';
+import { isoDate } from '@app/domain';
 import { describe, expect, it } from 'vitest';
 import {
   availabilityText,
@@ -10,10 +11,14 @@ import {
   handoverShortageText,
   periodText,
   remainingText,
+  reservationPeriodsText,
   reservedText,
   shortagesText,
   typeName,
 } from './texte';
+
+/** La période d'une réservation, sans effet sur ces textes. */
+const PERIOD = { startOn: isoDate('2026-12-06'), endOn: isoDate('2026-12-07') };
 
 const NBSP_COLON = ' :';
 
@@ -37,6 +42,33 @@ describe('Réservation (maquettes SortieReserver, SortieReservee)', () => {
     ['2026-12-06', '2026-12-06', 'Le 06/12/2026'],
   ])('période du %s au %s : %s', (start, end, expected) => {
     expect(periodText(start, end)).toBe(expected);
+  });
+
+  it.each([
+    [[], undefined],
+    [[['2026-12-06', '2026-12-07']], 'Réservé du 06/12 au 07/12/2026'],
+    [[['2026-12-06', '2026-12-06']], 'Réservé le 06/12/2026'],
+    // Deux sites, la même période : une seule fois ; deux périodes, la plus tôt d'abord.
+    [
+      [
+        ['2026-12-06', '2026-12-07'],
+        ['2026-12-06', '2026-12-07'],
+      ],
+      'Réservé du 06/12 au 07/12/2026',
+    ],
+    [
+      [
+        ['2026-12-06', '2026-12-07'],
+        ['2026-12-01', '2026-12-07'],
+      ],
+      'Réservé du 01/12 au 07/12/2026, du 06/12 au 07/12/2026',
+    ],
+  ] as const)('période des réservations %j : %s (demande du 05/12)', (periods, expected) => {
+    const lines = periods.map(([startOn, endOn]) => ({
+      startOn: isoDate(startOn),
+      endOn: isoDate(endOn),
+    }));
+    expect(reservationPeriodsText(lines)).toBe(expected);
   });
 
   it.each([
@@ -76,6 +108,7 @@ describe('Réservation (maquettes SortieReserver, SortieReservee)', () => {
   });
 
   const line = (quantity: number, missing: number): OutingReservationLine => ({
+    ...PERIOD,
     typeId: 't',
     typeName: 'Baudrier',
     siteId: 's',
@@ -116,6 +149,7 @@ describe('Remise (maquettes RemiseRefus, RemiseValider, RemiseEnregistree)', () 
       siteName: 'A',
       quantity: 8,
       missing: missingBau,
+      ...PERIOD,
     },
     {
       typeId: 'COR',
@@ -124,6 +158,7 @@ describe('Remise (maquettes RemiseRefus, RemiseValider, RemiseEnregistree)', () 
       siteName: 'A',
       quantity: 6,
       missing: 0,
+      ...PERIOD,
     },
   ];
   it.each<[string, HandoverProgress[], number, string | undefined]>([

@@ -40,3 +40,11 @@ export function formatDaysLeft(days: number): string {
   if (days <= 0) return "aujourd'hui";
   return days === 1 ? 'dans 1 jour' : `dans ${String(days)} jours`;
 }
+
+/** Un lieu : « Louis Blanc · Placard sortie », ou le site seul (composant Lieu). */
+export function placeLabel(place: {
+  readonly siteName: string;
+  readonly locationName?: string | undefined;
+}): string {
+  return place.locationName ? `${place.siteName} · ${place.locationName}` : place.siteName;
+}

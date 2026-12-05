@@ -93,7 +93,7 @@ L'application compte 38 écrans répartis en 4 espaces métier, plus les paramè
 
 ### Inventaire des écrans
 
-Colonne Prototype : C = complet, S = simplifié ou en lecture seule, — = hors prototype. Mises à jour des 25 et 26/11 : l'import passe en complet, cinq écrans sortent du prototype (TDB-03, INV-04, FIN-01, FIN-03, NOT-01) et les paramètres du club (PAR-09) entrent en version simplifiée pour la durée de conservation des emprunteurs.
+Colonne Prototype : C = complet, S = simplifié ou en lecture seule, — = hors prototype. Mises à jour des 25 et 26/11 : l'import passe en complet, cinq écrans sortent du prototype (TDB-03, INV-04, FIN-01, FIN-03, NOT-01) et les paramètres du club (PAR-09) entrent en version simplifiée pour la durée de conservation des emprunteurs. Modifiés le 05/12 : OPS-03 ajoute un lieu de retour facultatif et rend la date de retour obligatoire au prêt perso ; OPS-07 ajoute « Tout conforme », la date du contrôle et les photos d'un point non conforme (voir P5 et P7).
 
 | ID     | Écran                      | Contenu et actions principales                                                                                                     | Permission                                 | Appareil                         | Prototype |
 | ------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------- | --------- |
@@ -215,7 +215,7 @@ Acteur : responsable matériel. Écrans : OPS-01, OPS-03, OPS-13.
 2. Il choisit l'adhérent ou le crée (nom, prénom, email facultatif).
 3. Sans participation enregistrée pour l'exercice, l'emprunt reste possible avec une alerte ; il peut l'enregistrer sur place si l'adhérent vient de payer (modifié le 03/12, à la demande du club).
 4. Un matériel réservé aux sorties officielles est refusé.
-5. Date de retour facultative, photo, validation. L'emprunteur reçoit par email la liste du matériel emprunté et la date de retour si elle est fixée, si son adresse est connue.
+5. Date de retour obligatoire, lieu de retour facultatif, photo, validation. L'emprunteur reçoit par email la liste du matériel emprunté, la date de retour, le lieu d'emprunt et le lieu de retour s'il est fixé, si son adresse est connue. Modifiée le 05/12 : la date de retour n'est plus facultative pour un emprunt perso, et ne peut pas être dans le passé ; un lieu de retour (un site, puis un emplacement de ce site si on veut) peut être indiqué, sans rien bloquer.
 
 Règles : RM-03, RM-17, RM-18, RM-20, RM-24. Événements : participation éventuelle, emprunt.
 
@@ -235,9 +235,9 @@ Règles : RM-21. Événements : retour, anomalie éventuelle.
 Acteur : personne habilitée EPI. Écrans : OPS-11, OPS-07.
 
 1. Elle ouvre la file des contrôles à faire, ou scanne l'équipement.
-2. La checklist du type s'affiche (critères FFME dans le prototype, Q22). Chaque point vaut conforme, à surveiller ou non conforme.
-3. Elle note l'état physique et ses observations, et ajoute des photos.
-4. Conforme : l'équipement passe « autorisé » et la prochaine échéance est calculée. Non conforme : il passe « immobilisé » et une anomalie est créée.
+2. La checklist du type s'affiche (critères FFME dans le prototype, Q22). Chaque point vaut conforme, à surveiller ou non conforme. Modifiée le 05/12 : « Tout conforme » coche Conforme sur les points sans réponse seulement ; chaque point reste modifiable avant l'enregistrement, et le contrôle garde la trace des points cochés d'un coup. Un point non conforme peut recevoir ses photos (« Ajouter une photo »).
+3. Elle note la date du contrôle, l'état physique et ses observations, et ajoute des photos. Modifiée le 05/12 : la date est celle du jour par défaut, modifiable vers le passé, jamais dans le futur ; un contrôle non conforme note l'état Usé, Endommagé ou Hors d'usage, jamais Bon, et Neuf seulement au contrôle de mise en service.
+4. Conforme : l'équipement passe « autorisé » et la prochaine échéance est calculée depuis la date du contrôle. Non conforme : il passe « immobilisé » et une anomalie est créée, avec les photos du contrôle et de ses points.
 5. Pour une dégaine, la checklist couvre ses 3 composants.
 
 Règles : RM-04, RM-05, RM-10, RM-30. Événements : contrôle, immobilisation éventuelle.
@@ -381,7 +381,7 @@ Ce tableau est désormais la référence des règles : les 31 règles sont valid
 | RM-17 | Modalité d'emprunt : sortie officielle, sortie perso autorisée ou non empruntable. Un emprunt contraire est bloqué.                                                                                        | VALIDÉ |
 | RM-18 | Un emprunt perso sans participation enregistrée pour l'exercice reste possible, avec une alerte au prêt et au retour ; montant et exercice paramétrables. Modifiée le 03/12 : l'emprunt n'est plus bloqué. | VALIDÉ |
 | RM-19 | Un emprunt de sortie officielle est rattaché à une sortie validée ; la personne qui retire est tracée.                                                                                                     | VALIDÉ |
-| RM-20 | Date de retour facultative ; sans date, alerte « emprunt long » après un délai paramétrable.                                                                                                               | VALIDÉ |
+| RM-20 | Date de retour obligatoire au prêt perso, jamais passée ; en sortie officielle, la fin de sortie par défaut. Sans date (emprunt antérieur), alerte « emprunt long ». Modifiée le 05/12.                    | VALIDÉ |
 | RM-21 | Tout retour est enregistré par un bénévole habilité, par scan.                                                                                                                                             | VALIDÉ |
 | RM-22 | Alertes d'obsolescence à N-2 et N-1, horizons paramétrables ; pas d'alerte de stock.                                                                                                                       | VALIDÉ |
 | RM-23 | La longueur d'une corde est suivie ; une coupe la réduit sans changer l'identité de la corde.                                                                                                              | VALIDÉ |

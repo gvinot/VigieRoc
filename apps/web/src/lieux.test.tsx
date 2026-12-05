@@ -99,7 +99,7 @@ describe('Le carré Lieu, de la couleur du lieu (H39)', () => {
     const group = within(sheet).getByRole('group', { name: 'Site' });
     const chips = within(group).getAllByRole('button');
     expect(chips.map((c) => [c.textContent, lieu(c).color])).toEqual([
-      ['Aplemont', 'var(--lieu-ocre)'],
+      ['Aplemont', 'var(--lieu-indigo)'],
       ['Descartes', 'var(--lieu-moutarde)'],
       ['Gonneville-la-Mallet', 'var(--lieu-lavande)'],
       ['Louis Blanc', 'var(--lieu-sarcelle)'],

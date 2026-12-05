@@ -10,6 +10,7 @@ import {
   EMPTY_DRAFT,
   anotherIdentical,
   filterModels,
+  firstUsedError,
   formatMonthYear,
   isDirty,
   manufacturedError,
@@ -107,6 +108,20 @@ describe('manufacturedError : seulement un mois hors de 1 à 12, ou une date fut
   });
 });
 
+describe('firstUsedError : la mise en service au mois près (décision du 05/12)', () => {
+  const today = isoDate('2026-12-04');
+  it.each([
+    ['', undefined],
+    ['11/2026', undefined],
+    // Le mois en cours est accepté : la mise en service a pu avoir lieu le 1er.
+    ['12/2026', undefined],
+    ['13/2026', DRAFT_ERRORS.month],
+    ['01/2027', DRAFT_ERRORS.firstUsedInFuture],
+  ])('« %s » → %s', (text, error) => {
+    expect(firstUsedError(text, today)).toBe(error);
+  });
+});
+
 describe('parseEuros : le prix d’achat, en centimes', () => {
   it.each([
     ['69,90', 6990],
@@ -181,13 +196,14 @@ describe('toCreateBody : le corps envoyé, ou ce qui manque', () => {
     ],
     [
       'mise en service et achat',
-      { firstUsedOn: '2026-11-15', purchasedOn: '2026-11-02', price: '69,90' },
+      { firstUsedOn: '11/2026', purchasedOn: '2026-11-02', price: '69,90' },
       {
         modelId: MODEL,
         serialNumber: '21B0477',
         manufacturedOn: '2026-03-01',
         manufacturedOnPrecision: 'month',
-        firstUsedOn: '2026-11-15',
+        firstUsedOn: '2026-11-01',
+        firstUsedOnPrecision: 'month',
         siteId: SITE,
         locationId: 'l1',
         purchasedOn: '2026-11-02',

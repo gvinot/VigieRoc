@@ -6,6 +6,7 @@
  */
 import {
   AnomalyDetailSchema,
+  EquipmentDetailSchema,
   IDEMPOTENCY_KEY_HEADER,
   InspectionAnswersProblemSchema,
   InspectionPreviewSchema,
@@ -105,6 +106,9 @@ function answers(over: Readonly<Record<number, InspectionAnswer['result']>> = {}
   }));
 }
 
+const conditionFor = (list: readonly InspectionAnswer[]) =>
+  list.some((a) => a.result === 'non_compliant') ? 'damaged' : 'good';
+
 function inspection(
   code: string,
   over: {
@@ -119,7 +123,8 @@ function inspection(
     templateId: over.templateId ?? templateOf(code).id,
     accessMode: 'scan',
     answers: over.answers ?? answers(),
-    physicalCondition: 'good',
+    // Un contrôle non conforme note Usé, Endommagé ou Hors d'usage (réponse du 05/12).
+    physicalCondition: conditionFor(over.answers ?? answers()),
     ...(over.severity ? { severity: over.severity } : {}),
     ...(over.notes ? { notes: over.notes } : {}),
   };
@@ -480,7 +485,7 @@ describe('Contrôle : POST /v1/inspections (P7)', () => {
     expect(recorded.safetyStatusAfter).toBe(c.after);
     expect(recorded.nextDueOn).toBe(c.nextDueOn);
     expect(recorded.inspection.inspectedOn).toBe(today);
-    expect(recorded.inspection.physicalCondition).toBe('good');
+    expect(recorded.inspection.physicalCondition).toBe(conditionFor(c.answers));
     expect(recorded.inspection.points).toHaveLength(7);
     expect(recorded.events.map((e) => e.eventType)).toEqual(c.events);
     // Le verdict de la fiche est celui d'evaluateVerdict, après le contrôle.
@@ -489,7 +494,7 @@ describe('Contrôle : POST /v1/inspections (P7)', () => {
 
     // L'état courant et le journal.
     expect(eq.safetyStatus).toBe(c.after);
-    expect(eq.physicalCondition).toBe('good');
+    expect(eq.physicalCondition).toBe(conditionFor(c.answers));
     if (c.nextDueOn) expect(eq.nextInspectionDueOn).toBe(c.nextDueOn);
     const after = counts();
     expect(after.inspections).toBe(before.inspections + 1);
@@ -901,5 +906,197 @@ describe('P7, étape 3 : les photos jointes au contrôle (D-23, [HYPOTHÈSE H57]
     expect(status).toBe(409);
     expect(ProblemSchema.parse(json).code).toBe('photo.already_attached');
     expect(counts()).toEqual(before);
+  });
+});
+
+// --- Décisions du 05/12 : date du contrôle, état physique, « Tout conforme », photo par point -----
+
+describe('La date du contrôle : aujourd’hui par défaut, antidatée, jamais future (décision du 05/12)', () => {
+  // S1 : mis en service le 02/05/2022, dernier contrôle le 14/11/2025.
+  it.each([
+    { inspectedOn: '2026-12-03', code: 'inspection.date_in_future' },
+    { inspectedOn: '2022-05-01', code: 'inspection.date_before_first_use' },
+    { inspectedOn: '2025-11-13', code: 'inspection.date_before_last_inspection' },
+  ])('$inspectedOn est refusée : $code', async ({ inspectedOn, code }) => {
+    const before = counts();
+    const preview = await post(
+      ROUTES.inspectionPreview,
+      {
+        equipmentId: equipment(S1).id,
+        templateId: templateOf(S1).id,
+        answers: answers(),
+        inspectedOn,
+      },
+      null,
+    );
+    expect(preview.status).toBe(422);
+    expect(ProblemSchema.parse(preview.json).code).toBe(code);
+    const { status, json } = await post(ROUTES.inspections, { ...inspection(S1), inspectedOn });
+    expect(status).toBe(422);
+    expect(ProblemSchema.parse(json).code).toBe(code);
+    expect(counts()).toEqual(before);
+  });
+
+  it.each([
+    { inspectedOn: undefined, expected: '2026-12-02', nextDueOn: '2027-12-02' },
+    { inspectedOn: '2026-11-20', expected: '2026-11-20', nextDueOn: '2027-11-20' },
+    // Le jour du dernier contrôle est accepté.
+    { inspectedOn: '2025-11-14', expected: '2025-11-14', nextDueOn: '2026-11-14' },
+  ])('$expected : l’échéance suivante part de la date du contrôle', async (c) => {
+    const { status, json } = await post(ROUTES.inspections, {
+      ...inspection(S1),
+      ...(c.inspectedOn ? { inspectedOn: c.inspectedOn } : {}),
+    });
+    expect(status, JSON.stringify(json)).toBe(201);
+    const recorded = InspectionRecordedSchema.parse(json);
+    expect(recorded.inspection.inspectedOn).toBe(c.expected);
+    expect(recorded.nextDueOn).toBe(c.nextDueOn);
+    // Le moment réel de la saisie reste dans l'événement (recorded_at).
+    const event = store.dataset.events.find((e) => e.id === recorded.events[0]?.id);
+    expect(event?.recordedAt).toBe(now.toISOString());
+    expect(event?.occurredAt.slice(0, 10)).toBe(c.inspectedOn ?? now.toISOString().slice(0, 10));
+    expect(event?.payload['inspectedOn']).toBe(c.expected);
+  });
+});
+
+describe('L’état physique d’un contrôle non conforme (décision du 05/12)', () => {
+  it.each([
+    {
+      name: 'conforme',
+      code: S1,
+      over: {},
+      size: 7,
+      conditions: ['new', 'good', 'worn', 'damaged', 'unusable'],
+    },
+    {
+      name: 'non conforme',
+      code: S1,
+      over: { 2: 'non_compliant' },
+      size: 7,
+      conditions: ['worn', 'damaged', 'unusable'],
+    },
+    {
+      name: 'non conforme à la mise en service',
+      code: NEW_HELMET,
+      over: { 2: 'non_compliant' },
+      size: 6,
+      conditions: ['new', 'worn', 'damaged', 'unusable'],
+    },
+  ] as const)('$name : l’API donne les états possibles', async (c) => {
+    const { status, json } = await post(
+      ROUTES.inspectionPreview,
+      {
+        equipmentId: equipment(c.code).id,
+        templateId: templateOf(c.code).id,
+        answers: answers(c.over, c.size),
+      },
+      null,
+    );
+    expect(status).toBe(200);
+    expect(InspectionPreviewSchema.parse(json).physicalConditions).toEqual(c.conditions);
+  });
+
+  it.each([
+    { code: S1, size: 7, condition: 'good', status: 422 },
+    { code: S1, size: 7, condition: 'new', status: 422 },
+    { code: S1, size: 7, condition: 'worn', status: 201 },
+    { code: NEW_HELMET, size: 6, condition: 'new', status: 201 },
+    { code: NEW_HELMET, size: 6, condition: 'good', status: 422 },
+  ] as const)('non conforme, $code, état $condition : $status', async (c) => {
+    const before = counts();
+    const { status, json } = await post(ROUTES.inspections, {
+      ...inspection(c.code, {
+        answers: answers({ 2: 'non_compliant' }, c.size),
+        severity: 'major',
+      }),
+      physicalCondition: c.condition,
+    });
+    expect(status, JSON.stringify(json)).toBe(c.status);
+    if (c.status === 422) {
+      expect(ProblemSchema.parse(json).code).toBe('inspection.condition_not_allowed');
+      expect(counts()).toEqual(before);
+    }
+  });
+});
+
+describe('« Tout conforme » : les points cochés d’un coup se lisent au journal (décision du 05/12)', () => {
+  it('l’événement et la trace de la fiche le disent', async () => {
+    const { status, json } = await post(ROUTES.inspections, {
+      ...inspection(S1),
+      bulkCompliant: [1, 2, 3, 4, 5, 6],
+    });
+    expect(status, JSON.stringify(json)).toBe(201);
+    const recorded = InspectionRecordedSchema.parse(json);
+    expect(recorded.inspection.bulkCompliant).toEqual([1, 2, 3, 4, 5, 6]);
+    const event = store.dataset.events.find((e) => e.id === recorded.events[0]?.id);
+    expect(event?.payload['bulkCompliant']).toEqual([1, 2, 3, 4, 5, 6]);
+    const detail = EquipmentDetailSchema.parse(
+      (await get(route(ROUTES.equipment, { id: equipment(S1).id }))).json,
+    );
+    expect(detail.trace[0]).toMatchObject({
+      eventType: 'inspected',
+      note: '6 points cochés d’un coup, « Tout conforme »',
+    });
+  });
+
+  it('un point coché d’un coup puis changé n’est plus compté : la liste ne nomme que des points conformes', async () => {
+    const before = counts();
+    const { status, json } = await post(ROUTES.inspections, {
+      ...inspection(S1, { answers: answers({ 2: 'non_compliant' }), severity: 'major' }),
+      bulkCompliant: [1, 2],
+    });
+    expect(status).toBe(400);
+    expect(ProblemSchema.parse(json).code).toBe('request.invalid');
+    expect(counts()).toEqual(before);
+  });
+});
+
+describe('« Ajouter une photo » sur un point non conforme (décision du 05/12)', () => {
+  async function upload(name: string): Promise<string> {
+    const { status, json } = await post(
+      ROUTES.photoUploads,
+      { name, mimeType: 'image/jpeg', size: 4 },
+      null,
+    );
+    expect(status).toBe(201);
+    const { storageKey, uploadUrl } = PhotoUploadSchema.parse(json);
+    await fetch(`${BASE}${uploadUrl}`, {
+      method: 'PUT',
+      body: new Uint8Array([1, 2, 3, 4]),
+      headers: { 'Content-Type': 'image/jpeg' },
+    });
+    return storageKey;
+  }
+
+  it('la photo du point rejoint celles du contrôle, et l’anomalie la montre (P8)', async () => {
+    const general = await upload('ensemble.jpg');
+    const point = await upload('sangle.jpg');
+    const given = answers({ 2: 'non_compliant' }).map((a) =>
+      a.order === 2 ? { ...a, photos: [{ storageKey: point }] } : a,
+    );
+    const { status, json } = await post(ROUTES.inspections, {
+      ...inspection(S1, { answers: given, severity: 'major' }),
+      photos: [{ storageKey: general }],
+    });
+    expect(status, JSON.stringify(json)).toBe(201);
+    const recorded = InspectionRecordedSchema.parse(json);
+    expect(recorded.inspection.photos.map((p) => p.name)).toEqual(['ensemble.jpg', 'sangle.jpg']);
+    expect(
+      store.snapshot().photoRows.find((p) => p.storageKey === point)?.inspectionPointOrder,
+    ).toBe(2);
+    const detail = AnomalyDetailSchema.parse(
+      (await get(route(ROUTES.anomaly, { id: recorded.anomaly?.id ?? '' }))).json,
+    );
+    expect(detail.photos.map((p) => p.name)).toEqual(['ensemble.jpg', 'sangle.jpg']);
+  });
+
+  it('une photo sur un point conforme est refusée', async () => {
+    const point = await upload('sangle.jpg');
+    const given = answers().map((a) =>
+      a.order === 2 ? { ...a, photos: [{ storageKey: point }] } : a,
+    );
+    const { status, json } = await post(ROUTES.inspections, inspection(S1, { answers: given }));
+    expect(status).toBe(400);
+    expect(ProblemSchema.parse(json).code).toBe('request.invalid');
   });
 });

@@ -1,8 +1,14 @@
 /**
  * Échéance de contrôle et statut effectif.
  */
-import { addMonths, compareDates, type IsoDate } from './dates';
-import type { SafetyStatus } from './statuses';
+import {
+  addMonths,
+  compareDates,
+  earliestPossibleDate,
+  type DatePrecision,
+  type IsoDate,
+} from './dates';
+import { PHYSICAL_CONDITIONS, type PhysicalCondition, type SafetyStatus } from './statuses';
 
 /** Périodicité par défaut d'un modèle de contrôle, en mois (RM-30, données initiales). */
 export const DEFAULT_INSPECTION_PERIOD_MONTHS = 12;
@@ -279,4 +285,79 @@ export function inspectionKind(input: {
   if (input.forAnomaly) return 'after_anomaly';
   if (input.recordedStatus === 'immobilized') return 'after_repair';
   return input.nextInspectionDueOn === undefined ? 'commissioning' : 'periodic';
+}
+
+// --- Décisions du 05/12 : date du contrôle, état physique d'un contrôle non conforme -----------
+
+/** Pourquoi la date d'un contrôle est refusée. */
+export type InspectionDateRefusal =
+  /** Décision du 05/12 : jamais dans le futur. */
+  | 'in_future'
+  /** Décision du 05/12 : pas avant la mise en service de l'équipement. */
+  | 'before_first_use'
+  /** Décision du 05/12 : pas avant le dernier contrôle enregistré. */
+  | 'before_last_inspection';
+
+export interface InspectionDateInput {
+  /** La date du contrôle : aujourd'hui par défaut, modifiable vers le passé. */
+  readonly inspectedOn: IsoDate;
+  readonly today: IsoDate;
+  readonly kind: InspectionKind;
+  /** La mise en service, vide si l'équipement n'a jamais servi ou si elle est inconnue. */
+  readonly firstUsedOn?: IsoDate | undefined;
+  /** Au mois près depuis le 05/12 (RM-32). */
+  readonly firstUsedOnPrecision?: DatePrecision | undefined;
+  /** La date du dernier contrôle enregistré de l'équipement, conforme ou non. */
+  readonly lastInspectedOn?: IsoDate | undefined;
+}
+
+/**
+ * Décision du 05/12 : la date du contrôle est aujourd'hui par défaut, modifiable vers le passé,
+ * jamais dans le futur. Le moment réel de la saisie reste dans l'événement (recorded_at), et la
+ * prochaine échéance se calcule depuis la date du contrôle (RM-30).
+ *
+ * [HYPOTHÈSE H84] Une date au mois près compte depuis le premier jour du mois (RM-32, comme H31) :
+ * un contrôle du mois de la mise en service est accepté. Le contrôle de mise en service n'est pas
+ * comparé à la mise en service : il la précède d'ordinaire, puisqu'il autorise l'équipement avant
+ * son premier prêt (RM-26, H22). Un contrôle le même jour que le dernier est accepté.
+ */
+export function inspectionDateRefusal(
+  input: InspectionDateInput,
+): InspectionDateRefusal | undefined {
+  const { inspectedOn, today, kind, firstUsedOn, lastInspectedOn } = input;
+  if (compareDates(inspectedOn, today) > 0) return 'in_future';
+  if (
+    kind !== 'commissioning' &&
+    firstUsedOn !== undefined &&
+    compareDates(
+      inspectedOn,
+      earliestPossibleDate(firstUsedOn, input.firstUsedOnPrecision ?? 'day'),
+    ) < 0
+  ) {
+    return 'before_first_use';
+  }
+  if (lastInspectedOn !== undefined && compareDates(inspectedOn, lastInspectedOn) < 0) {
+    return 'before_last_inspection';
+  }
+  return undefined;
+}
+
+/**
+ * L'état physique qu'un contrôle peut noter. Réponse du club du 05/12 : un contrôle non conforme
+ * note « Usé », « Endommagé » ou « Hors d'usage », jamais « Bon ». [PROPOSITION de Guillaume,
+ * VALIDÉ le 05/12] « Neuf » n'est proposé qu'au contrôle de mise en service, pour un produit neuf
+ * défectueux à la sortie d'usine. Un contrôle conforme garde les cinq états.
+ */
+export function allowedPhysicalConditions(
+  result: InspectionResult,
+  kind: InspectionKind,
+): PhysicalCondition[] {
+  if (result === 'compliant') return [...PHYSICAL_CONDITIONS];
+  return PHYSICAL_CONDITIONS.filter(
+    (c) =>
+      c === 'worn' ||
+      c === 'damaged' ||
+      c === 'unusable' ||
+      (c === 'new' && kind === 'commissioning'),
+  );
 }

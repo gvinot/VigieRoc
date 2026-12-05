@@ -195,6 +195,34 @@ describe('RM-08 et RM-32 : calcul de la date limite selon une règle', () => {
     expect(result).not.toHaveProperty('earliestAssumed');
   });
 
+  it.each([
+    // mise en service, précision, date limite, précision signalée
+    ['2024-03-01', 'month', '2025-03-01', 'month'],
+    ['2024-03-17', 'month', '2025-03-01', 'month'],
+    ['2024-03-17', 'day', '2025-03-17', undefined],
+    ['2024-03-17', undefined, '2025-03-17', undefined],
+  ] as const)(
+    'RM-32 et décision du 05/12 : mise en service %s au %s près → date limite %s',
+    (firstUsedOn, precision, expected, assumed) => {
+      const r = rule('r', tenYears.scope, {
+        durations: { fromManufactureMonths: 120, fromFirstUseMonths: 12 },
+      });
+      const result = computeEndOfLife(
+        {
+          manufacturedOn: d('2023-06-15'),
+          firstUseStatus: 'in_service',
+          firstUsedOn: d(firstUsedOn),
+          ...(precision ? { firstUsedOnPrecision: precision } : {}),
+        },
+        [r],
+        { isPpe: true },
+      );
+      expect(result).toMatchObject({ kind: 'known', date: expected, boundBy: 'first_use' });
+      if (assumed) expect(result).toMatchObject({ earliestAssumed: assumed });
+      else expect(result).not.toHaveProperty('earliestAssumed');
+    },
+  );
+
   it('RM-08 : date de fabrication inconnue, date limite indéterminée', () => {
     expect(
       computeEndOfLife({ firstUseStatus: 'in_service', firstUsedOn: d('2021-05-01') }, [tenYears], {

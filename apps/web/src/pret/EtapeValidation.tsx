@@ -6,9 +6,11 @@ import { PrisePhotos, type Photos } from '../ui/Photos';
 import type { ChosenBorrower, FiscalInfo } from './brouillon';
 import { Codes } from './Codes';
 import { DateLimiteAvantRetour, endOfLifeWarnings } from './DateLimiteAvantRetour';
+import { LieuRetour, type LieuChoisi } from './LieuRetour';
 
 /**
- * OPS-03, étape 3 : le récapitulatif, la date de retour facultative (RM-20) et la validation.
+ * OPS-03, étape 3 : le récapitulatif, la date de retour, obligatoire depuis le 05/12 (RM-20
+ * modifiée), le lieu de retour facultatif (05/12) et la validation.
  * Q34 (validé le 29/11) : un retour prévu après la date limite d'un équipement donne un
  * avertissement simple, sans blocage ; la règle est dans packages/domain. P5, étape 5 : la photo
  * du matériel remis (section 9), qui part au stockage dès qu'elle est prise.
@@ -20,6 +22,9 @@ export function EtapeValidation({
   fiscal,
   dueOn,
   minDueOn,
+  dueOnError,
+  returnPlace,
+  onReturnPlaceChange,
   photos,
   pending,
   failure,
@@ -33,6 +38,10 @@ export function EtapeValidation({
   dueOn: string;
   /** H9 : pas de retour avant le jour du prêt. */
   minDueOn: string;
+  /** La date manque : dit à la validation, sans appeler l'API. */
+  dueOnError: string | undefined;
+  returnPlace: LieuChoisi;
+  onReturnPlaceChange: (value: LieuChoisi) => void;
   photos: Photos;
   pending: boolean;
   failure: string | undefined;
@@ -40,6 +49,7 @@ export function EtapeValidation({
   onSubmit: () => void;
 }) {
   const dateId = useId();
+  const dateHelpId = useId();
   const year = formatFiscalYear(fiscal.year);
   const warnings = endOfLifeWarnings(dueOn, equipment);
 
@@ -78,23 +88,31 @@ export function EtapeValidation({
             )
           )}
         </dl>
-        <div className="ep-champ">
+        <div className={`ep-champ${dueOnError ? ' ep-champ--erreur' : ''}`}>
           <label className="ep-champ__libelle legende" htmlFor={dateId}>
-            Date de retour (facultative)
+            Date de retour
           </label>
           <div className="ep-champ__boite">
             <input
               id={dateId}
               type="date"
+              required
               value={dueOn}
               min={minDueOn}
+              {...(dueOnError ? { 'aria-invalid': true, 'aria-describedby': dateHelpId } : {})}
               onChange={(e) => {
                 onDueOnChange(e.target.value);
               }}
             />
           </div>
+          {dueOnError && (
+            <p id={dateHelpId} className="ep-champ__aide legende sans-marge">
+              {dueOnError}
+            </p>
+          )}
         </div>
         <DateLimiteAvantRetour warnings={warnings} closing="L'emprunt reste possible." />
+        <LieuRetour value={returnPlace} onChange={onReturnPlaceChange} />
         <PrisePhotos label="Photographier le matériel remis" photos={photos} />
         {failure && (
           <div className="ep-message ep-message--stop" role="alert">

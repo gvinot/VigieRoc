@@ -103,7 +103,9 @@ async function inspect(user: UserEvent, nonCompliant = false) {
   }
   await user.click(screen.getByRole('button', { name: 'Continuer' }));
   await screen.findByText('Étape 2 sur 2 · État et résultat');
-  await user.click(screen.getByRole('button', { name: 'Bon' }));
+  // Non conforme : Usé, Endommagé ou Hors d'usage, jamais « Bon » (réponse du club du 05/12).
+  const condition = nonCompliant ? 'Endommagé' : 'Bon';
+  await user.click(await screen.findByRole('button', { name: condition }));
   // H43 : lié à l'anomalie, le contrôle n'en ouvre pas d'autre ; pas de gravité à choisir.
   expect(screen.queryByText("Gravité de l'anomalie")).toBeNull();
   await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));

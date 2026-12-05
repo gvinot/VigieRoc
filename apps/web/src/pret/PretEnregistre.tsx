@@ -7,8 +7,10 @@ import {
   formatDateTime,
   formatFiscalYear,
   formatTime,
+  placeLabel,
 } from '../format';
 import { ApercuEmail } from '../ui/ApercuEmail';
+import { Lieu } from '../ui/Lieu';
 import { VignettesPhotos, photosText } from '../ui/Photos';
 import { Codes } from './Codes';
 
@@ -57,6 +59,14 @@ export function PretEnregistre({
               <Codes codes={loan.lines.map((l) => l.code)} />
             </dd>
           </div>
+          {loan.returnPlace && (
+            <div className="ep-liste__ligne">
+              <dt className="ep-liste__libelle legende">Lieu de retour</dt>
+              <dd className="ep-liste__valeur etiquette">
+                <Lieu color={loan.returnPlace.placeColor}>{placeLabel(loan.returnPlace)}</Lieu>
+              </dd>
+            </div>
+          )}
           {participation && (
             <div className="ep-liste__ligne">
               <dt className="ep-liste__libelle legende">Participation</dt>

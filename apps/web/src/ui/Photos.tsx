@@ -16,6 +16,8 @@ export interface PhotoPrise {
   readonly state: 'sending' | 'sent' | 'failed';
   /** Pourquoi la photo n'est pas partie : image illisible, refus de l'API ou connexion. */
   readonly reason?: string;
+  /** Le point du contrôle dont elle montre le défaut (décision du 05/12) ; absent sinon. */
+  readonly point?: number;
 }
 
 /** La raison d'un échec, terminée par un point. */
@@ -45,12 +47,18 @@ export function usePhotos(initial: readonly PhotoPrise[] = []) {
   const update = (id: string, change: Partial<PhotoPrise>) => {
     setPhotos((all) => all.map((p) => (p.id === id ? { ...p, ...change } : p)));
   };
-  const add = async (file: File) => {
+  const add = async (file: File, point?: number) => {
     counter.current += 1;
     const id = `${String(counter.current)}-${file.name}`;
     setPhotos((all) => [
       ...all,
-      { id, name: file.name, preview: localPreview(file), state: 'sending' },
+      {
+        id,
+        name: file.name,
+        preview: localPreview(file),
+        state: 'sending',
+        ...(point !== undefined ? { point } : {}),
+      },
     ]);
     try {
       update(id, { storageKey: await sendPhoto(await reducePhoto(file)), state: 'sent' });
@@ -72,6 +80,11 @@ export function usePhotos(initial: readonly PhotoPrise[] = []) {
     remove,
     /** Les photos à joindre à l'opération : celles qui sont envoyées. */
     attached,
+    /** Celles d'un point du contrôle, envoyées (décision du 05/12). */
+    attachedTo: (point: number) =>
+      photos.flatMap((p) =>
+        p.point === point && p.storageKey ? [{ storageKey: p.storageKey }] : [],
+      ),
     /** Une photo part encore : l'opération attend. */
     sending: photos.some((p) => p.state === 'sending'),
   };
@@ -81,18 +94,30 @@ export type Photos = ReturnType<typeof usePhotos>;
 
 /**
  * Le bouton qui ouvre l'appareil photo (maquettes PretValider, RemiseValider, RetourProbleme),
- * puis les vignettes des photos prises, chacune retirable.
+ * puis les vignettes des photos prises, chacune retirable. Avec `point`, seulement les photos de ce
+ * point du contrôle, et celles qu'on prend y sont rattachées (décision du 05/12).
  */
-export function PrisePhotos({ label, photos }: { label: string; photos: Photos }) {
+export function PrisePhotos({
+  label,
+  photos,
+  point,
+  listLabel = 'Photos prises',
+}: {
+  label: string;
+  photos: Photos;
+  point?: number;
+  listLabel?: string;
+}) {
   const inputId = useId();
-  const failed = photos.photos.flatMap((p, i) =>
+  const shown = photos.photos.filter((p) => p.point === point);
+  const failed = shown.flatMap((p, i) =>
     p.state === 'failed' ? [{ id: p.id, n: i + 1, reason: p.reason }] : [],
   );
   return (
     <div className="photos">
-      {photos.photos.length > 0 && (
-        <ul className="photos__liste" aria-label="Photos prises">
-          {photos.photos.map((p, i) => (
+      {shown.length > 0 && (
+        <ul className="photos__liste" aria-label={listLabel}>
+          {shown.map((p, i) => (
             <li key={p.id} className="photos__vignette">
               {p.preview ? (
                 <img src={p.preview} alt={`Photo ${String(i + 1)}`} />
@@ -138,7 +163,7 @@ export function PrisePhotos({ label, photos }: { label: string; photos: Photos }
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
-          if (file) void photos.add(file);
+          if (file) void photos.add(file, point);
         }}
       />
       <label htmlFor={inputId} className="ep-bouton ep-bouton--pleine corps-fort photos__bouton">

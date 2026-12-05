@@ -27,6 +27,7 @@ Repère de couleur d'un site ou d'un emplacement (H39, validée le 03/12). La co
 | `--lieu-prune`      | Descartes · Malle ouverture  | #9C5DAC | #A872B6 |
 | `--lieu-framboise`  | Simone Veil                  | #C2478D | #C95E9B |
 | `--lieu-vieux-rose` | Louis Blanc · Placard sortie | #B75767 | #C06D7B |
+| `--lieu-indigo`     | Aplemont (depuis le 05/12)   | #2F3B8F | #9AA6D6 |
 
 Chaque couleur a un contraste d'au moins 4,5:1 sur `--fond` et `--surface`, dans les deux thèmes.
 

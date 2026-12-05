@@ -1,5 +1,10 @@
 import type { InspectionAnswer, InspectionCreate, InspectionRecorded } from '@app/contracts';
-import type { AccessMode, AnomalySeverity, PhysicalCondition } from '@app/domain';
+import {
+  isIsoDate,
+  type AccessMode,
+  type AnomalySeverity,
+  type PhysicalCondition,
+} from '@app/domain';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { OctagonX } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -23,6 +28,7 @@ import { EtapeResultat, type ErreursResultat } from './EtapeResultat';
 import { FILE_HREF, controleHref } from './FileControles';
 import { readSerie, remainingAfter } from './serie';
 import { countPoints } from './texte';
+import { localToday } from '../today';
 
 type Step = 'grille' | 'resultat' | 'enregistre';
 
@@ -89,7 +95,12 @@ export function ControleScreen() {
 
   const [step, setStep] = useState<Step>('grille');
   const [answers, setAnswers] = useState<Readonly<Record<number, Reponse>>>({});
-  const [condition, setCondition] = useState<PhysicalCondition>();
+  const [chosenCondition, setCondition] = useState<PhysicalCondition>();
+  /** Décision du 05/12 : aujourd'hui par défaut, modifiable vers le passé. */
+  const [inspectedOn, setInspectedOn] = useState<string>(() => localToday());
+  /** Les points cochés par « Tout conforme », tant qu'on ne les a pas changés (05/12). */
+  const [bulk, setBulk] = useState<ReadonlySet<number>>(new Set());
+  const pointPhotos = usePhotos();
   const [notes, setNotes] = useState('');
   const [severity, setSeverity] = useState<AnomalySeverity>();
   const photos = usePhotos();
@@ -113,11 +124,17 @@ export function ControleScreen() {
     templateId: template.data?.id ?? '',
     answers: answerList,
     ...(anomaly ? { anomalyId: anomaly.id } : {}),
+    ...(isIsoDate(inspectedOn) ? { inspectedOn } : {}),
   };
   const preview = useQuery({
     ...inspectionPreviewQuery(previewBody),
     enabled: step === 'resultat' && items.length > 0 && answerList.length === items.length,
   });
+  // L'état choisi ne vaut que s'il reste permis pour ce résultat (réponse du club du 05/12).
+  const condition =
+    chosenCondition && preview.data?.physicalConditions.includes(chosenCondition)
+      ? chosenCondition
+      : undefined;
   const due = useQuery({
     ...inspectionsDueQuery(),
     enabled: step === 'enregistre' && series === undefined && anomaly === undefined,
@@ -158,10 +175,20 @@ export function ControleScreen() {
       ...(nonCompliant && !severity ? { severity: 'Choisissez la gravité.' } : {}),
     };
     setErrors(next);
-    if (!condition || (nonCompliant && !severity) || photos.sending) return;
+    if (!condition || (nonCompliant && !severity) || photos.sending || pointPhotos.sending) return;
     const text = notes.trim();
+    // Les photos d'un point ne partent que s'il est non conforme (05/12).
+    const answersWithPhotos = answerList.map((a) => {
+      const own = a.result === 'non_compliant' ? pointPhotos.attachedTo(a.order) : [];
+      return own.length > 0 ? { ...a, photos: own } : a;
+    });
+    const bulkCompliant = answerList
+      .filter((a) => a.result === 'compliant' && bulk.has(a.order))
+      .map((a) => a.order);
     const body: InspectionCreate = {
       ...previewBody,
+      answers: answersWithPhotos,
+      ...(bulkCompliant.length > 0 ? { bulkCompliant } : {}),
       accessMode: access,
       physicalCondition: condition,
       ...(text ? { notes: text } : {}),
@@ -312,11 +339,22 @@ export function ControleScreen() {
           modelName={equipment.modelName}
           template={template.data}
           answers={answers}
+          pointPhotos={pointPhotos}
           onAnswer={(order, value) => {
             setAnswers({
               ...answers,
               [order]: { result: value, comment: answers[order]?.comment ?? '' },
             });
+            // Un point changé à la main n'est plus « coché d'un coup ».
+            if (bulk.has(order)) setBulk(new Set([...bulk].filter((o) => o !== order)));
+          }}
+          onAllCompliant={(orders) => {
+            const next = { ...answers };
+            for (const order of orders) {
+              if (!next[order]) next[order] = { result: 'compliant', comment: '' };
+            }
+            setAnswers(next);
+            setBulk(new Set([...bulk, ...orders]));
           }}
           onComment={(order, comment) => {
             const a = answers[order];
@@ -333,6 +371,9 @@ export function ControleScreen() {
           code={equipment.code}
           modelName={equipment.modelName}
           inspectorName={me?.displayName}
+          inspectedOn={inspectedOn}
+          maxInspectedOn={localToday()}
+          onInspectedOn={setInspectedOn}
           preview={preview.data}
           previewFailure={
             preview.error

@@ -20,13 +20,21 @@ const loan = (over: Record<string, unknown> = {}) => ({
   kind: 'personal',
   borrower: { mode: 'existing', id: BORROWER },
   lines: [line(ID_A)],
+  dueOn: '2026-12-14',
   ...over,
 });
+const SITE = '01938aaa-0000-7000-8000-0000000000cc';
+const LOCATION = '01938aaa-0000-7000-8000-0000000000dd';
 
 describe('Emprunt perso (P5) : corps de POST /v1/loans', () => {
   it.each([
     ['adhérent existant, une ligne scannée', loan()],
-    ['date de retour facultative (RM-20)', loan({ dueOn: '2026-12-14' })],
+    // RM-20, modifiée le 05/12 : le lieu de retour est facultatif, un site puis un emplacement.
+    ['lieu de retour : un site', loan({ returnPlace: { siteId: SITE } })],
+    [
+      'lieu de retour : un site et un emplacement',
+      loan({ returnPlace: { siteId: SITE, locationId: LOCATION } }),
+    ],
     [
       'lignes ouvertes par glissement ou recherche (R22)',
       loan({ lines: [line(ID_A, 'swipe'), line(ID_B, 'search')] }),
@@ -72,6 +80,9 @@ describe('Emprunt perso (P5) : corps de POST /v1/loans', () => {
       loan({ borrower: { mode: 'new', firstName: 'Nina', lastName: 'Garnier', email: 'nina' } }),
     ],
     ['date de retour invalide', loan({ dueOn: '2026-02-30' })],
+    // RM-20, modifiée le 05/12 : un emprunt perso a une date de retour.
+    ['date de retour absente', loan({ dueOn: undefined })],
+    ['lieu de retour sans site', loan({ returnPlace: { locationId: LOCATION } })],
     ['participation sans date de paiement', loan({ participation: {} })],
     ['montant nul', loan({ participation: { paidOn: '2026-12-02', amountCents: 0 } })],
     ['montant en euros', loan({ participation: { paidOn: '2026-12-02', amountCents: 30.5 } })],

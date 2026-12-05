@@ -42,6 +42,7 @@
   --lieu-prune: #9C5DAC;
   --lieu-framboise: #C2478D;
   --lieu-vieux-rose: #B75767;
+  --lieu-indigo: #2F3B8F;
 }
 [data-theme="sombre"] {
   --brun: #584D4B;
@@ -83,6 +84,7 @@
   --lieu-prune: #A872B6;
   --lieu-framboise: #C95E9B;
   --lieu-vieux-rose: #C06D7B;
+  --lieu-indigo: #9AA6D6;
 }
 :root {
   --espace-1: 4px;

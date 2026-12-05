@@ -1,5 +1,5 @@
 import type { EquipmentSummary } from '@app/contracts';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
   ClipboardCheck,
   ListChecks,
@@ -12,7 +12,13 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { equipmentListQuery, useEquipmentTypes, useMe, useSites } from '../api/queries';
+import {
+  equipmentListQuery,
+  onLoanBorrowersQuery,
+  useEquipmentTypes,
+  useMe,
+  useSites,
+} from '../api/queries';
 import { controleHref } from '../controle/FileControles';
 import type { ControleSerie } from '../controle/serie';
 import { etiquettesHref } from '../etiquettes/EtiquettesScreen';
@@ -85,6 +91,13 @@ export function InventaireScreen() {
   const canSelect = canInspect || canCreate;
   const types = useEquipmentTypes().data ?? [];
   const sites = useSites().data ?? [];
+  // Le nom de l'emprunteur filtré, pour sa puce (borrower.read).
+  const borrowers =
+    useQuery({
+      ...onLoanBorrowersQuery(),
+      enabled:
+        filters.borrowerId !== undefined && (me?.permissions.includes('borrower.read') ?? false),
+    }).data?.items ?? [];
 
   const list = useInfiniteQuery(equipmentListQuery(listParams(filters)));
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
@@ -104,6 +117,7 @@ export function InventaireScreen() {
     types: new Map(types.map((t) => [t.id, t.name])),
     sites: new Map(sites.map((s) => [s.id, s.name])),
     categories: new Map(types.map((t) => [t.categoryId, t.categoryName])),
+    borrowers: new Map(borrowers.map((b) => [b.id, `${b.firstName} ${b.lastName}`])),
   });
 
   const toggle = (code: string) => {
@@ -258,7 +272,7 @@ export function InventaireScreen() {
         ) : (
           <>
             <p className="legende texte-doux sans-marge" role="status">
-              {countText(total, listParams(filters).includeDisposed ?? false)}
+              {countText(total, listParams(filters).includeDisposed ?? false, filters.sort)}
             </p>
             {items.length > 0 && (
               <ul className="liste-groupee" aria-label="Équipements">

@@ -14,10 +14,12 @@ import {
   IsoDateSchema,
   PersonRefSchema,
   ProblemSchema,
+  QueryBooleanSchema,
 } from './common';
 import { PhotoSchema, PhotosAttachSchema } from './documents';
 import { EmailPreviewSchema } from './emails';
 import { EventSchema } from './events';
+import { PlaceChoiceSchema, PlaceSchema } from './reference';
 import { VerdictSchema } from './verdict';
 
 // --- Participation (RM-18) -------------------------------------------------------------------
@@ -51,6 +53,11 @@ export type ParticipationDto = z.infer<typeof ParticipationSchema>;
 export const BorrowerSearchQuerySchema = z.object({
   q: z.string().trim().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+  /**
+   * Seulement les emprunteurs qui ont un emprunt en cours : le filtre « Emprunteur » de
+   * l'inventaire (demande du club du 05/12) ne propose qu'eux.
+   */
+  onLoan: QueryBooleanSchema,
 });
 export type BorrowerSearchQuery = z.infer<typeof BorrowerSearchQuerySchema>;
 
@@ -112,8 +119,16 @@ export const PersonalLoanCreateSchema = z.object({
       (lines) => new Set(lines.map((l) => l.equipmentId)).size === lines.length,
       'Un équipement ne figure qu’une fois dans un emprunt',
     ),
-  /** RM-20 : facultative. */
-  dueOn: IsoDateSchema.optional(),
+  /**
+   * RM-20 et P5, étape 5, modifiées le 05/12 : obligatoire pour un emprunt perso, jamais dans le
+   * passé (`dueOnRefusal`).
+   */
+  dueOn: IsoDateSchema,
+  /**
+   * OPS-03, 05/12 : le lieu de retour, facultatif : un site, et un emplacement de ce site si on
+   * veut. Il s'affiche sur l'emprunt et au retour (P6), sans rien bloquer.
+   */
+  returnPlace: PlaceChoiceSchema.optional(),
   /** P5, étape 5 : les photos du matériel remis, jointes à l'emprunt. */
   photos: PhotosAttachSchema.optional(),
 });
@@ -154,6 +169,8 @@ export const LoanSchema = z.object({
   handedOverBy: PersonRefSchema,
   loanedOn: IsoDateSchema,
   dueOn: IsoDateSchema.optional(),
+  /** OPS-03, 05/12 : le lieu de retour, s'il est renseigné. */
+  returnPlace: PlaceSchema.optional(),
   lines: z.array(z.object({ equipmentId: IdSchema, code: InternalCodeSchema })).min(1),
   /** Les photos du matériel remis (section 9). */
   photos: z.array(PhotoSchema),

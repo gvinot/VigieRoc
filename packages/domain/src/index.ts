@@ -14,3 +14,4 @@ export * from './verdictFilter';
 export * from './anomaly';
 export * from './outing';
 export * from './places';
+export * from './inventorySort';

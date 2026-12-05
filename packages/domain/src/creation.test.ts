@@ -74,10 +74,27 @@ describe('RM-32 : fabrication au mois près', () => {
 
 describe('Mise en service : vide, elle se fixe au premier prêt', () => {
   it.each([
-    [undefined, { firstUseStatus: 'never_used' }],
-    ['2026-11-15', { firstUseStatus: 'in_service', firstUsedOn: '2026-11-15' }],
-  ] as const)('%s → %o', (date, expected) => {
-    expect(firstUseOnCreation(date === undefined ? undefined : isoDate(date))).toEqual(expected);
+    [undefined, undefined, { firstUseStatus: 'never_used' }],
+    [
+      '2026-11-15',
+      undefined,
+      { firstUseStatus: 'in_service', firstUsedOn: '2026-11-15', firstUsedOnPrecision: 'day' },
+    ],
+    // Décision du 05/12 : au mois et à l'année ; la date est le premier jour du mois (RM-32).
+    [
+      '2024-03-01',
+      'month',
+      { firstUseStatus: 'in_service', firstUsedOn: '2024-03-01', firstUsedOnPrecision: 'month' },
+    ],
+    [
+      '2024-03-17',
+      'month',
+      { firstUseStatus: 'in_service', firstUsedOn: '2024-03-01', firstUsedOnPrecision: 'month' },
+    ],
+  ] as const)('%s, précision %s → %o', (date, precision, expected) => {
+    expect(firstUseOnCreation(date === undefined ? undefined : isoDate(date), precision)).toEqual(
+      expected,
+    );
   });
 });
 
@@ -93,6 +110,9 @@ describe('Dates saisies à la création', () => {
     ],
     [{ firstUsedOn: isoDate('2026-12-03') }, undefined],
     [{ firstUsedOn: isoDate('2026-12-04') }, 'first_use_in_future'],
+    // Mise en service au mois près (05/12) : le mois en cours est accepté, le suivant non.
+    [{ firstUsedOn: isoDate('2026-12-01'), firstUsedOnPrecision: 'month' }, undefined],
+    [{ firstUsedOn: isoDate('2027-01-01'), firstUsedOnPrecision: 'month' }, 'first_use_in_future'],
     [{ purchasedOn: isoDate('2026-12-04') }, 'purchased_in_future'],
   ] as const)('%o → %s', (dates, refusal) => {
     expect(creationDateRefusal(dates, today)).toBe(refusal);

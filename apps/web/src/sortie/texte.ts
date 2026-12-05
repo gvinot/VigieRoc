@@ -51,6 +51,22 @@ export function outingLine(outing: Pick<Outing, 'startOn' | 'endOn' | 'leader'>)
 }
 
 /**
+ * Demande du club du 05/12 : la période de chaque réservation, dans la liste des sorties.
+ * « Réservé du 01/12 au 07/12/2026 » ; plusieurs périodes se suivent, la plus tôt d'abord.
+ */
+export function reservationPeriodsText(
+  lines: readonly Pick<OutingReservationLine, 'startOn' | 'endOn'>[],
+): string | undefined {
+  const periods = [...new Set(lines.map((l) => `${l.startOn}|${l.endOn}`))].sort();
+  if (periods.length === 0) return undefined;
+  const texts = periods.map((p) => {
+    const [startOn = '', endOn = ''] = p.split('|');
+    return lower(periodText(startOn, endOn));
+  });
+  return `Réservé ${texts.join(', ')}`;
+}
+
+/**
  * Sous un type à réserver : « 7 disponibles », ou le manque si la quantité demandée dépasse ce
  * que l'API compte (« 6 disponibles : il en manque 2 »).
  */

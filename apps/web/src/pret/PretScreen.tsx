@@ -25,6 +25,7 @@ import {
 import { EtapeEmprunteur } from './EtapeEmprunteur';
 import { EtapeMateriel } from './EtapeMateriel';
 import { EtapeValidation } from './EtapeValidation';
+import { AUCUN_LIEU, type LieuChoisi } from './LieuRetour';
 import { PretEnregistre } from './PretEnregistre';
 import { usePhotos } from '../ui/Photos';
 import { QuitterPret } from './QuitterPret';
@@ -75,6 +76,8 @@ export function PretScreen() {
   const [borrowerDraft, setBorrowerDraft] = useState<BorrowerDraft>(EMPTY_BORROWER);
   const [fiscal, setFiscal] = useState<FiscalInfo>();
   const [dueOn, setDueOn] = useState('');
+  const [dueOnError, setDueOnError] = useState<string>();
+  const [returnPlace, setReturnPlace] = useState<LieuChoisi>(AUCUN_LIEU);
   const photos = usePhotos();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -149,6 +152,11 @@ export function PretScreen() {
 
   const submit = async () => {
     if (!borrower) return;
+    // RM-20 modifiée le 05/12 : la date de retour est obligatoire. La règle reste à l'API.
+    if (!isIsoDate(dueOn)) {
+      setDueOnError('Choisissez la date de retour.');
+      return;
+    }
     const body: PersonalLoanCreate = {
       kind: 'personal',
       borrower: borrower.body,
@@ -156,7 +164,15 @@ export function PretScreen() {
       lines: accepted.flatMap((l) =>
         l.data ? [{ equipmentId: l.data.equipment.id, accessMode: l.access }] : [],
       ),
-      ...(isIsoDate(dueOn) ? { dueOn } : {}),
+      dueOn,
+      ...(returnPlace.siteId
+        ? {
+            returnPlace: {
+              siteId: returnPlace.siteId,
+              ...(returnPlace.locationId ? { locationId: returnPlace.locationId } : {}),
+            },
+          }
+        : {}),
       ...(photos.attached.length > 0 ? { photos: photos.attached } : {}),
     };
     const serialized = JSON.stringify(body);
@@ -258,10 +274,16 @@ export function PretScreen() {
           fiscal={fiscal}
           dueOn={dueOn}
           minDueOn={localToday()}
+          dueOnError={dueOnError}
+          returnPlace={returnPlace}
+          onReturnPlaceChange={setReturnPlace}
           photos={photos}
           pending={pending}
           failure={failure}
-          onDueOnChange={setDueOn}
+          onDueOnChange={(value) => {
+            setDueOn(value);
+            setDueOnError(undefined);
+          }}
           onSubmit={() => void submit()}
         />
       )}

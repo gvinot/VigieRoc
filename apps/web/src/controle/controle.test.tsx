@@ -9,7 +9,7 @@ import { ROUTES } from '@app/contracts';
 import { isoDate } from '@app/domain';
 import { HARNESS_POINTS, type InspectionTemplateRow } from '@app/fixtures';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -261,6 +261,89 @@ describe('OPS-07 : la grille', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continuer' }).disabled).toBe(
       false,
     );
+  });
+});
+
+describe('Décisions du 05/12 : « Tout conforme », date du contrôle, état physique', () => {
+  it('« Tout conforme » coche les points sans réponse ; chacun reste modifiable ; le journal le garde', async () => {
+    const user = userEvent.setup();
+    await openFromQueue(user, S1);
+    const coutures = screen.getByRole('group', { name: SEAMS });
+    await user.click(within(coutures).getByRole('button', { name: 'À surveiller' }));
+    await user.click(screen.getByRole('button', { name: 'Tout conforme · 6 points sans réponse' }));
+    expect(screen.getByText('Étape 1 sur 2 · Grille, 7 sur 7')).toBeTruthy();
+    // La réponse déjà donnée n'est pas écrasée.
+    expect(
+      within(coutures).getByRole('button', { name: 'À surveiller' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(screen.queryByRole('button', { name: /^Tout conforme/ })).toBeNull();
+    // Un point coché d'un coup se change avant l'enregistrement : il n'est plus compté.
+    const boucles = screen.getByRole('group', { name: BUCKLES });
+    await user.click(within(boucles).getByRole('button', { name: 'À surveiller' }));
+
+    await toResult(user);
+    await user.click(await screen.findByRole('button', { name: 'Bon' }));
+    await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
+    await screen.findByRole('heading', { name: 'Contrôle enregistré' });
+    expect(store.dataset.inspections.at(-1)?.bulkCompliant).toEqual([1, 2, 5, 6, 7]);
+  });
+
+  it('la date du contrôle : aujourd’hui, antidatée ; future, refusée par l’API', async () => {
+    const user = userEvent.setup();
+    await openFromQueue(user, S1);
+    await answer(user);
+    await toResult(user);
+    const date = screen.getByLabelText<HTMLInputElement>('Date du contrôle');
+    expect(date.value).toBe('2026-12-02');
+    expect(date.max).toBe('2026-12-02');
+
+    fireEvent.change(date, { target: { value: '2026-12-03' } });
+    expect(
+      await screen.findByText('La date du contrôle ne peut pas être dans le futur.'),
+    ).toBeTruthy();
+
+    fireEvent.change(date, { target: { value: '2026-11-20' } });
+    // L'échéance suivante part de la date du contrôle, d'après l'API.
+    expect(await screen.findByText('20/11/2027')).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: 'Bon' }));
+    await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
+    await screen.findByRole('heading', { name: 'Contrôle enregistré' });
+    expect(store.dataset.inspections.at(-1)?.inspectedOn).toBe('2026-11-20');
+  });
+
+  it('non conforme : l’état physique proposé est celui de l’API, sans « Bon » ni « Neuf »', async () => {
+    const user = userEvent.setup();
+    await openFromQueue(user, S1);
+    await answer(user, { [LOAD_STRAPS]: 'Non conforme' });
+    await toResult(user);
+    const group = screen.getByRole('group', { name: 'État physique' });
+    await within(group).findByRole('button', { name: 'Endommagé' });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Usé', 'Endommagé', "Hors d'usage"]);
+  });
+
+  it('« Ajouter une photo » sur un point non conforme : jointe au contrôle avec son point', async () => {
+    installImageStubs();
+    const user = userEvent.setup();
+    await openFromQueue(user, S1);
+    expect(screen.queryByLabelText('Ajouter une photo')).toBeNull();
+    await answer(user, { [LOAD_STRAPS]: 'Non conforme' });
+    // Seul le point non conforme propose la photo.
+    await user.upload(
+      screen.getByLabelText('Ajouter une photo'),
+      new File(['x'], 'entaille.jpg', { type: 'image/jpeg' }),
+    );
+    await toResult(user);
+    await user.click(await screen.findByRole('button', { name: 'Endommagé' }));
+    const severity = screen.getByRole('group', { name: "Gravité de l'anomalie" });
+    await user.click(within(severity).getByRole('button', { name: 'Majeure' }));
+    await user.click(await screen.findByRole('button', { name: 'Enregistrer et immobiliser' }));
+    await screen.findByRole('heading', { name: 'Contrôle enregistré' });
+    const rows = store.snapshot().photoRows;
+    expect(rows.at(-1)).toMatchObject({ name: 'entaille.jpg', inspectionPointOrder: 2 });
   });
 });
 
@@ -523,7 +606,8 @@ describe('P7, étape 3 : les photos du contrôle ([HYPOTHÈSE H57])', () => {
     const router = await openFromQueue(user, S1);
     await answer(user, over);
     await toResult(user);
-    await user.click(screen.getByRole('button', { name: 'Bon' }));
+    const condition = save === 'Enregistrer et immobiliser' ? 'Endommagé' : 'Bon';
+    await user.click(await screen.findByRole('button', { name: condition }));
     if (save === 'Enregistrer et immobiliser') {
       const severity = screen.getByRole('group', { name: "Gravité de l'anomalie" });
       await user.click(within(severity).getByRole('button', { name: 'Majeure' }));

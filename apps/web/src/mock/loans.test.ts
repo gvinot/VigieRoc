@@ -15,6 +15,7 @@ import {
   ParticipationSchema,
   ProblemSchema,
   ROUTES,
+  ReturnPreviewSchema,
   route,
 } from '@app/contracts';
 import {
@@ -32,6 +33,8 @@ import { createHandlers } from './handlers';
 import { MockStore } from './store';
 
 const today = isoDate('2026-12-02');
+/** RM-20 modifiée le 05/12 : un emprunt perso a une date de retour ; dans une semaine. */
+const DEFAULT_DUE_ON = addDays(today, 7);
 const now = new Date('2026-12-02T10:15:00.000Z');
 const store = new MockStore(today, () => now);
 const server = setupServer(...createHandlers(store));
@@ -113,9 +116,11 @@ function loanBody(spec: {
   who: Who;
   codes: readonly string[];
   participation?: boolean;
-  dueOn?: string;
+  /** RM-20 modifiée le 05/12 : obligatoire ; dans une semaine par défaut, null pour l'omettre. */
+  dueOn?: string | null;
   accessMode?: AccessMode;
   equipmentIds?: readonly string[];
+  returnPlace?: { siteId: string; locationId?: string };
 }) {
   return {
     kind: 'personal',
@@ -128,7 +133,8 @@ function loanBody(spec: {
       accessMode: spec.accessMode ?? 'scan',
     })),
     ...(spec.participation ? { participation: { paidOn: today } } : {}),
-    ...(spec.dueOn ? { dueOn: spec.dueOn } : {}),
+    ...(spec.dueOn === null ? {} : { dueOn: spec.dueOn ?? DEFAULT_DUE_ON }),
+    ...(spec.returnPlace ? { returnPlace: spec.returnPlace } : {}),
   };
 }
 
@@ -157,7 +163,7 @@ interface LoanCase {
   readonly who: Who;
   readonly codes: () => readonly string[];
   readonly participation?: boolean;
-  readonly dueOn?: string;
+  readonly dueOn?: string | null;
   readonly accessMode?: AccessMode;
   readonly unknownEquipment?: boolean;
   readonly expected:
@@ -190,11 +196,25 @@ const LOAN_CASES: readonly LoanCase[] = [
     expected: RECORDED,
   },
   {
-    name: 'prêt accepté sans date de retour (RM-20), première utilisation, fiche ouverte par glissement',
+    name: 'prêt accepté, première utilisation, fiche ouverte par glissement',
     who: 'Léa Bernard',
     codes: () => [NEVER_USED, V2()],
     accessMode: 'swipe',
     expected: { recorded: true, putIntoService: [NEVER_USED] },
+  },
+  {
+    name: 'RM-20 modifiée le 05/12 : un emprunt perso sans date de retour est refusé',
+    who: 'Léa Bernard',
+    codes: () => [V2()],
+    dueOn: null,
+    expected: refused(400, 'request.invalid'),
+  },
+  {
+    name: 'la date de retour peut être le jour du prêt',
+    who: 'Léa Bernard',
+    codes: () => [V2()],
+    dueOn: today,
+    expected: RECORDED,
   },
   {
     name: 'refus « sorties officielles » : modalité du modèle, même avec un autre équipement prêtable (S10, RM-17, H4)',
@@ -286,7 +306,7 @@ describe('Emprunt perso : POST /v1/loans (P5)', () => {
       who: c.who,
       codes,
       ...(c.participation ? { participation: true } : {}),
-      ...(c.dueOn ? { dueOn: c.dueOn } : {}),
+      ...(c.dueOn !== undefined ? { dueOn: c.dueOn } : {}),
       ...(c.accessMode ? { accessMode: c.accessMode } : {}),
       ...(c.unknownEquipment ? { equipmentIds: [UNKNOWN_ID] } : {}),
     });
@@ -325,7 +345,8 @@ describe('Emprunt perso : POST /v1/loans (P5)', () => {
       handedOverBy: { displayName: 'A. Roux' },
       lines: codes.map((code) => ({ equipmentId: equipment(code).id, code })),
     });
-    expect(created.loan.dueOn).toBe(c.dueOn);
+    const dueOn = c.dueOn ?? DEFAULT_DUE_ON;
+    expect(created.loan.dueOn).toBe(dueOn);
     if (typeof c.who === 'string') expect(created.loan.borrowerId).toBe(borrowerId(c.who));
 
     // Les écritures : un emprunt, ses événements, l'emprunteur et la participation éventuels.
@@ -353,12 +374,11 @@ describe('Emprunt perso : POST /v1/loans (P5)', () => {
       });
       expect(created.email?.subject).toContain('02/12/2026');
       for (const code of codes) expect(created.email?.text).toContain(code);
-      // Validé le 03/12 : la date de retour, quand elle est fixée.
-      if (c.dueOn) {
-        expect(created.email?.text).toContain(`Date de retour prévue : ${formatDate(c.dueOn)}.`);
-      } else {
-        expect(created.email?.text).not.toContain('Date de retour');
-      }
+      // Validé le 03/12 : la date de retour, obligatoire depuis le 05/12 (RM-20).
+      expect(created.email?.text).toContain(`Date de retour prévue : ${formatDate(dueOn)}.`);
+      // OPS-03, 05/12 : le lieu d'emprunt, celui de l'équipement au moment du prêt.
+      expect(created.email?.text).toMatch(/Lieux? d'emprunt : /);
+      expect(created.email?.text).not.toContain('Lieu de retour');
       expect(store.outbox.at(-1)).toMatchObject({ loanIds: [created.loan.id], ...created.email });
     } else {
       expect(created.email).toBeNull();
@@ -389,7 +409,7 @@ describe('Emprunt perso : POST /v1/loans (P5)', () => {
         occurredAt: now.toISOString(),
         payload: {
           kind: 'personal',
-          ...(c.dueOn ? { dueOn: c.dueOn } : {}),
+          dueOn,
           ...(missing ? { participationMissing: { fiscalYear: 2026 } } : {}),
         },
       });
@@ -706,5 +726,91 @@ describe('Envoi répété : clé d’idempotence (phase D)', () => {
     store.reset(today);
     expect((await post(ROUTES.loans, lea(), key)).status).toBe(201);
     expect(store.dataset.loans.filter((l) => l.loanedOn === today)).toHaveLength(1);
+  });
+});
+
+// --- Lieu de retour (OPS-03, 05/12) --------------------------------------------------------
+
+describe('Lieu d’emprunt et lieu de retour (OPS-03, décisions du 05/12)', () => {
+  const site = (name: string) => {
+    const found = store.dataset.sites.find((x) => x.name === name);
+    if (!found) throw new Error(name);
+    return found;
+  };
+  const location = (name: string) => {
+    const found = store.dataset.locations.find((x) => x.name === name);
+    if (!found) throw new Error(name);
+    return found;
+  };
+  /** Le lieu de V2 au moment du prêt : son site, et son emplacement s'il en a un. */
+  const placeOfV2 = () => {
+    const s = store.summaryOf(equipment(V2()));
+    return s.locationName ? `${s.siteName} · ${s.locationName}` : s.siteName;
+  };
+
+  it('un site et un emplacement de ce site : noté sur l’emprunt, dans l’email et au retour', async () => {
+    const lb = site('Louis Blanc');
+    const cupboard = location('Placard sortie');
+    const lendingPlace = placeOfV2();
+    const { status, json } = await post(
+      ROUTES.loans,
+      loanBody({
+        who: 'Léa Bernard',
+        codes: [V2()],
+        returnPlace: { siteId: lb.id, locationId: cupboard.id },
+      }),
+    );
+    expect(status, JSON.stringify(json)).toBe(201);
+    const created = LoanCreatedSchema.parse(json);
+    expect(created.loan.returnPlace).toEqual({
+      siteId: lb.id,
+      siteName: 'Louis Blanc',
+      locationId: cupboard.id,
+      locationName: 'Placard sortie',
+      placeColor: 'vieux-rose',
+    });
+    // L'email donne le lieu d'emprunt, celui de l'équipement au prêt, puis le lieu de retour.
+    expect(created.email?.text).toContain(`Lieu d'emprunt : ${lendingPlace}.`);
+    expect(created.email?.text).toContain('Lieu de retour : Louis Blanc · Placard sortie.');
+    // Au retour (P6), le rattachement le montre, sans rien bloquer.
+    const preview = await post(ROUTES.returnPreview, { codes: [V2()] }, null);
+    expect(preview.status).toBe(200);
+    expect(ReturnPreviewSchema.parse(preview.json).loans[0]?.returnPlace).toMatchObject({
+      siteName: 'Louis Blanc',
+      locationName: 'Placard sortie',
+    });
+  });
+
+  it('un site seul suffit', async () => {
+    const { json } = await post(
+      ROUTES.loans,
+      loanBody({
+        who: 'Léa Bernard',
+        codes: [V2()],
+        returnPlace: { siteId: site('Descartes').id },
+      }),
+    );
+    const created = LoanCreatedSchema.parse(json);
+    expect(created.loan.returnPlace).toEqual({
+      siteId: site('Descartes').id,
+      siteName: 'Descartes',
+      placeColor: 'moutarde',
+    });
+    expect(created.email?.text).toContain('Lieu de retour : Descartes.');
+  });
+
+  it('un emplacement d’un autre site est refusé, sans rien écrire', async () => {
+    const before = counts();
+    const { status, json } = await post(
+      ROUTES.loans,
+      loanBody({
+        who: 'Léa Bernard',
+        codes: [V2()],
+        returnPlace: { siteId: site('Descartes').id, locationId: location('Coffre').id },
+      }),
+    );
+    expect(status).toBe(422);
+    expect(ProblemSchema.parse(json).code).toBe('place.location_not_in_site');
+    expect(counts()).toEqual(before);
   });
 });

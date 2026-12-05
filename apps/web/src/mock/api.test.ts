@@ -1,5 +1,6 @@
 import {
   AlertsResponseSchema,
+  BorrowerSearchResultSchema,
   DashboardSummarySchema,
   DemoProfileListSchema,
   EquipmentDetailSchema,
@@ -447,6 +448,91 @@ describe('Inventaire (INV-01)', () => {
   );
 });
 
+describe('Inventaire : tri et filtre Emprunteur (demandes du club du 05/12)', () => {
+  const all = (params: Record<string, string> = {}) =>
+    get(EquipmentPageSchema, ROUTES.equipmentList, { limit: '200', ...params });
+  const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+  it('par défaut, l’ordre des identifiants', async () => {
+    const codes = (await all()).items.map((i) => i.code);
+    expect(codes).toEqual([...codes].sort(byCode));
+  });
+
+  it('tri par site : les sites dans l’ordre alphabétique, puis l’identifiant', async () => {
+    const items = (await all({ sort: 'site' })).items;
+    for (const [a, b] of items.slice(1).map((i, k) => [items[k], i] as const)) {
+      if (!a) continue;
+      const order = a.siteName.localeCompare(b.siteName, 'fr', { sensitivity: 'base' });
+      expect(order < 0 || (order === 0 && a.code < b.code), `${a.code} puis ${b.code}`).toBe(true);
+    }
+  });
+
+  it('tri par obsolescence : la date la plus proche d’abord, sans date à la fin', async () => {
+    const items = (await all({ sort: 'end_of_life' })).items;
+    const dated = items.filter((i) => i.endOfLifeOn !== undefined);
+    expect(dated.length).toBeGreaterThan(0);
+    expect(items.slice(0, dated.length)).toEqual(dated);
+    const dates = dated.map((i) => i.endOfLifeOn ?? '');
+    expect(dates).toEqual([...dates].sort(byCode));
+  });
+
+  it('tri par nom du matériel, combiné à un filtre', async () => {
+    const items = (await all({ sort: 'name', availability: 'available' })).items;
+    expect(items.every((i) => i.availability === 'available')).toBe(true);
+    const names = items.map((i) => i.modelName);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'fr')));
+  });
+
+  it('le glissement depuis l’inventaire suit la liste dans l’ordre du tri', async () => {
+    const items = (await all({ sort: 'end_of_life' })).items;
+    const [first, second, third] = items;
+    if (!first || !second || !third) throw new Error('liste trop courte');
+    const n = await get(
+      NeighborsResponseSchema,
+      route(ROUTES.equipmentNeighbors, { id: second.id }),
+      { series: 'list', sort: 'end_of_life' },
+    );
+    expect([n.previous?.code, n.next?.code]).toEqual([first.code, third.code]);
+  });
+
+  it('refuse un tri inconnu', async () => {
+    expect(await failure(`${ROUTES.equipmentList}?sort=couleur`)).toMatchObject({
+      status: 400,
+      body: { code: 'request.invalid' },
+    });
+  });
+
+  it('le filtre Emprunteur ne propose que ceux qui ont un emprunt en cours', async () => {
+    const { items } = await get(BorrowerSearchResultSchema, ROUTES.borrowers, {
+      onLoan: 'true',
+      limit: '50',
+    });
+    const open = new Set(
+      store.dataset.loans.filter((l) => l.status === 'open').map((l) => l.borrowerId),
+    );
+    expect(items.length).toBe(open.size);
+    expect(items.every((b) => open.has(b.id))).toBe(true);
+
+    const borrower = items[0];
+    if (!borrower) throw new Error('aucun emprunt en cours');
+    const page = await all({ borrowerId: borrower.id });
+    const lent = store.dataset.loans
+      .filter((l) => l.status === 'open' && l.borrowerId === borrower.id)
+      .flatMap((l) => l.lines.filter((line) => !line.returnedOn).map((line) => line.equipmentId));
+    expect(page.total).toBeGreaterThan(0);
+    expect(page.items.every((i) => i.availability === 'on_loan')).toBe(true);
+    expect(page.items.map((i) => i.id).sort()).toEqual([...new Set(lent)].sort());
+  });
+
+  it('sans la permission de l’annuaire (section 7), le filtre Emprunteur est refusé', async () => {
+    const borrower = store.dataset.loans.find((l) => l.status === 'open')?.borrowerId ?? '';
+    asUser('J. Durand');
+    expect(await failure(`${ROUTES.equipmentList}?borrowerId=${borrower}`)).toMatchObject({
+      status: 403,
+    });
+  });
+});
+
 describe('Tableau de bord (TDB-01, P1)', () => {
   it('les indicateurs se recoupent', async () => {
     const s = await get(DashboardSummarySchema, ROUTES.dashboardSummary);
@@ -533,7 +619,7 @@ describe('Référentiels et démonstration', () => {
     expect(
       sites.map((s) => [s.name, s.color, s.locations.map((l) => `${l.name} (${l.color ?? ''})`)]),
     ).toEqual([
-      ['Aplemont', 'ocre', ['Coffre (ocre)', 'Local matériel (ardoise)']],
+      ['Aplemont', 'indigo', ['Coffre (ocre)', 'Local matériel (ardoise)']],
       ['Louis Blanc', 'sarcelle', ['Placard sortie (vieux-rose)']],
       ['Descartes', 'moutarde', ['Malle ouverture (prune)']],
       ['Gonneville-la-Mallet', 'lavande', []],

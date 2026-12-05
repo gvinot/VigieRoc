@@ -152,6 +152,16 @@ describe('Création : POST /v1/equipment', () => {
     expect(events.map((e) => e.eventType)).toEqual(types);
   });
 
+  it('mise en service au mois près (05/12) : le 1er du mois, avec sa précision ; le mois en cours est accepté', async () => {
+    const { equipment, events } = await create(
+      body({ firstUsedOn: '2026-12-01', firstUsedOnPrecision: 'month' }),
+    );
+    expect(equipment.firstUseStatus).toBe('in_service');
+    expect(equipment.firstUsedOn).toBe('2026-12-01');
+    expect(equipment.firstUsedOnPrecision).toBe('month');
+    expect(events.map((e) => e.eventType)).toEqual(['created', 'put_into_service']);
+  });
+
   it('RM-32 : fabrication au mois près, gardée avec sa précision', async () => {
     const { equipment } = await create();
     expect(equipment.manufacturedOn).toBe('2026-03-01');
@@ -222,6 +232,18 @@ describe('Refus : rien n’est écrit', () => {
       body({ firstUsedOn: '2026-12-04' }),
       422,
       'equipment.first_use_in_future',
+    ],
+    [
+      'mise en service au mois près, le mois prochain',
+      body({ firstUsedOn: '2027-01-01', firstUsedOnPrecision: 'month' }),
+      422,
+      'equipment.first_use_in_future',
+    ],
+    [
+      'précision de mise en service sans date',
+      body({ firstUsedOnPrecision: 'month' }),
+      400,
+      'request.invalid',
     ],
     [
       'achat dans le futur',

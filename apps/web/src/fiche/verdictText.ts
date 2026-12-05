@@ -164,6 +164,8 @@ const EVENT_PHRASES: Readonly<Record<EventType, string>> = {
 
 /** Actes dont la précision (description, motif) aide à comprendre le verdict. */
 const WITH_NOTE: ReadonlySet<EventType> = new Set([
+  // Décision du 05/12 : les points cochés d'un coup par « Tout conforme ».
+  'inspected',
   'anomaly_reported',
   'immobilized',
   'disposal_proposed',
