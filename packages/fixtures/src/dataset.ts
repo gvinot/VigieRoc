@@ -1,8 +1,9 @@
 /**
  * Le jeu de données fictives de la phase C : environ 120 équipements principaux, les 120
  * composants de 40 dégaines, 25 emprunteurs, 3 sorties et deux ans d'historique. Les six sites du
- * registre du club existent (Q48) ; le matériel est à Aplemont et à Louis Blanc, d'où le club
- * prête en sortie perso (Q59).
+ * registre du club existent (Q48) ; le matériel de sortie perso est à Aplemont et à Louis Blanc,
+ * d'où le club le prête (Q59), et chacun des quatre autres sites a du matériel de sortie
+ * officielle (H95).
  *
  * Toutes les dates sont relatives au jour de construction : la démonstration montre les mêmes
  * situations quel que soit le jour où on l'ouvre. Le même jour donne toujours le même jeu.
@@ -760,6 +761,34 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
       serialMissingReason: 'not_provided',
       physicalCondition: 'new',
     });
+  }
+
+  // --- Les quatre autres sites : du matériel de sortie officielle (05/12, H95) ---------------
+  // Créé en dernier : les codes d'avant ne bougent pas. Une corde et deux dégaines par site, rien
+  // de « sortie perso autorisée » (Q59). À Descartes, le matériel d'ouverture de la Malle ne se
+  // prête pas. Contrôles et dates limites loin des horizons d'alerte : les files de travail et les
+  // alertes de l'Accueil ne changent pas.
+  const otherSites = [
+    { site: sites.saintJo, rope: md.rope60 },
+    { site: sites.gonneville, rope: md.rope70 },
+    { site: sites.descartes, location: loc.dsTrunk, rope: md.rope70, isLoanable: false },
+    { site: sites.simoneVeil, rope: md.rope60 },
+  ];
+  for (const { site, location, rope, isLoanable } of otherSites) {
+    const setting =
+      isLoanable === false ? { isLoanable, notes: "Matériel d'ouverture des voies." } : {};
+    importItem({
+      site,
+      location,
+      model: rope,
+      manufacturedOn: m(-20),
+      precision: 'day',
+      firstUsedOn: m(-18),
+      lastCompliant: dd(-b.int(60, 300)),
+      ...setting,
+    });
+    for (let i = 0; i < 2; i++)
+      importQuickdraw(site, location, { lastCompliant: dd(-b.int(60, 300)), ...setting });
   }
 
   b.finalize();

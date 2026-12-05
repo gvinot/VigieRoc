@@ -16,6 +16,7 @@ import { createQueryClient } from './api/queries';
 import { createHandlers } from './mock/handlers';
 import { MockStore } from './mock/store';
 import { appRoutes } from './routes';
+import { ligneInventaire } from './test/inventaire';
 
 const store = new MockStore(isoDate('2026-12-02'));
 const server = setupServer(...createHandlers(store));
@@ -218,7 +219,7 @@ describe('Fiche ouverte depuis l’inventaire filtré (OPS-02, décision du 04/1
         />
       </QueryClientProvider>,
     );
-    const row = await screen.findByRole('link', { name: new RegExp(`^${last}`) });
+    const row = await ligneInventaire(last);
     await user.click(row);
 
     expect(await screen.findByRole('heading', { name: last })).toBeTruthy();

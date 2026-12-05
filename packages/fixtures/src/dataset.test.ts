@@ -110,6 +110,38 @@ describe('Lieux du registre du club (Q48, H39)', () => {
     }
   });
 
+  it('aucun site ni emplacement vide : au moins trois lignes dans l’inventaire de chacun (H95)', () => {
+    // Les lignes de l'inventaire : les équipements principaux, rebutés compris, sans composant.
+    const lines = data.equipment.filter((e) => e.parentEquipmentId === undefined);
+    for (const site of data.sites) {
+      expect(lines.filter((e) => e.siteId === site.id).length, site.name).toBeGreaterThanOrEqual(3);
+    }
+    for (const location of data.locations) {
+      expect(
+        lines.filter((e) => e.locationId === location.id).length,
+        location.name,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('hors d’Aplemont et de Louis Blanc, du matériel de sortie officielle ou non empruntable (H95)', () => {
+    const others = data.equipment.filter(
+      (e) => !/^(Aplemont|Louis Blanc)$/.test(siteName(e.siteId) ?? ''),
+    );
+    expect(others.length).toBeGreaterThan(0);
+    for (const eq of others) {
+      const { model, type } = typeOf(eq);
+      expect(effectiveLoanMode(type.loanMode, model.loanModeOverride), eq.internalCode).not.toBe(
+        'personal_allowed',
+      );
+    }
+    const trunk = data.locations.find((l) => l.name === 'Malle ouverture');
+    const inTrunk = data.equipment.filter(
+      (e) => e.locationId === trunk?.id && e.parentEquipmentId === undefined,
+    );
+    for (const eq of inTrunk) expect(eq.isLoanable, eq.internalCode).toBe(false);
+  });
+
   it('les équipements des scénarios gardent leurs sites', () => {
     const SITE_OF: Record<keyof DemoDataset['scenarios'], string | undefined> = {
       S1: 'Aplemont',
@@ -144,16 +176,23 @@ describe('Volumes de la phase C', () => {
   /** Types ajoutés le 03/12 (docs/listes-controle.md), en plus des volumes de la phase C. */
   const ADDED_TYPES = ['LON', 'CDL', 'DES', 'FRE', 'MVR'];
   const isAddedType = (eq: EquipmentRow) => ADDED_TYPES.includes(typeOf(eq).type.code);
+  /** Le matériel des quatre autres sites, ajouté le 05/12 (H95), en plus aussi. */
+  const OTHER_SITES = ['Descartes', 'Gonneville-la-Mallet', 'Saint Jo', 'Simone Veil'];
+  const isOtherSite = (eq: EquipmentRow) =>
+    OTHER_SITES.includes(data.sites.find((s) => s.id === eq.siteId)?.name ?? '');
   it('environ 120 équipements principaux', () => {
     const main = data.equipment.filter((e) => !isComponentType(e));
-    expect(main.filter((e) => !isAddedType(e))).toHaveLength(120);
+    expect(main.filter((e) => !isAddedType(e) && !isOtherSite(e))).toHaveLength(120);
     // Quelques équipements des cinq types ajoutés le 03/12, après les autres (D-24).
     expect(main.filter(isAddedType)).toHaveLength(11);
+    // Une corde et deux dégaines sur chacun des quatre autres sites, créées en dernier (H95).
+    expect(main.filter(isOtherSite)).toHaveLength(12);
   });
-  it('40 dégaines et leurs 120 composants rattachés', () => {
+  it('40 dégaines et leurs 120 composants rattachés, plus 8 dégaines sur les autres sites', () => {
     const sets = data.equipment.filter((e) => typeOf(e).type.code === 'DEG');
-    expect(sets).toHaveLength(40);
-    expect(data.equipment.filter((e) => e.parentEquipmentId !== undefined)).toHaveLength(120);
+    expect(sets.filter((e) => !isOtherSite(e))).toHaveLength(40);
+    expect(sets.filter(isOtherSite)).toHaveLength(8);
+    expect(data.equipment.filter((e) => e.parentEquipmentId !== undefined)).toHaveLength(144);
     for (const set of sets) {
       expect(data.equipment.filter((c) => c.parentEquipmentId === set.id)).toHaveLength(3);
     }

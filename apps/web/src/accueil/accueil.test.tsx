@@ -18,6 +18,7 @@ import { createQueryClient } from '../api/queries';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
+import { listeInventaire } from '../test/inventaire';
 import { countText, readFilters } from '../inventaire/filtres';
 import { alertLabel, formatCount } from './texte';
 
@@ -199,12 +200,12 @@ describe('Chaque tuile mène au bon filtre', () => {
     const user = userEvent.setup();
     renderAt('/accueil');
     await user.click(await tile('Obsolescence'));
+    const list = await listeInventaire();
     expect(
-      await screen.findByRole('button', {
+      screen.getByRole('button', {
         name: /^Trier, actuellement\s:\sobsolescence la plus proche$/,
       }),
     ).toBeTruthy();
-    const list = await screen.findByRole('list', { name: 'Équipements' });
     const headings = [...list.querySelectorAll('.ligne-groupe')].map((li) => li.textContent);
     // La liste filtrée n'a que les échéances d'obsolescence : pas de groupe « Autres ».
     expect(headings[0]).toBe('Date limite dépassée');
