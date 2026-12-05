@@ -15,6 +15,7 @@ import {
   type AlertType,
   type Availability,
   type InventorySort,
+  type ObsolescenceGroup,
   type VerdictFilter,
   type SafetyStatus,
   type VerdictTitle,
@@ -108,13 +109,51 @@ export function withoutFilter(
   return Object.fromEntries(Object.entries(filters).filter(([k]) => k !== key));
 }
 
-/** Le tri de la feuille (demande du club du 05/12), l'identifiant d'abord : c'est le défaut. */
+/** Les tris (demande du club du 05/12), l'identifiant d'abord : c'est le défaut. */
 export const SORT_LABELS: Readonly<Record<InventorySort, string>> = {
   code: 'Identifiant',
   site: 'Site',
   end_of_life: 'Obsolescence la plus proche',
   name: 'Nom du matériel',
 };
+
+/**
+ * Le libellé de l'icône de tri, à droite du nombre d'équipements (demande du club du 05/12) :
+ * « Trier, actuellement : identifiant ».
+ */
+export function sortButtonLabel(sort: InventorySort | undefined): string {
+  return `Trier, actuellement${COLON_TEXT} ${SORT_LABELS[sort ?? 'code'].toLowerCase()}`;
+}
+
+/**
+ * Les intitulés des groupes de l'inventaire trié par obsolescence (demande du club du 05/12,
+ * [HYPOTHÈSE H93]). L'API donne le groupe de chaque ligne ; l'écran ne le calcule pas.
+ */
+export const OBSOLESCENCE_GROUP_LABELS: Readonly<Record<ObsolescenceGroup, string>> = {
+  end_of_life_passed: 'Date limite dépassée',
+  obsolescence_n1: 'Obsolescence N-1',
+  obsolescence_n2: 'Obsolescence N-2',
+  other: 'Autres équipements',
+};
+
+/**
+ * Les lignes de la liste, avec l'intitulé de leur groupe devant la première de chacun : seulement
+ * pour le tri par obsolescence, et quand la liste contient des équipements des échéances
+ * d'obsolescence (date limite dépassée, N-1, N-2). Sinon, pas d'intitulé.
+ */
+export function withGroupHeadings<T extends Pick<EquipmentSummary, 'obsolescenceGroup'>>(
+  items: readonly T[],
+  sort: InventorySort | undefined,
+): { readonly item: T; readonly heading?: string }[] {
+  const grouped =
+    sort === 'end_of_life' &&
+    items.some((i) => i.obsolescenceGroup !== undefined && i.obsolescenceGroup !== 'other');
+  return items.map((item, k) => {
+    const group = item.obsolescenceGroup;
+    const starts = grouped && group !== undefined && group !== items[k - 1]?.obsolescenceGroup;
+    return starts ? { item, heading: OBSOLESCENCE_GROUP_LABELS[group] } : { item };
+  });
+}
 
 /** Choisir un tri : l'identifiant revient au défaut, qui ne s'écrit pas dans l'adresse. */
 export function withSort(filters: InventoryFilters, sort: InventorySort): InventoryFilters {
@@ -306,7 +345,8 @@ const COLON_TEXT = `${NBSP}:`;
 /**
  * La deuxième ligne : site et emplacement, la disponibilité si l'équipement n'est pas disponible,
  * la date échue quand la liste est filtrée sur « Contrôle échu », et la date de retour prévue de
- * tout équipement emprunté (demande du club du 05/12, qui étend H70).
+ * tout équipement emprunté (demande du club du 05/12, qui étend H70), dite « retour le » depuis
+ * la deuxième demande du club du 05/12.
  */
 export function placeText(item: EquipmentSummary, filters: InventoryFilters): string {
   const parts: string[] = [item.siteName];
@@ -318,9 +358,9 @@ export function placeText(item: EquipmentSummary, filters: InventoryFilters): st
     parts.push(`échu le ${formatDate(item.nextInspectionDueOn)}`);
   }
   // Demande du club du 05/12 : tout équipement emprunté donne sa date de retour prévue, en retard
-  // ou non, filtré ou non (H70 étendue).
+  // ou non, filtré ou non (H70 étendue) ; « retour le », plus court, sur la ligne seulement.
   if (item.availability === 'on_loan' && item.loanDueOn) {
-    parts.push(`retour prévu le ${formatDate(item.loanDueOn)}`);
+    parts.push(`retour le ${formatDate(item.loanDueOn)}`);
   }
   return parts.join(' · ');
 }

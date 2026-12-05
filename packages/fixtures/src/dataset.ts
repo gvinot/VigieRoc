@@ -1,7 +1,8 @@
 /**
- * Le jeu de données fictives de la phase C : environ 120 équipements principaux sur les six
- * sites du registre du club (Q48), les 120 composants de 40 dégaines, 25 emprunteurs, 3 sorties et
- * deux ans d'historique.
+ * Le jeu de données fictives de la phase C : environ 120 équipements principaux, les 120
+ * composants de 40 dégaines, 25 emprunteurs, 3 sorties et deux ans d'historique. Les six sites du
+ * registre du club existent (Q48) ; le matériel est à Aplemont et à Louis Blanc, d'où le club
+ * prête en sortie perso (Q59).
  *
  * Toutes les dates sont relatives au jour de construction : la démonstration montre les mêmes
  * situations quel que soit le jour où on l'ouvre. Le même jour donne toujours le même jeu.
@@ -234,7 +235,8 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   });
   lbHarnesses.push(s11);
 
-  // Les trois derniers, libres de toute situation, sont à Saint Jo (Q48).
+  // Les trois derniers sont à Aplemont, sans emplacement : le matériel de sortie perso est à
+  // Louis Blanc ou à Aplemont (Q59, répondue le 05/12), et Louis Blanc garde ses baudriers.
   for (let i = 0; i < 7; i++) {
     // Sans emplacement ou au placard : le tirage garde la suite du jeu (null, pas undefined).
     const location = b.pick([null, loc.lbCupboard]) ?? undefined;
@@ -242,7 +244,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
       importItem(
         i < 4
           ? { site: sites.louisBlanc, location, model: b.pick(harnessModels) }
-          : { site: sites.saintJo, model: b.pick(harnessModels) },
+          : { site: sites.aplemont, model: b.pick(harnessModels) },
       ),
     );
   }
@@ -259,16 +261,9 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     s1.push(eq);
     apHarnesses.push(eq);
   }
-  // Les deux derniers sont à Gonneville-la-Mallet (Q48).
   for (let i = 0; i < 6; i++) {
     const location = b.pick([loc.apChest, loc.apStore]);
-    apHarnesses.push(
-      importItem(
-        i < 4
-          ? { site: sites.aplemont, location, model: b.pick(harnessModels) }
-          : { site: sites.gonneville, model: b.pick(harnessModels) },
-      ),
-    );
+    apHarnesses.push(importItem({ site: sites.aplemont, location, model: b.pick(harnessModels) }));
   }
 
   // --- Casques ---------------------------------------------------------------------------
@@ -280,19 +275,10 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     manufacturedOn: addMonths(m(8), -120),
     precision: 'day',
   });
-  // Les trois derniers de Louis Blanc sont à Descartes et à Simone Veil (Q48).
   const lbHelmets = [s2];
-  const helmetPlaces = [
-    { site: sites.descartes, location: loc.dsTrunk },
-    { site: sites.simoneVeil },
-    { site: sites.simoneVeil },
-  ];
   for (let i = 0; i < 6; i++)
     lbHelmets.push(
-      importItem({
-        ...(helmetPlaces[i - 3] ?? { site: sites.louisBlanc, location: loc.lbCupboard }),
-        model: md.helmet,
-      }),
+      importItem({ site: sites.louisBlanc, location: loc.lbCupboard, model: md.helmet }),
     );
   const apHelmets: EquipmentRow[] = [];
   for (let i = 0; i < 5; i++)
@@ -371,7 +357,12 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
       }),
     );
   for (let i = 0; i < 4; i++)
-    importItem({ site: sites.gonneville, model: md.snowshoes, serial: null });
+    importItem({
+      site: sites.louisBlanc,
+      location: loc.lbCupboard,
+      model: md.snowshoes,
+      serial: null,
+    });
 
   // --- Il y a onze mois : S4, la sangle remplacée (RM-15) -----------------------------------
   const s4Day = m(-11);
@@ -426,10 +417,10 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     const eq = b.create({
       type: types.BAU,
       model: child ? md.harnessChild : b.pick([md.harnessS, md.harnessM, md.harnessL]),
-      // S10 reste à Aplemont ; les quatre autres sont à Saint Jo (Q48).
+      // Tous à Aplemont (Q59) : S10 au Local matériel, les quatre autres sans emplacement.
       ...(child
         ? { siteId: sites.aplemont.id, locationId: loc.apStore.id }
-        : { siteId: sites.saintJo.id }),
+        : { siteId: sites.aplemont.id }),
       createdOn: purchaseOn,
       createdBy: u.roux.id,
       source: 'purchase',
@@ -729,18 +720,18 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   // --- Types ajoutés le 03/12 : deux équipements par type (docs/listes-controle.md) ----------
   // Importés en dernier, ils prennent les numéros suivants : les codes d'avant ne bougent pas.
   // Un frein d'assurage a son échéance dépassée : sa liste se montre dans la file (OPS-11).
-  // Ils sont répartis sur les six sites (Q48).
+  // Matériel de sortie perso : un par type à Louis Blanc, un à Aplemont (Q59).
   for (const [model, site, location] of [
     [md.lanyard, sites.louisBlanc, loc.lbCupboard],
-    [md.lanyard, sites.descartes, loc.dsTrunk],
+    [md.lanyard, sites.aplemont, undefined],
     [md.cord, sites.aplemont, loc.apStore],
-    [md.cord, sites.gonneville, undefined],
-    [md.descender, sites.saintJo, undefined],
-    [md.descender, sites.simoneVeil, undefined],
+    [md.cord, sites.louisBlanc, undefined],
+    [md.descender, sites.louisBlanc, undefined],
+    [md.descender, sites.aplemont, undefined],
     [md.belayDevice, sites.louisBlanc, undefined],
     [md.belayDevice, sites.aplemont, loc.apChest],
-    [md.lockingCarabiner, sites.descartes, undefined],
-    [md.lockingCarabiner, sites.gonneville, undefined],
+    [md.lockingCarabiner, sites.louisBlanc, undefined],
+    [md.lockingCarabiner, sites.aplemont, undefined],
   ] as const) {
     importItem({ site, location, model });
   }

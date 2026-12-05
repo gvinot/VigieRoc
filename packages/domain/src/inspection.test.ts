@@ -383,6 +383,40 @@ describe('Date du contrôle (décision du 05/12)', () => {
     },
   );
 
+  // Q60, répondue le 05/12 : jamais avant la date de fabrication connue ([HYPOTHÈSE H91]).
+  it.each([
+    // date, nature, fabrication, précision, mise en service, refus
+    // Le contrôle de mise en service s'antidate avant la mise en service (Q60), pas avant la
+    // fabrication.
+    ['2024-02-29', 'commissioning', '2024-01-15', 'day', '2024-03-10', undefined],
+    ['2024-01-14', 'commissioning', '2024-01-15', 'day', '2024-03-10', 'before_manufacture'],
+    ['2024-01-15', 'commissioning', '2024-01-15', 'day', undefined, undefined],
+    // Les mêmes règles pour les autres natures : la fabrication passe avant la mise en service.
+    ['2024-01-14', 'periodic', '2024-01-15', 'day', '2024-03-10', 'before_manufacture'],
+    ['2024-01-14', 'after_anomaly', '2024-01-15', 'day', undefined, 'before_manufacture'],
+    // Fabrication au mois ou à l'année près : depuis le premier jour (RM-32).
+    ['2024-01-01', 'commissioning', '2024-01-01', 'month', undefined, undefined],
+    ['2023-12-31', 'commissioning', '2024-01-01', 'month', undefined, 'before_manufacture'],
+    ['2024-01-01', 'commissioning', '2024-01-01', 'year', undefined, undefined],
+    ['2023-12-31', 'commissioning', '2024-01-01', 'year', undefined, 'before_manufacture'],
+    // Fabrication inconnue (RM-08) : rien à comparer.
+    ['2000-01-01', 'commissioning', undefined, undefined, undefined, undefined],
+  ] as const)(
+    '%s (%s), fabrication %s au %s près, mise en service %s : %s',
+    (inspectedOn, kind, manufacturedOn, precision, firstUsedOn, refusal) => {
+      expect(
+        inspectionDateRefusal({
+          inspectedOn: d(inspectedOn),
+          today,
+          kind,
+          ...(manufacturedOn ? { manufacturedOn: d(manufacturedOn) } : {}),
+          ...(precision ? { manufacturedOnPrecision: precision } : {}),
+          ...(firstUsedOn ? { firstUsedOn: d(firstUsedOn) } : {}),
+        }),
+      ).toBe(refusal);
+    },
+  );
+
   it('RM-30 : la prochaine échéance part de la date du contrôle, pas du jour de la saisie', () => {
     expect(nextInspectionDue(d('2026-11-20'), 12)).toBe('2027-11-20');
   });

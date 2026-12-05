@@ -109,6 +109,7 @@ import {
   dueOnRefusal,
   allowedPhysicalConditions,
   inspectionDateRefusal,
+  obsolescenceGroup,
   sortInventory,
   maintenanceRefusal,
   replacementRefusal,
@@ -674,6 +675,8 @@ export class MockStore {
                 ? { borrowerName: `${borrower.firstName} ${borrower.lastName}` }
                 : {}),
               ...(outing ? { outingId: outing.id, outingTitle: outing.title } : {}),
+              // OPS-03, 05/12 : le lieu de retour, s'il est renseigné (H90).
+              ...(loan.returnPlace ? { returnPlace: this.placeOf(loan.returnPlace) } : {}),
             },
           }
         : {}),
@@ -900,7 +903,12 @@ export class MockStore {
   }
 
   listEquipment(query: EquipmentListQuery) {
-    const rows = this.filteredSummaries(query);
+    const sorted = this.filteredSummaries(query);
+    // Demande du club du 05/12 : triée par obsolescence, chaque ligne donne son groupe (H93).
+    const rows =
+      query.sort === 'end_of_life'
+        ? sorted.map((s) => ({ ...s, obsolescenceGroup: obsolescenceGroup(s.alerts) }))
+        : sorted;
     const start = query.cursor ? Number(query.cursor) : 0;
     if (!Number.isInteger(start) || start < 0) {
       throw new InvalidRequestError('page.invalid_cursor', 'Curseur de page invalide');
@@ -2159,6 +2167,8 @@ export class MockStore {
       inspectedOn,
       today: this.today,
       kind,
+      manufacturedOn: eq.manufacturedOn,
+      manufacturedOnPrecision: eq.manufacturedOnPrecision,
       firstUsedOn: eq.firstUsedOn,
       firstUsedOnPrecision: eq.firstUsedOnPrecision,
       lastInspectedOn,
@@ -2168,6 +2178,20 @@ export class MockStore {
         422,
         'inspection.date_in_future',
         'La date du contrôle ne peut pas être dans le futur',
+      );
+    }
+    // Q60, répondue le 05/12 : jamais avant la date de fabrication connue ([HYPOTHÈSE H91]).
+    if (dateRefusal === 'before_manufacture' && eq.manufacturedOn) {
+      const made =
+        eq.manufacturedOnPrecision === 'year'
+          ? `en ${eq.manufacturedOn.slice(0, 4)}`
+          : eq.manufacturedOnPrecision === 'month'
+            ? `en ${formatDate(eq.manufacturedOn).slice(3)}`
+            : `le ${formatDate(eq.manufacturedOn)}`;
+      throw new RefusedError(
+        422,
+        'inspection.date_before_manufacture',
+        `La date du contrôle ne peut pas précéder la fabrication de ${eq.internalCode}, ${made}`,
       );
     }
     if (dateRefusal === 'before_first_use' && eq.firstUsedOn) {
@@ -3664,6 +3688,8 @@ export class MockStore {
       // P4, étape 5 : la fin de la sortie par défaut, modifiable, jamais dans le passé (H9).
       const dueOn = input.dueOn ?? outing.endOn;
       this.checkDueOn('official_outing', dueOn);
+      // OPS-03, 05/12 : le lieu de retour facultatif, comme au prêt perso (H90).
+      const returnPlace = input.returnPlace ? this.placeOf(input.returnPlace) : undefined;
       const leader = this.borrowerById(outing.leaderBorrowerId);
       this.checkPhotos(input.photos);
 
@@ -3677,6 +3703,14 @@ export class MockStore {
         handedOverBy: this.user.id,
         loanedOn: this.today,
         dueOn,
+        ...(returnPlace
+          ? {
+              returnPlace: {
+                siteId: returnPlace.siteId,
+                ...(returnPlace.locationId ? { locationId: returnPlace.locationId } : {}),
+              },
+            }
+          : {}),
         status: 'open',
         lines: lines.map((l) => ({ equipmentId: l.eq.id })),
       };
@@ -3700,7 +3734,10 @@ export class MockStore {
               code: l.eq.internalCode,
               designation: this.typeOf(l.eq).name,
             })),
-            outro: `Date de retour prévue : ${formatDate(dueOn)}.`,
+            outro: [
+              `Date de retour prévue : ${formatDate(dueOn)}.`,
+              ...(returnPlace ? [`Lieu de retour : ${this.placeText(returnPlace)}.`] : []),
+            ].join('\n'),
           })
         : null;
 
@@ -3716,6 +3753,7 @@ export class MockStore {
           handedOverBy,
           loanedOn: loan.loanedOn,
           dueOn,
+          ...(returnPlace ? { returnPlace } : {}),
           lines: lines.map((l) => ({ equipmentId: l.eq.id, code: l.eq.internalCode })),
           photos,
         },

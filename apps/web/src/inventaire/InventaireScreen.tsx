@@ -1,6 +1,7 @@
 import type { EquipmentSummary } from '@app/contracts';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
+  ArrowUpDown,
   ClipboardCheck,
   ListChecks,
   Plus,
@@ -30,12 +31,16 @@ import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
 import { Lieu } from '../ui/Lieu';
 import { FiltresInventaire } from './FiltresInventaire';
+import { TriInventaire } from './TriInventaire';
 import {
   activeFilters,
   countText,
   listParams,
   placeText,
   readFilters,
+  sortButtonLabel,
+  withGroupHeadings,
+  withSort,
   writeFilters,
   type InventoryFilters,
 } from './filtres';
@@ -105,6 +110,7 @@ export function InventaireScreen() {
 
   const [search, setSearch] = useState(filters.q ?? '');
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   /** La sélection, dans l'ordre de la liste ; un équipement sorti de la liste n'y est plus. */
@@ -271,12 +277,36 @@ export function InventaireScreen() {
           </p>
         ) : (
           <>
-            <p className="legende texte-doux sans-marge" role="status">
-              {countText(total, listParams(filters).includeDisposed ?? false, filters.sort)}
-            </p>
+            {/* Demande du club du 05/12 : le tri s'ouvre par l'icône, à droite du nombre (H92). */}
+            <div className="compte-tri">
+              <p className="legende texte-doux sans-marge" role="status">
+                {countText(total, listParams(filters).includeDisposed ?? false, filters.sort)}
+              </p>
+              {!selecting && (
+                <button
+                  type="button"
+                  className="bouton-tri"
+                  aria-haspopup="dialog"
+                  aria-label={sortButtonLabel(filters.sort)}
+                  onClick={() => {
+                    setSortOpen(true);
+                  }}
+                >
+                  <ArrowUpDown className="ep-icone" aria-hidden="true" />
+                </button>
+              )}
+            </div>
             {items.length > 0 && (
               <ul className="liste-groupee" aria-label="Équipements">
-                {items.map((item) => (
+                {/* Triée par obsolescence : l'intitulé du groupe que donne l'API (H93). */}
+                {withGroupHeadings(items, filters.sort).flatMap(({ item, heading }) => [
+                  ...(heading
+                    ? [
+                        <li key={`groupe-${heading}`} className="ligne-groupe">
+                          <span className="surtitre capitales texte-doux">{heading}</span>
+                        </li>,
+                      ]
+                    : []),
                   <li key={item.id}>
                     {selecting ? (
                       <label className="ep-ligne ligne-inventaire">
@@ -300,8 +330,8 @@ export function InventaireScreen() {
                         <VerdictIcone item={item} />
                       </Link>
                     )}
-                  </li>
-                ))}
+                  </li>,
+                ])}
               </ul>
             )}
             {list.hasNextPage && (
@@ -357,6 +387,18 @@ export function InventaireScreen() {
         </footer>
       ) : (
         <BarreNavigation current="inventaire" />
+      )}
+      {sortOpen && (
+        <TriInventaire
+          sort={filters.sort ?? 'code'}
+          onChoose={(sort) => {
+            setSortOpen(false);
+            apply(withSort(filters, sort));
+          }}
+          onClose={() => {
+            setSortOpen(false);
+          }}
+        />
       )}
       {sheetOpen && (
         <FiltresInventaire

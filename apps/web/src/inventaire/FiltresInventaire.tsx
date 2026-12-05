@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { AVAILABILITIES, INVENTORY_SORTS, SAFETY_STATUSES, VERDICT_FILTERS } from '@app/domain';
+import { AVAILABILITIES, SAFETY_STATUSES, VERDICT_FILTERS } from '@app/domain';
 import { X } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react';
 import { NavigationType, useBlocker } from 'react-router';
@@ -16,13 +16,11 @@ import { Feuille } from '../ui/Feuille';
 import { Lieu } from '../ui/Lieu';
 import {
   DEADLINES,
-  SORT_LABELS,
   VERDICT_FILTER_LABELS,
   clearedFilters,
   deadlinesOf,
   listParams,
   toggleDeadline,
-  withSort,
   withoutFilter,
   type InventoryFilters,
 } from './filtres';
@@ -72,7 +70,8 @@ function Groupe<T extends string>({
 /**
  * INV-01 · Filtres de l'inventaire, d'après InventaireFiltresMobile. Les choix restent en brouillon
  * jusqu'à « Voir N équipements », dont le nombre vient de l'API ; « Effacer » retire tous les
- * filtres, sauf la recherche.
+ * filtres, sauf la recherche et le tri. Le tri ne s'y choisit plus : il s'ouvre par son icône, à
+ * droite du nombre d'équipements (demande du club du 05/12, H92) ; la feuille le garde tel quel.
  *
  * Seule la liste des filtres défile : l'en-tête et « Voir N équipements » restent visibles. La
  * croix, Échap, un appui sur le voile ou le geste retour du téléphone ferment la feuille sans rien
@@ -142,15 +141,6 @@ export function FiltresInventaire({
         </button>
       </div>
       <div className="feuille__defilement">
-        {/* Demande du club du 05/12 : un tri, qui se combine avec les filtres. */}
-        <Groupe
-          label="Trier par"
-          options={INVENTORY_SORTS.map((v) => ({ value: v, label: SORT_LABELS[v] }))}
-          selected={[draft.sort ?? 'code']}
-          onToggle={(v) => {
-            setDraft(withSort(draft, v));
-          }}
-        />
         <Groupe
           label="Type"
           options={types.map((t) => ({ value: t.id, label: t.name }))}

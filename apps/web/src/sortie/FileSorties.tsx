@@ -3,7 +3,7 @@ import { CalendarPlus, ChevronRight } from 'lucide-react';
 import { useId } from 'react';
 import { useNavigate } from 'react-router';
 import { outingsQuery, useMe } from '../api/queries';
-import { OngletsFiles } from '../anomalie/OngletsFiles';
+import { OngletsFiles, PanneauFile } from '../anomalie/OngletsFiles';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
 import { NOUVELLE_SORTIE_HREF, outingLine, reservationPeriodsText, sortieHref } from './texte';
@@ -26,60 +26,62 @@ export function FileSorties() {
   return (
     <div className="ecran">
       <EnTete title="Files de travail" />
+      <OngletsFiles current="sorties" />
       <main className="ecran__contenu">
-        <OngletsFiles current="sorties" />
-        <p id={titleId} className="legende texte-doux sans-marge">
-          Les sorties officielles à venir, la plus proche d&apos;abord.
-        </p>
-        {outings.error ? (
-          <div className="ep-message ep-message--stop" role="alert">
-            <p className="corps sans-marge">
-              La file n&apos;a pas pu être chargée. Réessayez dans un instant.
+        <PanneauFile file="sorties" titleId={titleId}>
+          <p className="legende texte-doux sans-marge">
+            Les sorties officielles à venir, la plus proche d&apos;abord.
+          </p>
+          {outings.error ? (
+            <div className="ep-message ep-message--stop" role="alert">
+              <p className="corps sans-marge">
+                La file n&apos;a pas pu être chargée. Réessayez dans un instant.
+              </p>
+            </div>
+          ) : items === undefined ? (
+            <p className="corps texte-doux sans-marge" role="status">
+              Chargement de la file…
             </p>
-          </div>
-        ) : items === undefined ? (
-          <p className="corps texte-doux sans-marge" role="status">
-            Chargement de la file…
-          </p>
-        ) : items.length === 0 ? (
-          <p className="corps sans-marge" role="status">
-            Aucune sortie à venir.
-          </p>
-        ) : (
-          <ul className="liste-lignes" aria-labelledby={titleId}>
-            {items.map((o) => {
-              const reserved = reservationPeriodsText(o.reservations);
-              return (
-                <li key={o.id}>
-                  <button
-                    type="button"
-                    className="ep-ligne ligne-bouton"
-                    onClick={() => void navigate(sortieHref(o.id))}
-                  >
-                    <span className="ep-ligne__textes">
-                      <span className="corps-fort">{o.title}</span>
-                      <span className="legende texte-doux">{outingLine(o)}</span>
-                      {reserved && <span className="legende texte-doux">{reserved}</span>}
-                      <span className="legende texte-doux">
-                        {[
-                          o.approval ? 'Validée' : 'À valider',
-                          o.handovers.length > 0
-                            ? o.shortages.length > 0
-                              ? 'Remise incomplète'
-                              : 'Matériel remis'
-                            : o.reservations.length > 0
-                              ? 'Matériel réservé'
-                              : 'Rien de réservé',
-                        ].join(' · ')}
+          ) : items.length === 0 ? (
+            <p className="corps sans-marge" role="status">
+              Aucune sortie à venir.
+            </p>
+          ) : (
+            <ul className="liste-lignes" aria-labelledby={titleId}>
+              {items.map((o) => {
+                const reserved = reservationPeriodsText(o.reservations);
+                return (
+                  <li key={o.id}>
+                    <button
+                      type="button"
+                      className="ep-ligne ligne-bouton"
+                      onClick={() => void navigate(sortieHref(o.id))}
+                    >
+                      <span className="ep-ligne__textes">
+                        <span className="corps-fort">{o.title}</span>
+                        <span className="legende texte-doux">{outingLine(o)}</span>
+                        {reserved && <span className="legende texte-doux">{reserved}</span>}
+                        <span className="legende texte-doux">
+                          {[
+                            o.approval ? 'Validée' : 'À valider',
+                            o.handovers.length > 0
+                              ? o.shortages.length > 0
+                                ? 'Remise incomplète'
+                                : 'Matériel remis'
+                              : o.reservations.length > 0
+                                ? 'Matériel réservé'
+                                : 'Rien de réservé',
+                          ].join(' · ')}
+                        </span>
                       </span>
-                    </span>
-                    <ChevronRight className="ep-icone" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                      <ChevronRight className="ep-icone" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </PanneauFile>
       </main>
       {canCreate && (
         <footer className="ecran__pied">

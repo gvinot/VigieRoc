@@ -17,12 +17,14 @@ import {
   useMe,
 } from '../api/queries';
 import { Arret, failureText } from '../anomalie/commun';
-import { countEquipment, formatDate, formatDateTime, formatTime } from '../format';
+import { countEquipment, formatDate, formatDateTime, formatTime, placeLabel } from '../format';
 import { VERDICT_LABELS } from '../labels';
 import { Codes } from '../pret/Codes';
+import { AUCUN_LIEU, LieuRetour, type LieuChoisi } from '../pret/LieuRetour';
 import { scanFailureText } from '../scanner/ScannerScreen';
 import { VueScan } from '../scanner/VueScan';
 import { EnTete } from '../ui/EnTete';
+import { Lieu } from '../ui/Lieu';
 import { DateLimiteAvantRetour, endOfLifeWarnings } from '../pret/DateLimiteAvantRetour';
 import { PrisePhotos, VignettesPhotos, photosText, usePhotos, type Photos } from '../ui/Photos';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
@@ -87,6 +89,7 @@ export function RemiseScreen() {
   const [quitOpen, setQuitOpen] = useState(false);
   const [pickedUp, setPickedUp] = useState<string>();
   const [dueOn, setDueOn] = useState<string>();
+  const [returnPlace, setReturnPlace] = useState<LieuChoisi>(AUCUN_LIEU);
   const [notice, setNotice] = useState<string>();
   const [result, setResult] = useState<OfficialLoanCreated>();
   const photos = usePhotos();
@@ -211,6 +214,14 @@ export function RemiseScreen() {
       }),
       ...(who && who !== o.leader.displayName ? { pickedUpByName: who } : {}),
       ...(dueOn && dueOn !== o.endOn ? { dueOn: dueOn as Outing['endOn'] } : {}),
+      ...(returnPlace.siteId
+        ? {
+            returnPlace: {
+              siteId: returnPlace.siteId,
+              ...(returnPlace.locationId ? { locationId: returnPlace.locationId } : {}),
+            },
+          }
+        : {}),
       ...(photos.attached.length > 0 ? { photos: photos.attached } : {}),
     };
     setNotice(undefined);
@@ -333,11 +344,13 @@ export function RemiseScreen() {
         photos={photos}
         pickedUp={pickedUp ?? o.leader.displayName}
         dueOn={dueOn ?? o.endOn}
+        returnPlace={returnPlace}
         notice={notice}
         failure={send.failure}
         pending={send.pending || preview.isFetching}
         onPickedUp={setPickedUp}
         onDueOn={setDueOn}
+        onReturnPlace={setReturnPlace}
         onSubmit={() => {
           void submit();
         }}
@@ -356,11 +369,13 @@ function EtapeValider({
   photos,
   pickedUp,
   dueOn,
+  returnPlace,
   notice,
   failure,
   pending,
   onPickedUp,
   onDueOn,
+  onReturnPlace,
   onSubmit,
 }: {
   outing: Outing;
@@ -371,11 +386,13 @@ function EtapeValider({
   photos: Photos;
   pickedUp: string;
   dueOn: string;
+  returnPlace: LieuChoisi;
   notice: string | undefined;
   failure: string | undefined;
   pending: boolean;
   onPickedUp: (value: string) => void;
   onDueOn: (value: string) => void;
+  onReturnPlace: (value: LieuChoisi) => void;
   onSubmit: () => void;
 }) {
   const base = useId();
@@ -428,6 +445,7 @@ function EtapeValider({
           </div>
         </Champ>
         <DateLimiteAvantRetour warnings={warnings} closing="La remise reste possible." />
+        <LieuRetour value={returnPlace} onChange={onReturnPlace} />
         <PrisePhotos label="Photographier le matériel remis" photos={photos} />
       </main>
       <footer className="ecran__pied">
@@ -483,6 +501,14 @@ function RemiseEnregistree({
             <dt className="ep-liste__libelle legende">Emprunts</dt>
             <dd className="ep-liste__valeur etiquette">{`${String(n)}, rattachés à la sortie`}</dd>
           </div>
+          {loan.returnPlace && (
+            <div className="ep-liste__ligne">
+              <dt className="ep-liste__libelle legende">Lieu de retour</dt>
+              <dd className="ep-liste__valeur etiquette">
+                <Lieu color={loan.returnPlace.placeColor}>{placeLabel(loan.returnPlace)}</Lieu>
+              </dd>
+            </div>
+          )}
           {outing.shortages.length > 0 && (
             <div className="ep-liste__ligne">
               <dt className="ep-liste__libelle legende">Manquent</dt>

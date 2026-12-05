@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { isoDate as d } from './dates';
-import { INVENTORY_SORTS, sortInventory, type SortableEquipment } from './inventorySort';
+import {
+  INVENTORY_SORTS,
+  OBSOLESCENCE_GROUPS,
+  obsolescenceGroup,
+  sortInventory,
+  type SortableEquipment,
+} from './inventorySort';
 
 const row = (
   code: string,
@@ -44,5 +50,28 @@ describe('Tri de l’inventaire (demande du club du 05/12)', () => {
 
   it('quatre tris, l’identifiant d’abord : c’est le tri par défaut', () => {
     expect(INVENTORY_SORTS).toEqual(['code', 'site', 'end_of_life', 'name']);
+  });
+});
+
+describe('Groupes de l’inventaire trié par obsolescence (demande du club du 05/12)', () => {
+  it.each([
+    // alertes de la ligne, groupe
+    [['end_of_life_passed', 'inspection_overdue'], 'end_of_life_passed'],
+    [['inspection_soon', 'obsolescence_n1'], 'obsolescence_n1'],
+    [['obsolescence_n2', 'record_incomplete'], 'obsolescence_n2'],
+    [['inspection_overdue'], 'other'],
+    [['record_incomplete'], 'other'],
+    [[], 'other'],
+  ] as const)('%o : %s', (alerts, group) => {
+    expect(obsolescenceGroup(alerts)).toBe(group);
+  });
+
+  it('l’ordre des groupes est celui de la liste : dépassée, N-1, N-2, les autres', () => {
+    expect(OBSOLESCENCE_GROUPS).toEqual([
+      'end_of_life_passed',
+      'obsolescence_n1',
+      'obsolescence_n2',
+      'other',
+    ]);
   });
 });

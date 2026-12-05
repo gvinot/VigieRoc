@@ -475,6 +475,22 @@ body,
 .onglets-pleins button {
   flex: 1;
 }
+/* OPS-11 : les files de travail en onglets, avec leur nombre (demande du club du 05/12). Un
+ * onglet ne passe jamais à la ligne ; s'ils ne tiennent pas, la rangée défile (composant Onglets,
+ * `overflow-x: auto`). */
+.onglets-files button {
+  white-space: nowrap;
+}
+.onglet__nombre {
+  margin-left: var(--espace-1);
+  color: var(--encre-douce);
+  font-weight: 600;
+}
+.panneau-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-4);
+}
 .filtres-accueil {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -696,6 +712,45 @@ a.tuile,
   background: var(--surface);
   color: var(--rebute-texte);
   box-shadow: inset 0 0 0 2px var(--rebute);
+}
+/* Le nombre d'équipements et, à sa droite, la petite icône de tri (demande du club du 05/12). La
+ * cible garde 44 px ; ses marges négatives ne grandissent pas la ligne. */
+.compte-tri {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+}
+.compte-tri > p {
+  flex: 1;
+  min-width: 0;
+}
+.bouton-tri {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--cible-min);
+  height: var(--cible-min);
+  margin: calc(-1 * var(--espace-2)) calc(-1 * var(--espace-2)) calc(-1 * var(--espace-2)) 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--rayon-md);
+  background: transparent;
+  color: var(--encre-douce);
+  cursor: pointer;
+}
+.bouton-tri .ep-icone {
+  width: 20px;
+  height: 20px;
+}
+.bouton-tri:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* Triée par obsolescence : l'intitulé d'un groupe, entre deux fines lignes de la liste. */
+.ligne-groupe {
+  padding: var(--espace-2) var(--espace-4) var(--espace-1);
+  background: var(--fond);
 }
 .bouton-flottant {
   position: absolute;

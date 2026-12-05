@@ -15,7 +15,9 @@ import {
   listSeriesText,
   placeText,
   readFilters,
+  sortButtonLabel,
   toggleDeadline,
+  withGroupHeadings,
   writeFilters,
   type InventoryFilters,
 } from './filtres';
@@ -215,18 +217,19 @@ describe('placeText : la deuxième ligne, d’après InventaireMobile et Inventa
     [
       { availability: 'on_loan', loanDueOn: isoDate('2026-11-28'), alerts: ['loan_overdue'] },
       {},
-      'Aplemont · Armoire 2 · emprunté · retour prévu le 28/11/2026',
+      'Aplemont · Armoire 2 · emprunté · retour le 28/11/2026',
     ],
-    // À temps aussi, la date de retour prévue s'affiche (réponse du club du 05/12, H81).
+    // À temps aussi, la date de retour prévue s'affiche (réponse du club du 05/12, H81), « retour
+    // le » depuis la deuxième demande du 05/12.
     [
       { availability: 'on_loan', loanDueOn: isoDate('2026-12-14'), alerts: [] },
       { alert: ['loan_overdue'] },
-      'Aplemont · Armoire 2 · emprunté · retour prévu le 14/12/2026',
+      'Aplemont · Armoire 2 · emprunté · retour le 14/12/2026',
     ],
     [
       { availability: 'on_loan', loanDueOn: isoDate('2026-12-14'), alerts: [] },
       {},
-      'Aplemont · Armoire 2 · emprunté · retour prévu le 14/12/2026',
+      'Aplemont · Armoire 2 · emprunté · retour le 14/12/2026',
     ],
   ])('%o, filtres %o → %s', (over, filters, text) => {
     expect(placeText(item(over), filters)).toBe(text);
@@ -263,5 +266,48 @@ describe('listSeriesText : la place d’une fiche ouverte depuis l’inventaire 
     ],
   ])('%s', (_label, place, params, text) => {
     expect(listSeriesText(place, readFilters(params), names)).toBe(text);
+  });
+});
+
+describe('Le tri sort des filtres (demande du club du 05/12, [HYPOTHÈSE H92])', () => {
+  it.each([
+    [undefined, 'Trier, actuellement : identifiant'],
+    ['site', 'Trier, actuellement : site'],
+    ['end_of_life', 'Trier, actuellement : obsolescence la plus proche'],
+    ['name', 'Trier, actuellement : nom du matériel'],
+  ] as const)('%s : « %s »', (sort, label) => {
+    expect(sortButtonLabel(sort).replace(/\s/g, ' ')).toBe(label);
+  });
+});
+
+describe('Les intitulés des groupes, triée par obsolescence ([HYPOTHÈSE H93])', () => {
+  const rows = (...groups: (EquipmentSummary['obsolescenceGroup'] | undefined)[]) =>
+    groups.map((g, k) => item({ code: `BAU-0000${String(k + 1)}`, obsolescenceGroup: g }));
+  const headings = (list: ReturnType<typeof withGroupHeadings>) => list.map((r) => r.heading ?? '');
+
+  it('un intitulé devant la première ligne de chaque groupe, que l’API donne', () => {
+    expect(
+      headings(
+        withGroupHeadings(
+          rows('end_of_life_passed', 'obsolescence_n1', 'obsolescence_n1', 'other', 'other'),
+          'end_of_life',
+        ),
+      ),
+    ).toEqual(['Date limite dépassée', 'Obsolescence N-1', '', 'Autres équipements', '']);
+  });
+
+  it('un groupe absent n’a pas d’intitulé', () => {
+    expect(headings(withGroupHeadings(rows('obsolescence_n2', 'other'), 'end_of_life'))).toEqual([
+      'Obsolescence N-2',
+      'Autres équipements',
+    ]);
+  });
+
+  it.each([
+    ['aucune ligne des échéances d’obsolescence', rows('other', 'other'), 'end_of_life'],
+    ['un autre tri', rows('end_of_life_passed', 'other'), 'site'],
+    ['le tri par défaut', rows('end_of_life_passed', 'other'), undefined],
+  ] as const)('pas d’intitulé : %s', (_label, list, sort) => {
+    expect(headings(withGroupHeadings(list, sort))).toEqual(['', '']);
   });
 });

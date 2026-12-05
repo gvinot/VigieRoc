@@ -18,7 +18,7 @@ import { createQueryClient } from '../api/queries';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
-import { countText } from '../inventaire/filtres';
+import { countText, readFilters } from '../inventaire/filtres';
 import { alertLabel, formatCount } from './texte';
 
 const today = isoDate('2026-12-02');
@@ -170,7 +170,10 @@ const TILE_LINKS: [string, string][] = [
   ['Empruntés', '/inventaire?availability=on_loan'],
   ['Contrôles à venir', '/inventaire?alert=inspection_soon'],
   ['Anomalies ouvertes', '/inventaire?alert=open_anomaly'],
-  ['Obsolescence', '/inventaire?alert=obsolescence_n1%2Cobsolescence_n2%2Cend_of_life_passed'],
+  [
+    'Obsolescence',
+    '/inventaire?alert=obsolescence_n1%2Cobsolescence_n2%2Cend_of_life_passed&sort=end_of_life',
+  ],
   ['Fiches à compléter', '/inventaire?alert=record_incomplete'],
 ];
 
@@ -190,6 +193,22 @@ describe('Chaque tuile mène au bon filtre', () => {
     expect(link.getAttribute('href')).toBe(href);
     await user.click(link);
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(href);
+  });
+
+  it('Obsolescence ouvre l’inventaire trié par obsolescence, ses groupes séparés (demande du 05/12)', async () => {
+    const user = userEvent.setup();
+    renderAt('/accueil');
+    await user.click(await tile('Obsolescence'));
+    expect(
+      await screen.findByRole('button', {
+        name: /^Trier, actuellement\s:\sobsolescence la plus proche$/,
+      }),
+    ).toBeTruthy();
+    const list = await screen.findByRole('list', { name: 'Équipements' });
+    const headings = [...list.querySelectorAll('.ligne-groupe')].map((li) => li.textContent);
+    // La liste filtrée n'a que les échéances d'obsolescence : pas de groupe « Autres ».
+    expect(headings[0]).toBe('Date limite dépassée');
+    expect(headings).not.toContain('Autres équipements');
   });
 
   const scopes: [string, () => string][] = [
@@ -219,7 +238,9 @@ describe('Chaque tuile mène au bon filtre', () => {
     const shown = shownNumber(link);
     await user.click(link);
     expect(router.state.location.pathname).toBe('/inventaire');
-    expect(await screen.findByText(plain(countText(shown, false)))).toBeTruthy();
+    // Obsolescence ouvre la liste triée (demande du 05/12) : le nombre le rappelle.
+    const { sort } = readFilters(new URLSearchParams(router.state.location.search));
+    expect(await screen.findByText(plain(countText(shown, false, sort)))).toBeTruthy();
   });
 
   it('[HYPOTHÈSE H29] Réservés n’ouvre pas de liste : RM-27 réserve des quantités, pas des unités', async () => {

@@ -69,8 +69,8 @@ describe('Le carré Lieu, de la couleur du lieu (H39)', () => {
     ['BAU-00001', 'Louis Blanc · Placard sortie', 'vieux-rose'],
     ['BAU-00003', 'Louis Blanc', 'sarcelle'],
     ['BAU-00011', 'Aplemont · Local matériel', 'ardoise'],
-    ['CAS-00027', 'Descartes · Malle ouverture', 'prune'],
-    ['BAU-00021', 'Gonneville-la-Mallet', 'lavande'],
+    ['BAU-00021', 'Aplemont · Coffre', 'ocre'],
+    ['BAU-00226', 'Aplemont', 'indigo'],
   ])('ligne de l’inventaire, %s : %s en %s', async (code, place, color) => {
     renderAt(`/inventaire?q=${code}`);
     const row = await screen.findByRole('link', { name: new RegExp(`^${code}`) });

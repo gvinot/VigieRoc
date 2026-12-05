@@ -99,12 +99,14 @@ describe('Lieux du registre du club (Q48, H39)', () => {
     }
   });
 
-  it('chaque site a des équipements', () => {
-    for (const site of data.sites) {
-      expect(
-        data.equipment.some((e) => e.siteId === site.id),
-        site.name,
-      ).toBe(true);
+  it('le matériel de sortie perso est à Aplemont ou à Louis Blanc (Q59, répondue le 05/12)', () => {
+    const personal = data.equipment.filter((e) => {
+      const { model, type } = typeOf(e);
+      return effectiveLoanMode(type.loanMode, model.loanModeOverride) === 'personal_allowed';
+    });
+    expect(personal.length).toBeGreaterThan(0);
+    for (const eq of personal) {
+      expect(siteName(eq.siteId), eq.internalCode).toMatch(/^(Aplemont|Louis Blanc)$/);
     }
   });
 
@@ -142,7 +144,7 @@ describe('Volumes de la phase C', () => {
   /** Types ajoutés le 03/12 (docs/listes-controle.md), en plus des volumes de la phase C. */
   const ADDED_TYPES = ['LON', 'CDL', 'DES', 'FRE', 'MVR'];
   const isAddedType = (eq: EquipmentRow) => ADDED_TYPES.includes(typeOf(eq).type.code);
-  it('environ 120 équipements principaux sur les six sites du registre', () => {
+  it('environ 120 équipements principaux', () => {
     const main = data.equipment.filter((e) => !isComponentType(e));
     expect(main.filter((e) => !isAddedType(e))).toHaveLength(120);
     // Quelques équipements des cinq types ajoutés le 03/12, après les autres (D-24).

@@ -93,7 +93,7 @@ L'application compte 38 écrans répartis en 4 espaces métier, plus les paramè
 
 ### Inventaire des écrans
 
-Colonne Prototype : C = complet, S = simplifié ou en lecture seule, — = hors prototype. Mises à jour des 25 et 26/11 : l'import passe en complet, cinq écrans sortent du prototype (TDB-03, INV-04, FIN-01, FIN-03, NOT-01) et les paramètres du club (PAR-09) entrent en version simplifiée pour la durée de conservation des emprunteurs. Modifiés le 05/12 : OPS-03 ajoute un lieu de retour facultatif et rend la date de retour obligatoire au prêt perso ; OPS-07 ajoute « Tout conforme », la date du contrôle et les photos d'un point non conforme (voir P5 et P7).
+Colonne Prototype : C = complet, S = simplifié ou en lecture seule, — = hors prototype. Mises à jour des 25 et 26/11 : l'import passe en complet, cinq écrans sortent du prototype (TDB-03, INV-04, FIN-01, FIN-03, NOT-01) et les paramètres du club (PAR-09) entrent en version simplifiée pour la durée de conservation des emprunteurs. Modifiés le 05/12 : OPS-03 ajoute un lieu de retour facultatif et rend la date de retour obligatoire au prêt perso ; OPS-07 ajoute « Tout conforme », la date du contrôle et les photos d'un point non conforme (voir P5 et P7). Modifiés aussi le 05/12, après la démonstration : OPS-03 propose le lieu de retour à la remise d'une sortie officielle (P4) ; OPS-11 présente ses files en onglets.
 
 | ID     | Écran                      | Contenu et actions principales                                                                                                     | Permission                                 | Appareil                         | Prototype |
 | ------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------- | --------- |
@@ -203,7 +203,7 @@ Acteur : responsable matériel. Écrans : OPS-05, OPS-01 en rafale, OPS-03.
 2. Il scanne chaque équipement ; chaque scan répond aussitôt : vert si l'équipement est prêtable, rouge avec la raison sinon.
 3. Un équipement non prêtable est refusé ; l'application indique combien d'unités prêtables du même type restent sur le site.
 4. Il indique la personne qui retire si ce n'est pas le responsable de sortie, et photographie le matériel remis.
-5. Il valide : un emprunt rattaché à la sortie, avec la fin de sortie comme date de retour, modifiable.
+5. Il valide : un emprunt rattaché à la sortie, avec la fin de sortie comme date de retour, modifiable. Modifiée le 05/12 : un lieu de retour facultatif, comme au prêt perso (P5).
 
 Règles : RM-03, RM-17, RM-19. Événement : emprunt, pour chaque équipement.
 
@@ -236,7 +236,7 @@ Acteur : personne habilitée EPI. Écrans : OPS-11, OPS-07.
 
 1. Elle ouvre la file des contrôles à faire, ou scanne l'équipement.
 2. La checklist du type s'affiche (critères FFME dans le prototype, Q22). Chaque point vaut conforme, à surveiller ou non conforme. Modifiée le 05/12 : « Tout conforme » coche Conforme sur les points sans réponse seulement ; chaque point reste modifiable avant l'enregistrement, et le contrôle garde la trace des points cochés d'un coup. Un point non conforme peut recevoir ses photos (« Ajouter une photo »).
-3. Elle note la date du contrôle, l'état physique et ses observations, et ajoute des photos. Modifiée le 05/12 : la date est celle du jour par défaut, modifiable vers le passé, jamais dans le futur ; un contrôle non conforme note l'état Usé, Endommagé ou Hors d'usage, jamais Bon, et Neuf seulement au contrôle de mise en service.
+3. Elle note la date du contrôle, l'état physique et ses observations, et ajoute des photos. Modifiée le 05/12 : la date est celle du jour par défaut, modifiable vers le passé, jamais dans le futur, jamais avant la date de fabrication connue, contrôle de mise en service compris ; un contrôle non conforme note l'état Usé, Endommagé ou Hors d'usage, jamais Bon, et Neuf seulement au contrôle de mise en service.
 4. Conforme : l'équipement passe « autorisé » et la prochaine échéance est calculée depuis la date du contrôle. Non conforme : il passe « immobilisé » et une anomalie est créée, avec les photos du contrôle et de ses points.
 5. Pour une dégaine, la checklist couvre ses 3 composants.
 

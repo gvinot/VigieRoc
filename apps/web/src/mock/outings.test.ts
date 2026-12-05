@@ -17,6 +17,7 @@ import {
   ProblemSchema,
   ROUTES,
   ReservationCreatedSchema,
+  ScanResponseSchema,
   route,
 } from '@app/contracts';
 import { isoDate } from '@app/domain';
@@ -137,6 +138,7 @@ function loanBody(spec: {
   codes: readonly string[];
   pickedUpByName?: string;
   dueOn?: string;
+  returnPlace?: { siteId: string; locationId?: string };
 }) {
   return {
     kind: 'official_outing',
@@ -144,6 +146,7 @@ function loanBody(spec: {
     lines: spec.codes.map((c) => ({ equipmentId: equipmentId(c), accessMode: 'scan' })),
     ...(spec.pickedUpByName ? { pickedUpByName: spec.pickedUpByName } : {}),
     ...(spec.dueOn ? { dueOn: spec.dueOn } : {}),
+    ...(spec.returnPlace ? { returnPlace: spec.returnPlace } : {}),
   };
 }
 
@@ -563,6 +566,43 @@ describe('Remise complète et remise incomplète (P4, Q41)', () => {
     expect(OfficialLoanCreatedSchema.parse(json).loan.dueOn).toBe('2026-12-09');
   });
 
+  it('le lieu de retour, facultatif : sur l’emprunt, dans l’email et sur la fiche ([HYPOTHÈSE H90])', async () => {
+    const coffre = store.dataset.locations.find((l) => l.name === 'Coffre');
+    if (!coffre) throw new Error('Coffre');
+    const [code = ''] = cords();
+    const { status, json } = await post(
+      ROUTES.loans,
+      loanBody({ codes: [code], returnPlace: { siteId: site('Aplemont'), locationId: coffre.id } }),
+    );
+    expect(status, JSON.stringify(json)).toBe(201);
+    const result = OfficialLoanCreatedSchema.parse(json);
+    expect(result.loan.returnPlace).toEqual({
+      siteId: site('Aplemont'),
+      siteName: 'Aplemont',
+      locationId: coffre.id,
+      locationName: 'Coffre',
+      placeColor: 'ocre',
+    });
+    expect(result.email?.text).toContain('Lieu de retour : Aplemont · Coffre.');
+    // La fiche de l'équipement emprunté le donne avec l'emprunt en cours.
+    const scan = await get(route(ROUTES.scan, { code }));
+    expect(ScanResponseSchema.parse(scan.json).equipment.currentLoan?.returnPlace).toEqual(
+      result.loan.returnPlace,
+    );
+  });
+
+  it('sans lieu de retour, l’emprunt et la fiche n’en ont pas ([HYPOTHÈSE H90])', async () => {
+    const [code = ''] = cords();
+    const { json } = await post(ROUTES.loans, loanBody({ codes: [code] }));
+    const result = OfficialLoanCreatedSchema.parse(json);
+    expect(result.loan.returnPlace).toBeUndefined();
+    expect(result.email?.text).not.toContain('Lieu de retour');
+    const scan = await get(route(ROUTES.scan, { code }));
+    expect(ScanResponseSchema.parse(scan.json).equipment.currentLoan).not.toHaveProperty(
+      'returnPlace',
+    );
+  });
+
   it.each([
     [
       'RM-19 : une sortie non validée ne reçoit pas de matériel',
@@ -578,6 +618,18 @@ describe('Remise complète et remise incomplète (P4, Q41)', () => {
       { dueOn: '2026-12-01' },
       422,
       'loan.due_before_loan',
+    ],
+    [
+      'H90 : un lieu de retour dont l’emplacement n’est pas sur le site',
+      undefined,
+      {
+        returnPlace: {
+          siteId: site('Louis Blanc'),
+          locationId: store.dataset.locations.find((l) => l.name === 'Coffre')?.id ?? '',
+        },
+      },
+      422,
+      'place.location_not_in_site',
     ],
   ])('refus : %s', async (_label, outing, over, status, code) => {
     if (code === 'outing.already_handed_over') {

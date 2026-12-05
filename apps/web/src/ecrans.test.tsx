@@ -160,10 +160,8 @@ describe('Fiche rapide (OPS-02)', () => {
     });
 
     expect(await screen.findByText('Dernière unité du site Louis Blanc')).toBeTruthy();
-    await user.click(
-      await screen.findByRole('button', { name: /Continuer sur Aplemont · Local matériel/ }),
-    );
-    expect(await screen.findByRole('heading', { name: 'BAU-00011' })).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: /Continuer sur Aplemont/ }));
+    expect(await screen.findByRole('heading', { name: 'BAU-00008' })).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Unité précédente, BAU-00006' })).toBeTruthy();
   });
 
