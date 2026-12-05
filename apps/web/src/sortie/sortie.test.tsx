@@ -108,7 +108,7 @@ describe('P3 : préparer une sortie officielle', () => {
   it('la file des sorties, puis « Nouvelle sortie »', async () => {
     const user = userEvent.setup();
     const router = renderAt(['/operations/sorties']);
-    const list = await screen.findByRole('list', { name: /sorties officielles à venir/ });
+    const list = await screen.findByRole('list', { name: 'Sorties' });
     expect(within(list).getByText('Sortie falaise')).toBeTruthy();
     expect(within(list).getByText('Validée · Matériel réservé')).toBeTruthy();
     // Demande du club du 05/12 : la période de la réservation.
@@ -273,6 +273,51 @@ describe('P4 : remettre le matériel de la sortie', () => {
     expect(screen.getByText(new RegExp(`^${refused}, `))).toBeTruthy();
     const loan = store.dataset.loans.at(-1);
     expect(loan).toMatchObject({ kind: 'official_outing', pickedUpByName: 'Sarah Leclerc' });
+  });
+
+  it('le lieu de retour, facultatif, à la validation ; la remise et la fiche le montrent ([HYPOTHÈSE H90])', async () => {
+    const user = userEvent.setup();
+    await startHandover(user);
+    const [cord = ''] = units('COR', true);
+    await scanCode(user, cord);
+    await screen.findByText(`${cord} · Prêtable`);
+    await user.click(screen.getByRole('button', { name: 'Terminer les scans' }));
+
+    const place = await screen.findByRole('group', { name: 'Lieu de retour (facultatif)' });
+    const location = within(place).getByLabelText('Emplacement');
+    expect(location).toHaveProperty('disabled', true);
+    await user.selectOptions(await within(place).findByLabelText('Site'), 'Aplemont');
+    await user.selectOptions(location, 'Coffre');
+    await user.click(screen.getByRole('button', { name: 'Valider la remise de 1 équipement' }));
+    await screen.findByRole('heading', { name: '1 équipement remis à Paul Lemoine' });
+    const row = screen.getByText('Lieu de retour').parentElement;
+    if (!row) throw new Error('Pas de ligne');
+    expect(within(row).getByText('Aplemont · Coffre').closest('.ep-lieu')).toBeTruthy();
+
+    // La fiche de l'équipement emprunté le donne aussi, avec le composant Lieu.
+    cleanup();
+    renderAt([`/fiche/${cord}`]);
+    const text = await screen.findByText(/^Lieu de retour/);
+    expect(text.textContent).toBe('Lieu de retour\u00a0: Aplemont · Coffre');
+    expect(text.querySelector('.ep-lieu')?.getAttribute('style')).toContain('--lieu-ocre');
+  });
+
+  it('sans lieu de retour, ni la remise ni la fiche n’en parlent ([HYPOTHÈSE H90])', async () => {
+    const user = userEvent.setup();
+    await startHandover(user);
+    const [cord = ''] = units('COR', true);
+    await scanCode(user, cord);
+    await screen.findByText(`${cord} · Prêtable`);
+    await user.click(screen.getByRole('button', { name: 'Terminer les scans' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Valider la remise de 1 équipement' }),
+    );
+    await screen.findByRole('heading', { name: '1 équipement remis à Paul Lemoine' });
+    expect(screen.queryByText('Lieu de retour')).toBeNull();
+    cleanup();
+    renderAt([`/fiche/${cord}`]);
+    await screen.findByRole('heading', { name: cord });
+    expect(screen.queryByText(/^Lieu de retour/)).toBeNull();
   });
 
   // Test d'écran lourd : 30 scans, chacun avec son verdict et son aperçu (3,5 s seul, mesuré le

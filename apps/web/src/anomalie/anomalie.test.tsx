@@ -116,7 +116,7 @@ async function inspect(user: UserEvent, nonCompliant = false) {
 describe('OPS-11 : la file des anomalies', () => {
   it('les plus graves d’abord, avec la gravité en toutes lettres et l’ensemble d’un composant', async () => {
     renderAt(['/operations/anomalies']);
-    const list = await screen.findByRole('list', { name: /Les plus graves/ });
+    const list = await screen.findByRole('list', { name: 'Anomalies' });
     const rows = within(list).getAllByRole('listitem');
     expect(rows.map((r) => r.textContent.slice(0, 9))).toEqual([S5_SET, V8_BOLT, MINOR]);
     expect(rows[1]?.textContent).toContain('Majeure');
@@ -128,25 +128,65 @@ describe('OPS-11 : la file des anomalies', () => {
 
   it.each([
     // H53 : les sorties officielles ont leur file.
-    ['A. Roux', ['Contrôles à faire', 'Anomalies', 'Sorties']],
+    ['A. Roux', ['Contrôles', 'Anomalies', 'Sorties']],
     // RM-06 : la file des rebuts n'est que pour l'administrateur (H48).
-    ['A. Leroy', ['Contrôles à faire', 'Anomalies', 'Rebuts à valider', 'Sorties']],
-  ])('%s : les files %o', async (name, files) => {
+    ['A. Leroy', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties']],
+  ])('%s : les files en onglets %o, avec leur nombre ([HYPOTHÈSE H94])', async (name, files) => {
     asUser(name);
     renderAt(['/operations/anomalies']);
-    const group = await screen.findByRole('group', { name: 'Files de travail' });
-    await within(group).findByText('Anomalies');
-    const labels = within(group)
-      .getAllByRole('button')
+    const tabs = await screen.findByRole('tablist', { name: 'Files de travail' });
+    const anomalies = await within(tabs).findByRole('tab', { name: /^Anomalies/ });
+    const labels = within(tabs)
+      .getAllByRole('tab')
       .map((b) => b.firstChild?.textContent);
     expect(labels).toEqual(files);
+    // L'onglet ouvert, son nombre, et son panneau titré du nom complet de la file.
+    expect(anomalies.getAttribute('aria-selected')).toBe('true');
+    await within(anomalies).findByText(String(store.listAnomalies().items.length));
+    const panel = screen.getByRole('tabpanel', { name: /^Anomalies/ });
+    expect(anomalies.getAttribute('aria-controls')).toBe(panel.id);
+    expect(within(panel).getByRole('heading', { name: 'Anomalies' })).toBeTruthy();
+  });
+
+  it.each([
+    ['/operations', 'Contrôles', 'Contrôles à faire'],
+    ['/operations/rebuts', 'Rebuts', 'Rebuts à valider'],
+    ['/operations/sorties', 'Sorties', 'Sorties'],
+  ])('%s : l’onglet %s, la liste « %s »', async (path, tab, title) => {
+    asUser('A. Leroy');
+    renderAt([path]);
+    const tabs = await screen.findByRole('tablist', { name: 'Files de travail' });
+    // L'onglet Rebuts attend le profil (disposal.approve).
+    await within(tabs).findByRole('tab', { name: /^Rebuts/ });
+    const selected = within(tabs)
+      .getAllByRole('tab')
+      .filter((t) => t.getAttribute('aria-selected') === 'true');
+    expect(selected.map((t) => t.firstChild?.textContent)).toEqual([tab]);
+    const panel = screen.getByRole('tabpanel');
+    expect(await within(panel).findByRole('heading', { name: title })).toBeTruthy();
+  });
+
+  it('les flèches passent d’un onglet à l’autre, et bouclent', async () => {
+    asUser('A. Leroy');
+    const user = userEvent.setup();
+    const router = renderAt(['/operations/anomalies']);
+    await screen.findByRole('tab', { name: /^Rebuts/ });
+    const tab = screen.getByRole('tab', { name: /^Anomalies/ });
+    tab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(router.state.location.pathname).toBe('/operations/rebuts');
+    await user.keyboard('{ArrowLeft}');
+    await user.keyboard('{ArrowLeft}');
+    expect(router.state.location.pathname).toBe('/operations');
+    await user.keyboard('{ArrowLeft}');
+    expect(router.state.location.pathname).toBe('/operations/sorties');
   });
 
   it('A. Leroy : la file des rebuts ouvre la validation', async () => {
     asUser('A. Leroy');
     const user = userEvent.setup();
     renderAt(['/operations/anomalies']);
-    await user.click(await screen.findByRole('button', { name: /Rebuts à valider/ }));
+    await user.click(await screen.findByRole('tab', { name: /^Rebuts/ }));
     await user.click(await screen.findByRole('button', { name: new RegExp(S12) }));
     expect(await screen.findByText('Le rebut est définitif')).toBeTruthy();
   });
@@ -252,7 +292,7 @@ describe('P8 : une décision bloquée par un rebut en attente ([HYPOTHÈSE H55])
   it('la file signale l’anomalie bloquée, et elle seule', async () => {
     secondAfterDisposal();
     renderAt(['/operations/anomalies']);
-    const list = await screen.findByRole('list', { name: /Les plus graves/ });
+    const list = await screen.findByRole('list', { name: 'Anomalies' });
     const blocked = within(list)
       .getAllByRole('listitem')
       .filter((r) => within(r).queryByText('Rebut en attente'));

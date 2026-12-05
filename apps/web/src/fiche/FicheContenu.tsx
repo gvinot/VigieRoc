@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
+import { placeLabel } from '../format';
 import { AVAILABILITY_LABELS, PHYSICAL_CONDITION_LABELS, SAFETY_STATUS_LABELS } from '../labels';
 import { Lieu } from '../ui/Lieu';
 import { Verdict } from './Verdict';
@@ -86,6 +87,8 @@ export function FicheContenu({
   const primary = primaryAction(data);
   const base = `/equipement/${equipment.code}`;
   const place = [equipment.siteName, equipment.locationName].filter(Boolean).join(' · ');
+  // OPS-03, 05/12 : le lieu de retour de l'emprunt en cours, s'il est renseigné (H90).
+  const returnPlace = equipment.currentLoan?.returnPlace;
 
   return (
     <div className="fiche">
@@ -95,6 +98,12 @@ export function FicheContenu({
         <p className="legende texte-doux sans-marge">
           <Lieu color={equipment.placeColor}>{place}</Lieu>
         </p>
+        {returnPlace && (
+          <p className="legende texte-doux sans-marge">
+            {'Lieu de retour : '}
+            <Lieu color={returnPlace.placeColor}>{placeLabel(returnPlace)}</Lieu>
+          </p>
+        )}
       </div>
       <Verdict equipment={equipment} afterScan={afterScan} historyHref={`${base}/historique`} />
       <div className="ep-rangee">

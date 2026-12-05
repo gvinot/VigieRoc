@@ -937,6 +937,31 @@ describe('La date du contrôle : aujourd’hui par défaut, antidatée, jamais f
     expect(counts()).toEqual(before);
   });
 
+  it('Q60 : le contrôle de mise en service s’antidate, jamais avant la fabrication ([HYPOTHÈSE H91])', async () => {
+    // S13 : un casque neuf, fabriqué il y a cinq mois, jamais utilisé.
+    const helmet = equipment(NEW_HELMET);
+    const madeOn = helmet.manufacturedOn ?? '';
+    expect(helmet.manufacturedOnPrecision).toBe('day');
+    const body = (inspectedOn: string) => ({
+      ...inspection(NEW_HELMET, { answers: answers({}, 6) }),
+      inspectedOn,
+    });
+    const before = counts();
+    const refused = await post(ROUTES.inspections, body('2026-07-01'));
+    expect(madeOn).toBe('2026-07-02');
+    expect(refused.status).toBe(422);
+    expect(ProblemSchema.parse(refused.json)).toMatchObject({
+      code: 'inspection.date_before_manufacture',
+      detail: `La date du contrôle ne peut pas précéder la fabrication de ${NEW_HELMET}, le 02/07/2026`,
+    });
+    expect(counts()).toEqual(before);
+    const { status, json } = await post(ROUTES.inspections, body(madeOn));
+    expect(status, JSON.stringify(json)).toBe(201);
+    const recorded = InspectionRecordedSchema.parse(json);
+    expect(recorded.kind).toBe('commissioning');
+    expect(recorded.inspection.inspectedOn).toBe(madeOn);
+  });
+
   it.each([
     { inspectedOn: undefined, expected: '2026-12-02', nextDueOn: '2027-12-02' },
     { inspectedOn: '2026-11-20', expected: '2026-11-20', nextDueOn: '2027-11-20' },

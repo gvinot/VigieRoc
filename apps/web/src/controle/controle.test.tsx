@@ -121,8 +121,9 @@ describe('OPS-11 : la file des contrôles à faire', () => {
   it('les plus anciennes échéances d’abord ; la barre du bas est là', async () => {
     renderAt(['/operations']);
     await screen.findByRole('heading', { name: 'Files de travail' });
-    const puce = await screen.findByRole('button', { name: /Contrôles à faire\s*18/ });
-    expect(puce.getAttribute('aria-pressed')).toBe('true');
+    const tab = await screen.findByRole('tab', { name: /^Contrôles\s*18$/ });
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Contrôles à faire' })).toBeTruthy();
     expect(screen.getByText("Les plus anciennes échéances d'abord.")).toBeTruthy();
 
     const rows = screen.getAllByRole('listitem');
@@ -502,7 +503,7 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
     await user.click(screen.getByRole('button', { name: 'Bon' }));
     await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
     await user.click(await screen.findByRole('button', { name: 'Retour à la file' }));
-    await screen.findByRole('button', { name: /Contrôles à faire\s*17/ });
+    await screen.findByRole('tab', { name: /^Contrôles\s*17$/ });
     expect(screen.queryByText(S1)).toBeNull();
   });
 });

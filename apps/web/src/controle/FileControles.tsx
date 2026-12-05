@@ -4,7 +4,7 @@ import { useId } from 'react';
 import { useNavigate } from 'react-router';
 import { inspectionsDueQuery, useMe } from '../api/queries';
 import { BarreNavigation } from '../ui/BarreNavigation';
-import { OngletsFiles } from '../anomalie/OngletsFiles';
+import { OngletsFiles, PanneauFile } from '../anomalie/OngletsFiles';
 import { EnTete } from '../ui/EnTete';
 import { dueText } from './texte';
 
@@ -31,61 +31,63 @@ export function FileControles() {
   return (
     <div className="ecran">
       <EnTete title="Files de travail" />
+      <OngletsFiles current="controles" />
       <main className="ecran__contenu">
-        <OngletsFiles current="controles" />
-        <p id={titleId} className="legende texte-doux sans-marge">
-          Les plus anciennes échéances d&apos;abord.
-        </p>
-        {due.error ? (
-          <div className="ep-message ep-message--stop" role="alert">
-            <p className="corps sans-marge">
-              La file n&apos;a pas pu être chargée. Réessayez dans un instant.
+        <PanneauFile file="controles" titleId={titleId}>
+          <p className="legende texte-doux sans-marge">
+            Les plus anciennes échéances d&apos;abord.
+          </p>
+          {due.error ? (
+            <div className="ep-message ep-message--stop" role="alert">
+              <p className="corps sans-marge">
+                La file n&apos;a pas pu être chargée. Réessayez dans un instant.
+              </p>
+            </div>
+          ) : items === undefined ? (
+            <p className="corps texte-doux sans-marge" role="status">
+              Chargement de la file…
             </p>
-          </div>
-        ) : items === undefined ? (
-          <p className="corps texte-doux sans-marge" role="status">
-            Chargement de la file…
-          </p>
-        ) : items.length === 0 ? (
-          <p className="corps sans-marge" role="status">
-            Aucun contrôle à faire.
-          </p>
-        ) : (
-          <ul className="liste-lignes" aria-labelledby={titleId}>
-            {items.map((item) => {
-              const textes = (
-                <span className="ep-ligne__textes">
-                  <span className="ep-ligne__tete">
-                    <span className="ep-ligne__code">{item.code}</span>
-                    {item.disposalProposed && (
-                      <span className="ep-pastille etiquette">Rebut en attente</span>
-                    )}
+          ) : items.length === 0 ? (
+            <p className="corps sans-marge" role="status">
+              Aucun contrôle à faire.
+            </p>
+          ) : (
+            <ul className="liste-lignes" aria-labelledby={titleId}>
+              {items.map((item) => {
+                const textes = (
+                  <span className="ep-ligne__textes">
+                    <span className="ep-ligne__tete">
+                      <span className="ep-ligne__code">{item.code}</span>
+                      {item.disposalProposed && (
+                        <span className="ep-pastille etiquette">Rebut en attente</span>
+                      )}
+                    </span>
+                    <span className="corps-fort">{item.modelName}</span>
+                    <span className="legende texte-doux">{dueText(item)}</span>
                   </span>
-                  <span className="corps-fort">{item.modelName}</span>
-                  <span className="legende texte-doux">{dueText(item)}</span>
-                </span>
-              );
-              return (
-                <li key={item.equipmentId}>
-                  {canInspect && !item.disposalProposed ? (
-                    <button
-                      type="button"
-                      className="ep-ligne ligne-bouton"
-                      onClick={() => {
-                        void navigate(controleHref(item.code), { state: { access: 'search' } });
-                      }}
-                    >
-                      {textes}
-                      <ChevronRight className="ep-icone" />
-                    </button>
-                  ) : (
-                    <div className="ep-ligne">{textes}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                );
+                return (
+                  <li key={item.equipmentId}>
+                    {canInspect && !item.disposalProposed ? (
+                      <button
+                        type="button"
+                        className="ep-ligne ligne-bouton"
+                        onClick={() => {
+                          void navigate(controleHref(item.code), { state: { access: 'search' } });
+                        }}
+                      >
+                        {textes}
+                        <ChevronRight className="ep-icone" />
+                      </button>
+                    ) : (
+                      <div className="ep-ligne">{textes}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </PanneauFile>
       </main>
       {canInspect && (
         <footer className="ecran__pied">

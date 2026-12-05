@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { useLayoutEffect, type KeyboardEvent, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import {
   anomaliesQuery,
   disposalsQuery,
@@ -12,21 +13,43 @@ import { FILE_ANOMALIES_HREF, FILE_REBUTS_HREF } from './texte';
 
 export type FileTravail = 'controles' | 'anomalies' | 'rebuts' | 'sorties';
 
-const FILES: readonly { file: FileTravail; label: string; href: string }[] = [
-  { file: 'controles', label: 'Contrôles à faire', href: '/operations' },
-  { file: 'anomalies', label: 'Anomalies', href: FILE_ANOMALIES_HREF },
-  { file: 'rebuts', label: 'Rebuts à valider', href: FILE_REBUTS_HREF },
+/**
+ * Chaque file : le nom court de son onglet, et le nom complet, titre de sa liste (demande du club
+ * du 05/12).
+ */
+const FILES: readonly { file: FileTravail; tab: string; title: string; href: string }[] = [
+  { file: 'controles', tab: 'Contrôles', title: 'Contrôles à faire', href: '/operations' },
+  { file: 'anomalies', tab: 'Anomalies', title: 'Anomalies', href: FILE_ANOMALIES_HREF },
+  { file: 'rebuts', tab: 'Rebuts', title: 'Rebuts à valider', href: FILE_REBUTS_HREF },
   // [HYPOTHÈSE H53] Les sorties officielles à venir (P3, P4).
-  { file: 'sorties', label: 'Sorties', href: FILE_SORTIES_HREF },
+  { file: 'sorties', tab: 'Sorties', title: 'Sorties', href: FILE_SORTIES_HREF },
 ];
 
+const PANEL_ID = 'file-travail';
 /**
- * OPS-11 · Files de travail : une puce par file, avec son nombre (maquette AnomalieFile).
- * [HYPOTHÈSE H48] « Rebuts à valider » n'apparaît qu'avec `disposal.approve` : seul un
- * administrateur valide un rebut (RM-06).
+ * Une flèche ouvre la file voisine, qui est une autre adresse : ses onglets sont de nouveaux
+ * éléments. L'adresse le dit, et le focus passe à l'onglet ouvert.
+ */
+interface TabFocusState {
+  readonly focusTab?: boolean;
+}
+const tabId = (file: FileTravail) => `onglet-${file}`;
+function fileOf(file: FileTravail) {
+  const found = FILES.find((f) => f.file === file);
+  if (!found) throw new Error(`File inconnue : ${file}`);
+  return found;
+}
+
+/**
+ * OPS-11 · Files de travail : un onglet par file, avec son nombre (demande du club du 05/12,
+ * [HYPOTHÈSE H94]), comme les onglets de l'Accueil (composant Onglets). Chaque onglet ouvre
+ * l'adresse de sa file ; les flèches gauche et droite passent d'un onglet à l'autre.
+ * [HYPOTHÈSE H48] « Rebuts » n'apparaît qu'avec `disposal.approve` : seul un administrateur
+ * valide un rebut (RM-06).
  */
 export function OngletsFiles({ current }: { current: FileTravail }) {
   const navigate = useNavigate();
+  const focusTab = (useLocation().state as TabFocusState | null)?.focusTab === true;
   const canApprove = useMe().data?.permissions.includes('disposal.approve') ?? false;
   const counts: Readonly<Record<FileTravail, number | undefined>> = {
     controles: useQuery(inspectionsDueQuery()).data?.items.length,
@@ -34,25 +57,84 @@ export function OngletsFiles({ current }: { current: FileTravail }) {
     rebuts: useQuery({ ...disposalsQuery(), enabled: canApprove }).data?.items.length,
     sorties: useQuery(outingsQuery()).data?.items.length,
   };
+  const shown = FILES.filter((f) => f.file !== 'rebuts' || canApprove);
+
+  // Quatre onglets ne tiennent pas sur 390 px : la rangée défile (composant Onglets), et l'onglet
+  // de la file ouverte s'y montre en entier.
+  useLayoutEffect(() => {
+    const tab = document.getElementById(tabId(current));
+    const list = tab?.parentElement;
+    if (!tab || !list) return;
+    if (focusTab) tab.focus();
+    const left = tab.getBoundingClientRect().left - list.getBoundingClientRect().left;
+    const start = list.scrollLeft + left;
+    const end = start + tab.offsetWidth - list.clientWidth;
+    if (end > list.scrollLeft) list.scrollLeft = end;
+    else if (start < list.scrollLeft) list.scrollLeft = start;
+  }, [current, shown.length, focusTab]);
+
+  const open = (file: FileTravail, state?: TabFocusState) => {
+    if (file !== current) void navigate(fileOf(file).href, { replace: true, state });
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const at = shown.findIndex((f) => f.file === current);
+    const step = e.key === 'ArrowRight' ? 1 : -1;
+    const next = shown[(at + step + shown.length) % shown.length];
+    if (!next) return;
+    open(next.file, { focusTab: true });
+  };
+
   return (
-    <div className="ep-puces ep-puces--defilement" role="group" aria-label="Files de travail">
-      {FILES.filter((f) => f.file !== 'rebuts' || canApprove).map(({ file, label, href }) => {
+    <div
+      className="ep-onglets onglets-pleins onglets-files"
+      role="tablist"
+      aria-label="Files de travail"
+    >
+      {shown.map(({ file, tab }) => {
         const count = counts[file];
         return (
           <button
             key={file}
             type="button"
-            className="ep-puce corps-fort"
-            aria-pressed={file === current}
+            role="tab"
+            id={tabId(file)}
+            aria-selected={file === current}
+            aria-controls={PANEL_ID}
+            tabIndex={file === current ? 0 : -1}
             onClick={() => {
-              if (file !== current) void navigate(href, { replace: true });
+              open(file);
             }}
+            onKeyDown={onKeyDown}
           >
-            {label}
-            {count !== undefined && <span className="ep-puce__nombre">{count}</span>}
+            {tab}
+            {count !== undefined && <span className="onglet__nombre">{count}</span>}
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Le panneau de l'onglet : le titre de la liste, son nom complet (« Contrôles à faire »), puis le
+ * contenu de la file. `titleId` nomme la liste.
+ */
+export function PanneauFile({
+  file,
+  titleId,
+  children,
+}: {
+  file: FileTravail;
+  titleId: string;
+  children: ReactNode;
+}) {
+  return (
+    <div role="tabpanel" id={PANEL_ID} aria-labelledby={tabId(file)} className="panneau-file">
+      <h2 id={titleId} className="titre-section sans-marge">
+        {fileOf(file).title}
+      </h2>
+      {children}
     </div>
   );
 }

@@ -3,6 +3,7 @@
  * obsolescence la plus proche ou nom du matériel. Il se combine avec les filtres ; le glissement
  * depuis l'inventaire suit la liste dans cet ordre (OPS-02, décision du 04/12).
  */
+import type { AlertType } from './alerts';
 import { compareDates, type IsoDate } from './dates';
 
 export const INVENTORY_SORTS = ['code', 'site', 'end_of_life', 'name'] as const;
@@ -51,6 +52,27 @@ export function compareForSort(
         return compareDates(a.endOfLifeOn, b.endOfLifeOn) || byCode(a, b);
       };
   }
+}
+
+/**
+ * Les groupes de l'inventaire trié par obsolescence (demande du club du 05/12), dans l'ordre de la
+ * liste : date limite dépassée, obsolescence N-1, obsolescence N-2, puis les autres. La date limite
+ * la plus tôt d'abord les range déjà dans cet ordre : les alertes de RM-22 partent de cette date.
+ */
+export const OBSOLESCENCE_GROUPS = [
+  'end_of_life_passed',
+  'obsolescence_n1',
+  'obsolescence_n2',
+  'other',
+] as const;
+export type ObsolescenceGroup = (typeof OBSOLESCENCE_GROUPS)[number];
+
+/**
+ * Le groupe d'une ligne, lu dans ses alertes (`equipmentAlerts`) : une date limite dépassée, puis
+ * N-1, puis N-2 ; sinon, les autres (date plus lointaine, indéterminée ou sans date limite).
+ */
+export function obsolescenceGroup(alerts: readonly AlertType[]): ObsolescenceGroup {
+  return OBSOLESCENCE_GROUPS.find((g) => g !== 'other' && alerts.includes(g)) ?? 'other';
 }
 
 /** Les lignes dans l'ordre du tri, sans changer la liste reçue. */

@@ -10,6 +10,7 @@ import {
   INVENTORY_SORTS,
   LOAN_KINDS,
   LOAN_MODES,
+  OBSOLESCENCE_GROUPS,
   PHYSICAL_CONDITIONS,
   SAFETY_STATUSES,
   VERDICT_FILTERS,
@@ -26,7 +27,7 @@ import {
   QueryBooleanSchema,
   pageSchema,
 } from './common';
-import { PlaceColorSchema } from './reference';
+import { PlaceColorSchema, PlaceSchema } from './reference';
 import { EndOfLifeSchema, TraceDecisionSchema, VerdictBriefSchema, VerdictSchema } from './verdict';
 
 export const AlertTypeSchema = z.enum(ALERT_TYPES);
@@ -60,6 +61,11 @@ export const EquipmentSummarySchema = z.object({
    */
   loanDueOn: IsoDateSchema.optional(),
   alerts: z.array(AlertTypeSchema),
+  /**
+   * Avec le tri « obsolescence la plus proche » seulement (demande du club du 05/12, H93) : le
+   * groupe de la ligne, que l'écran sépare par un intitulé (`obsolescenceGroup`).
+   */
+  obsolescenceGroup: z.enum(OBSOLESCENCE_GROUPS).optional(),
 });
 export type EquipmentSummary = z.infer<typeof EquipmentSummarySchema>;
 
@@ -109,6 +115,8 @@ const CurrentLoanSchema = z.object({
   borrowerName: z.string().optional(),
   outingId: IdSchema.optional(),
   outingTitle: z.string().optional(),
+  /** Le lieu de retour de l'emprunt, s'il est renseigné (OPS-03, 05/12 ; H90). */
+  returnPlace: PlaceSchema.optional(),
 });
 
 /** Anomalie ouverte, sans décision. */

@@ -16,7 +16,7 @@ import {
   route,
   type DashboardSummary,
 } from '@app/contracts';
-import { isoDate } from '@app/domain';
+import { OBSOLESCENCE_GROUPS, isoDate, type AlertType, type ObsolescenceGroup } from '@app/domain';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
@@ -235,7 +235,8 @@ describe('Unité voisine (OPS-02)', () => {
   });
 
   // Louis Blanc : Placard sortie BAU-00001, BAU-00002, BAU-00005 (rebuté), BAU-00007 ; sans
-  // emplacement BAU-00003, BAU-00004, BAU-00006. Aplemont commence par BAU-00011 (Local matériel).
+  // emplacement BAU-00003, BAU-00004, BAU-00006. Aplemont commence par BAU-00008, sans emplacement
+  // (Q59).
   const idOf = (code: string) => store.dataset.equipment.find((e) => e.internalCode === code)?.id;
   const siteId = (name: string) => store.dataset.sites.find((s) => s.name === name)?.id ?? '';
   const placard = () => store.dataset.locations.find((l) => l.name === 'Placard sortie')?.id ?? '';
@@ -311,7 +312,7 @@ describe('Unité voisine (OPS-02)', () => {
       () => ({ ...fromPlacard(), includeOtherSites: 'true' }),
       {
         previous: 'BAU-00004 · Louis Blanc',
-        next: 'BAU-00011 · Aplemont · Local matériel',
+        next: 'BAU-00008 · Aplemont',
         locations: false,
         sites: false,
       },
@@ -476,6 +477,24 @@ describe('Inventaire : tri et filtre Emprunteur (demandes du club du 05/12)', ()
     expect(dates).toEqual([...dates].sort(byCode));
   });
 
+  it('tri par obsolescence : chaque ligne donne son groupe, dans l’ordre de la liste ([HYPOTHÈSE H93])', async () => {
+    const items = (await all({ sort: 'end_of_life' })).items;
+    const groups = items.map((i) => i.obsolescenceGroup ?? 'absent');
+    expect(groups).not.toContain('absent');
+    // Date limite dépassée, N-1, N-2, puis les autres : jamais un groupe avant le précédent.
+    const ranks = groups.map((g) => OBSOLESCENCE_GROUPS.indexOf(g as ObsolescenceGroup));
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    expect(new Set(groups)).toEqual(new Set(OBSOLESCENCE_GROUPS));
+    // Le groupe reprend l'alerte de la ligne (RM-22) ; sans alerte d'obsolescence, les autres.
+    for (const item of items) {
+      const expected =
+        OBSOLESCENCE_GROUPS.find((g) => item.alerts.includes(g as AlertType)) ?? 'other';
+      expect(item.obsolescenceGroup, item.code).toBe(expected);
+    }
+    // Les autres tris n'en donnent pas.
+    expect((await all({ sort: 'site' })).items.some((i) => 'obsolescenceGroup' in i)).toBe(false);
+  });
+
   it('tri par nom du matériel, combiné à un filtre', async () => {
     const items = (await all({ sort: 'name', availability: 'available' })).items;
     expect(items.every((i) => i.availability === 'available')).toBe(true);
@@ -633,7 +652,7 @@ describe('Référentiels et démonstration', () => {
     ['BAU-00001', 'Louis Blanc · Placard sortie', 'vieux-rose'],
     ['BAU-00003', 'Louis Blanc', 'sarcelle'],
     ['BAU-00011', 'Aplemont · Local matériel', 'ardoise'],
-    ['BAU-00226', 'Saint Jo', 'mousse'],
+    ['BAU-00226', 'Aplemont', 'indigo'],
   ])('%s, %s : la couleur %s vient du lieu (H39)', async (code, place, color) => {
     const { equipment } = await get(ScanResponseSchema, route(ROUTES.scan, { code }));
     expect([equipment.siteName, equipment.locationName].filter(Boolean).join(' · ')).toBe(place);

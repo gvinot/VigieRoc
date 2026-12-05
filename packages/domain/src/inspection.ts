@@ -293,6 +293,8 @@ export function inspectionKind(input: {
 export type InspectionDateRefusal =
   /** Décision du 05/12 : jamais dans le futur. */
   | 'in_future'
+  /** Q60, répondue le 05/12 : jamais avant la date de fabrication connue, quelle que soit la nature. */
+  | 'before_manufacture'
   /** Décision du 05/12 : pas avant la mise en service de l'équipement. */
   | 'before_first_use'
   /** Décision du 05/12 : pas avant le dernier contrôle enregistré. */
@@ -303,6 +305,10 @@ export interface InspectionDateInput {
   readonly inspectedOn: IsoDate;
   readonly today: IsoDate;
   readonly kind: InspectionKind;
+  /** La date de fabrication, vide si elle est inconnue (RM-08). */
+  readonly manufacturedOn?: IsoDate | undefined;
+  /** Au jour, au mois ou à l'année près (RM-32). */
+  readonly manufacturedOnPrecision?: DatePrecision | undefined;
   /** La mise en service, vide si l'équipement n'a jamais servi ou si elle est inconnue. */
   readonly firstUsedOn?: IsoDate | undefined;
   /** Au mois près depuis le 05/12 (RM-32). */
@@ -320,12 +326,26 @@ export interface InspectionDateInput {
  * un contrôle du mois de la mise en service est accepté. Le contrôle de mise en service n'est pas
  * comparé à la mise en service : il la précède d'ordinaire, puisqu'il autorise l'équipement avant
  * son premier prêt (RM-26, H22). Un contrôle le même jour que le dernier est accepté.
+ *
+ * Q60, répondue le 05/12 : le contrôle de mise en service s'antidate avec les mêmes règles que les
+ * autres, jamais dans le futur, jamais avant la date de fabrication connue. [HYPOTHÈSE H91] La
+ * fabrication vaut pour toutes les natures ; une date imprécise compte depuis son premier jour
+ * (RM-32, comme H84) ; une fabrication inconnue ne refuse rien.
  */
 export function inspectionDateRefusal(
   input: InspectionDateInput,
 ): InspectionDateRefusal | undefined {
-  const { inspectedOn, today, kind, firstUsedOn, lastInspectedOn } = input;
+  const { inspectedOn, today, kind, manufacturedOn, firstUsedOn, lastInspectedOn } = input;
   if (compareDates(inspectedOn, today) > 0) return 'in_future';
+  if (
+    manufacturedOn !== undefined &&
+    compareDates(
+      inspectedOn,
+      earliestPossibleDate(manufacturedOn, input.manufacturedOnPrecision ?? 'day'),
+    ) < 0
+  ) {
+    return 'before_manufacture';
+  }
   if (
     kind !== 'commissioning' &&
     firstUsedOn !== undefined &&

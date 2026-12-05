@@ -30,8 +30,12 @@ const FILTERS: Readonly<Record<Indicator, InventoryFilters>> = {
   onLoan: { availability: 'on_loan' },
   inspectionsSoon: { alert: ['inspection_soon'] },
   openAnomalies: { alert: ['open_anomaly'] },
-  // Phase B : N-1, N-2 ou dépassée, comme le total de la tuile.
-  obsolescence: { alert: ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'] },
+  // Phase B : N-1, N-2 ou dépassée, comme le total de la tuile. Demande du club du 05/12 : triée
+  // par obsolescence la plus proche, ses groupes séparés par leur intitulé (H93).
+  obsolescence: {
+    alert: ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'],
+    sort: 'end_of_life',
+  },
   recordsIncomplete: { alert: ['record_incomplete'] },
 };
 

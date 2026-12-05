@@ -145,6 +145,8 @@ export const OfficialLoanCreateSchema = z.object({
   lines: PersonalLoanCreateSchema.shape.lines,
   pickedUpByName: z.string().trim().min(1).optional(),
   dueOn: IsoDateSchema.optional(),
+  /** Le lieu de retour, facultatif, comme au prêt perso (OPS-03, 05/12 ; H90). */
+  returnPlace: PlaceChoiceSchema.optional(),
   /** P4, étape 4 : les photos du matériel remis, jointes à l'emprunt. */
   photos: PhotosAttachSchema.optional(),
 });

@@ -46,6 +46,7 @@ Le vocabulaire d'icônes d'EasyPI, tiré de Lucide : une icône pour un sens, to
 | Signaler une anomalie                      | `message-square-warning` |
 | Réserver                                   | `calendar-plus`          |
 | Rechercher                                 | `search`                 |
+| Trier une liste                            | `arrow-up-down`          |
 | Imprimer une étiquette                     | `printer`                |
 | Importer un fichier Excel                  | `file-spreadsheet`       |
 | Modifier                                   | `pencil`                 |

@@ -15,7 +15,10 @@ describe('indicatorHref', () => {
     ['inspectionsSoon', '/inventaire?alert=inspection_soon'],
     ['openAnomalies', '/inventaire?alert=open_anomaly'],
     // N-1, N-2 et date limite dépassée ensemble, comme le total de la tuile.
-    ['obsolescence', '/inventaire?alert=obsolescence_n1%2Cobsolescence_n2%2Cend_of_life_passed'],
+    [
+      'obsolescence',
+      '/inventaire?alert=obsolescence_n1%2Cobsolescence_n2%2Cend_of_life_passed&sort=end_of_life',
+    ],
     ['recordsIncomplete', '/inventaire?alert=record_incomplete'],
   ])('%s → %s', (indicator, href) => {
     expect(indicatorHref(indicator, {})).toBe(href);
