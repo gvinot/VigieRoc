@@ -84,7 +84,7 @@ async function ficheActions(router: ReturnType<typeof renderAt>, code: string) {
 }
 
 describe('L’espace « Plus »', () => {
-  it('depuis la barre du bas : profil, démonstration, réinitialisation, thème ; ni Finance ni Paramètres', async () => {
+  it('depuis la barre du bas : profil, à propos, démonstration, réinitialisation, thème ; ni Finance ni Paramètres', async () => {
     const user = userEvent.setup();
     const router = renderAt('/accueil');
     const nav = await screen.findByRole('navigation', { name: 'Navigation principale' });
@@ -97,6 +97,7 @@ describe('L’espace « Plus »', () => {
     ).toBe('page');
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Mon profil',
+      'À propos de la démonstration',
       'Profil de démonstration',
       'Réinitialiser la démonstration',
       'Thème',

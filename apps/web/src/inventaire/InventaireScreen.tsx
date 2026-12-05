@@ -4,6 +4,7 @@ import {
   ClipboardCheck,
   ListChecks,
   Plus,
+  Printer,
   Search,
   SlidersHorizontal,
   SquareCheckBig,
@@ -14,6 +15,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { equipmentListQuery, useEquipmentTypes, useMe, useSites } from '../api/queries';
 import { controleHref } from '../controle/FileControles';
 import type { ControleSerie } from '../controle/serie';
+import { etiquettesHref } from '../etiquettes/EtiquettesScreen';
 import type { FicheState } from '../fiche/FicheRapideScreen';
 import { FAMILY_ICON } from '../fiche/Verdict';
 import { VERDICT_FAMILIES } from '../fiche/verdictText';
@@ -68,8 +70,9 @@ function Textes({ item, filters }: { item: EquipmentSummary; filters: InventoryF
  * INV-01 · Inventaire sur téléphone, d'après InventaireMobile, InventaireFiltresMobile et
  * InventaireSelectionMobile : la liste resserrée de l'API, deux lignes par équipement, le verdict
  * réduit à son icône. Les filtres vivent dans l'adresse. Une action sans permission n'apparaît pas
- * (phase B, section 2) : le + demande equipment.write, la sélection, qui ne propose encore que
- * « Contrôler » (P7), demande inspection.record. Les autres actions attendent leurs parcours.
+ * (phase B, section 2) : le + demande equipment.write. La sélection propose « Contrôler » (P7)
+ * avec inspection.record et « Imprimer les étiquettes » (INV-07) avec equipment.write ; elle
+ * n'apparaît qu'avec l'une des deux. Les autres actions attendent leurs parcours.
  */
 export function InventaireScreen() {
   const [params, setParams] = useSearchParams();
@@ -79,6 +82,7 @@ export function InventaireScreen() {
   const me = useMe().data;
   const canCreate = me?.permissions.includes('equipment.write') ?? false;
   const canInspect = me?.permissions.includes('inspection.record') ?? false;
+  const canSelect = canInspect || canCreate;
   const types = useEquipmentTypes().data ?? [];
   const sites = useSites().data ?? [];
 
@@ -151,7 +155,7 @@ export function InventaireScreen() {
   ) : (
     <EnTete
       title="Inventaire"
-      {...(canInspect
+      {...(canSelect
         ? {
             action: (
               <button
@@ -310,16 +314,32 @@ export function InventaireScreen() {
         </Link>
       )}
       {selecting ? (
-        <footer className="ecran__pied">
-          <button
-            type="button"
-            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
-            disabled={chosen.length === 0}
-            onClick={inspect}
-          >
-            <ClipboardCheck className="ep-icone" />
-            {chosen.length > 0 ? `Contrôler ${String(chosen.length)}` : 'Contrôler'}
-          </button>
+        // InventaireSelectionMobile : l'action secondaire à gauche, « Contrôler » en principal.
+        <footer className="ecran__pied pied--rangee">
+          {canCreate && (
+            <button
+              type="button"
+              className={`ep-bouton ${canInspect ? 'corps-fort' : 'ep-bouton--principal bouton'}`}
+              disabled={chosen.length === 0}
+              onClick={() => {
+                void navigate(etiquettesHref(chosen.map((i) => i.code)));
+              }}
+            >
+              <Printer className="ep-icone" />
+              Imprimer les étiquettes
+            </button>
+          )}
+          {canInspect && (
+            <button
+              type="button"
+              className="ep-bouton ep-bouton--principal bouton"
+              disabled={chosen.length === 0}
+              onClick={inspect}
+            >
+              <ClipboardCheck className="ep-icone" />
+              {chosen.length > 0 ? `Contrôler ${String(chosen.length)}` : 'Contrôler'}
+            </button>
+          )}
         </footer>
       ) : (
         <BarreNavigation current="inventaire" />

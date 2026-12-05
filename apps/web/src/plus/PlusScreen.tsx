@@ -1,7 +1,10 @@
 import type { Role } from '@app/domain';
 import { useQueryClient } from '@tanstack/react-query';
+import { ChevronRight } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { chooseDemoProfile, resetDemo, useDemoProfiles, useMe } from '../api/queries';
+import { A_PROPOS_HREF } from '../demo/BandeauDemo';
 import { chooseTheme, readThemeChoice, type ThemeChoice } from '../theme';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
@@ -32,7 +35,8 @@ const THEME_LABELS: Readonly<Record<ThemeChoice, string>> = {
 /**
  * L'espace « Plus », sur téléphone (phase B section 2). Le prototype n'y met ni la Finance, hors
  * prototype, ni les Paramètres du club, sur ordinateur seulement ([HYPOTHÈSE H60]) : le profil
- * (PAR-10), la connexion simulée et la réinitialisation de la démonstration (section 9), le thème.
+ * (PAR-10), « À propos de la démonstration » (Q56), la connexion simulée et la réinitialisation
+ * de la démonstration (section 9), le thème.
  */
 export function PlusScreen() {
   return (
@@ -40,6 +44,7 @@ export function PlusScreen() {
       <EnTete title="Plus" />
       <main className="ecran__contenu">
         <MonProfil />
+        <APropos />
         <ProfilDemonstration />
         <Reinitialisation />
         <Theme />
@@ -101,6 +106,21 @@ function MonProfil() {
       <p className="legende texte-doux sans-marge">
         Préférences de notification : les notifications ne sont pas dans le prototype.
       </p>
+    </Section>
+  );
+}
+
+/** Le tableau de la section 9 en langage simple, comme depuis le bandeau (Q56). */
+function APropos() {
+  return (
+    <Section title="À propos de la démonstration">
+      <p className="corps texte-doux sans-marge">
+        Les données sont fictives. Ce qui fonctionne déjà, ce qui est simulé, ce qui vient ensuite :
+      </p>
+      <Link className="lien-action corps-fort" to={A_PROPOS_HREF}>
+        Ce qui est réel, ce qui est simulé
+        <ChevronRight className="ep-icone" aria-hidden="true" />
+      </Link>
     </Section>
   );
 }
@@ -183,8 +203,9 @@ function Reinitialisation() {
   return (
     <Section title="Réinitialiser la démonstration">
       <p className="corps sans-marge">
-        Revient aux données fictives du jour : emprunts, contrôles, photos et autres saisies sont
-        effacés, et le profil par défaut revient.
+        Vos saisies restent dans ce navigateur, même après sa fermeture. La réinitialisation revient
+        aux données fictives du jour : emprunts, contrôles, photos et autres saisies sont effacés,
+        et le profil par défaut revient.
       </p>
       <button
         type="button"

@@ -38,27 +38,77 @@ body,
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 /* Bandeau « Démonstration » (phase B, section 9) : au-dessus de chaque écran, qui prend la place
- * restante. Il porte la marge de l'encoche, que l'en-tête n'a plus à prendre. */
-#racine:has(> .bandeau-demo) {
+ * restante. Il porte la marge de l'encoche, que l'en-tête n'a plus à prendre. Un appui ouvre
+ * « À propos de la démonstration » ; les avis de la démonstration s'affichent dessous. */
+#racine:has(> .demo) {
+  display: flex;
+  flex-direction: column;
+}
+.demo {
+  flex: none;
   display: flex;
   flex-direction: column;
 }
 .bandeau-demo {
-  flex: none;
-  margin: 0;
-  padding: calc(var(--espace-1) + env(safe-area-inset-top, 0px)) var(--espace-5) var(--espace-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espace-1);
+  padding: calc(var(--espace-2) + env(safe-area-inset-top, 0px)) var(--espace-5) var(--espace-2);
   background: var(--brun-clair);
   color: var(--encre-douce);
-  text-align: center;
+  text-decoration: none;
 }
-.bandeau-demo + .ecran {
+.bandeau-demo .ep-icone {
+  width: 16px;
+  height: 16px;
+}
+.bandeau-demo:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.demo__avis {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  border-radius: 0;
+}
+.demo__fermer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--cible-min);
+  min-height: var(--cible-min);
+  margin: calc(-1 * var(--espace-3)) calc(-1 * var(--espace-3)) calc(-1 * var(--espace-3)) auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.demo__fermer:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.demo + .ecran {
   flex: 1;
   min-height: 0;
   width: 100%;
   height: auto;
 }
-.bandeau-demo + .ecran > .ep-entete {
+.demo + .ecran > .ep-entete {
   padding-top: var(--espace-5);
+}
+
+/* Un pied à deux actions côte à côte (InventaireSelectionMobile) : la secondaire à gauche. Trop
+ * étroites, elles passent l'une sous l'autre. */
+.pied--rangee {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.pied--rangee > .ep-bouton {
+  flex: 1 1 auto;
 }
 
 .ecran__contenu {
@@ -940,4 +990,112 @@ a.tuile,
   display: flex;
   flex-direction: column;
   gap: var(--espace-2);
+}
+
+/* « À propos de la démonstration » : le tableau de la section 9, une carte par groupe. */
+.a-propos__liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon-md);
+}
+.a-propos__ligne {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-1);
+  padding: var(--espace-3) var(--espace-4);
+  border-top: 1px solid var(--trait);
+}
+.a-propos__ligne:first-child {
+  border-top: none;
+}
+
+/* INV-07 · Étiquettes QR. La planche est à taille réelle, sur fond clair dans les deux thèmes
+ * (data-theme="clair") : c'est du papier. Gabarit unique [HYPOTHÈSE H77] : A4, 3 × 8 étiquettes
+ * de 70 × 37 mm, 0,5 mm en haut et en bas, aucune marge sur les côtés. */
+.ecran--etiquettes {
+  max-width: calc(210mm + 2 * var(--espace-5));
+}
+.planches {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espace-5);
+  overflow-x: auto;
+  background: transparent;
+}
+.planche {
+  page: etiquettes;
+  flex: none;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(3, 70mm);
+  grid-auto-rows: 37mm;
+  width: 210mm;
+  height: 297mm;
+  padding: 0.5mm 0;
+  background: var(--surface);
+  color: var(--encre);
+  /* Un contour, pas une bordure : la planche garde ses 210 mm utiles. */
+  outline: 1px solid var(--trait);
+}
+.etiquette-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1mm;
+  overflow: hidden;
+}
+.etiquette-qr__qr {
+  width: 26mm;
+  height: 26mm;
+  fill: currentColor;
+}
+.etiquette-qr__code {
+  font-family: var(--font-mono);
+  font-size: 12pt;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@page etiquettes {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body,
+  #racine:has(.ecran--etiquettes) {
+    display: block;
+    height: auto;
+    background: none;
+  }
+  #racine:has(.ecran--etiquettes) > :not(.ecran--etiquettes),
+  .ecran--etiquettes > :not(.ecran__contenu),
+  .ecran--etiquettes .ecran__contenu > :not(.planches) {
+    display: none;
+  }
+  .ecran--etiquettes,
+  .ecran--etiquettes .ecran__contenu,
+  .planches {
+    display: block;
+    max-width: none;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+  .planche {
+    outline: none;
+    break-after: page;
+  }
+  .planche:last-child {
+    break-after: auto;
+  }
 }
