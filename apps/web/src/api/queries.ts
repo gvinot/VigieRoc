@@ -38,6 +38,7 @@ import {
   ReturnRecordedSchema,
   ScanResponseSchema,
   SiteListSchema,
+  ClubSchema,
   route,
   type AnomalyDecisionRequest,
   type AnomalyReport,
@@ -366,6 +367,14 @@ export const useListNeighbors = (
       ),
     enabled: equipmentId !== undefined && params !== undefined,
     staleTime: 0,
+  });
+
+/** Le nom du club, imprimé sur les étiquettes (Q58). */
+export const useClub = () =>
+  useQuery({
+    queryKey: ['club'],
+    queryFn: () => getJson(ClubSchema, ROUTES.club),
+    staleTime: Infinity,
   });
 
 export const useSites = () =>

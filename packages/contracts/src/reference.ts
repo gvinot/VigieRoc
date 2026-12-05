@@ -35,6 +35,13 @@ export const EquipmentTypeSchema = z.object({
 });
 export const EquipmentTypeListSchema = z.array(EquipmentTypeSchema);
 
+/**
+ * GET /club : le nom du club, depuis ses paramètres (club_settings, PAR-09). Il s'imprime à côté
+ * du QR de chaque étiquette (phase D, révision de D-24 ; Q58).
+ */
+export const ClubSchema = z.object({ name: z.string().min(1) });
+export type Club = z.infer<typeof ClubSchema>;
+
 /** GET /me : qui est connecté et ce qu'il peut faire. L'interface masque, l'API décide. */
 export const MeSchema = z.object({
   id: IdSchema,

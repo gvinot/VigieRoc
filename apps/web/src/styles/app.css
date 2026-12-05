@@ -1014,7 +1014,8 @@ a.tuile,
 
 /* INV-07 · Étiquettes QR. La planche est à taille réelle, sur fond clair dans les deux thèmes
  * (data-theme="clair") : c'est du papier. Gabarit unique [HYPOTHÈSE H77] : A4, 3 × 8 étiquettes
- * de 70 × 37 mm, 0,5 mm en haut et en bas, aucune marge sur les côtés. */
+ * de 70 × 37 mm, 0,5 mm en haut et en bas, aucune marge sur les côtés. Sur chaque étiquette : le
+ * QR (24 mm, zone de silence comprise), le code, le nom du club. */
 .ecran--etiquettes {
   max-width: calc(210mm + 2 * var(--espace-5));
 }
@@ -1047,11 +1048,13 @@ a.tuile,
   align-items: center;
   justify-content: center;
   gap: 1mm;
+  min-width: 0;
+  padding: 0 3mm;
   overflow: hidden;
 }
 .etiquette-qr__qr {
-  width: 26mm;
-  height: 26mm;
+  width: 24mm;
+  height: 24mm;
   fill: currentColor;
 }
 .etiquette-qr__code {
@@ -1059,6 +1062,18 @@ a.tuile,
   font-size: 12pt;
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
+}
+/* Le nom du club, sous le code (Q58) : une ligne, coupée par des points de suspension si elle
+ * dépasse l'étiquette. */
+.etiquette-qr__club {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 8pt;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

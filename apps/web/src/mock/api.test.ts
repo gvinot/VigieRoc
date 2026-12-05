@@ -11,6 +11,7 @@ import {
   ROUTES,
   ScanResponseSchema,
   SiteListSchema,
+  ClubSchema,
   route,
   type DashboardSummary,
 } from '@app/contracts';
@@ -520,6 +521,13 @@ describe('Tableau de bord (TDB-01, P1)', () => {
 });
 
 describe('Référentiels et démonstration', () => {
+  it('le nom du club, depuis ses paramètres, pour les étiquettes (Q58)', async () => {
+    expect(await get(ClubSchema, ROUTES.club)).toEqual({
+      name: store.dataset.settings.clubName,
+    });
+    expect(store.dataset.settings.clubName).toBe('Club de démonstration');
+  });
+
   it('les six sites du registre et leurs emplacements, chacun avec sa couleur (Q48, H39)', async () => {
     const sites = await get(SiteListSchema, ROUTES.sites);
     expect(
