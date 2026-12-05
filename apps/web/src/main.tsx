@@ -13,6 +13,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter } from 'react-router';
 import { createQueryClient } from './api/queries';
+import { BandeauDemo } from './BandeauDemo';
 import { startMockApi } from './mock/browser';
 import { appRoutes } from './routes';
 import { followSystemTheme } from './theme';
@@ -22,14 +23,21 @@ followSystemTheme();
 const root = document.getElementById('racine');
 if (!root) throw new Error('Élément #racine absent de index.html');
 
-// Le prototype n'a pas encore d'API réelle : l'API simulée démarre avant le premier écran.
-void startMockApi().then(() => {
+// L'API est choisie au build (VITE_API, voir vite.config.ts) ; seule l'API simulée existe (D-01).
+const simulatedApi = import.meta.env.VITE_API === 'simulee';
+
+async function start(container: HTMLElement): Promise<void> {
+  // L'API simulée démarre avant le premier écran.
+  if (simulatedApi) await startMockApi();
   const router = createBrowserRouter(appRoutes);
-  createRoot(root).render(
+  createRoot(container).render(
     <StrictMode>
       <QueryClientProvider client={createQueryClient()}>
+        {simulatedApi && <BandeauDemo />}
         <RouterProvider router={router} />
       </QueryClientProvider>
     </StrictMode>,
   );
-});
+}
+
+void start(root);

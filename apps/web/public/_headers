@@ -1,0 +1,4 @@
+# Cloudflare Pages (démonstration, D-19) : données fictives et nom provisoire, rien à indexer.
+# Les prévisualisations reçoivent déjà cet en-tête ; il manque à l'adresse de production *.pages.dev.
+/*
+  X-Robots-Tag: noindex
