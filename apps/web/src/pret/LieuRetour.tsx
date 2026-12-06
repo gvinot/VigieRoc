@@ -14,7 +14,8 @@ export const AUCUN_LIEU: LieuChoisi = { siteId: '', locationId: '' };
  * OPS-03, décision du 05/12 : le lieu de retour, facultatif. Un site, puis un emplacement de ce
  * site si on veut, comme le choix du lieu à la création (composant Lieu, H59) : le carré du site
  * choisi se place dans le champ, devant le menu. Il s'affiche sur l'emprunt et au retour, sans rien
- * bloquer.
+ * bloquer. Décision du club du 06/12 (RM-03 restreint, H119) : seuls les sites qui prêtent sont
+ * proposés, comme l'API les marque (`lendsEquipment`).
  */
 export function LieuRetour({
   value,
@@ -24,7 +25,7 @@ export function LieuRetour({
   onChange: (value: LieuChoisi) => void;
 }) {
   const ids = { group: useId(), site: useId(), location: useId() };
-  const sites = useSites().data ?? [];
+  const sites = (useSites().data ?? []).filter((s) => s.lendsEquipment);
   const site = sites.find((s) => s.id === value.siteId);
   return (
     <fieldset className="lieu-retour" aria-labelledby={ids.group}>

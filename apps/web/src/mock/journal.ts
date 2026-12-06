@@ -12,6 +12,9 @@ import type { EventRow, InspectionRow } from '@app/fixtures';
 import { formatDate, formatDateTime, formatFiscalYear, sentence } from '../format';
 import { EVENT_TYPE_LABELS, INSPECTION_KIND_LABELS, SAFETY_STATUS_LABELS } from '../labels';
 
+/** Espace insécable avant les deux-points (design system, Rédaction). */
+const COLON = ' :';
+
 /** Ce que la phrase lit autour de l'événement : l'API simulée le fournit. */
 export interface JournalContext {
   /** L'emprunt lié : sa nature, sa sortie, sa date de retour et, avec borrower.read, l'emprunteur. */
@@ -121,12 +124,12 @@ function completionText(p: EventRow['payload']): string | undefined {
     const change = c as { field?: unknown; to?: unknown; precision?: unknown };
     const label = typeof change.field === 'string' ? FIELD_TEXT[change.field] : undefined;
     const to = text(change.to);
-    return label && to ? [`${label} : ${dateAtPrecision(to, change.precision)}.`] : [];
+    return label && to ? [`${label}${COLON} ${dateAtPrecision(to, change.precision)}.`] : [];
   });
   const eol = p['endOfLife'] as { from?: unknown; to?: unknown } | undefined;
   const from = endOfLifeText(eol?.from);
   const to = endOfLifeText(eol?.to);
-  if (from && to && from !== to) parts.push(`Date limite : ${from} → ${to}.`);
+  if (from && to && from !== to) parts.push(`Date limite${COLON} ${from} → ${to}.`);
   return parts.length > 0 ? parts.join(' ') : undefined;
 }
 

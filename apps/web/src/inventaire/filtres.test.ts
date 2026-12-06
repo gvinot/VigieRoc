@@ -274,19 +274,47 @@ describe('placeText : la deuxième ligne, d’après InventaireMobile et Inventa
     [
       { availability: 'on_loan', loanDueOn: isoDate('2026-11-28'), alerts: ['loan_overdue'] },
       {},
-      'Aplemont · Armoire 2 · emprunté · retour le 28/11/2026',
+      'Aplemont · Armoire 2 · emprunté · retour le 28/11/26',
     ],
     // À temps aussi, la date de retour prévue s'affiche (réponse du club du 05/12, H81), « retour
     // le » depuis la deuxième demande du 05/12.
     [
       { availability: 'on_loan', loanDueOn: isoDate('2026-12-14'), alerts: [] },
       { alert: ['loan_overdue'] },
-      'Aplemont · Armoire 2 · emprunté · retour le 14/12/2026',
+      'Aplemont · Armoire 2 · emprunté · retour le 14/12/26',
     ],
     [
       { availability: 'on_loan', loanDueOn: isoDate('2026-12-14'), alerts: [] },
       {},
-      'Aplemont · Armoire 2 · emprunté · retour le 14/12/2026',
+      'Aplemont · Armoire 2 · emprunté · retour le 14/12/26',
+    ],
+    // Demande du club du 06/12 (H121) : la date en JJ/MM/AA, puis l'emprunteur si l'API le donne
+    // (borrower.read) ; sans emplacement, la ligne s'en passe.
+    [
+      {
+        availability: 'on_loan',
+        locationName: 'Coffre',
+        loanDueOn: isoDate('2026-12-12'),
+        loanBorrowerShortName: 'L. Bernard',
+      },
+      {},
+      'Aplemont · Coffre · emprunté · retour le 12/12/26 · L. Bernard',
+    ],
+    [
+      {
+        availability: 'on_loan',
+        locationName: undefined,
+        loanDueOn: isoDate('2026-12-12'),
+        loanBorrowerShortName: 'L. Bernard',
+      },
+      {},
+      'Aplemont · emprunté · retour le 12/12/26 · L. Bernard',
+    ],
+    // Sans la permission de l'annuaire, l'API ne le donne pas : la ligne s'arrête à la date.
+    [
+      { availability: 'on_loan', locationName: 'Coffre', loanDueOn: isoDate('2026-12-12') },
+      {},
+      'Aplemont · Coffre · emprunté · retour le 12/12/26',
     ],
   ])('%o, filtres %o → %s', (over, filters, text) => {
     expect(placeText(item(over), filters)).toBe(text);

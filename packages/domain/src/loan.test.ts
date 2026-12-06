@@ -152,7 +152,11 @@ describe('[PROPOSITION de Guillaume du 06/12, H112] prêt perso et réservations
         'retour la veille, le modèle a une marge de 1 jour, le club aucune',
         {
           dueOn: d('2026-12-09'),
-          units: Array.from({ length: 3 }, () => ({ siteId: aplemont, typeId: BAU, marginDays: 1 })),
+          units: Array.from({ length: 3 }, () => ({
+            siteId: aplemont,
+            typeId: BAU,
+            marginDays: 1,
+          })),
         },
         { reserved: 4, after: 3 },
       ],
@@ -161,7 +165,11 @@ describe('[PROPOSITION de Guillaume du 06/12, H112] prêt perso et réservations
         {
           dueOn: d('2026-12-09'),
           marginDays: 1,
-          units: Array.from({ length: 3 }, () => ({ siteId: aplemont, typeId: BAU, marginDays: 0 })),
+          units: Array.from({ length: 3 }, () => ({
+            siteId: aplemont,
+            typeId: BAU,
+            marginDays: 0,
+          })),
         },
         undefined,
       ],

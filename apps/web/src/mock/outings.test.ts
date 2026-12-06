@@ -202,6 +202,13 @@ describe('P3, étape 1 : créer une sortie, avec sa validation par le président
 
   it.each([
     ['fin avant le début', { endOn: '2026-12-05' }, 422, 'outing.end_before_start'],
+    // H123 : une sortie déjà finie se perdrait, la file ne montre que les sorties à venir.
+    [
+      'sortie déjà finie',
+      { startOn: '2026-11-30', endOn: '2026-12-01' },
+      422,
+      'outing.already_ended',
+    ],
     // H49 : la validation se note une fois donnée.
     [
       'validation datée de demain',

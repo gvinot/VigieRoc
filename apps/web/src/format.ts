@@ -6,6 +6,16 @@ export function formatDate(isoDate: string): string {
   return `${day ?? ''}/${month ?? ''}/${year ?? ''}`;
 }
 
+/**
+ * Une date en JJ/MM/AA : « 12/12/26 ». Exception voulue à JJ/MM/AAAA (design system, Rédaction),
+ * pour la seule date de retour d'un équipement emprunté, sur la ligne de l'inventaire (demande du
+ * club du 06/12) : la ligne tient sur un téléphone avec le nom de l'emprunteur.
+ */
+export function formatShortDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-');
+  return `${day ?? ''}/${month ?? ''}/${(year ?? '').slice(-2)}`;
+}
+
 /** Un instant ISO 8601, ramené au jour dans le fuseau du téléphone. */
 export function formatDateTime(isoDateTime: string): string {
   const d = new Date(isoDateTime);

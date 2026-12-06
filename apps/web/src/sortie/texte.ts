@@ -21,6 +21,22 @@ export const sortieHref = (id: string) => `/sorties/${id}`;
 export const remiseHref = (id: string) => `/sorties/${id}/remise`;
 
 /**
+ * Le statut d'une sortie que le président n'a pas encore validée (demande du club du 06/12,
+ * [HYPOTHÈSE H123]) : elle se réserve, sa remise attend la validation (RM-19).
+ */
+export const APPROVAL_PENDING = 'En attente de validation';
+
+/**
+ * L'état de navigation de « Voir la sortie », juste après la création : le Retour de la sortie
+ * mène alors à la file des sorties, quel que soit l'écran d'où la saisie était partie (défaut
+ * signalé le 06/12, H123).
+ */
+export const FROM_CREATION = { fromCreation: true } as const;
+export function isFromCreation(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && 'fromCreation' in state;
+}
+
+/**
  * Le nom d'un type, accordé : « Corde à simple » → « Cordes à simple » (maquette SortieReserver).
  * Le premier mot prend la marque du pluriel, sauf s'il l'a déjà ou s'il est un sigle (DVA).
  */

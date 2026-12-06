@@ -27,7 +27,7 @@ import {
 import { alertLabel, formatCount } from '../accueil/texte';
 import type { EquipmentListParams } from '../api/queries';
 import { NBSP } from '../controle/texte';
-import { formatDate } from '../format';
+import { formatDate, formatShortDate } from '../format';
 import { AVAILABILITY_LABELS, SAFETY_STATUS_LABELS, VERDICT_LABELS } from '../labels';
 
 export interface InventoryFilters {
@@ -486,7 +486,9 @@ const COLON_TEXT = `${NBSP}:`;
  * La deuxième ligne : site et emplacement, la disponibilité si l'équipement n'est pas disponible,
  * la date échue quand la liste est filtrée sur « Contrôle échu », et la date de retour prévue de
  * tout équipement emprunté (demande du club du 05/12, qui étend H70), dite « retour le » depuis
- * la deuxième demande du club du 05/12.
+ * la deuxième demande du club du 05/12. Demande du club du 06/12 ([HYPOTHÈSE H121]) : la date de
+ * retour en JJ/MM/AA, puis l'emprunteur « P. Nom » quand l'API le donne (borrower.read, section 7) :
+ * « Aplemont · Coffre · emprunté · retour le 12/12/26 · L. Bernard ».
  */
 export function placeText(item: EquipmentSummary, filters: InventoryFilters): string {
   const parts: string[] = [item.siteName];
@@ -500,7 +502,10 @@ export function placeText(item: EquipmentSummary, filters: InventoryFilters): st
   // Demande du club du 05/12 : tout équipement emprunté donne sa date de retour prévue, en retard
   // ou non, filtré ou non (H70 étendue) ; « retour le », plus court, sur la ligne seulement.
   if (item.availability === 'on_loan' && item.loanDueOn) {
-    parts.push(`retour le ${formatDate(item.loanDueOn)}`);
+    parts.push(`retour le ${formatShortDate(item.loanDueOn)}`);
+  }
+  if (item.availability === 'on_loan' && item.loanBorrowerShortName) {
+    parts.push(item.loanBorrowerShortName);
   }
   return parts.join(' · ');
 }

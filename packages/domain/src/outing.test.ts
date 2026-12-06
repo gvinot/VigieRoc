@@ -36,6 +36,23 @@ describe('Phase C et H49 : une sortie qui peut s’enregistrer', () => {
   });
 });
 
+describe('H123 : une sortie nouvelle n’est pas déjà finie (défaut du 06/12)', () => {
+  it.each([
+    // début, fin, nouvelle, refus (aujourd'hui : TODAY)
+    ['2026-11-28', '2026-12-01', true, 'already_ended'],
+    // Une sortie qui finit aujourd'hui est encore à venir.
+    ['2026-12-01', '2026-12-02', true, undefined],
+    ['2026-12-20', '2026-12-21', true, undefined],
+    // Une sortie qui existe se valide encore après sa fin.
+    ['2026-11-28', '2026-12-01', false, undefined],
+    ['2026-11-28', '2026-12-01', undefined, undefined],
+    // La période d'abord.
+    ['2026-12-01', '2026-11-28', true, 'end_before_start'],
+  ] as const)('du %s au %s, nouvelle %s : %s', (start, end, isNew, refusal) => {
+    expect(outingRefusal({ period: period(start, end), isNew }, TODAY)).toBe(refusal);
+  });
+});
+
 describe('H49 : deux périodes se chevauchent si elles ont un jour en commun', () => {
   it.each([
     // S8, Sortie falaise, du 06/12 au 07/12, contre une autre sortie

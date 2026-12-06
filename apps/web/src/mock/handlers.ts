@@ -289,10 +289,7 @@ export function createHandlers(store: MockStore) {
       const body: unknown = await request.json().catch(() => undefined);
       return guarded(store, 'equipment.write', () => {
         const key = idempotencyKey(request);
-        return created(
-          ModelCreatedSchema,
-          store.createModel(parsed(ModelCreateSchema, body), key),
-        );
+        return created(ModelCreatedSchema, store.createModel(parsed(ModelCreateSchema, body), key));
       });
     }),
     http.post(anyOrigin(ROUTES.equipmentTypes), async ({ request }) => {

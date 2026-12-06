@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { EnTete } from '../ui/EnTete';
+import { Marque, Symbole } from '../ui/Logo';
 import { useRetour } from '../ui/retour';
 
 interface Ligne {
@@ -114,9 +115,14 @@ export function AProposScreen() {
     <div className="ecran">
       <EnTete title="À propos de la démonstration" onBack={back} />
       <main className="ecran__contenu">
+        {/* Le nom écrit en grand, avec le symbole (décision du club du 06/12, design system Logo). */}
+        <div className="a-propos__marque">
+          <Symbole className="a-propos__symbole" />
+          <Marque />
+        </div>
         <p className="corps sans-marge">
-          VigieRoc vous est présenté avec des données fictives. Ce que vous enregistrez reste dans
-          ce navigateur, même après sa fermeture, jusqu&apos;à ce que vous réinitialisiez la
+          PeakMat vous est présenté avec des données fictives. Ce que vous enregistrez reste dans ce
+          navigateur, même après sa fermeture, jusqu&apos;à ce que vous réinitialisiez la
           démonstration depuis Plus.
         </p>
         <p className="corps sans-marge">

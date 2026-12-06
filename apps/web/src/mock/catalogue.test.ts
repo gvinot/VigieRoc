@@ -143,7 +143,10 @@ describe('Décision du 06/12 : créer un type sur téléphone (INV-03, H117)', (
     const templates = InspectionTemplateListSchema.parse(
       (await get(ROUTES.inspectionTemplates)).json,
     );
-    expect(templates.find((t) => t.name === 'Baudrier')).toMatchObject({ version: 1, itemCount: 7 });
+    expect(templates.find((t) => t.name === 'Baudrier')).toMatchObject({
+      version: 1,
+      itemCount: 7,
+    });
   });
 
   it('le type créé, avec sa liste, rejoint les types', async () => {
@@ -166,7 +169,12 @@ describe('Décision du 06/12 : créer un type sur téléphone (INV-03, H117)', (
     ['un code de quatre lettres', { code: 'PIOL' }, 422, 'type.code_invalid'],
     ['un code qui existe', { code: 'BAU' }, 409, 'type.code_duplicate'],
     ['sans dire si c’est un EPI', { isPpe: undefined }, 400, 'request.invalid'],
-    ['une catégorie inconnue', { categoryId: '01938aaa-0000-7000-8000-000000000000' }, 404, 'category.not_found'],
+    [
+      'une catégorie inconnue',
+      { categoryId: '01938aaa-0000-7000-8000-000000000000' },
+      404,
+      'category.not_found',
+    ],
   ])('refus : %s, rien n’est écrit', async (_label, over, status, code) => {
     const before = written();
     const { status: got, json } = await send('POST', ROUTES.equipmentTypes, typeBody(over));
@@ -224,7 +232,11 @@ describe('Décision du 06/12 : créer un modèle sur téléphone (INV-03, H116)'
   it('puis un équipement de ce modèle se crée, comme avec le catalogue', async () => {
     const model = await createModel({ typeId: harness() });
     const eq = await createUnit(model.id);
-    expect(eq).toMatchObject({ typeCode: 'BAU', modelName: 'Nouveau modèle', safetyStatus: 'to_inspect' });
+    expect(eq).toMatchObject({
+      typeCode: 'BAU',
+      modelName: 'Nouveau modèle',
+      safetyStatus: 'to_inspect',
+    });
   });
 });
 
@@ -316,7 +328,7 @@ describe('Décision du 06/12 : la marge avant une sortie par modèle (H120)', ()
     [undefined, 7, 1],
   ])('modèle %s, retour dans %i jours : %i avertissement', async (margin, due, expected) => {
     const eq = harness();
-    const models = store.dataset.models as { id: string; outingMarginDays?: number }[];
+    const models = store.dataset.models as unknown as { id: string; outingMarginDays?: number }[];
     const model = models.find((m) => m.id === eq?.modelId);
     if (!model) throw new Error('modèle');
     if (margin === undefined) delete model.outingMarginDays;
@@ -361,11 +373,11 @@ describe('Demande du club du 06/12 : compléter une fiche « À compléter » (H
 
   it('la date au mois près, la date limite recalculée, une « Modification » au journal', async () => {
     const before = await detail();
-    const { status, json } = await send(
-      'PATCH',
-      route(ROUTES.equipment, { id: before.id }),
-      { version: before.version, manufacturedOn: '2019-03-01', manufacturedOnPrecision: 'month' },
-    );
+    const { status, json } = await send('PATCH', route(ROUTES.equipment, { id: before.id }), {
+      version: before.version,
+      manufacturedOn: '2019-03-01',
+      manufacturedOnPrecision: 'month',
+    });
     expect(status).toBe(200);
     const { equipment, events } = EquipmentCompletedSchema.parse(json);
     expect(equipment).toMatchObject({
@@ -389,7 +401,12 @@ describe('Demande du club du 06/12 : compléter une fiche « À compléter » (H
 
   it.each([
     ['une version périmée', { version: 99 }, 409, 'equipment.version_conflict'],
-    ['une date dans le futur', { manufacturedOn: '2027-01-01' }, 422, 'equipment.manufactured_in_future'],
+    [
+      'une date dans le futur',
+      { manufacturedOn: '2027-01-01' },
+      422,
+      'equipment.manufactured_in_future',
+    ],
     [
       'une date qui ne manque pas',
       { firstUsedOn: '2020-01-01', firstUsedOnPrecision: 'day' },
@@ -449,7 +466,11 @@ describe('[PROPOSITION du 07/12, H126] proposer le rebut d’un équipement en F
     });
     expect(status).toBe(201);
     const { disposal, equipment, events } = DisposalDecidedSchema.parse(json);
-    expect(disposal).toMatchObject({ status: 'proposed', code: 'BAU-00002', reason: 'Date limite dépassée' });
+    expect(disposal).toMatchObject({
+      status: 'proposed',
+      code: 'BAU-00002',
+      reason: 'Date limite dépassée',
+    });
     expect(disposal.anomaly).toBeUndefined();
     expect(events.map((e) => e.eventType)).toEqual(['disposal_proposed']);
     expect(equipment.safetyStatus).toBe('authorized');

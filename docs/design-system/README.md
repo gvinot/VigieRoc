@@ -7,11 +7,11 @@
 - `composants/` : le mode d'emploi de chaque composant (anatomie, cas, règles, à faire, à éviter).
 - `apercus/` : chaque composant rendu en HTML ; ouvrir le fichier dans un navigateur, avec une connexion pour les polices.
 
-Composants : [Avancement](composants/Avancement.md), [BarreNavigation](composants/BarreNavigation.md), [Bouton](composants/Bouton.md), [Champ](composants/Champ.md), [Choix](composants/Choix.md), [Compteur](composants/Compteur.md), [EnTete](composants/EnTete.md), [Feuille](composants/Feuille.md), [FicheRapide](composants/FicheRapide.md), [Gravite](composants/Gravite.md), [Icones](composants/Icones.md), [Interrupteur](composants/Interrupteur.md), [LigneEquipement](composants/LigneEquipement.md), [Lieu](composants/Lieu.md), [ListeInfos](composants/ListeInfos.md), [MenuLateral](composants/MenuLateral.md), [Message](composants/Message.md), [Onglets](composants/Onglets.md), [Pastille](composants/Pastille.md), [Puce](composants/Puce.md), [RetourScan](composants/RetourScan.md), [Selecteur](composants/Selecteur.md), [Tableau](composants/Tableau.md), [Themes](composants/Themes.md), [Verdict](composants/Verdict.md), [Voisins](composants/Voisins.md).
+Composants : [Avancement](composants/Avancement.md), [BarreNavigation](composants/BarreNavigation.md), [Bouton](composants/Bouton.md), [Champ](composants/Champ.md), [Choix](composants/Choix.md), [Compteur](composants/Compteur.md), [EnTete](composants/EnTete.md), [Feuille](composants/Feuille.md), [FicheRapide](composants/FicheRapide.md), [Gravite](composants/Gravite.md), [Icones](composants/Icones.md), [Interrupteur](composants/Interrupteur.md), [LigneEquipement](composants/LigneEquipement.md), [Lieu](composants/Lieu.md), [ListeInfos](composants/ListeInfos.md), [Logo](composants/Logo.md), [MenuLateral](composants/MenuLateral.md), [Message](composants/Message.md), [Onglets](composants/Onglets.md), [Pastille](composants/Pastille.md), [Puce](composants/Puce.md), [RetourScan](composants/RetourScan.md), [Selecteur](composants/Selecteur.md), [Tableau](composants/Tableau.md), [Themes](composants/Themes.md), [Verdict](composants/Verdict.md), [Voisins](composants/Voisins.md).
 
 > Design system validé le 28/11/2026, thèmes clair et sombre compris. Le cas de verdict Fin de vie proche est validé le 29/11/2026 (voir `Verdict`).
 
-EasyPI aide un club à répondre en un coup d'œil à une seule question : **puis-je utiliser ou prêter ce matériel maintenant, et qui l'a décidé ?** Tout le système sert cette réponse : le verdict d'abord, des couleurs qui ont un sens, et une interface lisible sur un téléphone, en falaise comme dans un local mal éclairé.
+PeakMat (nom de travail : EasyPI) aide un club à répondre en un coup d'œil à une seule question : **puis-je utiliser ou prêter ce matériel maintenant, et qui l'a décidé ?** Tout le système sert cette réponse : le verdict d'abord, des couleurs qui ont un sens, et une interface lisible sur un téléphone, en falaise comme dans un local mal éclairé.
 
 ## Principes
 
@@ -32,7 +32,7 @@ EasyPI aide un club à répondre en un coup d'œil à une seule question : **pui
   - verdicts : Prêtable, Fin de vie proche, Utilisable, À contrôler, À compléter, Immobilisé, Fin de vie, Non utilisable, Rebuté ;
   - réponses du verdict : Utiliser, Prêter, Oui, Non ;
   - décision sans auteur humain : Automatique.
-- Écrire les dates en JJ/MM/AAAA et les identifiants dans le style `code` (BAU-00042), sans jamais les couper.
+- Écrire les dates en JJ/MM/AAAA et les identifiants dans le style `code` (BAU-00042), sans jamais les couper. Une seule exception, voulue (demande du club du 06/12) : la date de retour d'un équipement emprunté, sur sa ligne de l'inventaire, s'écrit JJ/MM/AA (`LigneEquipement`).
 
 ## Couleurs
 
@@ -99,7 +99,7 @@ Nés des maquettes du noyau (décembre 2026), ils suivent les mêmes couleurs et
 
 ## Marque
 
-- EasyPI n'a pas encore de logo : écrire le nom en Barlow 700, en `encre` ou en `on-brun`. Le logo viendra une fois le nom confirmé (marque et nom de domaine).
+- L'application s'appelle **PeakMat** (décision du club du 06/12, Q32). Son logo : un symbole au trait en couleur héritée, en `on-brun` 24 px dans l'en-tête des écrans racines, blanc sur `brun` pour les icônes de l'application ; le nom écrit en grand, « PEAKMAT », en Barlow Semi Condensed 700, espacement 0,06 em. Mode d'emploi : `Logo`. Le dépôt et les identifiants du code gardent leur nom.
 - La palette s'inspire de la charte FFCAM, mais ni le logo ni le nom de la fédération n'apparaissent dans l'application.
 
 ## Accessibilité

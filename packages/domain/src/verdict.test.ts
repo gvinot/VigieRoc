@@ -279,15 +279,17 @@ describe('Décision du club du 06/12 : un site qui ne prête pas (RM-03 restrein
   });
 
   it('s’ajoute aux autres conditions manquantes', () => {
-    expect(
-      verdict(equipment({ siteLends: false, availability: 'on_loan' })).loanBlockers,
-    ).toEqual([{ kind: 'availability', availability: 'on_loan' }, { kind: 'site_not_lending' }]);
+    expect(verdict(equipment({ siteLends: false, availability: 'on_loan' })).loanBlockers).toEqual([
+      { kind: 'availability', availability: 'on_loan' },
+      { kind: 'site_not_lending' },
+    ]);
   });
 
   it('un équipement non utilisable garde sa raison, sans condition de prêt', () => {
-    expect(
-      verdict(equipment({ siteLends: false, endOfLife: eol('2026-01-01') })),
-    ).toMatchObject({ title: 'end_of_life', loanBlockers: [] });
+    expect(verdict(equipment({ siteLends: false, endOfLife: eol('2026-01-01') }))).toMatchObject({
+      title: 'end_of_life',
+      loanBlockers: [],
+    });
   });
 });
 

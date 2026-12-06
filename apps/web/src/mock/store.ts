@@ -1777,7 +1777,11 @@ export class MockStore {
           first_use_in_future: 'La date de mise en service',
           purchased_in_future: 'La date d’achat',
         }[refusal];
-        throw new RefusedError(422, `equipment.${refusal}`, `${what} ne peut pas être dans le futur`);
+        throw new RefusedError(
+          422,
+          `equipment.${refusal}`,
+          `${what} ne peut pas être dans le futur`,
+        );
       }
 
       const before = {
@@ -4140,6 +4144,7 @@ export class MockStore {
   private refuseOuting(refusal: OutingRefusal): never {
     const messages: Readonly<Record<OutingRefusal, string>> = {
       end_before_start: 'La fin de la sortie ne peut pas précéder son début',
+      already_ended: 'Cette sortie est déjà finie : vérifiez ses dates',
       approval_in_future: 'La validation par le président se note une fois donnée',
     };
     throw new RefusedError(422, `outing.${refusal}`, messages[refusal]);
@@ -4153,6 +4158,7 @@ export class MockStore {
         {
           period: { startOn: input.startOn, endOn: input.endOn },
           approvedOn: input.approval?.approvedOn,
+          isNew: true,
         },
         this.today,
       );
@@ -4259,8 +4265,12 @@ export class MockStore {
   }
 
   availability(query: AvailabilityQuery): Availability {
+    // Sans sortie, la disponibilité prépare une sortie nouvelle : elle n'est pas déjà finie (H123).
     const refusal = outingRefusal(
-      { period: { startOn: query.startOn, endOn: query.endOn } },
+      {
+        period: { startOn: query.startOn, endOn: query.endOn },
+        isNew: query.outingId === undefined,
+      },
       this.today,
     );
     if (refusal) this.refuseOuting(refusal);

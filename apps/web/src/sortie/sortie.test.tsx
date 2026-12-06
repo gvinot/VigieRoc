@@ -130,10 +130,11 @@ describe('P3 : préparer une sortie officielle', () => {
     await screen.findByRole('list', { name: 'Quantités à réserver' });
     const sites = screen.getByRole('group', { name: 'Site' });
     // Décision du club du 06/12 : les sites qui ne prêtent pas ne sont pas proposés (H119).
-    expect(within(sites).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Aplemont',
-      'Louis Blanc',
-    ]);
+    expect(
+      within(sites)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Aplemont', 'Louis Blanc']);
     await user.click(within(sites).getByRole('button', { name: 'Aplemont' }));
     expect(within(sites).getByRole('button', { name: 'Aplemont', pressed: true })).toBeTruthy();
     const list = screen.getByRole('list', { name: 'Quantités à réserver' });
@@ -175,6 +176,19 @@ describe('P3 : préparer une sortie officielle', () => {
     await user.click(screen.getByRole('button', { name: 'Continuer : réserver le matériel' }));
     expect(
       await screen.findByText('La fin de la sortie ne peut pas précéder son début.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Étape 1 sur 2 · La sortie')).toBeTruthy();
+  });
+
+  it('une sortie déjà finie est refusée sous « Au » : elle se perdrait hors de la file (H123)', async () => {
+    const user = userEvent.setup();
+    renderAt(['/sorties/nouvelle']);
+    await fillOuting(user, { approved: false });
+    fireEvent.change(screen.getByLabelText('Du'), { target: { value: '2026-11-28' } });
+    fireEvent.change(screen.getByLabelText('Au'), { target: { value: '2026-11-29' } });
+    await user.click(screen.getByRole('button', { name: 'Continuer : réserver le matériel' }));
+    expect(
+      await screen.findByText('Cette sortie est déjà finie : vérifiez ses dates.'),
     ).toBeTruthy();
     expect(screen.getByText('Étape 1 sur 2 · La sortie')).toBeTruthy();
   });
@@ -534,7 +548,7 @@ describe('Noter la validation par le président (RM-19, [HYPOTHÈSE H53])', () =
     const user = userEvent.setup();
     renderAt([`/sorties/${id}`]);
     await screen.findByRole('heading', { name: 'Sortie bloc' });
-    expect(screen.getByText('À valider')).toBeTruthy();
+    expect(screen.getByText('En attente de validation')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Remettre le matériel' })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Noter la validation' }));
