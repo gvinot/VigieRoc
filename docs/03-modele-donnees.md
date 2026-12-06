@@ -1,6 +1,6 @@
 # Phase C — Modèle de données
 
-> Copie du document de référence « Phase C, modèle de données », révision 37, exportée le 5 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase C, modèle de données », révision 38, exportée le 6 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -157,6 +157,7 @@ Voici le dictionnaire des deux tables centrales. Le dictionnaire complet sera g�
 - Emprunts : un lieu de retour facultatif (site, puis emplacement de ce site), au prêt perso comme à la remise d'une sortie officielle ; la date de retour devient obligatoire au prêt perso (RM-20 modifiée).
 - Contrôles : la date du contrôle peut être antidatée, jamais future ni antérieure à la date de fabrication connue, le moment de la saisie restant dans l'événement (`recorded_at`) ; le contrôle garde la liste des points cochés d'un coup par « Tout conforme ».
 - Documents : une photo de contrôle peut désigner le point de la liste de contrôle qu'elle illustre, le rattachement restant au contrôle seul (D-23).
+- Étiquettes (06/12) : `physical_identifiers` reçoit `printed_at`, `printed_by`, `confirmed_at`, `confirmed_by` (premier scan du QR par la caméra), `removed_at` et `removal_reason` (`reprinted` ou `label_missing`) ; trois états en découlent : sans étiquette, imprimée, confirmée. Le journal reçoit le type d'événement « étiquette manquante », sans effet sur le verdict.
 
 ### `events` : le journal, en ajout seul
 
