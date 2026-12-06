@@ -89,7 +89,6 @@ describe('Onglet Indicateurs', () => {
 
   it.each(TILES)('%s : le nombre de l’API', async (name, value) => {
     renderAt('/accueil');
-    // Réservés n'est pas un lien (H29) : la tuile seule.
     const box = (await screen.findByText(name)).closest<HTMLElement>('a, [role="group"]');
     if (!box) throw new Error(`« ${name} » n'est pas une tuile`);
     expect(
@@ -244,12 +243,57 @@ describe('Chaque tuile mène au bon filtre', () => {
     expect(await screen.findByText(plain(countText(shown, false, sort)))).toBeTruthy();
   });
 
-  it('[HYPOTHÈSE H29] Réservés n’ouvre pas de liste : RM-27 réserve des quantités, pas des unités', async () => {
-    renderAt('/accueil');
-    const label = await screen.findByText('Réservés');
-    expect(label.closest('a')).toBeNull();
-    expect(screen.getByRole('group', { name: 'Réservés' })).toBeTruthy();
-  });
+  it.each<[string, () => string]>([
+    ['tout le parc', () => ''],
+    ['Aplemont, catégorie des baudriers', () => `?siteId=${aplemont()}&categoryId=${baudriers()}`],
+  ])(
+    'demande du 06/12 (H111) : Réservés ouvre l’inventaire « Réservé » sous les quantités réservées, dont le total est le nombre de la tuile (%s)',
+    async (_, search) => {
+      const user = userEvent.setup();
+      const router = renderAt(`/accueil${search()}`);
+      const scope = new URLSearchParams(search());
+      const summary = store.dashboardSummary({
+        siteId: scope.get('siteId') ?? undefined,
+        categoryId: scope.get('categoryId') ?? undefined,
+      });
+      const link = await tile('Réservés');
+      await within(link).findByText(plain(formatCount(summary.reservedNext30Days)));
+      await user.click(link);
+      expect(router.state.location.pathname).toBe('/inventaire');
+      expect(readFilters(new URLSearchParams(router.state.location.search)).availability).toEqual([
+        'reserved',
+      ]);
+      const bloc = await screen.findByRole('region', { name: 'Quantités réservées' });
+      const lignes = await within(bloc).findAllByRole('listitem');
+      const total = lignes.reduce(
+        (sum, li) => sum + Number(/ · (\d+) /.exec(li.textContent)?.[1] ?? 'NaN'),
+        0,
+      );
+      expect(total).toBe(summary.reservedNext30Days);
+      expect(
+        within(bloc).getByText(
+          `${String(total)} sur les 30 prochains jours, par sortie, type et site`,
+        ),
+      ).toBeTruthy();
+      // S8 : la sortie falaise, du 06/12 au 07/12, à Aplemont ; un type, jamais un modèle (RM-27).
+      expect(lignes.map((li) => li.textContent)).toEqual(
+        expect.arrayContaining([
+          'Sortie falaise, 06/12 au 07/12/2026 · 6 cordes à simple · Aplemont',
+          'Sortie falaise, 06/12 au 07/12/2026 · 24 dégaines · Aplemont',
+        ]),
+      );
+      // Demande du 06/12 : chaque ligne mène à la fiche de sa sortie (OPS-05).
+      const falaise = store.dataset.outings.find((o) => o.title === 'Sortie falaise');
+      const lien = within(bloc).getByRole('link', {
+        name: 'Sortie falaise, 06/12 au 07/12/2026 · 24 dégaines · Aplemont',
+      });
+      expect(lien.getAttribute('href')).toBe(`/sorties/${falaise?.id ?? ''}`);
+      expect(within(bloc).getAllByRole('link')).toHaveLength(lignes.length);
+      await user.click(lien);
+      expect(router.state.location.pathname).toBe(`/sorties/${falaise?.id ?? ''}`);
+      expect(await screen.findByRole('heading', { name: 'Sortie falaise' })).toBeTruthy();
+    },
+  );
 
   it('les parts de la barre du parc mènent aux mêmes filtres que la légende, hors du clavier', async () => {
     renderAt('/accueil');

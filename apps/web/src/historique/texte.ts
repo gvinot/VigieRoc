@@ -31,24 +31,74 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { anomalieHref } from '../anomalie/texte';
-import { sentence } from '../format';
+import { COLON, ITEM_RESULT_LABELS } from '../controle/texte';
+import { formatDate, sentence } from '../format';
 
-/** Les puces de la maquette : un seul choix à la fois. */
-export const FILTRES_HISTORIQUE = [
-  { id: 'tous', label: 'Tous les événements', types: undefined },
+/**
+ * Les familles d'événements, une puce chacune (demande du 06/12, [VALIDÉ le 06/12] ; regroupement
+ * [HYPOTHÈSE H110]) : chacun des 24 types du journal est dans une seule famille. L'historique
+ * propose « Tous », puis les familles présentes dans le journal de l'équipement, dans cet ordre.
+ */
+export const FAMILLES_EVENEMENTS = [
   { id: 'controles', label: 'Contrôles', types: ['inspected'] },
-  { id: 'emprunts', label: 'Emprunts', types: ['loaned', 'returned'] },
+  {
+    id: 'anomalies',
+    label: 'Anomalies et décisions',
+    types: [
+      'anomaly_reported',
+      'immobilized',
+      'returned_to_service',
+      'sent_to_maintenance',
+      'back_from_maintenance',
+      'disposal_proposed',
+      'disposal_approved',
+      'disposal_cancelled',
+    ],
+  },
+  { id: 'emprunts', label: 'Emprunts et retours', types: ['loaned', 'returned'] },
+  { id: 'mouvements', label: 'Mouvements', types: ['moved', 'declared_missing', 'found'] },
+  {
+    id: 'composants',
+    label: 'Composants',
+    types: ['component_attached', 'component_detached', 'component_replaced'],
+  },
+  { id: 'etiquettes', label: 'Étiquettes', types: ['label_missing'] },
+  {
+    id: 'fiche',
+    label: 'Fiche et dates',
+    types: ['created', 'updated', 'put_into_service', 'length_changed', 'end_of_life_recalculated'],
+  },
   { id: 'corrections', label: 'Corrections', types: ['corrected'] },
 ] as const satisfies readonly {
   id: string;
   label: string;
-  types: readonly EventType[] | undefined;
+  types: readonly EventType[];
 }[];
-export type FiltreHistorique = (typeof FILTRES_HISTORIQUE)[number]['id'];
+export type FamilleEvenements = (typeof FAMILLES_EVENEMENTS)[number];
+export type FiltreHistorique = 'tous' | FamilleEvenements['id'];
 
-/** La phrase sous les puces (maquette FicheComplete, RM-07). */
+/** Les familles dont au moins un type est au journal de l'équipement (l'API donne les types). */
+export function famillesPresentes(present: readonly EventType[]): FamilleEvenements[] {
+  const types = new Set(present);
+  return FAMILLES_EVENEMENTS.filter((f) => f.types.some((t: EventType) => types.has(t)));
+}
+
+/** La règle du journal, derrière le bouton i du titre (maquette FicheComplete, RM-07). */
 export const JOURNAL_AJOUT_SEUL =
   'Le journal ne s’efface jamais : une erreur se corrige par un événement d’annulation.';
+
+/**
+ * La ligne de date d'un contrôle conforme : « (Prochain : 12/10/2026) » après la date (H110). La
+ * prochaine échéance vient de l'API, qui la lit sur le contrôle.
+ */
+export const prochainControle = (e: EventDto): string | undefined =>
+  e.inspectionOutcome?.nextDueOn
+    ? `(Prochain${COLON} ${formatDate(e.inspectionOutcome.nextDueOn)})`
+    : undefined;
+
+/** Le résultat d'un contrôle, après son auteur : « Contrôle · A. Roux · Conforme » (H110). */
+export const resultatControle = (e: EventDto): string | undefined =>
+  e.inspectionOutcome ? ITEM_RESULT_LABELS[e.inspectionOutcome.result] : undefined;
 
 /**
  * L'icône de chaque type (design system, Icones). Les sens déjà au tableau gardent leur icône

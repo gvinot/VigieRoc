@@ -14,11 +14,13 @@ import {
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { newIdempotencyKey } from '../api/client';
 import { declareLabelMissing, scanQuery } from '../api/queries';
 import { placeLabel } from '../format';
 import { AVAILABILITY_LABELS, PHYSICAL_CONDITION_LABELS, SAFETY_STATUS_LABELS } from '../labels';
+import { Feuille } from '../ui/Feuille';
 import { Lieu } from '../ui/Lieu';
 import { Verdict } from './Verdict';
 
@@ -73,7 +75,8 @@ function primaryAction({ equipment, actions }: ScanResponse): PrimaryAction | un
 /**
  * « Étiquette manquante » (demande du 06/12, H104), avec equipment.write : l'équipement revient
  * « à étiqueter », et le journal le note. Ce n'est pas une anomalie : le verdict ne change pas.
- * Un seul appui, sans confirmation : réimprimer l'étiquette la remet en place.
+ * Demande du 06/12 ([VALIDÉ le 06/12], H110, modifie H104) : une feuille demande confirmation,
+ * comme les autres actions qui écrivent au journal ; « Annuler » ne fait rien.
  */
 function EtiquetteManquante({
   equipmentId,
@@ -85,14 +88,18 @@ function EtiquetteManquante({
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
+  // La feuille s'ouvre sur l'écran, pas dans la piste du glissement, qui défile et se déplace.
+  const [confirming, setConfirming] = useState<Element>();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const key = useRef(newIdempotencyKey());
+  const title = `Marquer l’étiquette de ${code} comme manquante ?`;
   const declare = async () => {
     setPending(true);
     setFailure(undefined);
     try {
       const done = await declareLabelMissing(equipmentId, key.current);
+      setConfirming(undefined);
       onDone();
       queryClient.setQueryData(scanQuery(code).queryKey, (old) =>
         old
@@ -116,16 +123,51 @@ function EtiquetteManquante({
       <button
         type="button"
         className="ep-bouton ep-bouton--pleine corps-fort"
-        disabled={pending}
-        onClick={() => void declare()}
+        onClick={(e) => {
+          setFailure(undefined);
+          setConfirming(e.currentTarget.closest('.ecran') ?? document.body);
+        }}
       >
         Étiquette manquante
       </button>
-      {failure && (
-        <div className="ep-message ep-message--stop" role="alert">
-          <p className="corps sans-marge">{failure}</p>
-        </div>
-      )}
+      {confirming &&
+        createPortal(
+          <Feuille
+            label={title}
+            onClose={() => {
+              if (!pending) setConfirming(undefined);
+            }}
+          >
+            <h2 className="titre-section sans-marge">{title}</h2>
+            <div className="feuille__section">
+              <p className="corps sans-marge">Elle repassera « à étiqueter ».</p>
+              {failure && (
+                <div className="ep-message ep-message--stop" role="alert">
+                  <p className="corps sans-marge">{failure}</p>
+                </div>
+              )}
+              <button
+                type="button"
+                className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+                disabled={pending}
+                onClick={() => void declare()}
+              >
+                {pending ? 'Enregistrement…' : 'Marquer manquante'}
+              </button>
+              <button
+                type="button"
+                className="ep-bouton ep-bouton--pleine corps-fort"
+                disabled={pending}
+                onClick={() => {
+                  setConfirming(undefined);
+                }}
+              >
+                Annuler
+              </button>
+            </div>
+          </Feuille>,
+          confirming,
+        )}
     </>
   );
 }

@@ -2,8 +2,8 @@
  * Ce que dit chaque ligne de l'historique (OPS-12, onglet Historique de la maquette FicheComplete ;
  * [HYPOTHÈSE H106]) : une phrase par événement, composée par l'API à partir du journal et des
  * opérations qu'il lie (emprunt, contrôle, anomalie). Avant → après pour un changement d'état ou
- * de lieu, prochaine échéance pour un contrôle, emprunteur et date de retour pour un emprunt.
- * Le motif (RM-04) et le mode d'accès (R22) restent des champs à part : l'écran les ajoute.
+ * de lieu, nature d’un contrôle, emprunteur et date de retour pour un emprunt. Le motif (RM-04),
+ * le mode d’accès (R22) et le résultat d’un contrôle (H110) restent des champs à part.
  *
  * Aucune règle n'est recalculée ici : la phrase lit ce que l'opération a écrit.
  */
@@ -51,7 +51,7 @@ const status = (v: unknown): string | undefined =>
     ? SAFETY_STATUS_LABELS[v as SafetyStatus]
     : undefined;
 
-/** « 1 point conforme », « 11 points conformes » : chaque mot s'accorde. */
+/** « 1 point coché », « 7 points cochés » : chaque mot s'accorde. */
 const plural = (n: number, words: string) =>
   `${String(n)} ${words
     .split(' ')
@@ -77,39 +77,21 @@ function placeOf(v: unknown, ctx: JournalContext): string | undefined {
   return ctx.place(p.siteId, p.locationId);
 }
 
-/** « Conforme. Prochaine échéance le 12/10/2026. 7 points conformes. » */
+/**
+ * Demande du 06/12 ([VALIDÉ le 06/12], H110) : le résultat et la prochaine échéance quittent la
+ * phrase, la ligne les montre à part (`inspectionOutcome`) ; le nombre de points conformes n'est
+ * plus écrit. Restent la nature, quand ce n'est pas un contrôle périodique, et les points cochés
+ * d'un coup par « Tout conforme » (décision du 05/12, [RISQUE] H85).
+ */
 function inspectionText(e: EventRow, ctx: JournalContext): string | undefined {
   const row = e.inspectionId ? ctx.inspection(e.inspectionId) : undefined;
   const kind = row?.kind ?? text(e.payload['kind']);
-  const result = row?.result ?? text(e.payload['result']);
-  const nextDueOn = row?.nextDueOn ?? text(e.payload['nextDueOn']);
   const parts: string[] = [];
   if (kind && kind !== 'periodic' && kind in INSPECTION_KIND_LABELS) {
     parts.push(sentence(INSPECTION_KIND_LABELS[kind as keyof typeof INSPECTION_KIND_LABELS]));
   }
-  if (result === 'compliant') {
-    parts.push('Conforme.');
-    if (nextDueOn) parts.push(`Prochaine échéance le ${formatDate(nextDueOn)}.`);
-  } else if (result === 'non_compliant') {
-    parts.push('Non conforme.');
-  }
-  if (row) {
-    const count = (r: string) => row.results.filter((p) => p.result === r).length;
-    const counts = [
-      count('compliant') > 0 && plural(count('compliant'), 'point conforme'),
-      count('watch') > 0 && `${plural(count('watch'), 'point')} à surveiller`,
-      count('non_compliant') > 0 &&
-        (count('non_compliant') > 1
-          ? `${String(count('non_compliant'))} points non conformes`
-          : '1 point non conforme'),
-    ].filter((c): c is string => typeof c === 'string');
-    if (counts.length > 0) parts.push(sentence(counts.join(', ')));
-    // Décision du 05/12 : les points cochés d'un coup se lisent au journal ([RISQUE] H85).
-    if (row.bulkCompliant && row.bulkCompliant.length > 0) {
-      parts.push(
-        `${plural(row.bulkCompliant.length, 'point coché')} d’un coup, « Tout conforme ».`,
-      );
-    }
+  if (row?.bulkCompliant && row.bulkCompliant.length > 0) {
+    parts.push(`${plural(row.bulkCompliant.length, 'point coché')} d’un coup, « Tout conforme ».`);
   }
   return parts.length > 0 ? parts.join(' ') : undefined;
 }

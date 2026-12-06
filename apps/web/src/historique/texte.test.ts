@@ -3,9 +3,17 @@
  * l'API, et l'objet vers lequel la ligne mène.
  */
 import type { EventDto } from '@app/contracts';
-import type { Permission } from '@app/domain';
+import { EVENT_TYPES, isoDate, type Permission } from '@app/domain';
 import { describe, expect, it } from 'vitest';
-import { auteur, lienEvenement, phrase } from './texte';
+import {
+  FAMILLES_EVENEMENTS,
+  auteur,
+  famillesPresentes,
+  lienEvenement,
+  phrase,
+  prochainControle,
+  resultatControle,
+} from './texte';
 
 const ID = '01938aaa-0000-7000-8000-000000000001';
 const event = (extra: Partial<EventDto>): EventDto => ({
@@ -96,5 +104,59 @@ describe('lienEvenement : la ligne mène à son objet, si son écran existe', ()
       lienEvenement(event({ eventType: 'inspected', inspectionId: ID }), 'BAU-00012', lecteur)
         ?.href,
     ).toBe(`/equipement/BAU-00012/controles/${ID}`);
+  });
+});
+
+describe('familles d’événements : une puce par famille présente (demande du 06/12, H110)', () => {
+  it('chacun des 24 types du journal est dans une famille, une seule', () => {
+    expect(EVENT_TYPES).toHaveLength(24);
+    const ranges = FAMILLES_EVENEMENTS.flatMap((f) => f.types as readonly string[]);
+    expect([...ranges].sort()).toEqual([...EVENT_TYPES].sort());
+  });
+
+  it.each<[string, readonly (typeof EVENT_TYPES)[number][], readonly string[]]>([
+    ['un journal vide', [], []],
+    ['une création seule', ['created'], ['Fiche et dates']],
+    [
+      'dans l’ordre des familles, pas dans celui du journal',
+      ['corrected', 'moved', 'inspected', 'created'],
+      ['Contrôles', 'Mouvements', 'Fiche et dates', 'Corrections'],
+    ],
+    [
+      'une famille de plusieurs types ne compte qu’une fois',
+      ['disposal_proposed', 'immobilized', 'anomaly_reported'],
+      ['Anomalies et décisions'],
+    ],
+    [
+      'retrouvé et introuvable sont des mouvements, l’étiquette a sa famille',
+      ['found', 'label_missing', 'component_replaced', 'returned'],
+      ['Emprunts et retours', 'Mouvements', 'Composants', 'Étiquettes'],
+    ],
+  ])('%s', (_, presents, attendu) => {
+    expect(famillesPresentes(presents).map((f) => f.label)).toEqual(attendu);
+  });
+});
+
+describe('la ligne d’un contrôle (demande du 06/12, H110)', () => {
+  it.each<[string, Partial<EventDto>, string | undefined, string | undefined]>([
+    [
+      'conforme, avec sa prochaine échéance',
+      {
+        eventType: 'inspected',
+        inspectionOutcome: { result: 'compliant', nextDueOn: isoDate('2026-10-12') },
+      },
+      '(Prochain : 12/10/2026)',
+      'Conforme',
+    ],
+    [
+      'non conforme : pas de prochaine échéance',
+      { eventType: 'inspected', inspectionOutcome: { result: 'non_compliant' } },
+      undefined,
+      'Non conforme',
+    ],
+    ['un autre événement', { eventType: 'moved' }, undefined, undefined],
+  ])('%s', (_, extra, prochain, resultat) => {
+    expect(prochainControle(event(extra))).toBe(prochain);
+    expect(resultatControle(event(extra))).toBe(resultat);
   });
 });

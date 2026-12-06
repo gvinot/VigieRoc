@@ -71,9 +71,14 @@ import type {
   ParticipationCreate,
   ParticipationDto,
   PersonalLoanCreate,
+  LoanPreview,
+  LoanPreviewRequest,
   Place,
   ReservationCreate,
   ReservationCreated,
+  ReservedQuantities,
+  ReservedQuantitiesQuery,
+  ReservedQuantityLine,
   ReturnAnomaly,
   ReturnProblem,
   ReturnCreate,
@@ -95,6 +100,7 @@ import {
   DECISION_OUTCOMES,
   DECISION_PERMISSION,
   DEFAULT_ALERT_HORIZONS,
+  EVENT_TYPES,
   ROLE_PERMISSIONS,
   anomalyImmobilizes,
   type ReportRefusal,
@@ -106,6 +112,8 @@ import {
   isLoanModeCompatible,
   missingQuantity,
   outingRefusal,
+  reservationsAtRisk,
+  periodsOverlap,
   reservedQuantity,
   combineEndOfLife,
   compareDates,
@@ -1092,8 +1100,11 @@ export class MockStore {
     },
   ) {
     const types = query.eventType ? new Set<EventType>(query.eventType) : undefined;
-    const rows = this.data.events
-      .filter((e) => e.equipmentId === eq.id && (!types || types.has(e.eventType)))
+    const journal = this.data.events.filter((e) => e.equipmentId === eq.id);
+    // H110 : les types présents dans tout le journal, pour ne proposer que leurs puces.
+    const present = new Set(journal.map((e) => e.eventType));
+    const rows = journal
+      .filter((e) => !types || types.has(e.eventType))
       .reverse()
       .sort((a, b) => (a.occurredAt < b.occurredAt ? 1 : a.occurredAt > b.occurredAt ? -1 : 0));
     const start = query.cursor ? Number(query.cursor) : 0;
@@ -1105,6 +1116,7 @@ export class MockStore {
       items: rows.slice(start, end).map((e) => this.eventDto(e)),
       ...(end < rows.length ? { nextCursor: String(end) } : {}),
       total: rows.length,
+      eventTypes: EVENT_TYPES.filter((t) => present.has(t)),
     };
   }
 
@@ -1146,6 +1158,10 @@ export class MockStore {
     const summary = eventSummary(e, this.journalContext);
     const correction = this.data.events.find((c) => c.correctsEventId === e.id);
     const outingId = this.data.loans.find((l) => l.id === e.loanId)?.outingId;
+    const inspection =
+      e.eventType === 'inspected' && e.inspectionId
+        ? this.data.inspections.find((i) => i.id === e.inspectionId)
+        : undefined;
     return {
       id: e.id,
       equipmentId: e.equipmentId,
@@ -1164,6 +1180,17 @@ export class MockStore {
       ...(summary ? { summary } : {}),
       ...(correction ? { correctedByEventId: correction.id } : {}),
       ...(outingId ? { outingId } : {}),
+      // H110 : le résultat et la prochaine échéance, tels que le contrôle les a enregistrés.
+      ...(inspection
+        ? {
+            inspectionOutcome: {
+              result: inspection.result,
+              ...(inspection.result === 'compliant' && inspection.nextDueOn
+                ? { nextDueOn: inspection.nextDueOn }
+                : {}),
+            },
+          }
+        : {}),
     };
   }
 
@@ -1304,17 +1331,15 @@ export class MockStore {
     const count = (test: (v: (typeof views)[number]) => boolean) => views.filter(test).length;
     const primary = (v: (typeof views)[number]) => v.verdict.restrictions[0];
 
+    const reservedScope = {
+      ...(scope.siteId ? { siteId: [scope.siteId] } : {}),
+      ...(scope.categoryId ? { categoryId: scope.categoryId } : {}),
+    };
     const reservedQuantity = (from: IsoDate, to: IsoDate) =>
-      this.data.reservations
-        .filter((r) => r.status === 'active')
-        .filter((r) => !scope.siteId || r.siteId === scope.siteId)
-        .filter((r) => compareDates(r.startOn, to) <= 0 && compareDates(from, r.endOn) <= 0)
-        .flatMap((r) => r.lines)
-        .filter((l) => {
-          if (!scope.categoryId) return true;
-          return this.data.types.find((t) => t.id === l.typeId)?.categoryId === scope.categoryId;
-        })
-        .reduce((sum, l) => sum + l.quantity, 0);
+      this.reservedLines(reservedScope, { startOn: from, endOn: to }).reduce(
+        (sum, l) => sum + l.quantity,
+        0,
+      );
 
     const value = rows.reduce((sum, eq) => sum + (eq.purchasePriceCents ?? 0), 0);
     const scopedIds = new Set(
@@ -1374,6 +1399,71 @@ export class MockStore {
       },
       recordsIncomplete: count((v) => v.alerts.includes('record_incomplete')),
       ...(this.can('finance.read') && value > 0 ? { purchaseValueCents: value } : {}),
+    };
+  }
+
+  /**
+   * Les quantités réservées qui chevauchent une période, une ligne par sortie, type et site, au
+   * site, à la catégorie et aux types demandés (RM-27 : un type, jamais un modèle). Le tableau de
+   * bord (Prêtables, Réservés) et le bloc « Quantités réservées » les lisent tous deux (H111).
+   */
+  private reservedLines(
+    scope: {
+      readonly siteId?: readonly string[] | undefined;
+      readonly categoryId?: string | undefined;
+      readonly typeId?: readonly string[] | undefined;
+    },
+    period: Period,
+  ): ReservedQuantityLine[] {
+    const lines = new Map<string, ReservedQuantityLine>();
+    for (const r of this.data.reservations) {
+      if (r.status !== 'active') continue;
+      if (scope.siteId && !scope.siteId.includes(r.siteId)) continue;
+      if (!periodsOverlap({ startOn: r.startOn, endOn: r.endOn }, period)) continue;
+      const outing = this.data.outings.find((o) => o.id === r.outingId);
+      for (const l of r.lines) {
+        if (scope.typeId && !scope.typeId.includes(l.typeId)) continue;
+        const type = this.data.types.find((t) => t.id === l.typeId);
+        if (!type || (scope.categoryId && type.categoryId !== scope.categoryId)) continue;
+        const key = [r.outingId ?? r.id, r.siteId, l.typeId, r.startOn, r.endOn].join('|');
+        const previous = lines.get(key);
+        lines.set(key, {
+          ...(outing ? { outingId: outing.id } : {}),
+          title: outing?.title ?? 'Réservation',
+          startOn: r.startOn,
+          endOn: r.endOn,
+          typeId: type.id,
+          typeName: type.name,
+          siteId: r.siteId,
+          siteName: this.siteName(r.siteId),
+          quantity: (previous?.quantity ?? 0) + l.quantity,
+        });
+      }
+    }
+    const siteRank = (id: string) => this.data.sites.findIndex((x) => x.id === id);
+    const typeRank = (id: string) => this.data.types.findIndex((x) => x.id === id);
+    return [...lines.values()].sort(
+      (a, b) =>
+        compareDates(a.startOn, b.startOn) ||
+        a.title.localeCompare(b.title, 'fr') ||
+        siteRank(a.siteId) - siteRank(b.siteId) ||
+        typeRank(a.typeId) - typeRank(b.typeId),
+    );
+  }
+
+  /**
+   * GET /reservations/upcoming : le bloc « Quantités réservées » de l'inventaire, derrière la tuile
+   * Réservés (demande du 06/12, H111). Son total est celui de la tuile, au même site et à la même
+   * catégorie : les 30 prochains jours, aujourd'hui compris.
+   */
+  reservedQuantities(query: ReservedQuantitiesQuery): ReservedQuantities {
+    const period = { startOn: this.today, endOn: addDays(this.today, 30) };
+    const items = this.reservedLines(query, period);
+    return {
+      fromOn: period.startOn,
+      toOn: period.endOn,
+      items,
+      total: items.reduce((sum, l) => sum + l.quantity, 0),
     };
   }
 
@@ -1754,6 +1844,59 @@ export class MockStore {
       this.checkParticipation({ id: b.id, name: `${b.firstName} ${b.lastName}` }, input);
       return this.participationDto(this.writeParticipation(b.id, input));
     });
+  }
+
+  /**
+   * POST /loans/preview ([PROPOSITION de Guillaume du 06/12], H112) : les réservations que ce prêt
+   * perso entamerait, sans rien écrire. La période va d'aujourd'hui au retour prévu, plus la marge
+   * du club (H113) ; les unités prêtables se comptent comme la disponibilité d'une sortie
+   * (RM-16, RM-27). Un avertissement, jamais un refus : la règle est `reservationsAtRisk`.
+   */
+  previewLoan(input: LoanPreviewRequest): LoanPreview {
+    this.require('loan.write');
+    const marginDays = this.data.settings.outingMarginDays;
+    const units = input.equipmentIds.map((id) => this.equipmentById(id));
+    // Une date déjà refusée par le prêt (RM-20, H9) ne donne aucun avertissement.
+    if (dueOnRefusal('personal', input.dueOn, this.today)) {
+      return { marginDays, reservationWarnings: [] };
+    }
+    const pairs = new Map<string, { siteId: string; typeId: string }>();
+    for (const eq of units) {
+      const typeId = this.typeOf(eq).id;
+      pairs.set(`${eq.siteId}|${typeId}`, { siteId: eq.siteId, typeId });
+    }
+    const loanable = [...pairs.values()].map((p) => ({
+      ...p,
+      count: this.officialLoanableUnits(p.siteId, p.typeId).length,
+    }));
+    const risks = reservationsAtRisk({
+      loanedOn: this.today,
+      dueOn: input.dueOn,
+      marginDays,
+      units: units.map((eq) => ({ siteId: eq.siteId, typeId: this.typeOf(eq).id })),
+      loanable,
+      claims: this.reservationClaims(),
+    });
+    return {
+      marginDays,
+      reservationWarnings: risks.map((r) => ({
+        siteId: r.siteId,
+        siteName: this.siteName(r.siteId),
+        typeId: r.typeId,
+        typeName: this.typeName(r.typeId),
+        reserved: r.reserved,
+        loanableAfter: r.loanableAfter,
+        outings: r.claims.map((c) => {
+          const outing = this.data.outings.find((o) => o.id === c.outingId);
+          return {
+            ...(outing ? { outingId: outing.id } : {}),
+            title: outing?.title ?? 'Réservation',
+            startOn: c.period.startOn,
+            endOn: c.period.endOn,
+          };
+        }),
+      })),
+    };
   }
 
   /**
@@ -3721,20 +3864,34 @@ export class MockStore {
    * leur disponibilité sur la période. Une unité prêtable l'est selon son verdict pour une sortie
    * officielle, aujourd'hui ([HYPOTHÈSE H50]).
    */
+  /** Les unités d'un type, sur un site, qu'une sortie officielle peut emprunter (RM-17, RM-28). */
+  private officialOutingUnits(siteId: string, typeId: string): EquipmentRow[] {
+    const type = this.data.types.find((t) => t.id === typeId);
+    if (!type) return [];
+    return this.browsable(false).filter(
+      (eq) =>
+        eq.siteId === siteId &&
+        this.typeOf(eq).id === typeId &&
+        isLoanModeCompatible(
+          effectiveLoanMode(type.loanMode, this.modelOf(eq).loanModeOverride),
+          'official_outing',
+        ),
+    );
+  }
+
+  /** Les mêmes, prêtables aujourd'hui pour une sortie officielle (RM-16). */
+  private officialLoanableUnits(siteId: string, typeId: string): EquipmentRow[] {
+    return this.officialOutingUnits(siteId, typeId).filter(
+      (eq) => this.verdictOf(eq, 'official_outing').loanable,
+    );
+  }
+
   private availabilityItems(period: Period, outingId: string | undefined): AvailabilityItem[] {
     const claims = this.reservationClaims();
     const items: AvailabilityItem[] = [];
     for (const site of this.data.sites) {
-      const units = this.browsable(false).filter((eq) => eq.siteId === site.id);
       for (const type of this.data.types) {
-        const ofType = units.filter(
-          (eq) =>
-            this.typeOf(eq).id === type.id &&
-            isLoanModeCompatible(
-              effectiveLoanMode(type.loanMode, this.modelOf(eq).loanModeOverride),
-              'official_outing',
-            ),
-        );
+        const ofType = this.officialOutingUnits(site.id, type.id);
         if (ofType.length === 0) continue;
         const loanable = ofType.filter((eq) => this.verdictOf(eq, 'official_outing').loanable);
         const request = { siteId: site.id, typeId: type.id, period, outingId };

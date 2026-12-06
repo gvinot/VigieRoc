@@ -109,10 +109,12 @@ describe('P3 : préparer une sortie officielle', () => {
     const user = userEvent.setup();
     const router = renderAt(['/operations/sorties']);
     const list = await screen.findByRole('list', { name: 'Sorties' });
-    expect(within(list).getByText('Sortie falaise')).toBeTruthy();
-    expect(within(list).getByText('Validée · Matériel réservé')).toBeTruthy();
+    const falaise = within(list).getByText('Sortie falaise').closest('li') as HTMLElement;
+    expect(within(falaise).getByText('Validée · Matériel réservé')).toBeTruthy();
     // Demande du club du 05/12 : la période de la réservation.
-    expect(within(list).getByText('Réservé du 06/12 au 07/12/2026')).toBeTruthy();
+    expect(within(falaise).getByText('Réservé du 06/12 au 07/12/2026')).toBeTruthy();
+    // La sortie initiation du jeu fictif (H114) suit, la plus proche d'abord.
+    expect(within(list).getByText('Réservé du 09/12 au 10/12/2026')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Nouvelle sortie' }));
     expect(router.state.location.pathname).toBe('/sorties/nouvelle');
     expect(await screen.findByText('Étape 1 sur 2 · La sortie')).toBeTruthy();

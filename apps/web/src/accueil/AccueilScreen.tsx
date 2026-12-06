@@ -321,8 +321,13 @@ function Tuiles({ s, scope }: { s: DashboardSummary; scope: DashboardScope }) {
           <Tuile label="Empruntés" value={s.onLoan.total} Icon={ArrowRightLeft} to={href('onLoan')}>
             <Precision>{`${formatCount(s.onLoan.overdue)} en retard`}</Precision>
           </Tuile>
-          {/* [HYPOTHÈSE H29] Pas de lien : RM-27 réserve des quantités par type, pas des unités. */}
-          <Tuile label="Réservés" value={s.reservedNext30Days} Icon={CalendarPlus}>
+          {/* H111 : l'inventaire « Réservé », sous les quantités réservées par sortie (RM-27). */}
+          <Tuile
+            label="Réservés"
+            value={s.reservedNext30Days}
+            Icon={CalendarPlus}
+            to={href('reserved')}
+          >
             <Precision>30 jours</Precision>
           </Tuile>
         </div>

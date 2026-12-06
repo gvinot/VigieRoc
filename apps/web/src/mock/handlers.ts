@@ -47,6 +47,8 @@ import {
   InspectionsDueSchema,
   LoanCreateSchema,
   LoanCreatedSchema,
+  LoanPreviewRequestSchema,
+  LoanPreviewSchema,
   MaintenanceReturnedSchema,
   LabelMissingDeclaredSchema,
   LabelPrintedSchema,
@@ -70,6 +72,8 @@ import {
   ROUTES,
   ReservationCreateSchema,
   ReservationCreatedSchema,
+  ReservedQuantitiesQuerySchema,
+  ReservedQuantitiesSchema,
   ReturnCreateSchema,
   ReturnPreviewRequestSchema,
   ReturnPreviewSchema,
@@ -375,6 +379,16 @@ export function createHandlers(store: MockStore) {
     }),
 
     // P3 : la disponibilité par type, site et période (RM-16, RM-27).
+    // Demande du 06/12 (H111) : le bloc « Quantités réservées », comme la tuile du tableau de bord.
+    http.get(anyOrigin(ROUTES.reservedQuantities), ({ request }) =>
+      guarded(store, 'dashboard.read', () =>
+        ok(
+          ReservedQuantitiesSchema,
+          store.reservedQuantities(parsed(ReservedQuantitiesQuerySchema, query(request))),
+        ),
+      ),
+    ),
+
     http.get(anyOrigin(ROUTES.availability), ({ request }) =>
       guarded(store, 'equipment.read', () =>
         ok(AvailabilitySchema, store.availability(parsed(AvailabilityQuerySchema, query(request)))),
@@ -410,6 +424,14 @@ export function createHandlers(store: MockStore) {
         const input = parsed(ReturnCreateSchema, body);
         return created(ReturnRecordedSchema, store.recordReturn(input, key));
       });
+    }),
+
+    // P5 ([PROPOSITION] H112) : les réservations que le prêt perso entamerait, sans rien écrire.
+    http.post(anyOrigin(ROUTES.loanPreview), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'loan.write', () =>
+        ok(LoanPreviewSchema, store.previewLoan(parsed(LoanPreviewRequestSchema, body))),
+      );
     }),
 
     // P6, OPS-04 : rattachement des codes scannés, sans rien écrire ni clé d'idempotence.

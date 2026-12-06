@@ -12,9 +12,12 @@ import {
   addDays,
   addMonths,
   compareDates,
+  effectiveLoanMode,
+  evaluateVerdict,
   fiscalYearOf,
   isoDate,
   type DatePrecision,
+  type EquipmentState,
   type IsoDate,
 } from '@app/domain';
 import { DatasetBuilder } from './builder';
@@ -979,6 +982,59 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     u.petit.id,
     "Saisi sur le mauvais équipement : le baudrier n'a pas quitté le Local matériel",
   );
+  // --- Une sortie qui réserve tous les baudriers prêtables d'Aplemont (06/12, H114) -----------
+  // Écrite en dernier : aucun identifiant ni code d'avant ne bouge, aucun scénario ne change.
+  // Dans 7 jours, la sortie initiation réserve autant de baudriers d'Aplemont qu'une sortie
+  // officielle peut en emprunter aujourd'hui (RM-16, RM-27, le verdict d'evaluateVerdict) : un
+  // prêt perso d'un baudrier d'Aplemont rendu pendant la sortie montre l'avertissement de P5
+  // ([PROPOSITION] H112). Les baudriers empruntés aujourd'hui ne comptent pas, même rendus avant.
+  const loanableFor = (eq: EquipmentRow): boolean => {
+    const model = Object.values(c.models).find((m) => m.id === eq.modelId);
+    const type = Object.values(c.types).find((t) => t.id === model?.typeId);
+    if (!model || !type) throw new Error(`Modèle inconnu : ${eq.internalCode}`);
+    const state: EquipmentState = {
+      code: eq.internalCode,
+      safety: {
+        recordedStatus: eq.safetyStatus,
+        inspectionRequired: type.inspectionTemplateId !== undefined,
+        ...(eq.nextInspectionDueOn ? { nextInspectionDueOn: eq.nextInspectionDueOn } : {}),
+      },
+      endOfLife: eq.endOfLife,
+      availability: eq.availability,
+      loanEnabled: eq.isLoanable,
+      loanMode: effectiveLoanMode(type.loanMode, model.loanModeOverride),
+    };
+    return evaluateVerdict(state, today, { loanKind: 'official_outing' }).loanable;
+  };
+  const apHarnessesLoanable = b.equipment.filter(
+    (eq) =>
+      eq.siteId === sites.aplemont.id &&
+      eq.parentEquipmentId === undefined &&
+      Object.values(c.models).find((m) => m.id === eq.modelId)?.typeId === types.BAU.id &&
+      loanableFor(eq),
+  ).length;
+  const o4 = outing({
+    title: 'Sortie initiation',
+    startOn: dd(7),
+    endOn: dd(8),
+    place: 'Falaise école (lieu de démonstration)',
+    leaderBorrowerId: br.claire.id,
+    approvedByName: 'M. Garnier',
+    approvedOn: dd(-3),
+    status: 'approved',
+  });
+  reservations.push(
+    reservation({
+      outingId: o4.id,
+      siteId: sites.aplemont.id,
+      startOn: o4.startOn,
+      endOn: o4.endOn,
+      status: 'active',
+      createdBy: u.roux.id,
+      lines: [{ typeId: types.BAU.id, quantity: apHarnessesLoanable }],
+    }),
+  );
+
   b.sortJournal();
 
   return {
@@ -996,7 +1052,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     users: Object.values(c.users),
     borrowers: Object.values(c.borrowers),
     participations,
-    outings: [o1, o3, o2],
+    outings: [o1, o3, o2, o4],
     reservations,
     loans: b.loans,
     inspections: b.inspections,

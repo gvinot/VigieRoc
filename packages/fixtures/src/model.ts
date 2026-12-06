@@ -42,6 +42,12 @@ export interface ClubSettingsRow {
   readonly nearEndOfLifeDays: number;
   readonly scanRequired: boolean;
   readonly borrowerRetentionYears: number;
+  /**
+   * « Marge avant une sortie » ([PROPOSITION de Guillaume du 06/12], H112, H113) : les jours entre
+   * le retour prévu d'un prêt perso et le début d'une sortie, pour l'avertissement des
+   * réservations. 0 par défaut (Q62).
+   */
+  readonly outingMarginDays: number;
 }
 
 export interface CategoryRow {

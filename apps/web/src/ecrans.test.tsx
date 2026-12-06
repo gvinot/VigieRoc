@@ -296,7 +296,7 @@ describe('Le bouton Retour de l’en-tête (demande du 06/12, H99)', () => {
   });
 });
 
-describe('« Étiquette manquante » sur la fiche (demande du 06/12, H104)', () => {
+describe('« Étiquette manquante » sur la fiche (demandes du 06/12, H104, H110)', () => {
   const confirmedCode = () => {
     const eq = store.dataset.equipment.find(
       (e) =>
@@ -314,12 +314,34 @@ describe('« Étiquette manquante » sur la fiche (demande du 06/12, H104)', () 
     renderAt(`/fiche/${code}`);
     const before = await verdictTitle();
     await user.click(await screen.findByRole('button', { name: 'Étiquette manquante' }));
+    // Demande du 06/12 (H110) : une feuille demande confirmation.
+    const feuille = screen.getByRole('dialog', {
+      name: `Marquer l’étiquette de ${code} comme manquante ?`,
+    });
+    expect(within(feuille).getByText('Elle repassera « à étiqueter ».')).toBeTruthy();
+    await user.click(within(feuille).getByRole('button', { name: 'Marquer manquante' }));
     expect(
       await screen.findByText(`Étiquette notée manquante : ${code} revient dans « À étiqueter ».`),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Étiquette manquante' })).toBeNull();
     expect(await verdictTitle()).toBe(before);
     expect(store.scan(code).equipment.labelState).toBe('unlabeled');
+  });
+
+  it('demande du 06/12 (H110) : « Annuler » ne fait rien', async () => {
+    const user = userEvent.setup();
+    const code = confirmedCode();
+    renderAt(`/fiche/${code}`);
+    await user.click(await screen.findByRole('button', { name: 'Étiquette manquante' }));
+    const feuille = screen.getByRole('dialog');
+    await user.click(within(feuille).getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Étiquette manquante' })).toBeTruthy();
+    expect(store.scan(code).equipment.labelState).toBe('confirmed');
+    const eq = store.scan(code).equipment;
+    expect(
+      store.dataset.events.some((e) => e.equipmentId === eq.id && e.eventType === 'label_missing'),
+    ).toBe(false);
   });
 
   it('un lecteur ne la voit pas', async () => {

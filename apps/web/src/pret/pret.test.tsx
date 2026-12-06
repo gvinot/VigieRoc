@@ -133,6 +133,48 @@ describe('Étape 1 : le matériel', () => {
     expect(within(email).getByText(/BAU-00001 · Baudrier/)).toBeTruthy();
   });
 
+  it('[PROPOSITION] H112 : un baudrier d’Aplemont rendu pendant la sortie initiation du jeu fictif avertit, sans bloquer (H114)', async () => {
+    const user = userEvent.setup();
+    const d = store.dataset;
+    const aplemont = d.sites.find((x) => x.name === 'Aplemont')?.id;
+    const bau = d.types.find((t) => t.code === 'BAU')?.id;
+    const harness = d.equipment.find(
+      (e) =>
+        e.siteId === aplemont &&
+        d.models.find((m) => m.id === e.modelId)?.typeId === bau &&
+        store.verdictOf(e, 'personal').loanable,
+    );
+    const initiation = d.outings.find((o) => o.title === 'Sortie initiation');
+    const quantity = d.reservations.find((r) => r.outingId === initiation?.id)?.lines[0]?.quantity;
+    if (!harness || !quantity) throw new Error('jeu fictif');
+    const code = harness.internalCode;
+
+    renderAt([`/fiche/${code}`, `/equipement/${code}/pret`]);
+    await screen.findByText('Étape 1 sur 3 · Matériel');
+    await lineOf(code);
+    await user.click(screen.getByRole('button', { name: 'Continuer avec 1 équipement' }));
+    await chooseBorrower(user, 'Bernard', 'Léa Bernard');
+    await user.click(continueButton());
+    await screen.findByText('Étape 3 sur 3 · Valider');
+    // Retour le 08/12 : la veille de la sortie, rien à dire (marge du club : 0, H113).
+    setDueOn('2026-12-08');
+    await screen.findByLabelText('Date de retour');
+    expect(screen.queryByText('Sortie réservée pendant le prêt')).toBeNull();
+    // Retour le 09/12, premier jour de la sortie initiation.
+    setDueOn('2026-12-09');
+    const message = (await screen.findByText('Sortie réservée pendant le prêt')).closest(
+      '[role="status"]',
+    ) as HTMLElement;
+    expect(
+      within(message).getByText(
+        `Sortie initiation, le 09/12/2026, réserve ${String(quantity)} baudriers à Aplemont. Prêtables après ce prêt : ${String(quantity - 1)}.`,
+      ),
+    ).toBeTruthy();
+    expect(within(message).getByText('Le prêt reste possible.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: "Valider l'emprunt" }));
+    expect(await screen.findByText('1 équipement prêté à Léa Bernard')).toBeTruthy();
+  });
+
   it('le lieu de retour, facultatif : sur l’emprunt et dans l’email (OPS-03, modifiée le 05/12)', async () => {
     const user = userEvent.setup();
     await startLoan();

@@ -7,12 +7,14 @@ import type { ChosenBorrower, FiscalInfo } from './brouillon';
 import { Codes } from './Codes';
 import { DateLimiteAvantRetour, endOfLifeWarnings } from './DateLimiteAvantRetour';
 import { LieuRetour, type LieuChoisi } from './LieuRetour';
+import { ReservationsPendantPret } from './ReservationsPendantPret';
 
 /**
  * OPS-03, étape 3 : le récapitulatif, la date de retour, obligatoire depuis le 05/12 (RM-20
  * modifiée), le lieu de retour facultatif (05/12) et la validation.
  * Q34 (validé le 29/11) : un retour prévu après la date limite d'un équipement donne un
- * avertissement simple, sans blocage ; la règle est dans packages/domain. P5, étape 5 : la photo
+ * avertissement simple, sans blocage ; la règle est dans packages/domain. Une sortie réservée
+ * pendant le prêt aussi ([PROPOSITION] H112), calculée par l'API. P5, étape 5 : la photo
  * du matériel remis (section 9), qui part au stockage dès qu'elle est prise.
  */
 export function EtapeValidation({
@@ -112,6 +114,8 @@ export function EtapeValidation({
           )}
         </div>
         <DateLimiteAvantRetour warnings={warnings} closing="L'emprunt reste possible." />
+        {/* [PROPOSITION] H112 : une sortie réservée pendant le prêt, sans blocage. */}
+        <ReservationsPendantPret equipmentIds={equipment.map((eq) => eq.id)} dueOn={dueOn} />
         <LieuRetour value={returnPlace} onChange={onReturnPlaceChange} />
         <PrisePhotos label="Photographier le matériel remis" photos={photos} />
         {failure && (

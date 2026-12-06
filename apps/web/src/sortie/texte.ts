@@ -35,7 +35,7 @@ export function typeName(name: string, n: number): string {
 const lower = (name: string) => name.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase());
 
 /** Le même nom, dans une phrase : « 4 baudriers ». */
-const inSentence = (name: string, n: number) => `${String(n)} ${lower(typeName(name, n))}`;
+export const inSentence = (name: string, n: number) => `${String(n)} ${lower(typeName(name, n))}`;
 
 /** « Du 06/12 au 07/12/2026 », ou « Le 06/12/2026 » pour une sortie d'un jour. */
 export function periodText(startOn: string, endOn: string): string {

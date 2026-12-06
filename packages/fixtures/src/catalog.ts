@@ -3,7 +3,13 @@
  * utilisateurs et emprunteurs. Tout est inventé ; les fabricants s'appellent « Fabricant A » à
  * « Fabricant D » pour qu'aucune règle ne passe pour celle d'une vraie marque.
  */
-import { addMonths, isoDate, type IsoDate, type PlaceColor } from '@app/domain';
+import {
+  DEFAULT_OUTING_MARGIN_DAYS,
+  addMonths,
+  isoDate,
+  type IsoDate,
+  type PlaceColor,
+} from '@app/domain';
 import type {
   BorrowerRow,
   CategoryRow,
@@ -35,6 +41,8 @@ export const DEMO_SETTINGS: ClubSettingsRow = {
   scanRequired: false,
   // Q28 : 3 ans après le dernier emprunt par défaut, paramétrable [VALIDÉ le 03/12].
   borrowerRetentionYears: 3,
+  // [HYPOTHÈSE H113] « Marge avant une sortie » : 0 jour par défaut, à confirmer par le club (Q62).
+  outingMarginDays: DEFAULT_OUTING_MARGIN_DAYS,
 };
 
 /**

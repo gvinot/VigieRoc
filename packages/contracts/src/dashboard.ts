@@ -4,7 +4,7 @@
  */
 import { ALERT_SEVERITIES } from '@app/domain';
 import { z } from 'zod';
-import { CentsSchema, IdSchema, IsoDateSchema } from './common';
+import { CentsSchema, IdSchema, IsoDateSchema, listOf } from './common';
 import { AlertTypeSchema } from './equipment';
 
 export const DashboardQuerySchema = z.object({
@@ -59,3 +59,42 @@ export const AlertGroupSchema = z.object({
 /** Les alertes présentes, triées par gravité, la sécurité d'abord. */
 export const AlertsResponseSchema = z.object({ items: z.array(AlertGroupSchema) });
 export type AlertsResponse = z.infer<typeof AlertsResponseSchema>;
+
+/**
+ * GET /reservations/upcoming : les quantités réservées derrière la tuile Réservés (demande du 06/12,
+ * [VALIDÉ le 06/12], H111). Les réservations actives qui chevauchent les 30 prochains jours,
+ * aujourd'hui compris, une ligne par sortie, type et site. Une réservation porte sur un type, pas
+ * sur un modèle (RM-27). Au même site et à la même catégorie, `total` est `reservedNext30Days`.
+ */
+export const ReservedQuantitiesQuerySchema = z.object({
+  siteId: listOf(IdSchema),
+  categoryId: IdSchema.optional(),
+  typeId: listOf(IdSchema),
+});
+export type ReservedQuantitiesQuery = z.infer<typeof ReservedQuantitiesQuerySchema>;
+
+export const ReservedQuantityLineSchema = z.object({
+  /** La sortie officielle ; absente pour une réservation sans sortie. */
+  outingId: IdSchema.optional(),
+  /** Le nom de la sortie, ou « Réservation » sans sortie. */
+  title: z.string().min(1),
+  /** La période de la réservation. */
+  startOn: IsoDateSchema,
+  endOn: IsoDateSchema,
+  typeId: IdSchema,
+  typeName: z.string().min(1),
+  siteId: IdSchema,
+  siteName: z.string().min(1),
+  quantity: z.number().int().positive(),
+});
+export type ReservedQuantityLine = z.infer<typeof ReservedQuantityLineSchema>;
+
+export const ReservedQuantitiesSchema = z.object({
+  /** L'horizon : aujourd'hui, et 30 jours après. */
+  fromOn: IsoDateSchema,
+  toOn: IsoDateSchema,
+  /** Par début de période, puis sortie, site et type dans l'ordre du registre. */
+  items: z.array(ReservedQuantityLineSchema),
+  total: Count,
+});
+export type ReservedQuantities = z.infer<typeof ReservedQuantitiesSchema>;

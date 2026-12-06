@@ -2,8 +2,9 @@
  * Un prêt : ses avertissements, calculés avant la validation, qui ne bloquent jamais (RM-04), et
  * sa date de retour (RM-20, modifiée le 05/12).
  */
-import { compareDates, type IsoDate } from './dates';
+import { addDays, compareDates, type IsoDate } from './dates';
 import type { EndOfLife } from './lifespan';
+import { periodsOverlap, type Period, type ReservationClaim } from './outing';
 import type { LoanKind } from './statuses';
 
 /** Ce que la règle lit d'une date limite : connue et sa date, ou non. */
@@ -42,4 +43,89 @@ export function dueOnRefusal(
 ): DueOnRefusal | undefined {
   if (dueOn === undefined) return kind === 'personal' ? 'due_required' : undefined;
   return compareDates(dueOn, loanedOn) < 0 ? 'due_before_loan' : undefined;
+}
+
+/**
+ * Paramètre du club « Marge avant une sortie » (PAR-09 simplifié), en jours entre le retour
+ * prévu d'un prêt perso et le début d'une sortie. [HYPOTHÈSE H113] 0 par défaut (Q62).
+ */
+export const DEFAULT_OUTING_MARGIN_DAYS = 0;
+
+/** Ce que lit l'avertissement d'un prêt perso sur les réservations. */
+export interface LoanReservationCheck {
+  /** Le jour du prêt : aujourd'hui. */
+  readonly loanedOn: IsoDate;
+  readonly dueOn: IsoDate;
+  /** La marge avant une sortie, en jours ; une valeur négative compte pour 0. */
+  readonly marginDays: number;
+  /** Les unités du prêt : leur site et leur type. */
+  readonly units: readonly { readonly siteId: string; readonly typeId: string }[];
+  /**
+   * Les unités prêtables aujourd'hui pour une sortie officielle, par site et par type, celles du
+   * prêt comprises : le même compte que la disponibilité d'une sortie (RM-16, RM-27).
+   */
+  readonly loanable: readonly {
+    readonly siteId: string;
+    readonly typeId: string;
+    readonly count: number;
+  }[];
+  /** Les réservations actives (RM-27). */
+  readonly claims: readonly ReservationClaim[];
+}
+
+/** Un type, sur un site, dont les réservations ne seraient plus couvertes après le prêt. */
+export interface ReservationAtRisk {
+  readonly siteId: string;
+  readonly typeId: string;
+  /** Les réservations qui chevauchent la période du prêt, la plus proche d'abord. */
+  readonly claims: readonly ReservationClaim[];
+  /** Leur quantité, additionnée (RM-27, comme `reservedQuantity`). */
+  readonly reserved: number;
+  /** Les unités prêtables qui resteraient après ce prêt. */
+  readonly loanableAfter: number;
+}
+
+/** La période d'un prêt perso, marge comprise : du jour du prêt au retour prévu, plus la marge. */
+export function loanPeriodWithMargin(
+  loanedOn: IsoDate,
+  dueOn: IsoDate,
+  marginDays: number,
+): Period {
+  return { startOn: loanedOn, endOn: addDays(dueOn, Math.max(0, Math.trunc(marginDays))) };
+}
+
+/**
+ * [PROPOSITION de Guillaume du 06/12, H112, à faire confirmer par le club : Q61, Q62] Au prêt
+ * perso (P5), un type sur un site est à signaler quand la période du prêt, marge comprise,
+ * chevauche des réservations de ce type sur ce site, et que le prêt ferait passer les unités
+ * prêtables sous la quantité réservée. C'est un avertissement : il ne bloque jamais le prêt,
+ * comme celui de Q34 (RM-04 : l'automatisme ne fait que signaler).
+ * [HYPOTHÈSE H112] Les réservations qui chevauchent la période s'additionnent, comme dans la
+ * disponibilité d'une sortie (RM-27) ; un stock déjà insuffisant avant le prêt est aussi signalé.
+ */
+export function reservationsAtRisk(check: LoanReservationCheck): ReservationAtRisk[] {
+  const period = loanPeriodWithMargin(check.loanedOn, check.dueOn, check.marginDays);
+  const taken = new Map<string, { siteId: string; typeId: string; count: number }>();
+  for (const u of check.units) {
+    const key = `${u.siteId}|${u.typeId}`;
+    const t = taken.get(key);
+    taken.set(key, { siteId: u.siteId, typeId: u.typeId, count: (t?.count ?? 0) + 1 });
+  }
+  const risks: ReservationAtRisk[] = [];
+  for (const t of taken.values()) {
+    const claims = check.claims
+      .filter(
+        (c) => c.siteId === t.siteId && c.typeId === t.typeId && periodsOverlap(c.period, period),
+      )
+      .toSorted((a, b) => compareDates(a.period.startOn, b.period.startOn));
+    if (claims.length === 0) continue;
+    const reserved = claims.reduce((sum, c) => sum + c.quantity, 0);
+    const loanable =
+      check.loanable.find((l) => l.siteId === t.siteId && l.typeId === t.typeId)?.count ?? 0;
+    const loanableAfter = Math.max(0, loanable - t.count);
+    if (loanableAfter < reserved) {
+      risks.push({ siteId: t.siteId, typeId: t.typeId, claims, reserved, loanableAfter });
+    }
+  }
+  return risks;
 }

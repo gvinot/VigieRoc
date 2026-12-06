@@ -27,6 +27,7 @@ import {
   LoanCreatedSchema,
   MaintenanceReturnedSchema,
   LabelMissingDeclaredSchema,
+  LoanPreviewSchema,
   LabelPrintedSchema,
   LabelScannedSchema,
   MeSchema,
@@ -38,6 +39,7 @@ import {
   OutingsSchema,
   PhotoUploadSchema,
   ReservationCreatedSchema,
+  ReservedQuantitiesSchema,
   ROUTES,
   ReturnPreviewSchema,
   ReturnRecordedSchema,
@@ -244,6 +246,18 @@ export const createOfficialLoan = (body: OfficialLoanCreate, idempotencyKey: str
   postJson(OfficialLoanCreatedSchema, ROUTES.loans, body, idempotencyKey);
 
 /**
+ * P5 ([PROPOSITION de Guillaume du 06/12], H112) : les réservations que le prêt perso entamerait,
+ * pour cette date de retour. Toujours relu : une sortie peut avoir été réservée entre-temps.
+ */
+export const loanPreviewQuery = (equipmentIds: readonly string[], dueOn: string) =>
+  queryOptions({
+    queryKey: ['loans', 'preview', equipmentIds, dueOn],
+    queryFn: () => postForRead(LoanPreviewSchema, ROUTES.loanPreview, { equipmentIds, dueOn }),
+    staleTime: 0,
+    placeholderData: keepPreviousData,
+  });
+
+/**
  * P6, OPS-04 : les codes scannés rattachés à leurs emprunts, ce qui revient et ce qui manque.
  * Toujours relu : un autre bénévole peut avoir enregistré un retour entre-temps.
  */
@@ -447,6 +461,22 @@ export const dashboardSummaryQuery = (scope: DashboardScope) =>
   queryOptions({
     queryKey: ['dashboard', 'summary', scope],
     queryFn: () => getJson(DashboardSummarySchema, ROUTES.dashboardSummary, { ...scope }),
+    staleTime: 0,
+    placeholderData: keepPreviousData,
+  });
+
+/**
+ * Demande du 06/12 (H111) : les quantités réservées sur les 30 prochains jours, par sortie, type
+ * et site, au-dessus de l'inventaire filtré sur « Réservé ». Toujours relues.
+ */
+export const reservedQuantitiesQuery = (scope: {
+  readonly siteId?: readonly string[] | undefined;
+  readonly categoryId?: string | undefined;
+  readonly typeId?: readonly string[] | undefined;
+}) =>
+  queryOptions({
+    queryKey: ['dashboard', 'reserved', scope],
+    queryFn: () => getJson(ReservedQuantitiesSchema, ROUTES.reservedQuantities, { ...scope }),
     staleTime: 0,
     placeholderData: keepPreviousData,
   });

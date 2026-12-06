@@ -14,7 +14,7 @@ import { createQueryClient } from '../api/queries';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
-import { JOURNAL_AJOUT_SEUL } from './texte';
+import { JOURNAL_AJOUT_SEUL, famillesPresentes } from './texte';
 
 const today = isoDate('2026-12-02');
 const store = new MockStore(today);
@@ -64,7 +64,6 @@ describe('Historique d’un équipement (OPS-12, H106)', () => {
     await user.click(await screen.findByRole('link', { name: "Voir l'historique" }));
     expect(router.state.location.pathname).toBe(`/equipement/${c}/historique`);
     expect(await screen.findByRole('heading', { level: 1, name: c })).toBeTruthy();
-    expect(screen.getByText(JOURNAL_AJOUT_SEUL)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Retour' }));
     expect(router.state.location.pathname).toBe(`/fiche/${c}`);
   });
@@ -95,10 +94,61 @@ describe('Historique d’un équipement (OPS-12, H106)', () => {
     expect(remplacement?.textContent).toContain(`${code('S4', 1)} remplacé par ${code('S4', 2)}.`);
   });
 
-  it('les puces filtrent, une à la fois : Contrôles, Emprunts, Corrections', async () => {
+  it('demande du 06/12 (H110) : la règle du journal est derrière le bouton i du titre', async () => {
     const user = userEvent.setup();
     renderAt([`/equipement/${code('S4')}/historique`]);
-    const tous = await screen.findByRole('button', { name: 'Tous les événements' });
+    await lignes();
+    const regle = screen.getByText(JOURNAL_AJOUT_SEUL);
+    expect(regle.hidden).toBe(true);
+    const info = screen.getByRole('button', {
+      name: 'Afficher la règle du journal : il ne s’efface jamais',
+    });
+    expect(info.getAttribute('aria-expanded')).toBe('false');
+    await user.click(info);
+    expect(regle.hidden).toBe(false);
+    expect(info.getAttribute('aria-expanded')).toBe('true');
+    expect(info.getAttribute('aria-label')).toBe(
+      'Masquer la règle du journal : il ne s’efface jamais',
+    );
+    await user.click(info);
+    expect(regle.hidden).toBe(true);
+  });
+
+  it.each<[string, string, number]>([
+    ['S4, une dégaine réparée', 'S4', 0],
+    ['S1, un mouvement corrigé', 'S1', 1],
+    ['S13, un casque neuf', 'S13', 0],
+  ])(
+    'demande du 06/12 (H110) : « Tous », puis une puce par famille présente (%s)',
+    async (_, scenario, index) => {
+      const c = code(scenario as keyof typeof store.dataset.scenarios, index);
+      renderAt([`/equipement/${c}/historique`]);
+      await lignes();
+      const eq = store.scan(c).equipment;
+      const presents = store.dataset.events
+        .filter((e) => e.equipmentId === eq.id)
+        .map((e) => e.eventType);
+      const groupe = screen.getByRole('group', { name: 'Filtrer le journal' });
+      const puces = within(groupe)
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+      expect(puces).toEqual(['Tous', ...famillesPresentes(presents).map((f) => f.label)]);
+    },
+  );
+
+  it('S1 a sa puce Corrections ; S4, sans correction, ne l’a pas', async () => {
+    renderAt([`/equipement/${code('S4')}/historique`]);
+    await lignes();
+    expect(screen.queryByRole('button', { name: 'Corrections' })).toBeNull();
+    cleanup();
+    renderAt([`/equipement/${code('S1', 1)}/historique`]);
+    expect(await screen.findByRole('button', { name: 'Corrections' })).toBeTruthy();
+  });
+
+  it('les puces filtrent, une à la fois', async () => {
+    const user = userEvent.setup();
+    renderAt([`/equipement/${code('S4')}/historique`]);
+    const tous = await screen.findByRole('button', { name: 'Tous' });
     expect(tous.getAttribute('aria-pressed')).toBe('true');
     await lignes();
 
@@ -108,10 +158,29 @@ describe('Historique d’un équipement (OPS-12, H106)', () => {
     );
     expect(tous.getAttribute('aria-pressed')).toBe('false');
     await screen.findAllByText(/^Contrôle$/);
-    for (const li of await lignes()) expect(li.textContent).toMatch(/^\d\d\/\d\d\/\d{4}Contrôle ·/);
+    for (const li of await lignes()) {
+      // H110 : « Contrôle · auteur · résultat », sans le nombre de points conformes.
+      expect(li.textContent).toMatch(/Contrôle · [^·]+ · (Conforme|Non conforme)/);
+      expect(li.textContent).not.toMatch(/points? conformes?/);
+    }
 
-    await user.click(screen.getByRole('button', { name: 'Corrections' }));
-    expect(await screen.findByText('Aucune correction : rien n’a été annulé.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Anomalies et décisions' }));
+    for (const li of await lignes()) expect(li.textContent).not.toMatch(/Contrôle ·/);
+    await user.click(tous);
+    expect(tous.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('H110 : un contrôle conforme montre « (Prochain : …) » après sa date, et son résultat après l’auteur', async () => {
+    const user = userEvent.setup();
+    renderAt([`/equipement/${code('S4')}/historique`]);
+    await user.click(await screen.findByRole('button', { name: 'Contrôles' }));
+    const items = await lignes();
+    const conforme = items.find((li) => li.textContent.includes('· Conforme'));
+    expect(conforme?.textContent).toMatch(
+      /^\d\d\/\d\d\/\d{4}.* \(Prochain\s: \d\d\/\d\d\/\d{4}\)Contrôle · [^·]+ · Conforme/,
+    );
+    const nonConforme = items.find((li) => li.textContent.includes('· Non conforme'));
+    if (nonConforme) expect(nonConforme.textContent).not.toContain('Prochain');
   });
 
   it('RM-07 : la correction dit ce qu’elle annule ; le mouvement annulé reste, marqué, « Non scannée » (S1)', async () => {
@@ -170,6 +239,9 @@ describe('Historique d’un équipement (OPS-12, H106)', () => {
     const c = eq.internalCode;
     renderAt([`/fiche/${c}`]);
     await user.click(await screen.findByRole('button', { name: 'Étiquette manquante' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Marquer manquante' }),
+    );
     await screen.findByText(/revient dans « À étiqueter »/);
     await user.click(screen.getByRole('link', { name: "Voir l'historique" }));
     const [premiere] = await lignes();
