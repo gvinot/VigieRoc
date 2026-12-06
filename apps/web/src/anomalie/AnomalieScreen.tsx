@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { anomalyQuery, useMe, useScan } from '../api/queries';
+import { DerniersEvenements } from '../historique/DerniersEvenements';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
 import { Arret, Attente, CarteAnomalie, TitreEquipement } from './commun';
@@ -17,7 +18,8 @@ import {
 
 /**
  * OPS-09 · Traiter une anomalie : choisir la suite (P8, étape 2), d'après la maquette
- * AnomalieDecision. Chaque décision n'apparaît qu'avec sa permission ; une suite sans objet est
+ * AnomalieDecision. Sous l'anomalie, les derniers événements de l'équipement et le lien vers son
+ * historique (P8, étape 1). Chaque décision n'apparaît qu'avec sa permission ; une suite sans objet est
  * expliquée en une ligne (design system, Choix). Les photos du signalement suivent sa description.
  * Un rebut en attente bloque toute décision ([HYPOTHÈSE H55]) : l'anomalie le dit en haut, avec sa
  * raison, et aucune suite n'est proposée. Pour qui valide les rebuts, le message y mène (H69).
@@ -74,6 +76,7 @@ export function AnomalieScreen() {
           </Arret>
         )}
         <CarteAnomalie detail={detail} />
+        <DerniersEvenements equipment={equipment} />
         {decided ? (
           <p className="corps sans-marge" role="status">
             {decided}

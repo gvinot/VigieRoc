@@ -16,6 +16,8 @@ Le vocabulaire d'icônes d'EasyPI, tiré de Lucide : une icône pour un sens, to
 
 ## Tableau
 
+Les types d'événements de l'historique (06/12, H106) reprennent l'icône de leur sens quand le tableau l'a déjà : Création `plus`, Modification `pencil`, Contrôle `clipboard-check`, Anomalie signalée `message-square-warning`, Immobilisation `octagon-x`, Remise en service `check`, Emprunt `hand-helping`, Retour `undo-2`, Rebut proposé et approuvé `archive-x`, Date limite recalculée `calendar-x`. Les autres s'ajoutent en fin de tableau.
+
 | Sens                                       | Icône                    |
 | ------------------------------------------ | ------------------------ |
 | Prêtable                                   | `circle-check-big`       |
@@ -54,3 +56,15 @@ Le vocabulaire d'icônes d'EasyPI, tiré de Lucide : une icône pour un sens, to
 | Ajouter                                    | `plus`                   |
 | Retirer d'une liste                        | `trash-2`                |
 | Nouvel emprunteur                          | `user-plus`              |
+| Mise en service                            | `play`                   |
+| Mouvement                                  | `move`                   |
+| Composant rattaché                         | `link`                   |
+| Composant détaché                          | `unlink`                 |
+| Composant remplacé                         | `replace`                |
+| Longueur modifiée (coupe)                  | `scissors`               |
+| Maintenance, départ et retour              | `wrench`                 |
+| Déclaré introuvable                        | `search-x`               |
+| Retrouvé                                   | `search-check`           |
+| Rebut annulé                               | `archive-arrow-up`       |
+| Correction (annulation au journal)         | `rotate-ccw`             |
+| Étiquette manquante                        | `qr-code`                |

@@ -1207,3 +1207,69 @@ a.tuile,
     break-after: auto;
   }
 }
+
+/* Historique d'un équipement (OPS-12, maquette FicheComplete, H106) : la date, l'icône du type,
+   puis le type, son auteur et ce qui s'est passé. Sur téléphone, la date passe au-dessus du texte,
+   pour laisser la largeur à la phrase. Un événement annulé reste, adouci et marqué (RM-07). */
+.historique {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--trait);
+}
+.historique__ligne {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  grid-template-areas:
+    'icone date'
+    'icone texte';
+  column-gap: var(--espace-3);
+  row-gap: var(--espace-1);
+  padding: var(--espace-3) 0;
+  border-bottom: 1px solid var(--trait);
+}
+.historique__date {
+  grid-area: date;
+  color: var(--encre-douce);
+}
+.historique__icone {
+  grid-area: icone;
+  color: var(--encre-douce);
+}
+.historique__texte {
+  grid-area: texte;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--espace-1);
+}
+.historique__ligne--annulee .historique__texte > p {
+  color: var(--encre-douce);
+}
+
+/* Un contrôle consulté (H107) : ses points, une ligne chacun. */
+.controle-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon-md);
+}
+.controle-points__ligne {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-1);
+  padding: var(--espace-3) var(--espace-4);
+  border-top: 1px solid var(--trait);
+}
+.controle-points__ligne:first-child {
+  border-top: none;
+}
+
+/* P8, étape 1 : les derniers événements de l'équipement, sous l'anomalie (H106). */
+.derniers-evenements {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+}

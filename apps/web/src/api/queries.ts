@@ -17,7 +17,9 @@ import {
   EquipmentCreatedSchema,
   EquipmentPageSchema,
   EquipmentTypeListSchema,
+  EventPageSchema,
   HandoverPreviewSchema,
+  InspectionDetailSchema,
   InspectionPreviewSchema,
   InspectionRecordedSchema,
   InspectionTemplateSchema,
@@ -58,7 +60,7 @@ import {
   type ReservationCreate,
   type ReturnCreate,
 } from '@app/contracts';
-import type { LoanKind } from '@app/domain';
+import type { EventType, LoanKind } from '@app/domain';
 import {
   QueryClient,
   infiniteQueryOptions,
@@ -483,6 +485,38 @@ export const equipmentListQuery = (params: EquipmentListParams) =>
     getNextPageParam: (last) => last.nextCursor,
     staleTime: 0,
     placeholderData: keepPreviousData,
+  });
+
+const HISTORY_PAGE_SIZE = 50;
+
+/**
+ * OPS-12 et l'onglet Historique (H106) : le journal d'un équipement, le plus récent d'abord, page
+ * par page ; `types` garde ceux d'une puce. Toujours relu : chaque opération y ajoute ses lignes.
+ * Sous la clé de l'équipement, que chaque écriture relit.
+ */
+export const equipmentEventsQuery = (
+  equipmentId: string,
+  types: readonly EventType[] | undefined,
+  pageSize = HISTORY_PAGE_SIZE,
+) =>
+  infiniteQueryOptions({
+    queryKey: ['equipment', equipmentId, 'events', types ?? 'all', pageSize],
+    queryFn: ({ pageParam }) =>
+      getJson(EventPageSchema, route(ROUTES.equipmentEvents, { id: equipmentId }), {
+        eventType: types,
+        limit: String(pageSize),
+        cursor: pageParam,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor,
+    staleTime: 0,
+  });
+
+/** Un contrôle enregistré, ouvert depuis l'historique (H107). */
+export const inspectionQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['inspections', id],
+    queryFn: () => getJson(InspectionDetailSchema, route(ROUTES.inspection, { id })),
   });
 
 /** Le nombre d'équipements que donneraient ces filtres, avant de les appliquer. */

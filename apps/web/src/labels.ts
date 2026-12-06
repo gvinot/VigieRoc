@@ -5,6 +5,8 @@
 import type {
   AnomalySeverity,
   Availability,
+  EventType,
+  InspectionKind,
   PhysicalCondition,
   SafetyStatus,
   VerdictTitle,
@@ -58,4 +60,43 @@ export const SEVERITY_HELP: Readonly<Record<AnomalySeverity, string>> = {
   minor: "défaut sans effet sur la sécurité, l'équipement reste utilisable.",
   major: "doute sur la sécurité, l'équipement est mis en retrait.",
   critical: 'défaut qui met la sécurité en jeu, sans réparation envisageable.',
+};
+
+/**
+ * Les types d'événements du journal (phase C, table events), tels que l'historique les nomme
+ * (OPS-12, maquette FicheComplete), plus « étiquette manquante », ajouté le 06/12.
+ */
+export const EVENT_TYPE_LABELS: Readonly<Record<EventType, string>> = {
+  created: 'Création',
+  updated: 'Modification',
+  put_into_service: 'Mise en service',
+  inspected: 'Contrôle',
+  anomaly_reported: 'Anomalie signalée',
+  immobilized: 'Immobilisation',
+  returned_to_service: 'Remise en service',
+  loaned: 'Emprunt',
+  returned: 'Retour',
+  moved: 'Mouvement',
+  component_attached: 'Composant rattaché',
+  component_detached: 'Composant détaché',
+  component_replaced: 'Composant remplacé',
+  length_changed: 'Longueur modifiée',
+  sent_to_maintenance: 'Départ en maintenance',
+  back_from_maintenance: 'Retour de maintenance',
+  declared_missing: 'Déclaré introuvable',
+  found: 'Retrouvé',
+  disposal_proposed: 'Rebut proposé',
+  disposal_approved: 'Rebut approuvé',
+  disposal_cancelled: 'Rebut annulé',
+  end_of_life_recalculated: 'Date limite recalculée',
+  corrected: 'Correction',
+  label_missing: 'Étiquette manquante',
+};
+
+/** La nature d'un contrôle (phase C, table inspections). */
+export const INSPECTION_KIND_LABELS: Readonly<Record<InspectionKind, string>> = {
+  periodic: 'Contrôle périodique',
+  commissioning: 'Contrôle de mise en service',
+  after_anomaly: 'Contrôle après anomalie',
+  after_repair: 'Contrôle après réparation',
 };

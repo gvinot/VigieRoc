@@ -160,6 +160,7 @@ const EVENT_PHRASES: Readonly<Record<EventType, string>> = {
   disposal_cancelled: 'rebut annulé',
   end_of_life_recalculated: 'date limite recalculée',
   corrected: 'fiche corrigée',
+  label_missing: 'étiquette notée manquante',
 };
 
 /** Actes dont la précision (description, motif) aide à comprendre le verdict. */

@@ -591,3 +591,68 @@ describe('Dates limites (Q42)', () => {
     }
   });
 });
+
+describe('L’historique raconte chaque scénario (OPS-12, H108)', () => {
+  const journal = (code: string) =>
+    data.events.filter((e) => e.equipmentId === byCode(code).id).map((e) => e.eventType);
+
+  it('chaque équipement d’un scénario a plus que sa création au journal, sauf le matériel neuf', () => {
+    for (const s of Object.values(data.scenarios)) {
+      for (const code of s.equipmentCodes) {
+        // S13 : des casques neufs, jamais contrôlés ni prêtés ; leur création est toute l’histoire.
+        if (s.id === 'S13') expect(journal(code)).toEqual(['created']);
+        else expect(journal(code).length, `${s.id} ${code}`).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('S1 : le dernier contrôle conforme date de plus d’un an', () => {
+    for (const code of scenario('S1').equipmentCodes) {
+      const last = data.events.filter(
+        (e) => e.equipmentId === byCode(code).id && e.eventType === 'inspected',
+      );
+      expect(last.at(-1)?.payload['result']).toBe('compliant');
+      expect(String(last.at(-1)?.payload['nextDueOn']) < today).toBe(true);
+    }
+  });
+
+  it('S1 : un mouvement saisi par glissement, annulé le lendemain ; le baudrier n’a pas bougé (RM-07)', () => {
+    const eq = byCode(scenario('S1').equipmentCodes[1] ?? '');
+    const events = data.events.filter((e) => e.equipmentId === eq.id);
+    const moved = events.find((e) => e.eventType === 'moved');
+    const correction = events.find((e) => e.eventType === 'corrected');
+    expect(moved?.accessMode).toBe('swipe');
+    expect(correction).toMatchObject({ correctsEventId: moved?.id });
+    expect(correction?.reason).toBeTruthy();
+    expect(data.locations.find((l) => l.id === eq.locationId)?.name).toBe('Local matériel');
+  });
+
+  it('S4 : la sangle remplacée, la date limite recalculée automatiquement', () => {
+    expect(journal(scenario('S4').equipmentCodes[0] ?? '')).toEqual(
+      expect.arrayContaining(['component_replaced', 'end_of_life_recalculated']),
+    );
+  });
+
+  it('S5 : le contrôle non conforme, l’anomalie et l’immobilisation', () => {
+    expect(journal(scenario('S5').equipmentCodes[0] ?? '').slice(-3)).toEqual([
+      'inspected',
+      'anomaly_reported',
+      'immobilized',
+    ]);
+  });
+
+  it('S8 : la réservation porte sur des quantités, aucun équipement n’a encore d’événement de la sortie', () => {
+    const outingId = scenario('S8').outingIds?.[0];
+    expect(data.reservations.some((r) => r.outingId === outingId)).toBe(true);
+    expect(data.loans.some((l) => l.outingId === outingId)).toBe(false);
+    expect(data.events.some((e) => e.payload['outingId'] === outingId)).toBe(false);
+  });
+
+  it('S12 : l’anomalie, l’immobilisation, puis le rebut proposé', () => {
+    expect(journal(scenario('S12').equipmentCodes[0] ?? '').slice(-3)).toEqual([
+      'anomaly_reported',
+      'immobilized',
+      'disposal_proposed',
+    ]);
+  });
+});

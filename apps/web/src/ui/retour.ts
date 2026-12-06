@@ -23,6 +23,8 @@ const PARENTS: readonly (readonly [RegExp, (match: RegExpMatchArray) => string])
   // Le scanner est l'entrée du centre de la barre, pas une racine : il revient à l'Accueil.
   [/^\/scanner$/, () => '/accueil'],
   [/^\/fiche\/[^/]+$/, () => '/inventaire'],
+  // Un contrôle ouvert depuis l'historique y revient (H107).
+  [/^\/equipement\/([^/]+)\/controles\/[^/]+$/, (m) => `/equipement/${m[1] ?? ''}/historique`],
   // Ce qui part d'une fiche (prêt, retour, contrôle, signalement…) revient à la fiche.
   [/^\/equipement\/([^/]+)\/[^/]+$/, (m) => `/fiche/${m[1] ?? ''}`],
   [/^\/inventaire\/nouveau$/, () => '/inventaire'],

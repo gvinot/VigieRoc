@@ -17,6 +17,8 @@ describe('parentOf : l’écran parent d’un écran ouvert directement', () => 
     ['/equipement/BAU-00001/signalement', '/fiche/BAU-00001'],
     ['/equipement/BAU-00001/retour-maintenance', '/fiche/BAU-00001'],
     ['/equipement/BAU-00001/historique', '/fiche/BAU-00001'],
+    // Un contrôle ouvert depuis l'historique y revient (H107).
+    ['/equipement/BAU-00001/controles/c1', '/equipement/BAU-00001/historique'],
     ['/inventaire/nouveau', '/inventaire'],
     ['/etiquettes', '/inventaire'],
     ['/scanner', '/accueil'],

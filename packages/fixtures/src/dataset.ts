@@ -959,6 +959,28 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     });
   });
 
+  // --- S1 : un mouvement saisi par erreur, puis annulé (RM-07, R22 ; 06/12, H108) ------------
+  // Écrit en dernier : aucun identifiant ni code d'avant ne bouge. L. Petit range le Coffre et
+  // note par glissement (« Non scannée ») un mouvement sur un baudrier resté au Local matériel ;
+  // il l'annule le lendemain. Le mouvement reste au journal, marqué annulé ; le baudrier n'a pas
+  // bougé.
+  const s1Moved = s1[1];
+  if (!s1Moved) throw new Error('Jeu incomplet');
+  const wrongMove = b.move(
+    s1Moved,
+    dd(-40),
+    u.petit.id,
+    { siteId: sites.aplemont.id, locationId: loc.apChest.id },
+    'swipe',
+  );
+  b.correct(
+    wrongMove,
+    dd(-39),
+    u.petit.id,
+    "Saisi sur le mauvais équipement : le baudrier n'a pas quitté le Local matériel",
+  );
+  b.sortJournal();
+
   return {
     today,
     settings: DEMO_SETTINGS,

@@ -293,3 +293,37 @@ export type InspectionDueItem = z.infer<typeof InspectionDueItemSchema>;
 /** GET /inspections/due (OPS-11) : les contrôles à faire, les plus anciennes échéances d'abord. */
 export const InspectionsDueSchema = z.object({ items: z.array(InspectionDueItemSchema) });
 export type InspectionsDue = z.infer<typeof InspectionsDueSchema>;
+
+// --- Un contrôle enregistré (consultation) -----------------------------------------------------
+
+/**
+ * GET /inspections/{id} : un contrôle enregistré, ouvert depuis l'historique de l'équipement
+ * ([HYPOTHÈSE H107]). Ajoutée au contrat v0 : la fiche de vie mène à ses contrôles (P2, OPS-12).
+ * En lecture seule : un contrôle ne se modifie pas, une erreur se corrige par une annulation au
+ * journal (RM-07).
+ */
+export const InspectionDetailSchema = z.object({
+  id: IdSchema,
+  equipment: z.object({ id: IdSchema, code: InternalCodeSchema, modelName: z.string() }),
+  kind: z.enum(INSPECTION_KINDS),
+  result: z.enum(INSPECTION_RESULTS),
+  inspectedOn: IsoDateSchema,
+  /** Le moment de la saisie, qui peut suivre le jour du contrôle (05/12). */
+  recordedAt: DateTimeSchema,
+  inspector: PersonRefSchema,
+  physicalCondition: z.enum(PHYSICAL_CONDITIONS),
+  notes: z.string().optional(),
+  /** RM-30 : seulement pour un contrôle conforme. */
+  nextDueOn: IsoDateSchema.optional(),
+  points: z.array(InspectionPointSchema).min(1),
+  /** Les points cochés d'un coup par « Tout conforme » (05/12). */
+  bulkCompliant: z.array(z.number().int().positive()).optional(),
+  photos: z.array(PhotoSchema),
+  /** R22 : le contrôle a suivi un scan, ou une fiche ouverte sans scan. */
+  accessMode: z.enum(ACCESS_MODES).optional(),
+  /** L'anomalie ouverte par ce contrôle non conforme, ou celle dont il prépare la remise. */
+  anomalyId: IdSchema.optional(),
+  /** RM-07 : le contrôle a été annulé par une correction au journal. */
+  corrected: z.boolean(),
+});
+export type InspectionDetail = z.infer<typeof InspectionDetailSchema>;

@@ -57,6 +57,18 @@ export const PageQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
+/**
+ * Plusieurs valeurs d'un filtre, séparées par des virgules dans l'adresse : l'élément en a au
+ * moins une (demande du 06/12, H101). Une seule valeur s'écrit comme avant.
+ */
+export function listOf<T extends z.ZodType<unknown, string>>(item: T) {
+  return z
+    .string()
+    .transform((v) => v.split(','))
+    .pipe(z.array(item).min(1))
+    .optional();
+}
+
 /** Erreur au format problem+json, avec un code métier lisible (phase D). */
 export const ProblemSchema = z.object({
   type: z.string(),

@@ -48,3 +48,9 @@ export function placeLabel(place: {
 }): string {
   return place.locationName ? `${place.siteName} · ${place.locationName}` : place.siteName;
 }
+
+/** Une phrase finie : un point final, sauf si elle se termine déjà par une ponctuation. */
+export function sentence(text: string): string {
+  const t = text.trim();
+  return /[.!?…»]$/.test(t) ? t : `${t}.`;
+}

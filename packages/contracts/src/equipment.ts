@@ -27,6 +27,7 @@ import {
   PageQuerySchema,
   PersonRefSchema,
   QueryBooleanSchema,
+  listOf,
   pageSchema,
 } from './common';
 import { PlaceColorSchema, PlaceSchema } from './reference';
@@ -77,18 +78,6 @@ export const EquipmentSummarySchema = z.object({
 export type EquipmentSummary = z.infer<typeof EquipmentSummarySchema>;
 
 export const EquipmentPageSchema = pageSchema(EquipmentSummarySchema);
-
-/**
- * Plusieurs valeurs d'un filtre, séparées par des virgules dans l'adresse : l'équipement en a au
- * moins une (demande du 06/12, H101). Une seule valeur s'écrit comme avant.
- */
-function listOf<T extends z.ZodType<unknown, string>>(item: T) {
-  return z
-    .string()
-    .transform((v) => v.split(','))
-    .pipe(z.array(item).min(1))
-    .optional();
-}
 
 /**
  * Filtres de l'inventaire ; les rebutés sont exclus sauf demande (phase B section 5). Depuis le

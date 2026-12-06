@@ -73,6 +73,7 @@ export interface EventExtra {
   readonly inspectionId?: string;
   readonly anomalyId?: string;
   readonly disposalId?: string;
+  readonly correctsEventId?: string;
 }
 
 export interface Catalog {
@@ -183,6 +184,7 @@ export class DatasetBuilder {
       inspectionId: extra.inspectionId,
       anomalyId: extra.anomalyId,
       disposalId: extra.disposalId,
+      correctsEventId: extra.correctsEventId,
     });
     this.events.push(row);
     return row;
@@ -321,6 +323,7 @@ export class DatasetBuilder {
         this.event(eq, 'returned_to_service', on, inspectorId, {
           reason: 'Contrôle conforme',
           inspectionId: inspection.id,
+          payload: { from: 'immobilized' },
         });
       }
     } else if (options.nonCompliant) {
@@ -328,6 +331,7 @@ export class DatasetBuilder {
       this.reportAnomaly(eq, on, inspectorId, options.nonCompliant.description, {
         severity: options.nonCompliant.severity,
         immobilize: true,
+        inspectionId: inspection.id,
       });
     }
     return inspection;
@@ -343,6 +347,8 @@ export class DatasetBuilder {
       severity?: AnomalySeverity | undefined;
       immobilize?: boolean;
       immobilizedBy?: string;
+      /** Le contrôle non conforme qui ouvre l'anomalie (P7), comme l'écrit l'API. */
+      inspectionId?: string;
     } = {},
   ): AnomalyRow {
     const anomaly = strip<AnomalyRow>({
@@ -358,6 +364,7 @@ export class DatasetBuilder {
     this.anomalies.push(anomaly);
     this.event(eq, 'anomaly_reported', on, reporterId, {
       anomalyId: anomaly.id,
+      ...(options.inspectionId ? { inspectionId: options.inspectionId } : {}),
       payload: strip({ description, severity: options.severity }),
     });
     if (options.immobilize) {
@@ -539,6 +546,43 @@ export class DatasetBuilder {
     });
   }
 
+  /** Mouvement (OPS-10) : le lieu avant et après, site puis emplacement. */
+  move(
+    eq: EquipmentRow,
+    on: IsoDate,
+    by: string,
+    to: { readonly siteId: string; readonly locationId?: string },
+    accessMode?: AccessMode,
+  ): EventRow {
+    const from = strip<{ siteId: string; locationId: string }>({
+      siteId: eq.siteId,
+      locationId: eq.locationId,
+    });
+    eq.siteId = to.siteId;
+    if (to.locationId === undefined) delete eq.locationId;
+    else eq.locationId = to.locationId;
+    return this.event(eq, 'moved', on, by, {
+      payload: { from, to: { ...to } },
+      ...(accessMode ? { accessMode } : {}),
+    });
+  }
+
+  /**
+   * RM-07 : une correction annule un événement, qui reste au journal, et défait son effet. Seul le
+   * mouvement se corrige dans le jeu : il revient à son lieu d'avant.
+   */
+  correct(event: EventRow, on: IsoDate, by: string, reason: string): EventRow {
+    const eq = this.byId(event.equipmentId);
+    if (event.eventType !== 'moved') {
+      throw new Error(`Correction non prévue dans le jeu : ${event.eventType}`);
+    }
+    const from = event.payload['from'] as { siteId: string; locationId?: string };
+    eq.siteId = from.siteId;
+    if (from.locationId === undefined) delete eq.locationId;
+    else eq.locationId = from.locationId;
+    return this.event(eq, 'corrected', on, by, { reason, correctsEventId: event.id });
+  }
+
   /** La date limite d'un équipement à une date donnée, selon les règles valides ce jour-là. */
   endOfLifeOf(eq: EquipmentRow, on: IsoDate): EndOfLife {
     const type = this.type(eq);
@@ -570,6 +614,11 @@ export class DatasetBuilder {
   /** Calcule les caches de date limite (D-22) et trie le journal. */
   finalize(): void {
     for (const eq of this.equipment) eq.endOfLife = this.endOfLifeOf(eq, this.today);
+    this.sortJournal();
+  }
+
+  /** Le journal dans l'ordre de saisie, comme les identifiants uuid v7 (phase C). */
+  sortJournal(): void {
     this.events.sort((a, b) =>
       a.recordedAt < b.recordedAt ? -1 : a.recordedAt > b.recordedAt ? 1 : 0,
     );

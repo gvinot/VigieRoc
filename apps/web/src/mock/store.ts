@@ -44,6 +44,7 @@ import type {
   HandoverPreview,
   HandoverPreviewRequest,
   InspectionCreate,
+  InspectionDetail,
   InspectionDueItem,
   InspectionPoint,
   InspectionPreview,
@@ -188,7 +189,8 @@ import {
   type ReservationRow,
   type UserRow,
 } from '@app/fixtures';
-import { formatDate } from '../format';
+import { formatDate, placeLabel } from '../format';
+import { eventSummary, type JournalContext } from './journal';
 
 export class NotFoundError extends Error {
   constructor(
@@ -697,8 +699,8 @@ export class MockStore {
   /**
    * « Étiquette manquante », depuis la fiche (H104) : le QR actif est retiré, motif « étiquette
    * manquante », et l'équipement revient à étiqueter. Ce n'est pas une anomalie : ni statut ni
-   * verdict ne changent. Le journal le note, en « modification » faute de type d'événement propre
-   * (phase C, à ajouter).
+   * verdict ne changent. Le journal le note : « étiquette manquante », le type ajouté au journal le
+   * 06/12 (phase C, révision 38), avec l'état d'avant et d'après.
    */
   declareLabelMissing(id: string, key: string): LabelMissingDeclared {
     return this.idempotent(key, 'label-missing', { id }, () => {
@@ -718,9 +720,8 @@ export class MockStore {
         active.removalReason = 'label_missing';
       }
       eq.version += 1;
-      const event = this.appendEvent(eq, 'updated', {
-        reason: 'Étiquette manquante',
-        payload: { label: { from: labelStateOf(active), to: next.state } },
+      const event = this.appendEvent(eq, 'label_missing', {
+        payload: { from: labelStateOf(active), to: next.state },
       });
       return { equipment: this.detailOf(eq), events: [this.eventDto(event)] };
     });
@@ -845,7 +846,11 @@ export class MockStore {
    * le verdict lui-même.
    */
   private traceOf(eq: EquipmentRow, verdict: Verdict): EquipmentDetail['trace'] {
-    const events = this.data.events.filter((e) => e.equipmentId === eq.id && e.actorUserId);
+    // RM-07 : un événement annulé par une correction n'explique plus le verdict.
+    const corrected = new Set(this.data.events.map((e) => e.correctsEventId));
+    const events = this.data.events.filter(
+      (e) => e.equipmentId === eq.id && e.actorUserId && !corrected.has(e.id),
+    );
     const latest = (type: EventType, test: (e: EventRow) => boolean = () => true) =>
       events.filter((e) => e.eventType === type && test(e)).at(-1);
     const compliant = (e: EventRow) => e.payload['result'] === 'compliant';
@@ -1072,23 +1077,75 @@ export class MockStore {
     };
   }
 
-  equipmentEvents(eq: EquipmentRow, cursor: string | undefined, limit: number) {
+  /**
+   * Le journal d'un équipement (OPS-12, H106) : du plus récent au plus ancien, par le moment réel
+   * de l'événement (un contrôle antidaté prend sa place), puis par ordre de saisie. `eventType`
+   * garde les types demandés (les puces de l'historique). Les corrections et les événements
+   * qu'elles annulent y restent tous (RM-07).
+   */
+  equipmentEvents(
+    eq: EquipmentRow,
+    query: {
+      cursor?: string | undefined;
+      limit: number;
+      eventType?: readonly EventType[] | undefined;
+    },
+  ) {
+    const types = query.eventType ? new Set<EventType>(query.eventType) : undefined;
     const rows = this.data.events
-      .filter((e) => e.equipmentId === eq.id)
-      .slice()
+      .filter((e) => e.equipmentId === eq.id && (!types || types.has(e.eventType)))
       .reverse()
-      .map((e) => this.eventDto(e));
-    const start = cursor ? Number(cursor) : 0;
-    const end = start + limit;
+      .sort((a, b) => (a.occurredAt < b.occurredAt ? 1 : a.occurredAt > b.occurredAt ? -1 : 0));
+    const start = query.cursor ? Number(query.cursor) : 0;
+    if (!Number.isInteger(start) || start < 0) {
+      throw new InvalidRequestError('page.invalid_cursor', 'Curseur de page invalide');
+    }
+    const end = start + query.limit;
     return {
-      items: rows.slice(start, end),
+      items: rows.slice(start, end).map((e) => this.eventDto(e)),
       ...(end < rows.length ? { nextCursor: String(end) } : {}),
       total: rows.length,
     };
   }
 
+  /** Ce que lit la phrase d'un événement (journal.ts) : les opérations qu'il lie. */
+  private readonly journalContext: JournalContext = {
+    loan: (id) => {
+      const loan = this.data.loans.find((l) => l.id === id);
+      if (!loan) return undefined;
+      const borrower = this.data.borrowers.find((b) => b.id === loan.borrowerId);
+      const outing = this.data.outings.find((o) => o.id === loan.outingId);
+      return {
+        kind: loan.kind,
+        ...(outing ? { outingTitle: outing.title } : {}),
+        ...(loan.dueOn ? { dueOn: loan.dueOn } : {}),
+        // Phase B, section 7 : le nom de l'emprunteur demande borrower.read.
+        ...(borrower && this.can('borrower.read')
+          ? { borrowerName: `${borrower.firstName} ${borrower.lastName}` }
+          : {}),
+      };
+    },
+    inspection: (id) => this.data.inspections.find((i) => i.id === id),
+    place: (siteId, locationId) =>
+      placeLabel({
+        siteName: this.siteName(siteId),
+        locationName: this.data.locations.find((l) => l.id === locationId)?.name,
+      }),
+    problemOnReturn: (loanId, equipmentId) =>
+      this.data.events.some(
+        (e) =>
+          e.eventType === 'anomaly_reported' &&
+          e.loanId === loanId &&
+          e.equipmentId === equipmentId,
+      ),
+    event: (id) => this.data.events.find((e) => e.id === id),
+  };
+
   private eventDto(e: EventRow): EventDto {
     const actor = this.person(e.actorUserId);
+    const summary = eventSummary(e, this.journalContext);
+    const correction = this.data.events.find((c) => c.correctsEventId === e.id);
+    const outingId = this.data.loans.find((l) => l.id === e.loanId)?.outingId;
     return {
       id: e.id,
       equipmentId: e.equipmentId,
@@ -1103,6 +1160,67 @@ export class MockStore {
       ...(e.inspectionId ? { inspectionId: e.inspectionId } : {}),
       ...(e.anomalyId ? { anomalyId: e.anomalyId } : {}),
       ...(e.disposalId ? { disposalId: e.disposalId } : {}),
+      ...(e.correctsEventId ? { correctsEventId: e.correctsEventId } : {}),
+      ...(summary ? { summary } : {}),
+      ...(correction ? { correctedByEventId: correction.id } : {}),
+      ...(outingId ? { outingId } : {}),
+    };
+  }
+
+  /**
+   * GET /inspections/{id} : un contrôle enregistré, en lecture seule, depuis l'historique
+   * ([HYPOTHÈSE H107]). Ses points dans l'ordre de la liste appliquée, avec leur composant ; ses
+   * photos ; et s'il a été annulé par une correction au journal (RM-07).
+   */
+  inspectionDetail(id: string): InspectionDetail {
+    const row = this.data.inspections.find((i) => i.id === id);
+    if (!row) throw new NotFoundError('inspection.not_found', 'Contrôle introuvable');
+    const eq = this.equipmentById(row.equipmentId);
+    const inspector = this.person(row.inspectorId);
+    if (!inspector) throw new Error(`Contrôleur inconnu : ${row.id}`);
+    const recorded = this.data.events.find(
+      (e) => e.inspectionId === row.id && e.eventType === 'inspected',
+    );
+    const component = (componentId: string | undefined) => {
+      const c = this.data.equipment.find((x) => x.id === componentId);
+      if (!c) return undefined;
+      return {
+        code: c.internalCode,
+        typeName: this.typeOf(c).name,
+        modelName: this.modelOf(c).name,
+      };
+    };
+    const anomalyId =
+      row.anomalyId ??
+      this.data.events.find((e) => e.inspectionId === row.id && e.eventType === 'anomaly_reported')
+        ?.anomalyId;
+    return {
+      id: row.id,
+      equipment: { id: eq.id, code: eq.internalCode, modelName: this.modelOf(eq).name },
+      kind: row.kind,
+      result: row.result,
+      inspectedOn: row.inspectedOn,
+      recordedAt: recorded?.recordedAt ?? `${row.inspectedOn}T12:00:00.000Z`,
+      inspector,
+      physicalCondition: row.physicalCondition,
+      ...(row.notes ? { notes: row.notes } : {}),
+      ...(row.nextDueOn ? { nextDueOn: row.nextDueOn } : {}),
+      points: row.results.map((p, i) => {
+        const c = component(p.componentId);
+        return {
+          order: i + 1,
+          label: p.item,
+          ...(c ? { component: c } : {}),
+          result: p.result,
+          ...(p.comment ? { comment: p.comment } : {}),
+        };
+      }),
+      ...(row.bulkCompliant ? { bulkCompliant: [...row.bulkCompliant] } : {}),
+      photos: this.photoRows.filter((r) => r.inspectionId === row.id).map((r) => this.photoDto(r)),
+      ...(recorded?.accessMode ? { accessMode: recorded.accessMode } : {}),
+      ...(anomalyId ? { anomalyId } : {}),
+      corrected:
+        recorded !== undefined && this.data.events.some((e) => e.correctsEventId === recorded.id),
     };
   }
 

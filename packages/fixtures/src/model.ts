@@ -350,6 +350,8 @@ export interface EventRow {
   readonly inspectionId?: string;
   readonly anomalyId?: string;
   readonly disposalId?: string;
+  /** RM-07 : l'événement que cette correction annule ; il reste au journal. */
+  readonly correctsEventId?: string;
 }
 
 /** Les quinze scénarios de la phase C, et les cas du composant Verdict ajoutés pour la démo. */
