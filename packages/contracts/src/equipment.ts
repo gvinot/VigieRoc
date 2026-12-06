@@ -8,8 +8,10 @@ import {
   DATE_PRECISIONS,
   FIRST_USE_STATUSES,
   INVENTORY_SORTS,
+  LABEL_STATES,
   LOAN_KINDS,
   LOAN_MODES,
+  NO_LOCATION,
   OBSOLESCENCE_GROUPS,
   PHYSICAL_CONDITIONS,
   SAFETY_STATUSES,
@@ -62,6 +64,11 @@ export const EquipmentSummarySchema = z.object({
   loanDueOn: IsoDateSchema.optional(),
   alerts: z.array(AlertTypeSchema),
   /**
+   * L'étiquette QR (demande du 06/12, H102) : sans étiquette, imprimée, ou confirmée par un scan
+   * de la caméra. Elle ne change rien au verdict.
+   */
+  labelState: z.enum(LABEL_STATES),
+  /**
    * Avec le tri « obsolescence la plus proche » seulement (demande du club du 05/12, H93) : le
    * groupe de la ligne, que l'écran sépare par un intitulé (`obsolescenceGroup`).
    */
@@ -71,33 +78,60 @@ export type EquipmentSummary = z.infer<typeof EquipmentSummarySchema>;
 
 export const EquipmentPageSchema = pageSchema(EquipmentSummarySchema);
 
-/** Filtres de l'inventaire ; les rebutés sont exclus sauf demande (phase B section 5). */
-export const EquipmentListQuerySchema = PageQuerySchema.extend({
-  q: z.string().trim().min(1).optional(),
-  typeId: IdSchema.optional(),
-  categoryId: IdSchema.optional(),
-  siteId: IdSchema.optional(),
-  safetyStatus: z.enum(SAFETY_STATUSES).optional(),
-  availability: z.enum(AVAILABILITIES).optional(),
-  verdict: z.enum(VERDICT_TITLES).optional(),
-  /** [HYPOTHÈSE H33] Prêtable, Utilisable ou Non utilisable, par les réponses d'evaluateVerdict. */
-  verdictFilter: z.enum(VERDICT_FILTERS).optional(),
-  /**
-   * Une ou plusieurs alertes, séparées par des virgules : l'équipement en porte au moins une. Le
-   * groupe Échéances de l'inventaire en coche plusieurs, et la tuile Obsolescence de l'accueil ouvre
-   * N-1, N-2 et date limite dépassée ensemble (TDB-01).
-   */
-  alert: z
+/**
+ * Plusieurs valeurs d'un filtre, séparées par des virgules dans l'adresse : l'équipement en a au
+ * moins une (demande du 06/12, H101). Une seule valeur s'écrit comme avant.
+ */
+function listOf<T extends z.ZodType<unknown, string>>(item: T) {
+  return z
     .string()
     .transform((v) => v.split(','))
-    .pipe(z.array(AlertTypeSchema).min(1))
-    .optional(),
+    .pipe(z.array(item).min(1))
+    .optional();
+}
+
+/**
+ * Filtres de l'inventaire ; les rebutés sont exclus sauf demande (phase B section 5). Depuis le
+ * 06/12 ([VALIDÉ le 06/12], H101), un filtre prend plusieurs valeurs, qui s'additionnent ; les
+ * filtres se cumulent (`matchesInventoryFilter`). Verdict et Catégorie gardent une seule valeur.
+ */
+export const EquipmentListQuerySchema = PageQuerySchema.extend({
+  q: z.string().trim().min(1).optional(),
+  typeId: listOf(IdSchema),
+  /** Une seule : la catégorie vient de l'accueil, la feuille Filtres ne la propose pas. */
+  categoryId: IdSchema.optional(),
+  siteId: listOf(IdSchema),
+  /**
+   * Des emplacements, et « none » pour « Sans emplacement » (demande du 06/12, H100). Se combine
+   * avec le site : les deux filtres se cumulent.
+   */
+  locationId: listOf(z.union([IdSchema, z.literal(NO_LOCATION)])),
+  safetyStatus: listOf(z.enum(SAFETY_STATUSES)),
+  availability: listOf(z.enum(AVAILABILITIES)),
+  /**
+   * Un titre du verdict ; avec « alert », il forme le filtre Échéances, dont les valeurs
+   * s'additionnent (« Fin de vie proche » ou une alerte).
+   */
+  verdict: z.enum(VERDICT_TITLES).optional(),
+  /**
+   * [HYPOTHÈSE H33] Prêtable, Utilisable ou Non utilisable, par les réponses d'evaluateVerdict. Une
+   * seule valeur : elles s'emboîtent (un prêtable est utilisable).
+   */
+  verdictFilter: z.enum(VERDICT_FILTERS).optional(),
+  /**
+   * Une ou plusieurs alertes : l'équipement en porte au moins une. Le groupe Échéances de
+   * l'inventaire en coche plusieurs, et la tuile Obsolescence de l'accueil ouvre N-1, N-2 et date
+   * limite dépassée ensemble (TDB-01).
+   */
+  alert: listOf(AlertTypeSchema),
   includeDisposed: QueryBooleanSchema,
   /**
-   * L'emprunteur d'un emprunt en cours (demande du club du 05/12). Données personnelles : le
+   * Les emprunteurs d'un emprunt en cours (demande du club du 05/12). Données personnelles : le
    * filtre demande borrower.read, comme l'annuaire (section 7, minimisation de la phase D).
    */
-  borrowerId: IdSchema.optional(),
+  borrowerId: listOf(IdSchema),
+  /** L'état de l'étiquette QR (demande du 06/12, H105) : à étiqueter, imprimée, confirmée. */
+  label: listOf(z.enum(LABEL_STATES)),
   /**
    * Le tri (demande du club du 05/12) : identifiant par défaut, site, obsolescence la plus proche
    * ou nom du matériel. Le glissement depuis l'inventaire suit la liste dans cet ordre.
@@ -183,6 +217,8 @@ export const ACTION_CODES = [
   'approve_disposal',
   'move',
   'return_from_maintenance',
+  /** Demande du 06/12 (H104) : « Étiquette manquante », avec equipment.write. */
+  'declare_label_missing',
 ] as const;
 export const ActionCodeSchema = z.enum(ACTION_CODES);
 export type ActionCode = z.infer<typeof ActionCodeSchema>;

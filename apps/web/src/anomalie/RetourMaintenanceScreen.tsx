@@ -6,6 +6,7 @@ import { returnFromMaintenance, useScan } from '../api/queries';
 import { COLON } from '../controle/texte';
 import { Verdict } from '../fiche/Verdict';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { Arret, Attente, TitreEquipement, useEnvoi } from './commun';
 import { anomalieHref } from './texte';
 
@@ -17,7 +18,6 @@ import { anomalieHref } from './texte';
  */
 export function RetourMaintenanceScreen() {
   const { code = '' } = useParams();
-  const navigate = useNavigate();
   const scan = useScan(code);
   const infoId = useId();
   const envoi = useEnvoi(
@@ -25,11 +25,10 @@ export function RetourMaintenanceScreen() {
     "Le retour n'a pas pu être envoyé. Vérifiez la connexion, puis enregistrez de nouveau.",
   );
 
+  const back = useRetour();
   if (envoi.result) return <RetourEnregistre result={envoi.result} />;
 
-  const header = (
-    <EnTete title="Retour de maintenance" onBack={() => void navigate(`/fiche/${code}`)} />
-  );
+  const header = <EnTete title="Retour de maintenance" onBack={back} />;
   const data = scan.data;
   if (!data) {
     return (
@@ -100,11 +99,12 @@ export function RetourMaintenanceScreen() {
 /** La confirmation : le verdict que l'API renvoie, et l'anomalie rouverte s'il y en a une. */
 function RetourEnregistre({ result }: { result: MaintenanceReturned }) {
   const navigate = useNavigate();
+  const back = useRetour();
   const { equipment, reopenedAnomalyId } = result;
   const fiche = () => void navigate(`/fiche/${equipment.code}`, { replace: true });
   return (
     <div className="ecran">
-      <EnTete title="Retour enregistré" />
+      <EnTete title="Retour enregistré" onBack={back} />
       <main className="ecran__contenu">
         <div className="pret-fait">
           <CircleCheckBig className="ep-icone pret-fait__icone" />

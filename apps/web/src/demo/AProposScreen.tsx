@@ -1,6 +1,6 @@
 import { useId } from 'react';
-import { useLocation, useNavigate } from 'react-router';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 
 interface Ligne {
   readonly sujet: string;
@@ -109,17 +109,10 @@ function Groupe({ titre, lignes }: (typeof GROUPES)[number]) {
 
 /** « À propos de la démonstration » : depuis le bandeau et depuis Plus (Q56). */
 export function AProposScreen() {
-  const navigate = useNavigate();
-  const location = useLocation();
+  const back = useRetour();
   return (
     <div className="ecran">
-      <EnTete
-        title="À propos de la démonstration"
-        onBack={() => {
-          if (location.key === 'default') void navigate('/plus');
-          else void navigate(-1);
-        }}
-      />
+      <EnTete title="À propos de la démonstration" onBack={back} />
       <main className="ecran__contenu">
         <p className="corps sans-marge">
           VigieRoc vous est présenté avec des données fictives. Ce que vous enregistrez reste dans

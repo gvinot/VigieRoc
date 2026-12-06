@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { ApiError } from '../api/client';
 import { inspectionTemplateQuery, scanQuery } from '../api/queries';
 import { scanFailureText } from '../scanner/ScannerScreen';
 import { VueScan } from '../scanner/VueScan';
-import { FILE_HREF, controleHref } from './FileControles';
+import { useRetour } from '../ui/retour';
+import { controleHref } from './FileControles';
 
 /**
  * P7, étape 1 : scanner l'équipement à contrôler (OPS-01), depuis la file des contrôles à faire.
@@ -13,8 +14,8 @@ import { FILE_HREF, controleHref } from './FileControles';
  * pour sortir.
  */
 export function ScanControle() {
+  const back = useRetour();
   const navigate = useNavigate();
-  const location = useLocation();
   const queryClient = useQueryClient();
 
   const resolve = async (raw: string, typed: boolean): Promise<string | undefined> => {
@@ -42,10 +43,7 @@ export function ScanControle() {
   return (
     <div className="ecran">
       <VueScan
-        onBack={() => {
-          if (location.key === 'default') void navigate(FILE_HREF);
-          else void navigate(-1);
-        }}
+        onBack={back}
         resolve={resolve}
         readyText="Visez l'étiquette QR de l'équipement à contrôler."
         pendingText="Ouverture du contrôle…"

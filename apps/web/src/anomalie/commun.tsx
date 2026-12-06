@@ -6,12 +6,13 @@ import type { AnomalyDecided, AnomalyDecisionRequest, AnomalyDetail } from '@app
 import { useQueryClient } from '@tanstack/react-query';
 import { CircleCheckBig, OctagonX } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
 import { decideAnomaly } from '../api/queries';
 import { Verdict } from '../fiche/Verdict';
 import { SEVERITY_LABELS } from '../labels';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { VignettesPhotos } from '../ui/Photos';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie } from '../ui/useGardeSaisie';
@@ -181,13 +182,8 @@ export const useDecision = (anomalyId: string) =>
  * confirmation.
  */
 export function useSortieSaisie(dirty: boolean, fallbackHref: string) {
-  const location = useLocation();
-  const navigate = useNavigate();
   const [quitOpen, setQuitOpen] = useState(false);
-  const leave = () => {
-    if (location.key === 'default') void navigate(fallbackHref);
-    else void navigate(-1);
-  };
+  const leave = useRetour(fallbackHref);
   const garde = useGardeSaisie(dirty, () => {
     setQuitOpen(true);
   });
@@ -221,10 +217,11 @@ export function useSortieSaisie(dirty: boolean, fallbackHref: string) {
  */
 export function DecisionEnregistree({ result }: { result: AnomalyDecided }) {
   const navigate = useNavigate();
+  const back = useRetour();
   const { equipment } = result;
   return (
     <div className="ecran">
-      <EnTete title="Décision enregistrée" />
+      <EnTete title="Décision enregistrée" onBack={back} />
       <main className="ecran__contenu">
         <div className="pret-fait">
           <CircleCheckBig className="ep-icone pret-fait__icone" />

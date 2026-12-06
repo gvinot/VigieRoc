@@ -4,6 +4,7 @@ import { ApiError } from '../api/client';
 import { scanQuery } from '../api/queries';
 import { ficheHref, type FicheState } from '../fiche/FicheRapideScreen';
 import { BarreNavigation } from '../ui/BarreNavigation';
+import { useRetour } from '../ui/retour';
 import { ModeScan, RETOUR_HREF } from './ModeScan';
 import { VueScan } from './VueScan';
 
@@ -29,6 +30,8 @@ export function scanFailureText(error: unknown, typed: boolean): string {
  */
 export function ScannerScreen() {
   const navigate = useNavigate();
+  // Demande du 06/12 (H99) : le scanner a Retour ; ouvert au démarrage, il mène à l'Accueil.
+  const back = useRetour();
   const queryClient = useQueryClient();
 
   /** Ouvre la fiche, ou rend la raison du refus. */
@@ -49,6 +52,7 @@ export function ScannerScreen() {
   return (
     <div className="ecran">
       <VueScan
+        onBack={back}
         resolve={resolve}
         readyText="Visez l'étiquette QR de l'équipement. La fiche s'ouvre dès la lecture."
         pendingText="Ouverture de la fiche…"

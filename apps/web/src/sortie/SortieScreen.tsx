@@ -1,14 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { Check, ScanLine, Stamp } from 'lucide-react';
 import { useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { outingQuery, useMe } from '../api/queries';
 import { failureText } from '../anomalie/commun';
 import { countEquipment, formatDate, formatDateTime } from '../format';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { Avancement } from './commun';
 import { NoterValidation } from './NoterValidation';
-import { FILE_SORTIES_HREF, outingLine, pickupText, remiseHref, shortagesText } from './texte';
+import { outingLine, pickupText, remiseHref, shortagesText } from './texte';
 
 /** Une ligne de la liste d'informations (design system, ListeInfos). */
 function Info({ label, children }: { label: string; children: string }) {
@@ -29,15 +30,11 @@ function Info({ label, children }: { label: string; children: string }) {
  */
 export function SortieScreen() {
   const { id = '' } = useParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const outing = useQuery(outingQuery(id));
   const me = useMe().data;
   const [approving, setApproving] = useState(false);
-  const back = () => {
-    if (location.key === 'default') void navigate(FILE_SORTIES_HREF);
-    else void navigate(-1);
-  };
+  const back = useRetour();
   const header = <EnTete title="Sortie" onBack={back} />;
   const o = outing.data;
   if (!o) {

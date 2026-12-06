@@ -34,6 +34,13 @@ body,
 .ep-entete__titre {
   margin: 0;
 }
+/* Sur les écrans racines, la place du logo, vide jusqu'au choix du nom (EnTete, 06/12) : le
+ * titre garde la même position que sur les écrans qui ont Retour. */
+.entete__logo {
+  flex: none;
+  width: var(--cible-min);
+  height: var(--cible-min);
+}
 .ecran > .ep-nav {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }

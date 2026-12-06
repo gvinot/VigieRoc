@@ -73,7 +73,7 @@ export function AccueilScreen() {
 
   return (
     <div className="ecran">
-      <EnTete title="Accueil" />
+      <EnTete title="Accueil" racine />
       <div className="ep-onglets onglets-pleins" role="tablist" aria-label="Accueil">
         {ONGLETS.map(({ key, label }) => (
           <button
@@ -414,7 +414,7 @@ function ListeAlertes({ items, scope }: { items: AlertsResponse['items']; scope:
           <Link
             className="ep-alerte"
             to={inventoryHref({
-              ...(scope.siteId ? { siteId: scope.siteId } : {}),
+              ...(scope.siteId ? { siteId: [scope.siteId] } : {}),
               ...(scope.categoryId ? { categoryId: scope.categoryId } : {}),
               alert: [a.type],
             })}

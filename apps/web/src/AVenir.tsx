@@ -1,23 +1,16 @@
-import { useLocation, useNavigate } from 'react-router';
 import { BarreNavigation } from './ui/BarreNavigation';
 import { EnTete } from './ui/EnTete';
+import { useRetour } from './ui/retour';
 
 /**
  * Les écrans pas encore construits (l'historique de la fiche, par exemple) : ils arrivent parcours
  * par parcours. Les liens existent déjà pour que la navigation des écrans faits reste complète.
  */
 export function AVenir() {
-  const navigate = useNavigate();
-  const location = useLocation();
+  const back = useRetour();
   return (
     <div className="ecran">
-      <EnTete
-        title="Écran à venir"
-        onBack={() => {
-          if (location.key === 'default') void navigate('/scanner');
-          else void navigate(-1);
-        }}
-      />
+      <EnTete title="Écran à venir" onBack={back} />
       <main className="ecran__contenu">
         <div className="ep-message ep-message--neutre" role="status">
           <p className="ep-message__titre corps-fort sans-marge">Pas encore dans le prototype</p>

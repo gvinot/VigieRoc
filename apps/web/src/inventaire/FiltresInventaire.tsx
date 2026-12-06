@@ -1,5 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { AVAILABILITIES, SAFETY_STATUSES, VERDICT_FILTERS } from '@app/domain';
+import {
+  AVAILABILITIES,
+  LABEL_STATES,
+  NO_LOCATION,
+  SAFETY_STATUSES,
+  VERDICT_FILTERS,
+  type PlaceColor,
+} from '@app/domain';
 import { X } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react';
 import { NavigationType, useBlocker } from 'react-router';
@@ -16,13 +23,19 @@ import { Feuille } from '../ui/Feuille';
 import { Lieu } from '../ui/Lieu';
 import {
   DEADLINES,
+  LABEL_FILTER_LABELS,
+  NO_LOCATION_LABEL,
   VERDICT_FILTER_LABELS,
   clearedFilters,
   deadlinesOf,
   listParams,
+  locationGroups,
   toggleDeadline,
+  toggleSite,
+  toggleValue,
   withoutFilter,
   type InventoryFilters,
+  type ListKey,
 } from './filtres';
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'fr');
@@ -68,8 +81,62 @@ function Groupe<T extends string>({
 }
 
 /**
+ * Le groupe Emplacement (demande du 06/12, H100) : les emplacements sous le nom de leur site, puis
+ * « Sans emplacement ». Les sites choisis seulement, s'il y en a.
+ */
+function GroupeEmplacements({
+  sites,
+  selected,
+  onToggle,
+}: {
+  sites: readonly {
+    id: string;
+    name: string;
+    color?: PlaceColor | undefined;
+    locations: readonly { id: string; name: string; color?: PlaceColor | undefined }[];
+  }[];
+  selected: readonly string[];
+  onToggle: (value: string) => void;
+}) {
+  const id = useId();
+  const puce = (value: string, label: ReactNode) => (
+    <button
+      key={value}
+      type="button"
+      className="ep-puce"
+      aria-pressed={selected.includes(value)}
+      onClick={() => {
+        onToggle(value);
+      }}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="feuille__section" role="group" aria-labelledby={id}>
+      <p id={id} className="legende texte-doux sans-marge">
+        Emplacement
+      </p>
+      {sites.map((site) => (
+        <div key={site.id} role="group" aria-label={`Emplacements de ${site.name}`}>
+          <p className="mini texte-doux sans-marge">
+            <Lieu color={site.color}>{site.name}</Lieu>
+          </p>
+          <div className="ep-puces">
+            {site.locations.map((l) => puce(l.id, <Lieu color={l.color}>{l.name}</Lieu>))}
+          </div>
+        </div>
+      ))}
+      <div className="ep-puces">{puce(NO_LOCATION, NO_LOCATION_LABEL)}</div>
+    </div>
+  );
+}
+
+/**
  * INV-01 · Filtres de l'inventaire, d'après InventaireFiltresMobile. Les choix restent en brouillon
- * jusqu'à « Voir N équipements », dont le nombre vient de l'API ; « Effacer » retire tous les
+ * jusqu'à « Voir N équipements », dont le nombre vient de l'API. Depuis le 06/12 (H101), chaque
+ * groupe prend plusieurs valeurs, sauf Verdict, dont les valeurs s'emboîtent ; un appui coche, un
+ * second décoche. Emplacement suit Site (H100), Étiquette vient en dernier (H105). « Effacer » retire tous les
  * filtres, sauf la recherche et le tri. Le tri ne s'y choisit plus : il s'ouvre par son icône, à
  * droite du nombre d'équipements (demande du club du 05/12, H92) ; la feuille le garde tel quel.
  *
@@ -108,16 +175,11 @@ export function FiltresInventaire({
     if (blocker.state === 'blocked') closeOnBack();
   }, [blocker.state]);
 
-  /** Les groupes à une seule valeur : la puce cochée remplace l'autre, ou se décoche. */
-  const single = <
-    K extends
-      'typeId' | 'siteId' | 'verdictFilter' | 'safetyStatus' | 'availability' | 'borrowerId',
-  >(
-    key: K,
-  ) => ({
-    selected: draft[key] === undefined ? [] : [draft[key]],
+  /** Les groupes à plusieurs valeurs : une puce cochée s'ajoute aux autres (H101). */
+  const multiple = (key: ListKey) => ({
+    selected: draft[key] ?? [],
     onToggle: (value: string) => {
-      setDraft(draft[key] === value ? withoutFilter(draft, key) : { ...draft, [key]: value });
+      setDraft(toggleValue(draft, key, value));
     },
   });
 
@@ -144,7 +206,7 @@ export function FiltresInventaire({
         <Groupe
           label="Type"
           options={types.map((t) => ({ value: t.id, label: t.name }))}
-          {...single('typeId')}
+          {...multiple('typeId')}
         />
         <Groupe
           label="Site"
@@ -152,8 +214,12 @@ export function FiltresInventaire({
             value: s.id,
             label: <Lieu color={s.color}>{s.name}</Lieu>,
           }))}
-          {...single('siteId')}
+          selected={draft.siteId ?? []}
+          onToggle={(v) => {
+            setDraft(toggleSite(draft, v, sites));
+          }}
         />
+        <GroupeEmplacements sites={locationGroups(sites, draft)} {...multiple('locationId')} />
         <Groupe
           label="Échéances"
           options={DEADLINES.map((d) => ({ value: d.key, label: d.label }))}
@@ -165,25 +231,38 @@ export function FiltresInventaire({
         <Groupe
           label="Verdict"
           options={VERDICT_FILTERS.map((v) => ({ value: v, label: VERDICT_FILTER_LABELS[v] }))}
-          {...single('verdictFilter')}
+          selected={draft.verdictFilter ? [draft.verdictFilter] : []}
+          onToggle={(v) => {
+            // Un seul choix : ses valeurs s'emboîtent (H33).
+            setDraft(
+              draft.verdictFilter === v
+                ? withoutFilter(draft, 'verdictFilter')
+                : { ...draft, verdictFilter: v },
+            );
+          }}
         />
         <Groupe
           label="Statut de sécurité"
           options={SAFETY_STATUSES.map((s) => ({ value: s, label: SAFETY_STATUS_LABELS[s] }))}
-          {...single('safetyStatus')}
+          {...multiple('safetyStatus')}
         />
         <Groupe
           label="Disponibilité"
           options={AVAILABILITIES.map((a) => ({ value: a, label: AVAILABILITY_LABELS[a] }))}
-          {...single('availability')}
+          {...multiple('availability')}
         />
         {canReadBorrowers && borrowers.length > 0 && (
           <Groupe
             label="Emprunteur"
             options={borrowers.map((b) => ({ value: b.id, label: `${b.firstName} ${b.lastName}` }))}
-            {...single('borrowerId')}
+            {...multiple('borrowerId')}
           />
         )}
+        <Groupe
+          label="Étiquette"
+          options={LABEL_STATES.map((l) => ({ value: l, label: LABEL_FILTER_LABELS[l] }))}
+          {...multiple('label')}
+        />
       </div>
       <button
         type="button"

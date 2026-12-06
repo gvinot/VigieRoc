@@ -17,12 +17,13 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useId, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { ApiError } from '../api/client';
 import { availabilityQuery, createOuting, leadersQuery, reserve, useMe } from '../api/queries';
 import { Arret } from '../anomalie/commun';
 import { countEquipment, formatDate, formatDateTime, formatTime } from '../format';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { Interrupteur } from '../ui/Interrupteur';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
@@ -79,8 +80,6 @@ const lineKey = (siteId: string, typeId: string) => `${siteId}|${typeId}`;
  * lien demandent confirmation ; à l'étape 2, Retour revient à l'étape 1 sans rien perdre.
  */
 export function SortieNouvelle() {
-  const navigate = useNavigate();
-  const location = useLocation();
   const queryClient = useQueryClient();
   const me = useMe().data;
   const leaders = useQuery(leadersQuery());
@@ -106,10 +105,7 @@ export function SortieNouvelle() {
       draft.approved ||
       Object.values(quantities).some((q) => q > 0));
 
-  const leave = () => {
-    if (location.key === 'default') void navigate(FILE_SORTIES_HREF);
-    else void navigate(-1);
-  };
+  const leave = useRetour();
   const goBack = (g: Garde) => {
     if (step === 'materiel') {
       setStep('sortie');
@@ -544,11 +540,12 @@ function EtapeMateriel({
 /** OPS-05 · Sortie créée, matériel réservé (maquette SortieReservee). */
 function SortieCreee({ result }: { result: ReservationCreated }) {
   const navigate = useNavigate();
+  const back = useRetour();
   const { outing, email } = result;
   const createdAt = outing.createdAt;
   return (
     <div className="ecran">
-      <EnTete title="Sortie créée" />
+      <EnTete title="Sortie créée" onBack={back} />
       <main className="ecran__contenu">
         <div className="pret-fait">
           <CircleCheckBig className="ep-icone pret-fait__icone" />

@@ -18,6 +18,12 @@ export const ROUTES = {
    */
   equipmentMaintenanceReturn: `${API_PREFIX}/equipment/:id/maintenance-return`,
   equipmentNeighbors: `${API_PREFIX}/equipment/:id/neighbors`,
+  /** Demande du 06/12 (H104) : POST, « Étiquette manquante ». Ajoutée au contrat v0. */
+  equipmentLabelMissing: `${API_PREFIX}/equipment/:id/label-missing`,
+  /** Demande du 06/12 (H103) : POST, une planche part à l'impression. Ajoutée au contrat v0. */
+  labelPrints: `${API_PREFIX}/labels/prints`,
+  /** Demande du 06/12 (H103) : POST, un code lu par la caméra. Ajoutée au contrat v0. */
+  labelScans: `${API_PREFIX}/labels/scans`,
   scan: `${API_PREFIX}/scan/:code`,
   /** P5 : POST, emprunt perso ; P4 : emprunt d'une sortie officielle. */
   loans: `${API_PREFIX}/loans`,

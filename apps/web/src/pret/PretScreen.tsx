@@ -13,6 +13,7 @@ import { scanFailureText } from '../scanner/ScannerScreen';
 import { VueScan } from '../scanner/VueScan';
 import { localToday } from '../today';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
 import {
   EMPTY_BORROWER,
@@ -100,10 +101,7 @@ export function PretScreen() {
   const accepted = loaded.filter((l) => l.data?.equipment.verdict.loanable === true);
   const borrower = chosenBorrower(borrowerDraft);
 
-  const leave = () => {
-    if (location.key === 'default') void navigate('/scanner');
-    else void navigate(-1);
-  };
+  const leave = useRetour();
 
   /** Retour, ou le geste retour du téléphone : l'étape précédente, sinon quitter. */
   const goBack = (g: Garde) => {
@@ -236,7 +234,7 @@ export function PretScreen() {
     <div className="ecran">
       <EnTete
         title={step === 'enregistre' ? 'Emprunt enregistré' : 'Nouvel emprunt'}
-        {...(step === 'enregistre' ? {} : { onBack: back })}
+        onBack={step === 'enregistre' ? leave : back}
       />
       {step === 'materiel' && (
         <EtapeMateriel

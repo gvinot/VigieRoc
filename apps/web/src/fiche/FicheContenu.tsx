@@ -12,8 +12,11 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
+import { newIdempotencyKey } from '../api/client';
+import { declareLabelMissing, scanQuery } from '../api/queries';
 import { placeLabel } from '../format';
 import { AVAILABILITY_LABELS, PHYSICAL_CONDITION_LABELS, SAFETY_STATUS_LABELS } from '../labels';
 import { Lieu } from '../ui/Lieu';
@@ -68,6 +71,66 @@ function primaryAction({ equipment, actions }: ScanResponse): PrimaryAction | un
 }
 
 /**
+ * « Étiquette manquante » (demande du 06/12, H104), avec equipment.write : l'équipement revient
+ * « à étiqueter », et le journal le note. Ce n'est pas une anomalie : le verdict ne change pas.
+ * Un seul appui, sans confirmation : réimprimer l'étiquette la remet en place.
+ */
+function EtiquetteManquante({
+  equipmentId,
+  code,
+  onDone,
+}: {
+  equipmentId: string;
+  code: string;
+  onDone: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const key = useRef(newIdempotencyKey());
+  const declare = async () => {
+    setPending(true);
+    setFailure(undefined);
+    try {
+      const done = await declareLabelMissing(equipmentId, key.current);
+      onDone();
+      queryClient.setQueryData(scanQuery(code).queryKey, (old) =>
+        old
+          ? {
+              ...old,
+              equipment: done.equipment,
+              actions: old.actions.filter((a) => a !== 'declare_label_missing'),
+            }
+          : old,
+      );
+      void queryClient.invalidateQueries({ queryKey: ['equipment'] });
+      void queryClient.invalidateQueries({ queryKey: ['scan', code] });
+    } catch {
+      setFailure("L'étiquette manquante n'a pas pu être notée. Réessayez dans un instant.");
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className="ep-bouton ep-bouton--pleine corps-fort"
+        disabled={pending}
+        onClick={() => void declare()}
+      >
+        Étiquette manquante
+      </button>
+      {failure && (
+        <div className="ep-message ep-message--stop" role="alert">
+          <p className="corps sans-marge">{failure}</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
  * Le contenu de la fiche rapide (OPS-02), dans l'ordre du design system : nom et emplacement,
  * verdict, trois pastilles, puis les actions en bas. C'est ce panneau qui glisse.
  */
@@ -83,6 +146,7 @@ export function FicheContenu({
 }) {
   const navigate = useNavigate();
   const { equipment, actions } = data;
+  const [labelNoted, setLabelNoted] = useState(false);
   const safety = SAFETY_PASTILLE[equipment.safetyStatus];
   const primary = primaryAction(data);
   const base = `/equipement/${equipment.code}`;
@@ -148,6 +212,22 @@ export function FicheContenu({
             <MessageSquareWarning className="ep-icone" />
             Signaler une anomalie
           </button>
+        )}
+        {actions.includes('declare_label_missing') && (
+          <EtiquetteManquante
+            equipmentId={equipment.id}
+            code={equipment.code}
+            onDone={() => {
+              setLabelNoted(true);
+            }}
+          />
+        )}
+        {labelNoted && (
+          <div className="ep-message ep-message--info" role="status">
+            <p className="corps sans-marge">
+              {`Étiquette notée manquante : ${equipment.code} revient dans « À étiqueter ».`}
+            </p>
+          </div>
         )}
       </div>
     </div>

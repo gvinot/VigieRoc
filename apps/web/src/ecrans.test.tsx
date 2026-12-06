@@ -210,7 +210,7 @@ describe('Fiche ouverte depuis l’inventaire filtré (OPS-02, décision du 04/1
   it('le glissement suit la liste, tous types confondus ; la place et le filtre sont affichés', async () => {
     const user = userEvent.setup();
     const lb = store.dataset.sites.find((s) => s.name === 'Louis Blanc')?.id ?? '';
-    const page = store.listEquipment({ siteId: lb, limit: 200 });
+    const page = store.listEquipment({ siteId: [lb], limit: 200 });
     const codes = page.items.map((i) => i.code);
     const last = codes.filter((c) => c.startsWith('BAU-')).at(-1) ?? '';
     const at = codes.indexOf(last);
@@ -243,5 +243,98 @@ describe('Fiche ouverte depuis l’inventaire filtré (OPS-02, décision du 04/1
       await screen.findByText(`${String(at + 2)} sur ${total} · Filtre : Louis Blanc`),
     ).toBeTruthy();
     expect(await screen.findByRole('button', { name: `${last}, unité précédente` })).toBeTruthy();
+  });
+});
+
+describe('Le bouton Retour de l’en-tête (demande du 06/12, H99)', () => {
+  const header = () => screen.getByRole('banner');
+
+  it.each([
+    ['/accueil', 'Accueil'],
+    ['/inventaire', 'Inventaire'],
+    ['/operations', 'Files de travail'],
+    ['/plus', 'Plus'],
+  ])(
+    '%s, une racine de la barre du bas : pas de Retour, la place du logo reste vide',
+    async (path, title) => {
+      renderAt(path);
+      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
+      expect(within(header()).queryByRole('button', { name: 'Retour' })).toBeNull();
+      const slot = header().querySelector('.entete__logo');
+      expect(slot?.getAttribute('aria-hidden')).toBe('true');
+      expect(slot?.textContent).toBe('');
+    },
+  );
+
+  it.each([
+    ['/scanner', 'Accueil'],
+    ['/fiche/BAU-00001', 'Inventaire'],
+    ['/etiquettes', 'Inventaire'],
+    ['/demonstration', 'Plus'],
+  ])('%s, ouvert directement : Retour mène à l’écran parent (%s)', async (path, parent) => {
+    const user = userEvent.setup();
+    renderAt(path);
+    await user.click(await within(header()).findByRole('button', { name: 'Retour' }));
+    expect(await screen.findByRole('heading', { level: 1, name: parent })).toBeTruthy();
+  });
+
+  it('depuis l’inventaire, Retour revient à l’inventaire et à ses filtres', async () => {
+    const user = userEvent.setup();
+    const lb = store.dataset.sites.find((s) => s.name === 'Louis Blanc')?.id ?? '';
+    const router = createMemoryRouter(appRoutes, { initialEntries: [`/inventaire?siteId=${lb}`] });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const code = store.listEquipment({ siteId: [lb], limit: 1 }).items[0]?.code ?? '';
+    await user.click(await ligneInventaire(code));
+    expect(await screen.findByRole('heading', { name: code })).toBeTruthy();
+    await user.click(within(header()).getByRole('button', { name: 'Retour' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Inventaire' })).toBeTruthy();
+    expect(router.state.location.search).toBe(`?siteId=${lb}`);
+  });
+});
+
+describe('« Étiquette manquante » sur la fiche (demande du 06/12, H104)', () => {
+  const confirmedCode = () => {
+    const eq = store.dataset.equipment.find(
+      (e) =>
+        e.parentEquipmentId === undefined &&
+        e.safetyStatus !== 'disposed' &&
+        store.scan(e.internalCode).equipment.labelState === 'confirmed',
+    );
+    if (!eq) throw new Error('aucune étiquette confirmée');
+    return eq.internalCode;
+  };
+
+  it('avec equipment.write : l’équipement revient « à étiqueter », le verdict ne change pas', async () => {
+    const user = userEvent.setup();
+    const code = confirmedCode();
+    renderAt(`/fiche/${code}`);
+    const before = await verdictTitle();
+    await user.click(await screen.findByRole('button', { name: 'Étiquette manquante' }));
+    expect(
+      await screen.findByText(`Étiquette notée manquante : ${code} revient dans « À étiqueter ».`),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Étiquette manquante' })).toBeNull();
+    expect(await verdictTitle()).toBe(before);
+    expect(store.scan(code).equipment.labelState).toBe('unlabeled');
+  });
+
+  it('un lecteur ne la voit pas', async () => {
+    const code = confirmedCode();
+    const reader = store.dataset.users.find((u) => u.displayName === 'J. Durand');
+    const editor = store.dataset.users.find((u) => u.displayName === 'A. Roux');
+    if (!reader || !editor) throw new Error('profils');
+    store.setUser(reader.id);
+    try {
+      renderAt(`/fiche/${code}`);
+      expect(await screen.findByRole('heading', { name: code })).toBeTruthy();
+      await verdictTitle();
+      expect(screen.queryByRole('button', { name: 'Étiquette manquante' })).toBeNull();
+    } finally {
+      store.setUser(editor.id);
+    }
   });
 });

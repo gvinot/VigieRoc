@@ -108,6 +108,15 @@ describe('La planche d’étiquettes', () => {
     ).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Imprimer' }));
     expect(print).toHaveBeenCalledOnce();
+    // Demande du 06/12 (H103) : les équipements de la planche passent à « étiquette imprimée ».
+    expect(
+      await screen.findByText(
+        '2 équipements notés « étiquette imprimée ». Ils seront confirmés au premier scan par la caméra.',
+      ),
+    ).toBeTruthy();
+    for (const code of ['BAU-00011', 'BAU-00001']) {
+      expect(store.scan(code).equipment.labelState).toBe('printed');
+    }
   });
 
   it(`au-delà de ${String(LABELS_PER_SHEET)}, une planche de plus`, async () => {

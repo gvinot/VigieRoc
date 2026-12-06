@@ -1,5 +1,7 @@
 import { Flashlight, Keyboard, OctagonX } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
+import { confirmLabelScan } from '../api/queries';
 import { EnTete } from '../ui/EnTete';
 import { SaisieCode } from './SaisieCode';
 import { useQrCamera, type CameraStatus } from './useQrCamera';
@@ -9,7 +11,8 @@ const SAME_CODE_PAUSE_MS = 3000;
 
 /**
  * La caméra et la saisie du code (OPS-01), pour ouvrir une fiche ou ajouter un équipement à une
- * opération. `resolve` rend la raison d'un refus, ou rien si le code est accepté.
+ * opération. `resolve` rend la raison d'un refus, ou rien si le code est accepté. Chaque code lu
+ * par la caméra confirme aussi son étiquette (demande du 06/12, H103).
  *
  * En rafale, l'écran fournit lui-même la réponse à chaque scan (design system, RetourScan) et ce
  * qui suit : `burst` remplace alors le message de refus.
@@ -27,8 +30,8 @@ export function VueScan({
 }: {
   /** Le titre de l'en-tête, par exemple « Remise · Sortie falaise ». */
   title?: string;
-  /** Absent sur l'écran racine du scanner. */
-  onBack?: () => void;
+  /** Retour (EnTete, 06/12) : le scanner lui-même n'est pas une racine de la barre du bas. */
+  onBack: () => void;
   resolve: (raw: string, typed: boolean) => Promise<string | undefined>;
   /** La consigne quand la caméra tourne. */
   readyText: string;
@@ -61,11 +64,23 @@ export function VueScan({
     unavailable: "Caméra indisponible sur cet appareil. Saisissez le code de l'équipement.",
   };
 
+  const queryClient = useQueryClient();
   const camera = useQrCamera(videoRef, {
     paused: manualOpen || pending,
     onCode: (value) => {
       const last = lastRefused.current;
       if (last?.value === value && Date.now() - last.at < SAME_CODE_PAUSE_MS) return;
+      // Demande du 06/12 (H103) : un code lu par la caméra confirme son étiquette, sur tout écran
+      // de scan, que l'écran l'accepte ou non. « Saisir le code » ne passe pas par ici. Un QR qui
+      // n'est pas du club est refusé par l'API, sans suite.
+      void confirmLabelScan(value)
+        .then((r) => {
+          if (!r.confirmed) return;
+          for (const queryKey of [['equipment'], ['neighbors'], ['scan', r.code]]) {
+            void queryClient.invalidateQueries({ queryKey });
+          }
+        })
+        .catch(() => undefined);
       setPending(true);
       void resolve(value, false).then((message) => {
         setPending(false);
@@ -80,7 +95,7 @@ export function VueScan({
     <>
       <EnTete
         title={title}
-        {...(onBack ? { onBack } : {})}
+        onBack={onBack}
         action={
           camera.torchSupported && (
             <button

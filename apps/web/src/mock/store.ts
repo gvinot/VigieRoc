@@ -83,6 +83,11 @@ import type {
   ReturnRecorded,
   ReturnRefusal,
   ReturnWarning,
+  LabelMissingDeclared,
+  LabelPrinted,
+  LabelPrintRequest,
+  LabelScanned,
+  LabelScanRequest,
 } from '@app/contracts';
 import {
   ALERT_SEVERITY,
@@ -134,7 +139,9 @@ import {
   inspectionResult,
   isQualifiedOn,
   loanAlerts,
-  matchesVerdictFilter,
+  labelStateOf,
+  labelTransition,
+  matchesInventoryFilter,
   nextInspectionDue,
   normalizeTypedCode,
   participationFiscalYear,
@@ -153,7 +160,9 @@ import {
   type EndOfLife,
   type EquipmentState,
   type EventType,
+  type InventoryFilter,
   type IsoDate,
+  type LabelState,
   type LoanKind,
   type OutingRefusal,
   type Period,
@@ -175,6 +184,7 @@ import {
   type LoanRow,
   type OutingRow,
   type ParticipationRow,
+  type PhysicalIdentifierRow,
   type ReservationRow,
   type UserRow,
 } from '@app/fixtures';
@@ -235,8 +245,10 @@ type StoreData = Omit<
   | 'equipment'
   | 'outings'
   | 'reservations'
+  | 'physicalIdentifiers'
 > & {
   equipment: EquipmentRow[];
+  physicalIdentifiers: PhysicalIdentifierRow[];
   borrowers: BorrowerRow[];
   participations: ParticipationRow[];
   loans: LoanRow[];
@@ -262,6 +274,7 @@ function storeData(today: IsoDate): StoreData {
     outings: [...d.outings],
     reservations: [...d.reservations],
     equipment: [...d.equipment],
+    physicalIdentifiers: d.physicalIdentifiers.map((p) => ({ ...p })),
   };
 }
 
@@ -591,6 +604,128 @@ export class MockStore {
     return sortAlerts([...new Set(alerts)]);
   }
 
+  // --- Étiquettes (demande du 06/12, H102 à H105) ------------------------------------------
+
+  /** Phase C, `physical_identifiers` : le QR actif de l'équipement, s'il en a un (RM-12). */
+  private activeQrOf(eq: EquipmentRow): PhysicalIdentifierRow | undefined {
+    return this.data.physicalIdentifiers.find(
+      (p) => p.equipmentId === eq.id && p.removedAt === undefined,
+    );
+  }
+
+  private labelStateOf(eq: EquipmentRow): LabelState {
+    return labelStateOf(this.activeQrOf(eq));
+  }
+
+  /**
+   * INV-07 : la planche part à l'impression ; ses équipements passent à « imprimée » (H103). Une
+   * étiquette déjà active est retirée, motif « réimprimée » : la nouvelle n'est pas encore lue.
+   */
+  printLabels(input: LabelPrintRequest, key: string): LabelPrinted {
+    return this.idempotent(key, 'label-prints', input, () => {
+      this.require('equipment.write');
+      const rows = input.codes.map((code) => {
+        const eq = this.data.equipment.find((e) => e.internalCode === code);
+        if (!eq) throw new NotFoundError('equipment.not_found', `Aucun équipement ${code}`);
+        return eq;
+      });
+      const at = this.clock().toISOString();
+      for (const eq of new Set(rows)) {
+        const active = this.activeQrOf(eq);
+        const next = labelTransition(labelStateOf(active), 'print');
+        if (!('state' in next)) continue;
+        if (active) {
+          active.removedAt = at;
+          active.removalReason = 'reprinted';
+        }
+        this.data.physicalIdentifiers.push({
+          id: this.newId(),
+          equipmentId: eq.id,
+          kind: 'qr',
+          value: eq.internalCode,
+          createdAt: at,
+          printedAt: at,
+          printedBy: this.user.id,
+        });
+      }
+      return {
+        items: rows.map((eq) => ({ code: eq.internalCode, labelState: this.labelStateOf(eq) })),
+      };
+    });
+  }
+
+  /**
+   * Un code lu par la caméra, sur n'importe quel écran de scan (H103) : le premier confirme
+   * l'étiquette. Sans QR actif, l'étiquette lue en devient un, confirmé. Rien d'autre ne change.
+   */
+  scanLabel(input: LabelScanRequest): LabelScanned {
+    this.require('equipment.read');
+    const code = normalizeTypedCode(input.value);
+    if (!code) {
+      throw new InvalidRequestError(
+        'scan.invalid_code',
+        `« ${input.value} » n'est pas un identifiant du club`,
+      );
+    }
+    const eq = this.data.equipment.find((e) => e.internalCode === code);
+    if (!eq)
+      throw new NotFoundError('scan.unknown_code', `Aucun équipement ${code} dans l'inventaire`);
+    const active = this.activeQrOf(eq);
+    const before = labelStateOf(active);
+    const next = labelTransition(before, 'camera_scan');
+    const confirmed = 'state' in next && next.state === 'confirmed' && before !== 'confirmed';
+    if (confirmed) {
+      const at = this.clock().toISOString();
+      if (active) {
+        active.confirmedAt = at;
+        active.confirmedBy = this.user.id;
+      } else {
+        this.data.physicalIdentifiers.push({
+          id: this.newId(),
+          equipmentId: eq.id,
+          kind: 'qr',
+          value: eq.internalCode,
+          createdAt: at,
+          confirmedAt: at,
+          confirmedBy: this.user.id,
+        });
+      }
+    }
+    return { code: eq.internalCode, labelState: this.labelStateOf(eq), confirmed };
+  }
+
+  /**
+   * « Étiquette manquante », depuis la fiche (H104) : le QR actif est retiré, motif « étiquette
+   * manquante », et l'équipement revient à étiqueter. Ce n'est pas une anomalie : ni statut ni
+   * verdict ne changent. Le journal le note, en « modification » faute de type d'événement propre
+   * (phase C, à ajouter).
+   */
+  declareLabelMissing(id: string, key: string): LabelMissingDeclared {
+    return this.idempotent(key, 'label-missing', { id }, () => {
+      this.require('equipment.write');
+      const eq = this.equipmentById(id);
+      const active = this.activeQrOf(eq);
+      const next = labelTransition(labelStateOf(active), 'declare_missing');
+      if ('refusal' in next) {
+        throw new RefusedError(
+          409,
+          next.refusal,
+          `${eq.internalCode} est déjà à étiqueter : aucune étiquette à déclarer manquante`,
+        );
+      }
+      if (active) {
+        active.removedAt = this.clock().toISOString();
+        active.removalReason = 'label_missing';
+      }
+      eq.version += 1;
+      const event = this.appendEvent(eq, 'updated', {
+        reason: 'Étiquette manquante',
+        payload: { label: { from: labelStateOf(active), to: next.state } },
+      });
+      return { equipment: this.detailOf(eq), events: [this.eventDto(event)] };
+    });
+  }
+
   // --- Vues ------------------------------------------------------------------------------
 
   summaryOf(eq: EquipmentRow): EquipmentSummary {
@@ -616,6 +751,7 @@ export class MockStore {
       ...(eq.nextInspectionDueOn ? { nextInspectionDueOn: eq.nextInspectionDueOn } : {}),
       ...(loanDueOn ? { loanDueOn } : {}),
       alerts: this.alertsOf(eq, verdict),
+      labelState: this.labelStateOf(eq),
     };
   }
 
@@ -825,6 +961,10 @@ export class MockStore {
     if (!component && eq.availability === 'in_maintenance' && this.can('equipment.write')) {
       actions.push('return_from_maintenance');
     }
+    // Demande du 06/12 (H104) : l'étiquette manque, avec equipment.write.
+    if (this.labelStateOf(eq) !== 'unlabeled' && this.can('equipment.write')) {
+      actions.push('declare_label_missing');
+    }
     return actions;
   }
 
@@ -868,15 +1008,22 @@ export class MockStore {
     // Demande du club du 05/12 : le filtre « Emprunteur » lit des données personnelles ; il demande
     // la permission de l'annuaire (section 7, minimisation de la phase D).
     if (query.borrowerId !== undefined) this.require('borrower.read');
+    // Demande du 06/12 (H101) : plusieurs valeurs par filtre, qui s'additionnent ; les filtres se
+    // cumulent. La règle est celle du domaine.
+    const filter: InventoryFilter = {
+      ...(query.typeId ? { typeIds: query.typeId } : {}),
+      ...(query.categoryId ? { categoryIds: [query.categoryId] } : {}),
+      ...(query.siteId ? { siteIds: query.siteId } : {}),
+      ...(query.locationId ? { locationIds: query.locationId } : {}),
+      ...(query.safetyStatus ? { safetyStatuses: query.safetyStatus } : {}),
+      ...(query.availability ? { availabilities: query.availability } : {}),
+      ...(query.borrowerId ? { borrowerIds: query.borrowerId } : {}),
+      ...(query.label ? { labelStates: query.label } : {}),
+      ...(query.alert ? { alerts: query.alert } : {}),
+      ...(query.verdict ? { verdictTitles: [query.verdict] } : {}),
+      verdictFilter: query.verdictFilter,
+    };
     const rows = this.browsable(query.includeDisposed ?? false)
-      .filter((eq) => this.inScope(eq, query))
-      .filter(
-        (eq) =>
-          query.borrowerId === undefined || this.openLoanOf(eq)?.borrowerId === query.borrowerId,
-      )
-      .filter((eq) => !query.typeId || this.typeOf(eq).id === query.typeId)
-      .filter((eq) => !query.safetyStatus || eq.safetyStatus === query.safetyStatus)
-      .filter((eq) => !query.availability || eq.availability === query.availability)
       .filter((eq) => {
         if (!text) return true;
         if (typed && eq.internalCode === typed) return true;
@@ -890,14 +1037,18 @@ export class MockStore {
           .toLowerCase();
         return haystack.includes(text);
       })
-      .map((eq) => this.summaryOf(eq))
-      .filter((s) => !query.verdict || s.verdict.title === query.verdict)
-      .filter(
-        (s) =>
-          !query.verdictFilter ||
-          matchesVerdictFilter(s.verdict, s.availability, query.verdictFilter),
+      .map((eq) => ({ eq, summary: this.summaryOf(eq) }))
+      .filter(({ eq, summary }) =>
+        matchesInventoryFilter(
+          {
+            ...summary,
+            categoryId: this.typeOf(eq).categoryId,
+            borrowerId: this.openLoanOf(eq)?.borrowerId,
+          },
+          filter,
+        ),
       )
-      .filter((s) => !query.alert || query.alert.some((a) => s.alerts.includes(a)));
+      .map(({ summary }) => summary);
     // Demande du club du 05/12 : identifiant par défaut, site, obsolescence ou nom du matériel.
     return sortInventory(rows, query.sort ?? 'code');
   }

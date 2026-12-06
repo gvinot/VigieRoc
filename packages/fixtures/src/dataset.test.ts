@@ -9,6 +9,7 @@ import {
   equipmentAlerts,
   evaluateVerdict,
   isoDate,
+  labelStateOf,
   loanAlerts,
   parseInternalCode,
   type EquipmentState,
@@ -309,6 +310,7 @@ describe('Intégrité', () => {
       ...data.anomalies,
       ...data.users,
       ...data.borrowers,
+      ...data.physicalIdentifiers,
     ].map((x) => x.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) {
@@ -356,6 +358,45 @@ describe('Intégrité', () => {
     const code = later.scenarios.V2.equipmentCodes[0];
     const eq = later.equipment.find((e) => e.internalCode === code);
     expect(eq?.endOfLife.kind === 'known' && daysBetween(later.today, eq.endOfLife.date)).toBe(12);
+  });
+});
+
+describe('Les étiquettes QR (demande du 06/12, H105)', () => {
+  const active = (eq: EquipmentRow) =>
+    data.physicalIdentifiers.find((p) => p.equipmentId === eq.id && p.removedAt === undefined);
+  const labelOf = (eq: EquipmentRow) => labelStateOf(active(eq));
+  const main = data.equipment.filter((e) => e.parentEquipmentId === undefined);
+
+  it('une partie sans étiquette, une partie imprimée, le reste confirmé', () => {
+    const count = (state: string) => main.filter((e) => labelOf(e) === state).length;
+    expect(count('unlabeled')).toBeGreaterThanOrEqual(15);
+    expect(count('printed')).toBeGreaterThanOrEqual(15);
+    expect(count('confirmed')).toBeGreaterThan(count('unlabeled') + count('printed'));
+  });
+
+  it('RM-12 : au plus un QR actif par équipement, qui porte son code seul', () => {
+    const ids = data.physicalIdentifiers.map((p) => p.equipmentId);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const p of data.physicalIdentifiers) {
+      expect(p.value).toBe(data.equipment.find((e) => e.id === p.equipmentId)?.internalCode);
+      expect(p.kind).toBe('qr');
+      if (p.confirmedAt) expect(p.confirmedAt > (p.printedAt ?? '')).toBe(true);
+      expect((p.confirmedAt ?? p.createdAt).slice(0, 10) <= today).toBe(true);
+    }
+  });
+
+  it('le matériel créé ces 30 derniers jours n’a pas encore d’étiquette (S13)', () => {
+    for (const code of scenario('S13').equipmentCodes)
+      expect(labelOf(byCode(code))).toBe('unlabeled');
+  });
+
+  it('le matériel des quatre autres sites a son étiquette imprimée, pas encore confirmée (H95)', () => {
+    const others = data.sites
+      .filter((s) => !['Aplemont', 'Louis Blanc'].includes(s.name))
+      .map((s) => s.id);
+    const there = main.filter((e) => others.includes(e.siteId));
+    expect(there.length).toBeGreaterThan(0);
+    for (const eq of there) expect(labelOf(eq)).not.toBe('confirmed');
   });
 });
 

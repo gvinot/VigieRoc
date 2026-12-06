@@ -19,6 +19,7 @@ import {
   useScan,
 } from '../api/queries';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
 import { ControleEnregistre } from './ControleEnregistre';
@@ -141,10 +142,7 @@ export function ControleScreen() {
   });
   const answeredCount = Object.keys(answers).length;
 
-  const leave = () => {
-    if (location.key === 'default') void navigate(anomaly?.returnTo ?? FILE_HREF);
-    else void navigate(-1);
-  };
+  const leave = useRetour(anomaly?.returnTo);
 
   /** Retour, ou le geste retour du téléphone : revenir à la grille, sinon quitter. */
   const goBack = (g: Garde) => {
@@ -252,7 +250,7 @@ export function ControleScreen() {
   const header = (
     <EnTete
       title={step === 'enregistre' ? 'Contrôle enregistré' : 'Contrôle'}
-      {...(step === 'enregistre' ? {} : { onBack: back })}
+      onBack={step === 'enregistre' ? leave : back}
     />
   );
 

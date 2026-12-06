@@ -30,7 +30,7 @@ export function FileControles() {
 
   return (
     <div className="ecran">
-      <EnTete title="Files de travail" />
+      <EnTete title="Files de travail" racine />
       <OngletsFiles current="controles" />
       <main className="ecran__contenu">
         <PanneauFile file="controles" titleId={titleId}>
