@@ -27,7 +27,7 @@ export function Voisins({
         <button
           type="button"
           className="ep-voisins__lien"
-          aria-label={`Unité précédente, ${previous.code}`}
+          aria-label={`${previous.code}, unité précédente`}
           onClick={onPrevious}
         >
           <ChevronLeft className="ep-icone" />
@@ -38,7 +38,7 @@ export function Voisins({
           type="button"
           className="ep-voisins__lien"
           disabled
-          aria-label={neighbors ? 'Première unité de la série' : 'Unité précédente'}
+          aria-label={neighbors ? 'Premier, première unité de la série' : 'Unité précédente'}
         >
           {neighbors && 'Premier'}
         </button>
@@ -58,7 +58,7 @@ export function Voisins({
         <button
           type="button"
           className="ep-voisins__lien"
-          aria-label={`Unité suivante, ${next.code}`}
+          aria-label={`${next.code}, unité suivante`}
           onClick={onNext}
         >
           {next.code}
@@ -69,7 +69,7 @@ export function Voisins({
           type="button"
           className="ep-voisins__lien"
           disabled
-          aria-label={neighbors ? 'Dernière unité de la série' : 'Unité suivante'}
+          aria-label={neighbors ? 'Dernier, dernière unité de la série' : 'Unité suivante'}
         >
           {neighbors && 'Dernier'}
         </button>

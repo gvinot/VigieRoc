@@ -1,6 +1,6 @@
 # Phase D — Architecture technique
 
-> Copie du document de référence « Phase D, architecture technique », révision 42, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/Cn7GbDxvzDTy1892zrjBE2). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase D, architecture technique », révision 43, exportée le 6 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/Cn7GbDxvzDTy1892zrjBE2). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -199,6 +199,8 @@ L'effort de test va d'abord aux règles métier, car c'est là que se joue la s�
 | Terrain                     | Deux ou trois bénévoles, sur leurs téléphones | Scan, emprunt, retour dans un local réel (R7)                                                                       | Fin de F1                                      |
 
 **Tâche pour F2 (notée le 03/12)** : Playwright n'est pas encore dans la CI. Le défilement des écrans à 390 × 844 se vérifie pour l'instant à la main, dans un navigateur sans interface : la hauteur de défilement de la liste de l'inventaire doit dépasser la zone visible. En CI, `apps/web/src/styles/defilement.test.ts` ne vérifie que la règle CSS dans jsdom, qui ne calcule aucune mise en page. Avec Playwright, ce test mesurera la vraie hauteur, sur l'inventaire avec une liste longue, l'accueil et les écrans de saisie.
+
+**Fait le 06/12 (PR #36)** : Playwright est dans la CI, dans un job à part (`pnpm run parcours`), sur le build de démonstration en Chromium au format téléphone : un test par parcours P1 à P8, et axe sur cinq écrans (violations graves bloquantes). Le scan passe par « Saisir le code ». WebKit n'est pas ajouté : il ne remplace pas un essai sur un vrai iPhone. La mesure réelle du défilement reste à faire.
 
 Le test de cohérence entre SQL et TypeScript est le filet de sécurité du choix D-22 : sans lui, une divergence pourrait afficher « utilisable » dans une liste et « non utilisable » sur la fiche.
 
