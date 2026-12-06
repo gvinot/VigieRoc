@@ -7,7 +7,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, Check, CircleCheckBig, Mail, OctagonX, UserRound } from 'lucide-react';
 import { useId, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api/client';
 import {
   createOfficialLoan,
@@ -24,6 +24,7 @@ import { AUCUN_LIEU, LieuRetour, type LieuChoisi } from '../pret/LieuRetour';
 import { scanFailureText } from '../scanner/ScannerScreen';
 import { VueScan } from '../scanner/VueScan';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { Lieu } from '../ui/Lieu';
 import { DateLimiteAvantRetour, endOfLifeWarnings } from '../pret/DateLimiteAvantRetour';
 import { PrisePhotos, VignettesPhotos, photosText, usePhotos, type Photos } from '../ui/Photos';
@@ -77,8 +78,6 @@ interface Refused {
  */
 export function RemiseScreen() {
   const { id = '' } = useParams();
-  const location = useLocation();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const outing = useQuery(outingQuery(id));
   const me = useMe().data;
@@ -99,10 +98,7 @@ export function RemiseScreen() {
   );
   const preview = useQuery({ ...handoverPreviewQuery(id, codes), enabled: codes.length > 0 });
 
-  const leave = () => {
-    if (location.key === 'default') void navigate(sortieHref(id));
-    else void navigate(-1);
-  };
+  const leave = useRetour();
   const goBack = (g: Garde) => {
     if (step === 'valider') {
       setStep('scan');
@@ -476,12 +472,13 @@ function RemiseEnregistree({
   refused: readonly Refused[];
 }) {
   const navigate = useNavigate();
+  const back = useRetour();
   const { outing, loan, email } = result;
   const handover = outing.handovers.find((h) => h.loanId === loan.id);
   const n = loan.lines.length;
   return (
     <div className="ecran">
-      <EnTete title="Remise enregistrée" />
+      <EnTete title="Remise enregistrée" onBack={back} />
       <main className="ecran__contenu">
         <div className="pret-fait">
           <CircleCheckBig className="ep-icone pret-fait__icone" />

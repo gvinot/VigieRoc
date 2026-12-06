@@ -25,7 +25,7 @@ export function FileSorties() {
 
   return (
     <div className="ecran">
-      <EnTete title="Files de travail" />
+      <EnTete title="Files de travail" racine />
       <OngletsFiles current="sorties" />
       <main className="ecran__contenu">
         <PanneauFile file="sorties" titleId={titleId}>

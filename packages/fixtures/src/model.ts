@@ -314,6 +314,28 @@ export interface EquipmentRow {
   version: number;
 }
 
+/**
+ * Phase C, table `physical_identifiers` : la nature QR seulement dans le prototype. Un équipement a
+ * au plus un QR actif (RM-12) ; son étiquette se lit dans ce QR actif (demande du 06/12, H102).
+ */
+export interface PhysicalIdentifierRow {
+  readonly id: string;
+  readonly equipmentId: string;
+  readonly kind: 'qr';
+  /** Le code seul (D-24, révision du 25/11). */
+  readonly value: string;
+  readonly createdAt: DateTime;
+  /** Phase C, à ajouter (H102) : la planche est partie à l'impression. */
+  readonly printedAt?: DateTime;
+  readonly printedBy?: string;
+  /** Phase C, à ajouter (H102) : le premier scan de ce code par la caméra. */
+  confirmedAt?: DateTime;
+  confirmedBy?: string;
+  /** Phase C : retrait et motif. Réimprimée, ou étiquette manquante (H104). */
+  removedAt?: DateTime;
+  removalReason?: 'reprinted' | 'label_missing';
+}
+
 export interface EventRow {
   readonly id: string;
   readonly equipmentId: string;
@@ -386,6 +408,8 @@ export interface DemoDataset {
   readonly anomalies: readonly AnomalyRow[];
   readonly disposals: readonly DisposalRow[];
   readonly equipment: readonly EquipmentRow[];
+  /** Les étiquettes QR (demande du 06/12, H105). */
+  readonly physicalIdentifiers: readonly PhysicalIdentifierRow[];
   readonly events: readonly EventRow[];
   readonly scenarios: Readonly<Record<ScenarioId, Scenario>>;
 }

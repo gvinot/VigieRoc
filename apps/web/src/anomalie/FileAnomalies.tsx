@@ -50,7 +50,7 @@ export function FileAnomalies() {
 
   return (
     <div className="ecran">
-      <EnTete title="Files de travail" />
+      <EnTete title="Files de travail" racine />
       <OngletsFiles current="anomalies" />
       <main className="ecran__contenu">
         <PanneauFile file="anomalies" titleId={titleId}>
@@ -119,7 +119,7 @@ export function FileRebuts() {
 
   return (
     <div className="ecran">
-      <EnTete title="Files de travail" />
+      <EnTete title="Files de travail" racine />
       <OngletsFiles current="rebuts" />
       <main className="ecran__contenu">
         <PanneauFile file="rebuts" titleId={titleId}>

@@ -113,7 +113,7 @@ describe('La liste resserrée', () => {
   });
 
   it('la deuxième ligne : site, emplacement, « emprunté » et « retour le »', async () => {
-    const loaned = list({ availability: 'on_loan' }).items.find((i) => i.loanDueOn);
+    const loaned = list({ availability: ['on_loan'] }).items.find((i) => i.loanDueOn);
     if (!loaned?.loanDueOn) throw new Error('aucun emprunt daté');
     renderAt(`/inventaire?q=${loaned.code}`);
     const row = await ligneInventaire(loaned.code);
@@ -195,8 +195,8 @@ describe('Les filtres', () => {
     await choose(user, 'Site', 'Aplemont');
     await choose(user, 'Échéances', 'Contrôle échu');
     const { total, items } = list({
-      typeId: typeId('BAU'),
-      siteId: siteId('Aplemont'),
+      typeId: [typeId('BAU')],
+      siteId: [siteId('Aplemont')],
       alert: ['inspection_overdue'],
     });
     const apply = await screen.findByRole('button', { name: see(total) });
@@ -213,8 +213,8 @@ describe('Les filtres', () => {
   });
 
   it.each([
-    ['Statut de sécurité', 'Immobilisé', { safetyStatus: 'immobilized' }],
-    ['Disponibilité', 'Introuvable', { availability: 'missing' }],
+    ['Statut de sécurité', 'Immobilisé', { safetyStatus: ['immobilized'] as ['immobilized'] }],
+    ['Disponibilité', 'Introuvable', { availability: ['missing'] as ['missing'] }],
     ['Échéances', 'Fin de vie proche', { verdict: 'end_of_life_near' }],
     // L'alerte de priorité haute, cochable avec les autres échéances depuis le 04/12.
     ['Échéances', 'Emprunt en retard', { alert: ['loan_overdue'] as ['loan_overdue'] }],
@@ -256,7 +256,7 @@ describe('Les filtres', () => {
 
   it('Rebuté ramène les rebutés, exclus sinon (phase B, section 5)', async () => {
     renderAt('/inventaire?safetyStatus=disposed');
-    const { total } = list({ safetyStatus: 'disposed', includeDisposed: true });
+    const { total } = list({ safetyStatus: ['disposed'], includeDisposed: true });
     expect(await screen.findByText(plain(countText(total, true)))).toBeTruthy();
   });
 
@@ -271,6 +271,109 @@ describe('Les filtres', () => {
     await user.click(screen.getByRole('button', { name: 'Effacer' }));
     await user.click(await screen.findByRole('button', { name: see(list().total) }));
     expect(screen.queryByRole('button', { name: /^Retirer le filtre/ })).toBeNull();
+  });
+});
+
+describe('Plusieurs valeurs par filtre, Emplacement et Étiquette (demande du 06/12)', () => {
+  const locationId = (name: string) =>
+    store.dataset.locations.find((l) => l.name === name)?.id ?? '';
+
+  it('deux sites s’additionnent, un type s’y cumule ; une puce par valeur (H101)', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    await choose(user, 'Site', 'Descartes');
+    await choose(user, 'Site', 'Gonneville-la-Mallet');
+    await choose(user, 'Type', 'Corde à simple');
+    const query = {
+      siteId: [siteId('Descartes'), siteId('Gonneville-la-Mallet')],
+      typeId: [typeId('COR')],
+    };
+    const { total } = list(query);
+    expect(total).toBe(2);
+    await user.click(await screen.findByRole('button', { name: see(total) }));
+    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+    expect(router.state.location.search).toContain(
+      `siteId=${siteId('Descartes')}%2C${siteId('Gonneville-la-Mallet')}`,
+    );
+    const chips = within(screen.getByRole('group', { name: 'Filtres en cours' })).getAllByRole(
+      'button',
+    );
+    expect(chips.map((c) => c.getAttribute('aria-label'))).toEqual([
+      'Retirer le filtre Corde à simple',
+      'Retirer le filtre Descartes',
+      'Retirer le filtre Gonneville-la-Mallet',
+    ]);
+    // Retirer un site garde l'autre.
+    await user.click(screen.getByRole('button', { name: 'Retirer le filtre Descartes' }));
+    const { total: one } = list({ ...query, siteId: [siteId('Gonneville-la-Mallet')] });
+    expect(await screen.findByText(plain(countText(one, false)))).toBeTruthy();
+  });
+
+  it('Emplacement : groupé par site, les sites choisis seulement, et « Sans emplacement » (H100)', async () => {
+    const user = userEvent.setup();
+    renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    const sheet = screen.getByRole('dialog', { name: 'Filtres' });
+    expect(within(sheet).getByRole('group', { name: 'Emplacements de Aplemont' })).toBeTruthy();
+    await choose(user, 'Site', 'Descartes');
+    expect(within(sheet).queryByRole('group', { name: 'Emplacements de Aplemont' })).toBeNull();
+    const descartes = within(sheet).getByRole('group', { name: 'Emplacements de Descartes' });
+    await user.click(within(descartes).getByRole('button', { name: 'Malle ouverture' }));
+    const { total } = list({
+      siteId: [siteId('Descartes')],
+      locationId: [locationId('Malle ouverture')],
+    });
+    expect(total).toBeGreaterThan(0);
+    await user.click(await screen.findByRole('button', { name: see(total) }));
+    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Retirer le filtre Descartes · Malle ouverture' }),
+    ).toBeTruthy();
+  });
+
+  it('« Sans emplacement » se combine avec un site', async () => {
+    const user = userEvent.setup();
+    renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    await choose(user, 'Site', 'Aplemont');
+    await choose(user, 'Emplacement', 'Sans emplacement');
+    const { total, items } = list({ siteId: [siteId('Aplemont')], locationId: ['none'] });
+    expect(items.every((i) => i.locationId === undefined)).toBe(true);
+    await user.click(await screen.findByRole('button', { name: see(total) }));
+    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+  });
+
+  it('Étiquette : À étiqueter, Imprimée, Confirmée ; plusieurs ensemble (H105)', async () => {
+    const user = userEvent.setup();
+    renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    await choose(user, 'Étiquette', 'À étiqueter');
+    await choose(user, 'Étiquette', 'Imprimée');
+    const { total } = list({ label: ['unlabeled', 'printed'] });
+    expect(total).toBe(list({ label: ['unlabeled'] }).total + list({ label: ['printed'] }).total);
+    await user.click(await screen.findByRole('button', { name: see(total) }));
+    expect(await screen.findByText(plain(countText(total, false)))).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retirer le filtre À étiqueter' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Retirer le filtre Étiquette imprimée' }),
+    ).toBeTruthy();
+  });
+
+  it('Verdict garde un seul choix : ses valeurs s’emboîtent (H33)', async () => {
+    const user = userEvent.setup();
+    renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    await choose(user, 'Verdict', 'Prêtable');
+    await choose(user, 'Verdict', 'Utilisable');
+    const verdict = within(screen.getByRole('dialog', { name: 'Filtres' })).getByRole('group', {
+      name: 'Verdict',
+    });
+    const pressed = within(verdict)
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('aria-pressed') === 'true')
+      .map((b) => b.textContent);
+    expect(pressed).toEqual(['Utilisable']);
   });
 });
 
@@ -324,7 +427,7 @@ describe('Le tri et le filtre Emprunteur (demandes du club du 05/12)', () => {
     await choose(user, 'Site', 'Aplemont');
     await user.click(
       await within(sheet).findByRole('button', {
-        name: see(list({ siteId: siteId('Aplemont'), sort: 'site' }).total),
+        name: see(list({ siteId: [siteId('Aplemont')], sort: 'site' }).total),
       }),
     );
     expect(router.state.location.search).toContain('sort=site');
@@ -402,7 +505,7 @@ describe('Le tri et le filtre Emprunteur (demandes du club du 05/12)', () => {
     const hugo = store.dataset.borrowers.find((b) => b.lastName === 'Lambert');
     if (!hugo || !open.has(hugo.id)) throw new Error('Hugo Lambert sans emprunt');
     await choose(user, 'Emprunteur', 'Hugo Lambert');
-    const { total } = list({ borrowerId: hugo.id });
+    const { total } = list({ borrowerId: [hugo.id] });
     await user.click(await screen.findByRole('button', { name: see(total) }));
     expect(
       await screen.findByRole('button', { name: 'Retirer le filtre Hugo Lambert' }),
@@ -443,7 +546,30 @@ describe('La feuille Filtres se ferme sans quitter l’inventaire', () => {
     const sheet = screen.getByRole('dialog', { name: 'Filtres' });
     const scrolling = sheet.querySelector('.feuille__defilement');
     if (!scrolling) throw new Error('zone qui défile absente');
-    expect(within(scrolling as HTMLElement).getAllByRole('group')).toHaveLength(7);
+    // Demande du 06/12 : Emplacement, ses sites (H100) et Étiquette (H105) s'ajoutent.
+    const names = within(scrolling as HTMLElement)
+      .getAllByRole('group')
+      .map(
+        (g) =>
+          g.getAttribute('aria-label') ??
+          document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent,
+      );
+    expect(names).toEqual([
+      'Type',
+      'Site',
+      'Emplacement',
+      ...store.dataset.sites
+        .filter((site) => store.dataset.locations.some((l) => l.siteId === site.id))
+        .map((site) => site.name)
+        .sort((x, y) => x.localeCompare(y, 'fr'))
+        .map((name) => `Emplacements de ${name}`),
+      'Échéances',
+      'Verdict',
+      'Statut de sécurité',
+      'Disponibilité',
+      'Emprunteur',
+      'Étiquette',
+    ]);
     const apply = await within(sheet).findByRole('button', { name: see(list().total) });
     expect(scrolling.contains(apply)).toBe(false);
     expect(apply.parentElement).toBe(sheet);
@@ -513,7 +639,7 @@ describe('La sélection, pour contrôler (P7)', () => {
   }
 
   const overdue = () =>
-    list({ typeId: typeId('BAU'), siteId: siteId('Aplemont'), alert: ['inspection_overdue'] })
+    list({ typeId: [typeId('BAU')], siteId: [siteId('Aplemont')], alert: ['inspection_overdue'] })
       .items;
   const filtered = () =>
     `/inventaire?typeId=${typeId('BAU')}&siteId=${siteId('Aplemont')}&alert=inspection_overdue`;

@@ -1,10 +1,12 @@
 import { parseInternalCode } from '@app/domain';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
-import { useId, type CSSProperties } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { useClub, useMe } from '../api/queries';
+import { useId, useRef, useState, type CSSProperties } from 'react';
+import { newIdempotencyKey } from '../api/client';
+import { useSearchParams } from 'react-router';
+import { printLabels, useClub, useMe } from '../api/queries';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import {
   formatText,
   LABEL_FORMATS,
@@ -72,16 +74,16 @@ function sheetStyle(size: LabelSize): CSSProperties {
  * choisis dans la sélection de l'inventaire, un QR qui contient le code seul, le code lisible
  * dessous et le nom du club (Q58), imprimés par le navigateur. Pas de maquette : l'écran reste
  * sobre. Demande du club du 05/12 : la taille du QR se choisit, 10, 15 ou 24 mm, 10 mm par
- * défaut ; la planche s'adapte (gabarits.ts, [HYPOTHÈSE H88]).
+ * défaut ; la planche s'adapte (gabarits.ts, [HYPOTHÈSE H88]). Demande du 06/12 (H103) : « Imprimer »
+ * note les équipements de la planche « étiquette imprimée », puis ouvre l'impression.
  */
 export function EtiquettesScreen() {
+  const back = useRetour();
   const [params, setParams] = useSearchParams();
   const codes = readCodes(params);
   const size = readLabelSize(params);
   const perSheet = labelsPerSheet(size);
   const sizeLabelId = useId();
-  const navigate = useNavigate();
-  const location = useLocation();
   const me = useMe().data;
   const canPrint = me?.permissions.includes('equipment.write') ?? false;
 
@@ -96,6 +98,35 @@ export function EtiquettesScreen() {
   const club = useClub();
   const clubName = club.data?.name;
   const ready = qr.data !== undefined && clubName !== undefined;
+  const queryClient = useQueryClient();
+  const [printNote, setPrintNote] = useState<{ ok: boolean; text: string }>();
+  /** La même planche renvoyée garde sa clé ; une autre en tire une nouvelle. */
+  const attempt = useRef<{ codes: string; key: string } | undefined>(undefined);
+  const print = async () => {
+    const joined = codes.join(',');
+    if (attempt.current?.codes !== joined) {
+      attempt.current = { codes: joined, key: newIdempotencyKey() };
+    }
+    try {
+      await printLabels(codes, attempt.current.key);
+      void queryClient.invalidateQueries({ queryKey: ['equipment'] });
+      void queryClient.invalidateQueries({ queryKey: ['scan'] });
+      setPrintNote({
+        ok: true,
+        text:
+          codes.length > 1
+            ? `${String(codes.length)} équipements notés « étiquette imprimée ». Ils seront confirmés au premier scan par la caméra.`
+            : `${codes[0] ?? ''} noté « étiquette imprimée ». Il sera confirmé au premier scan par la caméra.`,
+      });
+    } catch {
+      // L'impression ne dépend pas du réseau : la planche s'imprime, l'état reste à noter.
+      setPrintNote({
+        ok: false,
+        text: "L'impression n'a pas pu être notée dans l'inventaire. Réessayez « Imprimer » une fois la connexion revenue.",
+      });
+    }
+    window.print();
+  };
 
   let content;
   if (!me) {
@@ -161,6 +192,14 @@ export function EtiquettesScreen() {
           Dans la fenêtre d&apos;impression, choisissez : papier A4, échelle 100 %, marges « Aucune
           ».
         </p>
+        {printNote && (
+          <div
+            className={`ep-message ${printNote.ok ? 'ep-message--info' : 'ep-message--stop'}`}
+            role={printNote.ok ? 'status' : 'alert'}
+          >
+            <p className="corps sans-marge">{printNote.text}</p>
+          </div>
+        )}
         {ready ? (
           <div className="planches" data-theme="clair" style={sheetStyle(size)}>
             {sheets.map((sheet, s) => (
@@ -193,13 +232,7 @@ export function EtiquettesScreen() {
 
   return (
     <div className="ecran ecran--etiquettes">
-      <EnTete
-        title="Étiquettes QR"
-        onBack={() => {
-          if (location.key === 'default') void navigate('/inventaire');
-          else void navigate(-1);
-        }}
-      />
+      <EnTete title="Étiquettes QR" onBack={back} />
       <main className="ecran__contenu">{content}</main>
       {canPrint && codes.length > 0 && (
         <footer className="ecran__pied">
@@ -207,9 +240,7 @@ export function EtiquettesScreen() {
             type="button"
             className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
             disabled={!ready}
-            onClick={() => {
-              window.print();
-            }}
+            onClick={() => void print()}
           >
             <Printer className="ep-icone" />
             Imprimer

@@ -1,3 +1,4 @@
+import { NO_LOCATION } from '@app/domain';
 import type { EquipmentSummary } from '@app/contracts';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
@@ -38,10 +39,12 @@ import {
   listParams,
   placeText,
   readFilters,
+  referenceNames,
   sortButtonLabel,
   withGroupHeadings,
   withSort,
   writeFilters,
+  type ActiveFilter,
   type InventoryFilters,
 } from './filtres';
 
@@ -119,12 +122,16 @@ export function InventaireScreen() {
   const apply = (next: InventoryFilters) => {
     setParams(writeFilters(next), { replace: true });
   };
-  const chips = activeFilters(filters, {
-    types: new Map(types.map((t) => [t.id, t.name])),
-    sites: new Map(sites.map((s) => [s.id, s.name])),
-    categories: new Map(types.map((t) => [t.categoryId, t.categoryName])),
-    borrowers: new Map(borrowers.map((b) => [b.id, `${b.firstName} ${b.lastName}`])),
-  });
+  const chips = activeFilters(filters, referenceNames(types, sites, borrowers));
+  /** La couleur d'une puce de lieu (H39) : celle du site ou de l'emplacement retiré. */
+  const chipColor = (chip: ActiveFilter) => {
+    if (chip.group === 'siteId') return { color: sites.find((s) => s.id === chip.value)?.color };
+    if (chip.group === 'locationId' && chip.value !== NO_LOCATION) {
+      const location = sites.flatMap((s) => s.locations).find((l) => l.id === chip.value);
+      return { color: location?.color };
+    }
+    return undefined;
+  };
 
   const toggle = (code: string) => {
     const next = new Set(selected);
@@ -175,6 +182,7 @@ export function InventaireScreen() {
   ) : (
     <EnTete
       title="Inventaire"
+      racine
       {...(canSelect
         ? {
             action: (
@@ -252,10 +260,8 @@ export function InventaireScreen() {
                   apply(chip.without);
                 }}
               >
-                {chip.key === 'siteId' ? (
-                  <Lieu color={sites.find((s) => s.id === filters.siteId)?.color}>
-                    {chip.label}
-                  </Lieu>
+                {chipColor(chip) ? (
+                  <Lieu color={chipColor(chip)?.color}>{chip.label}</Lieu>
                 ) : (
                   chip.label
                 )}

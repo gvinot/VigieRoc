@@ -27,7 +27,7 @@ const FILTERS: Readonly<Record<Indicator, InventoryFilters>> = {
   notUsable: { verdictFilter: 'not_usable' },
   // [HYPOTHÈSE H33] Prêtable exclut les réservés, comme le décompte.
   loanable: { verdictFilter: 'loanable' },
-  onLoan: { availability: 'on_loan' },
+  onLoan: { availability: ['on_loan'] },
   inspectionsSoon: { alert: ['inspection_soon'] },
   openAnomalies: { alert: ['open_anomaly'] },
   // Phase B : N-1, N-2 ou dépassée, comme le total de la tuile. Demande du club du 05/12 : triée
@@ -41,7 +41,7 @@ const FILTERS: Readonly<Record<Indicator, InventoryFilters>> = {
 
 export function indicatorHref(indicator: Indicator, scope: DashboardScope): string {
   return inventoryHref({
-    ...(scope.siteId ? { siteId: scope.siteId } : {}),
+    ...(scope.siteId ? { siteId: [scope.siteId] } : {}),
     ...(scope.categoryId ? { categoryId: scope.categoryId } : {}),
     ...FILTERS[indicator],
   });

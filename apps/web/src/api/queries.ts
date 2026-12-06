@@ -24,6 +24,9 @@ import {
   InspectionsDueSchema,
   LoanCreatedSchema,
   MaintenanceReturnedSchema,
+  LabelMissingDeclaredSchema,
+  LabelPrintedSchema,
+  LabelScannedSchema,
   MeSchema,
   ModelListSchema,
   NeighborsResponseSchema,
@@ -55,7 +58,7 @@ import {
   type ReservationCreate,
   type ReturnCreate,
 } from '@app/contracts';
-import type { AlertType, LoanKind } from '@app/domain';
+import type { LoanKind } from '@app/domain';
 import {
   QueryClient,
   infiniteQueryOptions,
@@ -63,7 +66,15 @@ import {
   queryOptions,
   useQuery,
 } from '@tanstack/react-query';
-import { ApiError, getJson, postForRead, postJson, postNoContent, putJson } from './client';
+import {
+  ApiError,
+  getJson,
+  newIdempotencyKey,
+  postForRead,
+  postJson,
+  postNoContent,
+  putJson,
+} from './client';
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -164,6 +175,26 @@ export const returnFromMaintenance = (id: string, idempotencyKey: string) =>
   postJson(
     MaintenanceReturnedSchema,
     route(ROUTES.equipmentMaintenanceReturn, { id }),
+    {},
+    idempotencyKey,
+  );
+
+/** INV-07, demande du 06/12 (H103) : la planche part à l'impression. */
+export const printLabels = (codes: readonly string[], idempotencyKey: string) =>
+  postJson(LabelPrintedSchema, ROUTES.labelPrints, { codes }, idempotencyKey);
+
+/**
+ * Demande du 06/12 (H103) : un code lu par la caméra. Lire deux fois le même QR ne confirme
+ * qu'une fois : chaque lecture a sa clé.
+ */
+export const confirmLabelScan = (value: string) =>
+  postJson(LabelScannedSchema, ROUTES.labelScans, { value }, newIdempotencyKey());
+
+/** Demande du 06/12 (H104) : « Étiquette manquante », depuis la fiche. */
+export const declareLabelMissing = (id: string, idempotencyKey: string) =>
+  postJson(
+    LabelMissingDeclaredSchema,
+    route(ROUTES.equipmentLabelMissing, { id }),
     {},
     idempotencyKey,
   );
@@ -429,9 +460,11 @@ export const alertsQuery = (scope: DashboardScope) =>
 
 /** Les filtres de l'inventaire, tels que l'API les reçoit. */
 /** Les filtres de la liste ; les alertes peuvent être plusieurs. */
-export type EquipmentListParams = Omit<EquipmentListQuery, 'cursor' | 'limit' | 'alert'> & {
-  readonly alert?: readonly AlertType[];
+/** Les filtres d'une liste, en lecture seule ; plusieurs valeurs par filtre (H101). */
+type ReadonlyLists<T> = {
+  readonly [K in keyof T]: T[K] extends (infer U)[] | undefined ? readonly U[] : T[K];
 };
+export type EquipmentListParams = ReadonlyLists<Omit<EquipmentListQuery, 'cursor' | 'limit'>>;
 
 /** [HYPOTHÈSE H28] 50 lignes par page, la valeur par défaut du contrat v0. */
 const INVENTORY_PAGE_SIZE = 50;

@@ -10,13 +10,17 @@ import {
   activeFilters,
   countText,
   deadlinesOf,
+  filterText,
   inventoryHref,
   listParams,
   listSeriesText,
+  locationGroups,
   placeText,
   readFilters,
   sortButtonLabel,
   toggleDeadline,
+  toggleSite,
+  toggleValue,
   withGroupHeadings,
   writeFilters,
   type InventoryFilters,
@@ -26,7 +30,13 @@ describe('readFilters et writeFilters : l’adresse garde les filtres', () => {
   it.each<[string, InventoryFilters]>([
     ['', {}],
     ['?q=BAU-00118', { q: 'BAU-00118' }],
-    ['?alert=inspection_overdue&siteId=s1', { alert: ['inspection_overdue'], siteId: 's1' }],
+    ['?alert=inspection_overdue&siteId=s1', { alert: ['inspection_overdue'], siteId: ['s1'] }],
+    // Demande du 06/12 (H101) : plusieurs valeurs par filtre, séparées par des virgules.
+    ['?siteId=s1,s2', { siteId: ['s1', 's2'] }],
+    ['?locationId=l1,none', { locationId: ['l1', 'none'] }],
+    ['?label=unlabeled,printed,perdue', { label: ['unlabeled', 'printed'] }],
+    ['?borrowerId=b1,b2', { borrowerId: ['b1', 'b2'] }],
+    ['?safetyStatus=to_inspect,immobilized', { safetyStatus: ['to_inspect', 'immobilized'] }],
     // Plusieurs alertes, séparées par des virgules ; une valeur inconnue ou répétée est ignorée.
     [
       '?alert=obsolescence_n1,obsolescence_n2,end_of_life_passed',
@@ -38,9 +48,9 @@ describe('readFilters et writeFilters : l’adresse garde les filtres', () => {
     ['?verdictFilter=peut-etre', {}],
     [
       '?safetyStatus=disposed&availability=missing',
-      { safetyStatus: 'disposed', availability: 'missing' },
+      { safetyStatus: ['disposed'], availability: ['missing'] },
     ],
-    ['?typeId=t1&categoryId=c1', { typeId: 't1', categoryId: 'c1' }],
+    ['?typeId=t1&categoryId=c1', { typeId: ['t1'], categoryId: 'c1' }],
     // Une valeur inconnue est ignorée plutôt que d'envoyer une demande refusée.
     ['?alert=peut-etre&verdict=oui&safetyStatus=x&availability=y', {}],
     ['?q=%20%20', {}],
@@ -62,11 +72,15 @@ describe('listParams : ce que l’API reçoit', () => {
   it.each<[InventoryFilters, ReturnType<typeof listParams>]>([
     [{}, { includeDisposed: false }],
     [
-      { q: 'casque', siteId: 's1' },
-      { q: 'casque', siteId: 's1', includeDisposed: false },
+      { q: 'casque', siteId: ['s1', 's2'] },
+      { q: 'casque', siteId: ['s1', 's2'], includeDisposed: false },
     ],
     // Phase B, section 5 : les rebutés sont exclus, sauf si on les demande.
-    [{ safetyStatus: 'disposed' }, { safetyStatus: 'disposed', includeDisposed: true }],
+    [{ safetyStatus: ['disposed'] }, { safetyStatus: ['disposed'], includeDisposed: true }],
+    [
+      { safetyStatus: ['to_inspect', 'disposed'] },
+      { safetyStatus: ['to_inspect', 'disposed'], includeDisposed: true },
+    ],
     [{ verdict: 'disposed' }, { verdict: 'disposed', includeDisposed: true }],
     [{ alert: ['open_anomaly'] }, { alert: ['open_anomaly'], includeDisposed: false }],
     [{ verdictFilter: 'loanable' }, { verdictFilter: 'loanable', includeDisposed: false }],
@@ -75,7 +89,7 @@ describe('listParams : ce que l’API reçoit', () => {
   });
 });
 
-describe('Échéances : plusieurs alertes, ou le verdict « Fin de vie proche »', () => {
+describe('Échéances : des alertes et le verdict « Fin de vie proche », qui s’additionnent', () => {
   it.each<[InventoryFilters, string[]]>([
     [{}, []],
     [{ alert: ['inspection_overdue'] }, ['inspection_overdue']],
@@ -84,6 +98,10 @@ describe('Échéances : plusieurs alertes, ou le verdict « Fin de vie proche »
       ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'],
     ],
     [{ verdict: 'end_of_life_near' }, ['end_of_life_near']],
+    [
+      { alert: ['inspection_overdue'], verdict: 'end_of_life_near' },
+      ['inspection_overdue', 'end_of_life_near'],
+    ],
     // Une alerte venue de l'accueil qui n'est pas une échéance.
     [{ alert: ['open_anomaly'] }, []],
     [{ alert: ['open_anomaly', 'inspection_soon'] }, ['inspection_soon']],
@@ -93,7 +111,7 @@ describe('Échéances : plusieurs alertes, ou le verdict « Fin de vie proche »
   });
 
   it.each<[InventoryFilters, Parameters<typeof toggleDeadline>[1], InventoryFilters]>([
-    [{ siteId: 's1' }, 'inspection_overdue', { siteId: 's1', alert: ['inspection_overdue'] }],
+    [{ siteId: ['s1'] }, 'inspection_overdue', { siteId: ['s1'], alert: ['inspection_overdue'] }],
     // Cocher une deuxième alerte l'ajoute ; la décocher la retire.
     [
       { alert: ['obsolescence_n1'] },
@@ -105,10 +123,23 @@ describe('Échéances : plusieurs alertes, ou le verdict « Fin de vie proche »
       'obsolescence_n1',
       { alert: ['obsolescence_n2'] },
     ],
-    [{ alert: ['inspection_soon'], typeId: 't1' }, 'inspection_soon', { typeId: 't1' }],
-    // « Fin de vie proche » est un verdict : il remplace les alertes, et l'inverse.
-    [{ alert: ['inspection_overdue'] }, 'end_of_life_near', { verdict: 'end_of_life_near' }],
-    [{ verdict: 'end_of_life_near' }, 'inspection_soon', { alert: ['inspection_soon'] }],
+    [{ alert: ['inspection_soon'], typeId: ['t1'] }, 'inspection_soon', { typeId: ['t1'] }],
+    // Depuis le 06/12 (H101), « Fin de vie proche » s'ajoute aux alertes, et l'inverse.
+    [
+      { alert: ['inspection_overdue'] },
+      'end_of_life_near',
+      { alert: ['inspection_overdue'], verdict: 'end_of_life_near' },
+    ],
+    [
+      { verdict: 'end_of_life_near' },
+      'inspection_soon',
+      { verdict: 'end_of_life_near', alert: ['inspection_soon'] },
+    ],
+    [
+      { alert: ['inspection_soon'], verdict: 'end_of_life_near' },
+      'end_of_life_near',
+      { alert: ['inspection_soon'] },
+    ],
     [{ verdict: 'end_of_life_near' }, 'end_of_life_near', {}],
     // Cocher une échéance retire l'alerte venue de l'accueil.
     [{ alert: ['open_anomaly'] }, 'end_of_life_passed', { alert: ['end_of_life_passed'] }],
@@ -118,9 +149,16 @@ describe('Échéances : plusieurs alertes, ou le verdict « Fin de vie proche »
 });
 
 const names = {
-  types: new Map([['t1', 'Baudrier']]),
-  sites: new Map([['s1', 'Aplemont']]),
+  types: new Map([
+    ['t1', 'Baudrier'],
+    ['t2', 'Corde à simple'],
+  ]),
+  sites: new Map([
+    ['s1', 'Aplemont'],
+    ['s2', 'Descartes'],
+  ]),
   categories: new Map([['c1', 'EPI']]),
+  locations: new Map([['l1', 'Descartes · Malle ouverture']]),
 };
 
 describe('activeFilters : les puces retirables, comme dans InventaireSelectionMobile', () => {
@@ -128,7 +166,7 @@ describe('activeFilters : les puces retirables, comme dans InventaireSelectionMo
     [{}, []],
     [{ q: 'casque' }, []],
     [
-      { typeId: 't1', siteId: 's1', alert: ['inspection_overdue'] },
+      { typeId: ['t1'], siteId: ['s1'], alert: ['inspection_overdue'] },
       ['Baudrier', 'Aplemont', 'Contrôle échu'],
     ],
     // Une puce par alerte.
@@ -139,20 +177,38 @@ describe('activeFilters : les puces retirables, comme dans InventaireSelectionMo
     [{ categoryId: 'c1', verdict: 'end_of_life_near' }, ['EPI', 'Fin de vie proche']],
     [{ alert: ['open_anomaly'] }, ['Anomalie ouverte']],
     [{ verdict: 'loanable' }, ['Prêtable']],
-    [{ verdictFilter: 'usable', siteId: 's1' }, ['Aplemont', 'Utilisable']],
+    [{ verdictFilter: 'usable', siteId: ['s1'] }, ['Aplemont', 'Utilisable']],
     [{ verdictFilter: 'not_usable' }, ['Non utilisable']],
-    [{ safetyStatus: 'to_inspect', availability: 'on_loan' }, ['À contrôler', 'Emprunté']],
+    [{ safetyStatus: ['to_inspect'], availability: ['on_loan'] }, ['À contrôler', 'Emprunté']],
     // Un identifiant que les référentiels ne connaissent pas encore reste retirable.
-    [{ typeId: 'inconnu' }, ['Type']],
+    [{ typeId: ['inconnu'] }, ['Type']],
+    // Demande du 06/12 : une puce par valeur (H101), l'emplacement avec son site (H100),
+    // l'étiquette (H105).
+    [{ siteId: ['s1', 's2'] }, ['Aplemont', 'Descartes']],
+    [{ locationId: ['l1', 'none'] }, ['Descartes · Malle ouverture', 'Sans emplacement']],
+    [
+      { label: ['unlabeled', 'printed', 'confirmed'] },
+      ['À étiqueter', 'Étiquette imprimée', 'Étiquette confirmée'],
+    ],
+    [
+      { label: ['printed'], siteId: ['s2'], locationId: ['l1'], typeId: ['t2'] },
+      ['Corde à simple', 'Descartes', 'Descartes · Malle ouverture', 'Étiquette imprimée'],
+    ],
   ])('%o → %o', (filters, labels) => {
     expect(activeFilters(filters, names).map((f) => f.label)).toEqual(labels);
   });
 
   it('retirer une puce enlève son filtre, et lui seul', () => {
-    const filters: InventoryFilters = { q: 'bau', typeId: 't1', alert: ['inspection_overdue'] };
+    const filters: InventoryFilters = { q: 'bau', typeId: ['t1'], alert: ['inspection_overdue'] };
     const [type, deadline] = activeFilters(filters, names);
     expect(type?.without).toEqual({ q: 'bau', alert: ['inspection_overdue'] });
-    expect(deadline?.without).toEqual({ q: 'bau', typeId: 't1' });
+    expect(deadline?.without).toEqual({ q: 'bau', typeId: ['t1'] });
+  });
+
+  it('retirer la puce d’un site garde les autres sites (H101)', () => {
+    const chips = activeFilters({ siteId: ['s1', 's2'] }, names);
+    expect(chips.map((c) => c.without)).toEqual([{ siteId: ['s2'] }, { siteId: ['s1'] }]);
+    expect(chips.map((c) => c.value)).toEqual(['s1', 's2']);
   });
 
   it('retirer la puce d’une alerte garde les autres', () => {
@@ -193,6 +249,7 @@ const item = (over: Partial<EquipmentSummary>): EquipmentSummary => ({
   availability: 'available',
   verdict: { title: 'loanable', usable: true, loanable: true },
   alerts: [],
+  labelState: 'confirmed',
   ...over,
 });
 
@@ -245,6 +302,18 @@ describe('listSeriesText : la place d’une fiche ouverte depuis l’inventaire 
       { position: 3, total: 12 },
       new URLSearchParams('siteId=s1&alert=inspection_overdue'),
       '3 sur 12 · Filtre : Aplemont, Contrôle échu',
+    ],
+    [
+      'deux sites et un type (H101)',
+      { position: 2, total: 5 },
+      new URLSearchParams('siteId=s1,s2&typeId=t2'),
+      '2 sur 5 · Filtre : Corde à simple, Aplemont ou Descartes',
+    ],
+    [
+      'deux échéances, dont Fin de vie proche',
+      { position: 1, total: 4 },
+      new URLSearchParams('alert=inspection_overdue&verdict=end_of_life_near'),
+      '1 sur 4 · Filtre : Contrôle échu ou Fin de vie proche',
     ],
     [
       'une recherche',
@@ -309,5 +378,52 @@ describe('Les intitulés des groupes, triée par obsolescence ([HYPOTHÈSE H93])
     ['le tri par défaut', rows('end_of_life_passed', 'other'), undefined],
   ] as const)('pas d’intitulé : %s', (_label, list, sort) => {
     expect(headings(withGroupHeadings(list, sort))).toEqual(['', '']);
+  });
+});
+
+describe('Plusieurs valeurs par filtre (demande du 06/12, H100, H101)', () => {
+  it('cocher ajoute la valeur, décocher la retire ; plus de valeur, plus de filtre', () => {
+    const one = toggleValue({}, 'siteId', 's1');
+    expect(one).toEqual({ siteId: ['s1'] });
+    const two = toggleValue(one, 'siteId', 's2');
+    expect(two).toEqual({ siteId: ['s1', 's2'] });
+    expect(toggleValue(two, 'siteId', 's1')).toEqual({ siteId: ['s2'] });
+    expect(toggleValue(one, 'siteId', 's1')).toEqual({});
+  });
+
+  const sites = [
+    { id: 's1', locations: [{ id: 'l-coffre' }] },
+    { id: 's2', locations: [{ id: 'l1' }] },
+    { id: 's3', locations: [] },
+  ];
+
+  it('Emplacement montre les emplacements des sites choisis, ou de tous ; pas les sites sans emplacement', () => {
+    expect(locationGroups(sites, {}).map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(locationGroups(sites, { siteId: ['s2', 's3'] }).map((s) => s.id)).toEqual(['s2']);
+  });
+
+  it('décocher un site retire ses emplacements cochés, pas « Sans emplacement »', () => {
+    const filters: InventoryFilters = {
+      siteId: ['s1', 's2'],
+      locationId: ['l-coffre', 'l1', 'none'],
+    };
+    expect(toggleSite(filters, 's1', sites)).toEqual({
+      siteId: ['s2'],
+      locationId: ['l1', 'none'],
+    });
+    expect(toggleSite({ siteId: ['s1'], locationId: ['l-coffre'] }, 's2', sites)).toEqual({
+      siteId: ['s1', 's2'],
+      locationId: ['l-coffre'],
+    });
+    // Plus aucun site choisi : tous les emplacements redeviennent visibles, rien n'est retiré.
+    expect(toggleSite({ siteId: ['s1'], locationId: ['l1'] }, 's1', sites)).toEqual({
+      locationId: ['l1'],
+    });
+  });
+
+  it('le filtre en mots : « ou » au sein d’un filtre, virgules entre filtres', () => {
+    expect(
+      filterText({ siteId: ['s1', 's2'], label: ['unlabeled', 'printed'], typeId: ['t1'] }, names),
+    ).toEqual(['Baudrier', 'Aplemont ou Descartes', 'À étiqueter ou Étiquette imprimée']);
   });
 });

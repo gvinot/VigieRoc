@@ -2,11 +2,12 @@ import type { DisposalApproval, DisposalDecided } from '@app/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ArchiveX, CircleCheckBig } from 'lucide-react';
 import { useId, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { approveDisposal, cancelDisposal, disposalQuery, useMe } from '../api/queries';
 import { Verdict } from '../fiche/Verdict';
 import { formatDate } from '../format';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { Feuille } from '../ui/Feuille';
 import { Arret, Attente, ChampMotif, TitreEquipement, useEnvoi } from './commun';
 import { FILE_REBUTS_HREF, disposalAnomalyLine } from './texte';
@@ -28,7 +29,6 @@ const DONE_TITLES: Readonly<Record<DisposalDecided['disposal']['status'], string
  */
 export function RebutValidation() {
   const { id = '' } = useParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const disposal = useQuery(disposalQuery(id));
   const me = useMe().data;
@@ -50,15 +50,12 @@ export function RebutValidation() {
   const failure = approval.failure ?? cancellation.failure;
 
   const toQueue = () => void navigate(FILE_REBUTS_HREF, { replace: true });
-  const back = () => {
-    if (location.key === 'default') toQueue();
-    else void navigate(-1);
-  };
+  const back = useRetour();
 
   if (result) {
     return (
       <div className="ecran">
-        <EnTete title="Rebut" />
+        <EnTete title="Rebut" onBack={back} />
         <main className="ecran__contenu">
           <div className="pret-fait">
             <CircleCheckBig className="ep-icone pret-fait__icone" />

@@ -3,17 +3,26 @@ import { ChevronRight, Ellipsis, Info } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api/client';
+import { useQuery } from '@tanstack/react-query';
 import {
+  onLoanBorrowersQuery,
   useEquipmentTypes,
+  useMe,
   useListNeighbors,
   useNeighbors,
   useScan,
   useSites,
   type SeriesOptions,
 } from '../api/queries';
-import { listParams, listSeriesText, type InventoryFilters } from '../inventaire/filtres';
+import {
+  listParams,
+  listSeriesText,
+  referenceNames,
+  type InventoryFilters,
+} from '../inventaire/filtres';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { FicheContenu } from './FicheContenu';
 import { Glissement } from './Glissement';
 import { SerieOptions } from './SerieOptions';
@@ -81,6 +90,13 @@ export function FicheRapideScreen() {
   const neighbors = list ? inList : byType;
   const types = useEquipmentTypes().data ?? [];
   const sites = useSites().data ?? [];
+  // Les noms des emprunteurs filtrés, pour dire le filtre (borrower.read, demande du 05/12).
+  const canReadBorrowers = useMe().data?.permissions.includes('borrower.read') ?? false;
+  const borrowers =
+    useQuery({
+      ...onLoanBorrowersQuery(),
+      enabled: list?.borrowerId !== undefined && canReadBorrowers,
+    }).data?.items ?? [];
 
   // Les fiches voisines se chargent d'avance : elles suivent le doigt pendant le glissement.
   const previous = useScan(neighbors?.previous?.code).data;
@@ -109,10 +125,7 @@ export function FicheRapideScreen() {
     void navigate(location.pathname, { replace: true, state: nextState });
   };
   // Les glissements remplacent la page : le retour quitte la série.
-  const back = () => {
-    if (location.key === 'default') void navigate('/scanner');
-    else void navigate(-1);
-  };
+  const back = useRetour();
 
   const header = (
     <EnTete
@@ -212,11 +225,7 @@ export function FicheRapideScreen() {
       />
       {list && inList?.list && (
         <p className="serie-liste legende">
-          {listSeriesText(inList.list, list, {
-            types: new Map(types.map((t) => [t.id, t.name])),
-            sites: new Map(sites.map((s) => [s.id, s.name])),
-            categories: new Map(types.map((t) => [t.categoryId, t.categoryName])),
-          })}
+          {listSeriesText(inList.list, list, referenceNames(types, sites, borrowers))}
         </p>
       )}
       <main className="ecran__glissement">

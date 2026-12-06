@@ -16,6 +16,7 @@ import { ModeScan, RETOUR_HREF } from '../scanner/ModeScan';
 import { scanFailureText } from '../scanner/ScannerScreen';
 import { VueScan } from '../scanner/VueScan';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
 import { RecapRetour } from './RecapRetour';
@@ -82,10 +83,7 @@ export function RetourScreen() {
   const preview = useQuery({ ...returnPreviewQuery(codes), enabled: codes.length > 0 });
   const plan = codes.length > 0 ? preview.data : undefined;
 
-  const leave = () => {
-    if (location.key === 'default') void navigate('/scanner');
-    else void navigate(-1);
-  };
+  const leave = useRetour();
 
   /** Retour, ou le geste retour du téléphone : fermer la feuille, revenir au scan, sinon quitter. */
   const goBack = (g: Garde) => {
@@ -276,7 +274,7 @@ export function RetourScreen() {
     <div className="ecran">
       <EnTete
         title={step === 'enregistre' ? 'Retour enregistré' : 'Retour'}
-        {...(step === 'enregistre' ? {} : { onBack: back })}
+        onBack={step === 'enregistre' ? leave : back}
       />
       {step === 'recap' && (
         <RecapRetour

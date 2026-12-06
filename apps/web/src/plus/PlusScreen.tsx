@@ -41,7 +41,7 @@ const THEME_LABELS: Readonly<Record<ThemeChoice, string>> = {
 export function PlusScreen() {
   return (
     <div className="ecran">
-      <EnTete title="Plus" />
+      <EnTete title="Plus" racine />
       <main className="ecran__contenu">
         <MonProfil />
         <APropos />

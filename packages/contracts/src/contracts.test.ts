@@ -57,6 +57,31 @@ describe('Conventions', () => {
       expect(EquipmentListQuerySchema.safeParse({ alert }).success).toBe(false);
     },
   );
+  // Demande du 06/12 (H101) : plusieurs valeurs par filtre, séparées par des virgules.
+  const A = '0193a8e0-0000-7000-8000-000000000001';
+  const B = '0193a8e0-0000-7000-8000-000000000002';
+  it.each([
+    ['siteId', A, [A]],
+    ['siteId', `${A},${B}`, [A, B]],
+    ['typeId', `${A},${B}`, [A, B]],
+    ['locationId', `${A},none`, [A, 'none']],
+    ['safetyStatus', 'to_inspect,immobilized', ['to_inspect', 'immobilized']],
+    ['availability', 'on_loan,missing', ['on_loan', 'missing']],
+    ['borrowerId', `${A},${B}`, [A, B]],
+    ['label', 'unlabeled,printed', ['unlabeled', 'printed']],
+  ])('filtre %s=%s', (key, value, expected) => {
+    expect(EquipmentListQuerySchema.parse({ [key]: value })).toMatchObject({ [key]: expected });
+  });
+  it.each([
+    ['siteId', `${A},`],
+    ['locationId', 'ailleurs'],
+    ['label', 'perdue'],
+    // Verdict garde un seul choix : ses valeurs s'emboîtent (H33).
+    ['verdictFilter', 'loanable,usable'],
+    ['categoryId', `${A},${B}`],
+  ])('refuse %s=%s', (key, value) => {
+    expect(EquipmentListQuerySchema.safeParse({ [key]: value }).success).toBe(false);
+  });
 });
 
 describe('Le verdict du domaine passe la validation du contrat', () => {

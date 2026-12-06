@@ -47,6 +47,11 @@ import {
   LoanCreateSchema,
   LoanCreatedSchema,
   MaintenanceReturnedSchema,
+  LabelMissingDeclaredSchema,
+  LabelPrintedSchema,
+  LabelPrintRequestSchema,
+  LabelScannedSchema,
+  LabelScanRequestSchema,
   MeSchema,
   ModelListSchema,
   NeighborsQuerySchema,
@@ -304,6 +309,30 @@ export function createHandlers(store: MockStore) {
       guarded(store, 'equipment.write', () => {
         const key = idempotencyKey(request);
         return ok(MaintenanceReturnedSchema, store.returnFromMaintenance(param(params['id']), key));
+      }),
+    ),
+
+    // Demande du 06/12 : le suivi des étiquettes (H103, H104).
+    http.post(anyOrigin(ROUTES.labelPrints), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'equipment.write', () => {
+        const key = idempotencyKey(request);
+        return ok(
+          LabelPrintedSchema,
+          store.printLabels(parsed(LabelPrintRequestSchema, body), key),
+        );
+      });
+    }),
+    http.post(anyOrigin(ROUTES.labelScans), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'equipment.read', () =>
+        ok(LabelScannedSchema, store.scanLabel(parsed(LabelScanRequestSchema, body))),
+      );
+    }),
+    http.post(anyOrigin(ROUTES.equipmentLabelMissing), ({ params, request }) =>
+      guarded(store, 'equipment.write', () => {
+        const key = idempotencyKey(request);
+        return ok(LabelMissingDeclaredSchema, store.declareLabelMissing(param(params['id']), key));
       }),
     ),
 

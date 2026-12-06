@@ -10,6 +10,7 @@ export * from './inspections';
 export * from './anomalies';
 export * from './outings';
 export * from './creation';
+export * from './labels';
 export * from './dashboard';
 export * from './reference';
 export * from './routes';

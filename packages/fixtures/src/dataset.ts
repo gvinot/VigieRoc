@@ -26,6 +26,7 @@ import type {
   ModelRow,
   OutingRow,
   ParticipationRow,
+  PhysicalIdentifierRow,
   ReservationRow,
   Scenario,
   ScenarioId,
@@ -931,6 +932,33 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     equipmentCodes: codes([v8.set, v8.bolt]),
   });
 
+  // --- Les étiquettes QR (demande du 06/12, H105) -------------------------------------------
+  // Construites en dernier : aucun identifiant ni code d'avant ne bouge. Sans étiquette : le
+  // matériel créé depuis moins de 30 jours (S13, les mousquetons de réserve) et un équipement sur
+  // six ; imprimée : le matériel des quatre autres sites (H95) et un sur six ; les autres, confirmée.
+  const recent = dd(-30);
+  const physicalIdentifiers: PhysicalIdentifierRow[] = [];
+  const otherSiteIds = new Set(otherSites.map((o) => o.site.id));
+  b.equipment.forEach((eq, i) => {
+    const createdOn = isoDate(eq.createdAt.slice(0, 10));
+    if (compareDates(createdOn, recent) > 0 || i % 6 === 0) return;
+    const printedOn = dd(-5);
+    const printed = otherSiteIds.has(eq.siteId) || i % 6 === 1;
+    const labelOn = compareDates(createdOn, importOn) > 0 ? createdOn : importOn;
+    physicalIdentifiers.push({
+      id: b.id(printed ? printedOn : labelOn),
+      equipmentId: eq.id,
+      kind: 'qr',
+      value: eq.internalCode,
+      createdAt: `${printed ? printedOn : labelOn}T09:00:00.000Z`,
+      printedAt: `${printed ? printedOn : labelOn}T09:00:00.000Z`,
+      printedBy: u.roux.id,
+      ...(printed
+        ? {}
+        : { confirmedAt: `${addDays(labelOn, 7)}T10:00:00.000Z`, confirmedBy: u.roux.id }),
+    });
+  });
+
   return {
     today,
     settings: DEMO_SETTINGS,
@@ -953,6 +981,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     anomalies: b.anomalies,
     disposals: b.disposals,
     equipment: b.equipment,
+    physicalIdentifiers,
     events: b.events,
     scenarios: scenarios as Record<ScenarioId, Scenario>,
   };

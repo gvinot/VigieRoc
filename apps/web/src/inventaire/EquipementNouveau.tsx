@@ -2,12 +2,13 @@ import type { EquipmentCreated } from '@app/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, OctagonX, Search, TriangleAlert } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
 import { createEquipment, useEquipmentTypes, useMe, useModels, useSites } from '../api/queries';
 import { NBSP } from '../controle/texte';
 import { controleHref } from '../controle/FileControles';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { CarreLieu } from '../ui/Lieu';
 import { useGardeSaisie } from '../ui/useGardeSaisie';
@@ -27,8 +28,6 @@ import {
   type DraftErrors,
   type DraftField,
 } from './saisie';
-
-const INVENTAIRE_HREF = '/inventaire';
 
 /** Les refus de l'API qui se disent sous un champ. */
 const FIELD_OF_PROBLEM: Readonly<Record<string, DraftField>> = {
@@ -87,7 +86,6 @@ function Champ({
  */
 export function EquipementNouveau() {
   const navigate = useNavigate();
-  const location = useLocation();
   const queryClient = useQueryClient();
   const me = useMe().data;
   const canCreate = me?.permissions.includes('equipment.write');
@@ -117,10 +115,7 @@ export function EquipementNouveau() {
   const inspectionRequired = types.find((t) => t.id === model?.typeId)?.inspectionRequired;
   const locations = sites.find((s) => s.id === draft.siteId)?.locations ?? [];
 
-  const leave = () => {
-    if (location.key === 'default') void navigate(INVENTAIRE_HREF);
-    else void navigate(-1);
-  };
+  const leave = useRetour();
   const dirty = created === undefined && isDirty(draft);
   const garde = useGardeSaisie(dirty, () => {
     setQuitOpen(true);
@@ -173,7 +168,7 @@ export function EquipementNouveau() {
   if (created) {
     return (
       <div className="ecran">
-        <EnTete title="Nouvel équipement" />
+        <EnTete title="Nouvel équipement" onBack={leave} />
         <EquipementCree
           result={created}
           canInspect={canInspect}

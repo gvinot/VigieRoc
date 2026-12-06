@@ -2,12 +2,12 @@ import type { AnomalyDecision } from '@app/domain';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { anomalyQuery, useMe, useScan } from '../api/queries';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { Arret, Attente, CarteAnomalie, TitreEquipement } from './commun';
 import {
-  FILE_ANOMALIES_HREF,
   anomalieHref,
   awaitingDisposalText,
   decidedLine,
@@ -24,7 +24,6 @@ import {
  */
 export function AnomalieScreen() {
   const { id = '' } = useParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const anomaly = useQuery(anomalyQuery(id));
   const me = useMe().data;
@@ -33,10 +32,7 @@ export function AnomalieScreen() {
   const questionId = useId();
   const errorId = useId();
 
-  const back = () => {
-    if (location.key === 'default') void navigate(FILE_ANOMALIES_HREF);
-    else void navigate(-1);
-  };
+  const back = useRetour();
   const header = <EnTete title="Anomalie" onBack={back} />;
   const detail = anomaly.data;
   if (!detail || !me) {
@@ -156,10 +152,11 @@ export function AnomalieDepuisFiche() {
   const { code = '' } = useParams();
   const scan = useScan(code);
   const open = scan.data?.equipment.openAnomalies[0];
+  const back = useRetour();
   if (open) return <Navigate to={anomalieHref(open.id)} replace />;
   return (
     <div className="ecran">
-      <EnTete title="Anomalie" />
+      <EnTete title="Anomalie" onBack={back} />
       <main className="ecran__contenu">
         {scan.data ? (
           <p className="corps sans-marge" role="status">

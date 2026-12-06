@@ -8,6 +8,7 @@ import { readAccess } from '../controle/ControleScreen';
 import { Verdict } from '../fiche/Verdict';
 import { SEVERITY_LABELS } from '../labels';
 import { EnTete } from '../ui/EnTete';
+import { useRetour } from '../ui/retour';
 import { FormulaireProbleme } from '../ui/FormulaireProbleme';
 import { VignettesPhotos } from '../ui/Photos';
 import { Arret, Attente, TitreEquipement, useEnvoi, useSortieSaisie } from './commun';
@@ -87,10 +88,11 @@ export function SignalementScreen() {
 /** La confirmation : l'anomalie ouverte et le verdict que l'API renvoie. */
 function SignalementEnregistre({ result }: { result: AnomalyReported }) {
   const navigate = useNavigate();
+  const back = useRetour();
   const { anomaly, equipment } = result;
   return (
     <div className="ecran">
-      <EnTete title="Anomalie signalée" />
+      <EnTete title="Anomalie signalée" onBack={back} />
       <main className="ecran__contenu">
         <div className="pret-fait">
           <CircleCheckBig className="ep-icone pret-fait__icone" />
