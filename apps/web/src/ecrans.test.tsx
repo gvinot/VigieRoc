@@ -122,15 +122,17 @@ describe('Fiche rapide (OPS-02)', () => {
     const user = userEvent.setup();
     renderAt('/fiche/BAU-00001', { access: 'scan' });
 
-    const voisins = await screen.findByRole('button', { name: 'Unité suivante, BAU-00002' });
-    expect(screen.getByRole('button', { name: 'Première unité de la série' })).toBeTruthy();
+    const voisins = await screen.findByRole('button', { name: 'BAU-00002, unité suivante' });
+    expect(
+      screen.getByRole('button', { name: 'Premier, première unité de la série' }),
+    ).toBeTruthy();
     await user.click(voisins);
 
     expect(await screen.findByRole('heading', { name: 'BAU-00002' })).toBeTruthy();
     expect(screen.getByText('Non scannée')).toBeTruthy();
-    expect(await screen.findByRole('button', { name: 'Unité précédente, BAU-00001' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'BAU-00001, unité précédente' })).toBeTruthy();
     // Le rebuté BAU-00005 est sauté : après BAU-00002, BAU-00007, au Placard sortie aussi.
-    expect(await screen.findByRole('button', { name: 'Unité suivante, BAU-00007' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'BAU-00007, unité suivante' })).toBeTruthy();
   });
 
   it('en fin d’emplacement, propose le reste du site', async () => {
@@ -138,12 +140,14 @@ describe('Fiche rapide (OPS-02)', () => {
     renderAt('/fiche/BAU-00007', { access: 'scan' });
 
     expect(await screen.findByText('Dernière unité de Louis Blanc · Placard sortie')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Dernière unité de la série' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Dernier, dernière unité de la série' }),
+    ).toBeTruthy();
     await user.click(await screen.findByRole('button', { name: /Continuer sur Louis Blanc$/ }));
 
     expect(await screen.findByRole('heading', { name: 'BAU-00003' })).toBeTruthy();
     // L'option reste active : on peut revenir au Placard sortie.
-    expect(await screen.findByRole('button', { name: 'Unité précédente, BAU-00007' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'BAU-00007, unité précédente' })).toBeTruthy();
   });
 
   it('en fin de site, propose de continuer sur l’autre site', async () => {
@@ -163,7 +167,7 @@ describe('Fiche rapide (OPS-02)', () => {
     expect(await screen.findByText('Dernière unité du site Louis Blanc')).toBeTruthy();
     await user.click(await screen.findByRole('button', { name: /Continuer sur Aplemont/ }));
     expect(await screen.findByRole('heading', { name: 'BAU-00008' })).toBeTruthy();
-    expect(await screen.findByRole('button', { name: 'Unité précédente, BAU-00006' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'BAU-00006, unité précédente' })).toBeTruthy();
   });
 
   it('les options du glissement s’ouvrent dans « Plus d’actions » ; les paliers s’ajoutent', async () => {
@@ -197,7 +201,7 @@ describe('Fiche rapide (OPS-02)', () => {
     await user.click(otherLocations);
 
     await user.click(within(sheet).getByRole('button', { name: 'Fermer' }));
-    expect(await screen.findByRole('button', { name: 'Unité suivante, BAU-00003' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'BAU-00003, unité suivante' })).toBeTruthy();
     expect(screen.queryByText('Dernière unité de Louis Blanc · Placard sortie')).toBeNull();
   });
 });
@@ -232,12 +236,12 @@ describe('Fiche ouverte depuis l’inventaire filtré (OPS-02, décision du 04/1
 
     // L'unité suivante de la liste est d'un autre type.
     expect(after.startsWith('BAU-')).toBe(false);
-    await user.click(await screen.findByRole('button', { name: `Unité suivante, ${after}` }));
+    await user.click(await screen.findByRole('button', { name: `${after}, unité suivante` }));
     expect(await screen.findByRole('heading', { name: after })).toBeTruthy();
     expect(screen.getByText('Non scannée')).toBeTruthy();
     expect(
       await screen.findByText(`${String(at + 2)} sur ${total} · Filtre : Louis Blanc`),
     ).toBeTruthy();
-    expect(await screen.findByRole('button', { name: `Unité précédente, ${last}` })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: `${last}, unité précédente` })).toBeTruthy();
   });
 });

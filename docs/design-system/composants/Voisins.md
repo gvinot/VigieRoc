@@ -4,7 +4,7 @@ La barre sous l'en-tête de la fiche rapide (OPS-02) : l'unité précédente, le
 
 ## Ce que fournit l'écran
 
-- Deux boutons `ep-voisins__lien` avec l'identifiant voisin et un `aria-label` complet ; `disabled` et « Dernier » ou « Premier » en bout de série.
+- Deux boutons `ep-voisins__lien` avec l'identifiant voisin et un `aria-label` complet, qui commence par le texte affiché (WCAG 2.5.3) : « BAU-00143, unité suivante » ; `disabled` et « Dernier » ou « Premier » en bout de série : « Dernier, dernière unité de la série ».
 - Au centre, « Scannée » pour une fiche ouverte par scan, ou la pastille d'information « Non scannée » pour une fiche ouverte par glissement.
 - Fiche ouverte depuis l'inventaire filtré : la position et le filtre actif, par exemple « 3 sur 12 · Filtre : Louis Blanc ».
 

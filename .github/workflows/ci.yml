@@ -17,3 +17,28 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
+
+  # Parcours P1 à P8 et accessibilité, sur le site de démonstration (phase D, stratégie de tests).
+  parcours:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Chromium de Playwright
+        run: pnpm --filter @app/web exec playwright install --with-deps chromium
+      - run: pnpm run parcours
+      # Traces et captures des parcours en échec, avec le rapport qui les ouvre.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: parcours-en-echec
+          path: |
+            apps/web/parcours-resultats/
+            apps/web/playwright-report/
+          retention-days: 14
