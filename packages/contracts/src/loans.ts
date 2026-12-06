@@ -179,6 +179,49 @@ export const LoanSchema = z.object({
 });
 export type LoanDto = z.infer<typeof LoanSchema>;
 
+/**
+ * POST /loans/preview : ce que le prêt perso signalerait, sans rien écrire ([PROPOSITION de
+ * Guillaume du 06/12], H112, à faire confirmer par le club : Q61, Q62). Ajoutée au contrat v0,
+ * comme les autres aperçus : l'écran affiche ce que l'API répond.
+ */
+export const LoanPreviewRequestSchema = z.object({
+  equipmentIds: z.array(IdSchema).min(1),
+  dueOn: IsoDateSchema,
+});
+export type LoanPreviewRequest = z.infer<typeof LoanPreviewRequestSchema>;
+
+/**
+ * Un type, sur un site, dont les réservations ne seraient plus couvertes après ce prêt
+ * (`reservationsAtRisk`) : les sorties qui chevauchent la période du prêt, marge comprise, la
+ * plus proche d'abord, la quantité qu'elles réservent et les unités prêtables qui resteraient.
+ */
+export const LoanReservationWarningSchema = z.object({
+  siteId: IdSchema,
+  siteName: z.string().min(1),
+  typeId: IdSchema,
+  typeName: z.string().min(1),
+  reserved: z.number().int().positive(),
+  loanableAfter: z.number().int().nonnegative(),
+  outings: z
+    .array(
+      z.object({
+        outingId: IdSchema.optional(),
+        title: z.string().min(1),
+        startOn: IsoDateSchema,
+        endOn: IsoDateSchema,
+      }),
+    )
+    .min(1),
+});
+export type LoanReservationWarning = z.infer<typeof LoanReservationWarningSchema>;
+
+export const LoanPreviewSchema = z.object({
+  /** Le paramètre du club « Marge avant une sortie », en jours (H113). */
+  marginDays: z.number().int().nonnegative(),
+  reservationWarnings: z.array(LoanReservationWarningSchema),
+});
+export type LoanPreview = z.infer<typeof LoanPreviewSchema>;
+
 /** Un avertissement : le prêt est enregistré, l'écran le signale. */
 export const LoanWarningSchema = z.discriminatedUnion('code', [
   /** RM-18 modifiée le 03/12 : pas de participation enregistrée pour cet exercice. */

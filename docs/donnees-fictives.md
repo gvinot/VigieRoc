@@ -9,6 +9,7 @@ Le prototype est le vrai frontend, branché sur une API simulée (D-01). Les don
 - **Volumes (phase C).** 120 équipements principaux, à Aplemont et à Louis Blanc (Q59), 40 dégaines et leurs 120 composants, 25 emprunteurs, 3 sorties, deux ans d'historique, 6 profils d'utilisateur. S'y ajoutent 11 équipements des cinq types ajoutés le 03/12 (ci-dessous), et deux mousquetons neufs en réserve à Aplemont, MOU-00253 et MOU-00254, libres de tout ensemble : ce sont les composants que propose le remplacement de P8 (V8). Le type Mousqueton n'a pas de modèle de contrôle (H6) : ils sont autorisés dès leur création. Depuis le 05/12, 12 équipements de plus sur les quatre autres sites, 4 cordes et 8 dégaines avec leurs 24 composants, créés en dernier (de COR-00255 à DEG-00287 ; H95).
 - **Lieux (Q48, H39, [HYPOTHÈSE] H59).** Les six sites et les quatre emplacements du registre, chacun avec sa couleur : Aplemont (indigo, depuis le 05/12), avec le Coffre (ocre) et le Local matériel (ardoise) ; Louis Blanc (sarcelle), avec le Placard sortie (vieux rose) ; Descartes (moutarde), avec la Malle ouverture (prune) ; Gonneville-la-Mallet (lavande) ; Saint Jo (mousse) ; Simone Veil (framboise). Tout équipement a un site (Q53). Le club prête le matériel de sortie perso depuis Aplemont ou Louis Blanc (Q59, [VALIDÉ le 05/12]) : depuis le 05/12, tout ce matériel est sur ces deux sites. Les 22 équipements « sortie perso autorisée » qui étaient ailleurs ont été déplacés, sans changer de code : à Aplemont, BAU-00008 à 00010 et BAU-00226 à 00229 (sans emplacement), BAU-00021 et BAU-00022 (Coffre ou Local matériel), LON-00243, DES-00247, MVR-00251 (sans emplacement) ; à Louis Blanc, CAS-00027 à 00029 et RAQ-00221 à 00224 (Placard sortie, comme les autres casques et raquettes), CDL-00245, DES-00246, MVR-00250 (sans emplacement). Les équipements des scénarios, des sorties et des réservations n'ont pas bougé. Les quatre autres sites ont chacun une corde à simple et deux dégaines, réservées aux sorties officielles ([HYPOTHÈSE] H95) : Saint Jo, COR-00255, DEG-00256 et DEG-00260 ; Gonneville-la-Mallet, COR-00264, DEG-00265 et DEG-00269 ; Descartes, dans la Malle ouverture, COR-00273, DEG-00274 et DEG-00278, le matériel d'ouverture des voies, non empruntable ; Simone Veil, COR-00282, DEG-00283 et DEG-00287 (sans emplacement). Chaque site et chaque emplacement a au moins trois lignes dans l'inventaire.
 - **Étiquettes QR (06/12, [HYPOTHÈSE] H105).** Chaque équipement a son état d'étiquette, tiré de ses identifiants physiques (phase C, `physical_identifiers`). Sans étiquette : le matériel créé depuis moins de 30 jours (S13, les mousquetons de réserve MOU-00253 et MOU-00254) et un équipement sur six ; imprimée, pas encore scannée : le matériel des quatre autres sites (H95) et un sur six ; confirmée : le reste, imprimé à l'import (ou à la création) et scanné une semaine plus tard par A. Roux. Ces identifiants sont construits en dernier : aucun code ni identifiant d'avant ne bouge. L'état gardé de la démonstration passe en version 5.
+- **Paramètres du club (PAR-09).** Ceux de `DEMO_SETTINGS` (`packages/fixtures/src/catalog.ts`), dont, depuis le 06/12, « Marge avant une sortie » à 0 jour ([HYPOTHÈSE] H113, Q62). Le jeu ne réserve que des cordes et des dégaines (S8), qui ne se prêtent pas en perso : l'avertissement du prêt perso (H112) ne s'y voit pas sans créer une sortie qui réserve un type « sortie perso autorisée ». L'état gardé est en version 7.
 - **Dates relatives.** Toutes les dates partent du jour de construction. La démonstration montre les mêmes situations quel que soit le jour où on l'ouvre, et le même jour donne toujours le même jeu. Les codes des équipements ne changent pas d'un jour à l'autre.
 - **Rien de réel.** Les fabricants s'appellent « Fabricant A » à « Fabricant D » et leurs règles de durée de vie sont marquées « données de démonstration ». Les adresses email finissent en `.invalid`. Les noms des emprunteurs sont inventés.
 - **Listes de contrôle.** Celles de [listes-controle.md](listes-controle.md), tirées des recommandations EPI de la FFME de 2009. Chaque liste garde sa source, affichée au contrôle : « Recommandations EPI FFME 2009 ». Les listes du baudrier (7 points), du casque (6), de la corde à simple (6) et de la dégaine sont validées le 03/12 ; celle du baudrier remplace la grille d'exemple des maquettes. La liste de la dégaine couvre ses trois composants (P7, étape 5) : les 4 points du mousqueton s'appliquent à chacun des deux mousquetons, puis viennent les 3 points de la sangle, soit 11 points (H27). Les raquettes et le DVA n'ont pas de liste (H6, Q45).
@@ -70,39 +71,41 @@ Autres situations présentes : la sortie couenne rendue en retard (12 dégaines 
 
 Routes de lecture servies aujourd'hui :
 
-| Route                                                     | Écrans                                                |
-| --------------------------------------------------------- | ----------------------------------------------------- |
-| `GET /v1/scan/{code}`                                     | Scanner, fiche rapide (OPS-01, OPS-02), prêt (OPS-03) |
-| `GET /v1/equipment`                                       | Inventaire filtré (INV-01, P1, P2)                    |
-| `GET /v1/equipment/{id}`                                  | Fiche complète (INV-02)                               |
-| `GET /v1/equipment/{id}/events`                           | Historique (OPS-12), filtré par `eventType` (H106)    |
-| `GET /v1/inspections/{id}`                                | Un contrôle enregistré, depuis l'historique (H107)    |
-| `GET /v1/equipment/{id}/neighbors`                        | Glissement (OPS-02)                                   |
-| `GET /v1/dashboard/summary`, `GET /v1/alerts`             | Tableau de bord (TDB-01, P1)                          |
-| `GET /v1/sites`, `GET /v1/equipment-types`                | Filtres                                               |
-| `GET /v1/models`                                          | Nouvel équipement : le catalogue (INV-03)             |
-| `GET /v1/me`                                              | Droits de l'utilisateur                               |
-| `GET /v1/borrowers?q=`                                    | Prêt, étape 2 : adhérents et participation (OPS-03)   |
-| `GET /v1/inspections/due`                                 | Contrôles à faire (OPS-11, P7)                        |
-| `GET /v1/equipment/{id}/inspection-template`              | Contrôle : la liste de points, ou le refus (OPS-07)   |
-| `/v1/demo/profiles`, `/v1/demo/profile`, `/v1/demo/reset` | Démonstration seulement : profil et réinitialisation  |
+| Route                                                     | Écrans                                                       |
+| --------------------------------------------------------- | ------------------------------------------------------------ |
+| `GET /v1/scan/{code}`                                     | Scanner, fiche rapide (OPS-01, OPS-02), prêt (OPS-03)        |
+| `GET /v1/equipment`                                       | Inventaire filtré (INV-01, P1, P2)                           |
+| `GET /v1/equipment/{id}`                                  | Fiche complète (INV-02)                                      |
+| `GET /v1/equipment/{id}/events`                           | Historique (OPS-12), filtré par `eventType` (H106)           |
+| `GET /v1/inspections/{id}`                                | Un contrôle enregistré, depuis l'historique (H107)           |
+| `GET /v1/equipment/{id}/neighbors`                        | Glissement (OPS-02)                                          |
+| `GET /v1/dashboard/summary`, `GET /v1/alerts`             | Tableau de bord (TDB-01, P1)                                 |
+| `GET /v1/reservations/upcoming`                           | Tuile Réservés : les quantités réservées sur 30 jours (H111) |
+| `GET /v1/sites`, `GET /v1/equipment-types`                | Filtres                                                      |
+| `GET /v1/models`                                          | Nouvel équipement : le catalogue (INV-03)                    |
+| `GET /v1/me`                                              | Droits de l'utilisateur                                      |
+| `GET /v1/borrowers?q=`                                    | Prêt, étape 2 : adhérents et participation (OPS-03)          |
+| `GET /v1/inspections/due`                                 | Contrôles à faire (OPS-11, P7)                               |
+| `GET /v1/equipment/{id}/inspection-template`              | Contrôle : la liste de points, ou le refus (OPS-07)          |
+| `/v1/demo/profiles`, `/v1/demo/profile`, `/v1/demo/reset` | Démonstration seulement : profil et réinitialisation         |
 
 La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02. Le scan accepte `loanKind` (`personal` ou `official_outing`) : le verdict et les actions sont alors ceux d'`evaluateVerdict` pour ce prêt. Sans `loanKind`, toute modalité empruntable suffit (H4). La recherche d'emprunteurs (`borrower.read`) ignore accents et casse ; chaque adhérent porte sa participation de l'exercice, et la réponse donne l'exercice et le montant du club (RM-18).
 
 Routes d'écriture servies aujourd'hui :
 
-| Route                                    | Parcours et règles                                            |
-| ---------------------------------------- | ------------------------------------------------------------- |
-| `POST /v1/loans`                         | P5, emprunt perso : RM-03, RM-17, RM-18, RM-20, RM-24, H4     |
-| `POST /v1/borrowers/{id}/participations` | P5, OPS-13 : RM-18                                            |
-| `POST /v1/returns`                       | P6, retour : RM-18, RM-21, RM-29, section 4, Q39              |
-| `POST /v1/returns/preview`               | P6, OPS-04 : rattachement des codes, sans écriture            |
-| `POST /v1/inspections`                   | P7, contrôle : RM-04, RM-05, RM-10, RM-30, Q39, Q40, D-11     |
-| `POST /v1/inspections/preview`           | P7, OPS-07 : résultat du contrôle, sans écriture              |
-| `POST /v1/equipment`                     | INV-03, création : D-24, RM-08, RM-11, RM-26, RM-32, H31, H32 |
-| `POST /v1/labels/prints`                 | INV-07, « Imprimer » la planche : H102, H103                  |
-| `POST /v1/labels/scans`                  | Premier scan par la caméra : H102, H103                       |
-| `POST /v1/equipment/{id}/label-missing`  | « Étiquette manquante » sur la fiche : H102, H104             |
+| Route                                    | Parcours et règles                                                           |
+| ---------------------------------------- | ---------------------------------------------------------------------------- |
+| `POST /v1/loans`                         | P5, emprunt perso : RM-03, RM-17, RM-18, RM-20, RM-24, H4                    |
+| `POST /v1/loans/preview`                 | P5 : réservations que le prêt entamerait, sans écriture ([PROPOSITION] H112) |
+| `POST /v1/borrowers/{id}/participations` | P5, OPS-13 : RM-18                                                           |
+| `POST /v1/returns`                       | P6, retour : RM-18, RM-21, RM-29, section 4, Q39                             |
+| `POST /v1/returns/preview`               | P6, OPS-04 : rattachement des codes, sans écriture                           |
+| `POST /v1/inspections`                   | P7, contrôle : RM-04, RM-05, RM-10, RM-30, Q39, Q40, D-11                    |
+| `POST /v1/inspections/preview`           | P7, OPS-07 : résultat du contrôle, sans écriture                             |
+| `POST /v1/equipment`                     | INV-03, création : D-24, RM-08, RM-11, RM-26, RM-32, H31, H32                |
+| `POST /v1/labels/prints`                 | INV-07, « Imprimer » la planche : H102, H103                                 |
+| `POST /v1/labels/scans`                  | Premier scan par la caméra : H102, H103                                      |
+| `POST /v1/equipment/{id}/label-missing`  | « Étiquette manquante » sur la fiche : H102, H104                            |
 
 - **Étiquettes** (06/12). `POST /v1/labels/prints` (`equipment.write`, clé d'idempotence) note « imprimée » chaque code de la planche ; une étiquette déjà posée est remplacée (`reprinted`). `POST /v1/labels/scans` (`equipment.read`) reçoit la valeur lue par la caméra et confirme l'étiquette ; un QR qui n'est pas du club est refusé (`scan.invalid_code`, `scan.unknown_code`). `POST /v1/equipment/{id}/label-missing` (`equipment.write`, clé d'idempotence) retire l'étiquette (`label_missing`), écrit une « étiquette manquante » au journal, avec l'état avant et après (H109), et rend la fiche ; refus `label.already_unlabeled` (409) pour un équipement déjà sans étiquette. La liste de l'inventaire accepte plusieurs valeurs par filtre, séparées par des virgules, et `label` (`unlabeled`, `printed`, `confirmed`) ; `locationId=none` pour « Sans emplacement » (H100, H101).
 - **Emprunt perso.** L'emprunteur est choisi ou créé sur place ; sa participation peut être jointe s'il vient de payer. Chaque équipement remis porte le mode d'accès à sa fiche (H7). L'API vérifie tout avant d'écrire, puis enregistre l'emprunteur, la participation, l'emprunt et les événements du journal ensemble (D-09) : un refus n'écrit rien.

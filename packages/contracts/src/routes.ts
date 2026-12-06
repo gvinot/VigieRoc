@@ -27,6 +27,11 @@ export const ROUTES = {
   scan: `${API_PREFIX}/scan/:code`,
   /** P5 : POST, emprunt perso ; P4 : emprunt d'une sortie officielle. */
   loans: `${API_PREFIX}/loans`,
+  /**
+   * P5 : POST, les réservations que le prêt perso entamerait, sans rien écrire ([PROPOSITION]
+   * H112). Ajoutée au contrat v0, comme les autres aperçus.
+   */
+  loanPreview: `${API_PREFIX}/loans/preview`,
   /** P5, OPS-13 : GET, recherche d'emprunteurs, avec leur participation de l'exercice. */
   borrowers: `${API_PREFIX}/borrowers`,
   /** P5, OPS-13 : POST, participation de l'exercice (RM-18). */
@@ -82,6 +87,11 @@ export const ROUTES = {
   outingHandoverPreview: `${API_PREFIX}/outings/:id/handover/preview`,
   /** P3 : POST, réserver des quantités par type, site et période (RM-27). */
   reservations: `${API_PREFIX}/reservations`,
+  /**
+   * GET, les quantités réservées sur les 30 prochains jours, par sortie, type et site : le bloc
+   * derrière la tuile Réservés (demande du 06/12, H111). Ajoutée au contrat v0.
+   */
+  reservedQuantities: `${API_PREFIX}/reservations/upcoming`,
   /** P3 : GET, la disponibilité par type, site et période (RM-16, RM-27). */
   availability: `${API_PREFIX}/availability`,
   /**

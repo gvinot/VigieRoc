@@ -1,11 +1,12 @@
 /**
  * Journal : la fiche de vie d'un équipement (OPS-12, onglet Historique). Ajout seul (RM-07).
  */
-import { ACCESS_MODES, EVENT_TYPES } from '@app/domain';
+import { ACCESS_MODES, EVENT_TYPES, INSPECTION_RESULTS } from '@app/domain';
 import { z } from 'zod';
 import {
   DateTimeSchema,
   IdSchema,
+  IsoDateSchema,
   PageQuerySchema,
   PersonRefSchema,
   listOf,
@@ -42,10 +43,25 @@ export const EventSchema = z.object({
   correctedByEventId: IdSchema.optional(),
   /** La sortie officielle de l'emprunt, pour mener à son écran (H106). */
   outingId: IdSchema.optional(),
+  /**
+   * Demande du 06/12 ([VALIDÉ le 06/12], H110) : le résultat d'un contrôle et, s'il est conforme,
+   * sa prochaine échéance, que la ligne de l'historique montre à part de la phrase. Lus sur le
+   * contrôle enregistré, sans recalcul.
+   */
+  inspectionOutcome: z
+    .object({ result: z.enum(INSPECTION_RESULTS), nextDueOn: IsoDateSchema.optional() })
+    .optional(),
 });
 export type EventDto = z.infer<typeof EventSchema>;
 
-export const EventPageSchema = pageSchema(EventSchema);
+/**
+ * Une page du journal. `eventTypes` donne les types présents dans tout le journal de l'équipement,
+ * quel que soit le filtre demandé : l'historique ne propose que les puces des familles présentes
+ * (demande du 06/12, [VALIDÉ le 06/12], H110).
+ */
+export const EventPageSchema = pageSchema(EventSchema).extend({
+  eventTypes: z.array(z.enum(EVENT_TYPES)),
+});
 export type EventPage = z.infer<typeof EventPageSchema>;
 
 /**

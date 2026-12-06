@@ -90,6 +90,7 @@ Fin de vie proche n'enlève rien : l'équipement reste utilisable et prêtable. 
 - Une réponse Oui prend `ep-verdict__valeur--oui` (texte `autorise-texte`) et l'icône `check` ; une réponse Non garde `encre` et l'icône `x`.
 - `role="status"` sur le bandeau : le titre est annoncé par les lecteurs d'écran dès que le verdict change. La consigne repliée reste lisible par eux une fois dépliée.
 - `ep-verdict--scan` sur la carte qui s'ouvre juste après un scan : le bandeau apparaît en 200 ms, sauf si l'utilisateur a demandé de limiter les animations.
+- Le bouton i sert aussi hors de la carte (06/12, H110) : à côté du titre « Historique », il déplie la règle du journal. Mêmes classes (`ep-verdict__info`, `ep-verdict__info-cercle`), couleur `encre-douce` sur le fond de l'écran, et un nom accessible qui dit ce qu'il déplie.
 
 ## À faire, à éviter
 

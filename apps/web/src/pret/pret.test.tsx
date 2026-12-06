@@ -133,6 +133,56 @@ describe('Étape 1 : le matériel', () => {
     expect(within(email).getByText(/BAU-00001 · Baudrier/)).toBeTruthy();
   });
 
+  it('[PROPOSITION] H112 : une sortie réservée pendant le prêt avertit, sans bloquer', async () => {
+    const user = userEvent.setup();
+    // Une sortie du 10/12 au 11/12 réserve tous les baudriers prêtables du site de V2.
+    const eq = store.dataset.equipment.find((e) => e.internalCode === V2);
+    const bau = store.dataset.types.find((t) => t.code === 'BAU');
+    const leader = store.dataset.borrowers[0];
+    if (!eq || !bau || !leader) throw new Error('jeu fictif');
+    const period = { startOn: isoDate('2026-12-10'), endOn: isoDate('2026-12-11') };
+    const quantity =
+      store.availability(period).items.find((i) => i.siteId === eq.siteId && i.typeId === bau.id)
+        ?.loanable ?? 0;
+    const { outing } = store.createOuting(
+      {
+        title: 'Sortie grandes voies',
+        ...period,
+        place: 'Falaise (lieu de démonstration)',
+        leaderBorrowerId: leader.id,
+        approval: { approvedByName: 'M. Garnier', approvedOn: isoDate('2026-11-25') },
+      },
+      '01938ddd-0000-7000-8000-000000000001',
+    );
+    store.reserve(
+      { outingId: outing.id, lines: [{ typeId: bau.id, siteId: eq.siteId, quantity }] },
+      '01938ddd-0000-7000-8000-000000000002',
+    );
+
+    await startLoan();
+    await user.click(screen.getByRole('button', { name: 'Continuer avec 1 équipement' }));
+    await chooseBorrower(user, 'Bernard', 'Léa Bernard');
+    await user.click(continueButton());
+    await screen.findByText('Étape 3 sur 3 · Valider');
+    // Retour le 09/12 : la veille de la sortie, rien à dire (marge du club : 0, H113).
+    setDueOn('2026-12-09');
+    await screen.findByLabelText('Date de retour');
+    expect(screen.queryByText('Sortie réservée pendant le prêt')).toBeNull();
+    setDueOn('2026-12-10');
+    const message = (await screen.findByText('Sortie réservée pendant le prêt')).closest(
+      '[role="status"]',
+    ) as HTMLElement;
+    const siteName = store.dataset.sites.find((x) => x.id === eq.siteId)?.name ?? '';
+    expect(
+      within(message).getByText(
+        `Sortie grandes voies, le 10/12/2026, réserve ${String(quantity)} baudriers à ${siteName}. Prêtables après ce prêt : ${String(quantity - 1)}.`,
+      ),
+    ).toBeTruthy();
+    expect(within(message).getByText('Le prêt reste possible.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: "Valider l'emprunt" }));
+    expect(await screen.findByText('1 équipement prêté à Léa Bernard')).toBeTruthy();
+  });
+
   it('le lieu de retour, facultatif : sur l’emprunt et dans l’email (OPS-03, modifiée le 05/12)', async () => {
     const user = userEvent.setup();
     await startLoan();

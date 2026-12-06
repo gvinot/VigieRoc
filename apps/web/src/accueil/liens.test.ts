@@ -12,6 +12,8 @@ describe('indicatorHref', () => {
     ['notUsable', '/inventaire?verdictFilter=not_usable'],
     ['loanable', '/inventaire?verdictFilter=loanable'],
     ['onLoan', '/inventaire?availability=on_loan'],
+    // Demande du 06/12 (H111) : sous le bloc « Quantités réservées ».
+    ['reserved', '/inventaire?availability=reserved'],
     ['inspectionsSoon', '/inventaire?alert=inspection_soon'],
     ['openAnomalies', '/inventaire?alert=open_anomaly'],
     // N-1, N-2 et date limite dépassée ensemble, comme le total de la tuile.

@@ -1211,6 +1211,29 @@ a.tuile,
 /* Historique d'un équipement (OPS-12, maquette FicheComplete, H106) : la date, l'icône du type,
    puis le type, son auteur et ce qui s'est passé. Sur téléphone, la date passe au-dessus du texte,
    pour laisser la largeur à la phrase. Un événement annulé reste, adouci et marqué (RM-07). */
+/* Demande du 06/12 (H110) : le titre et les puces restent figés en haut du contenu qui défile ;
+   les lignes passent dessous. */
+.historique__tete {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+  padding-bottom: var(--espace-1);
+  background: var(--fond);
+}
+.historique__titre {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--espace-3);
+}
+/* Le bouton i du verdict (composant Verdict), sur le fond de l'écran. */
+.historique__info {
+  margin: -6px -10px 0 0;
+  color: var(--encre-douce);
+}
 .historique {
   margin: 0;
   padding: 0;
@@ -1272,4 +1295,16 @@ a.tuile,
   display: flex;
   flex-direction: column;
   gap: var(--espace-2);
+}
+
+/* Le bloc « Quantités réservées » de l'inventaire (demande du 06/12, H111) : une ligne par
+   sortie, type et site, au-dessus des unités affectées. */
+.quantites-reservees {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+}
+.quantites-reservees__liste {
+  padding: 0;
+  list-style: none;
 }

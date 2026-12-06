@@ -33,6 +33,7 @@ import { EnTete } from '../ui/EnTete';
 import { Lieu } from '../ui/Lieu';
 import { FiltresInventaire } from './FiltresInventaire';
 import { TriInventaire } from './TriInventaire';
+import { QuantitesReservees } from './QuantitesReservees';
 import {
   activeFilters,
   countText,
@@ -269,6 +270,15 @@ export function InventaireScreen() {
               </button>
             ))}
           </div>
+        )}
+
+        {/* Demande du 06/12 (H111) : filtré sur « Réservé », les quantités réservées d'abord. */}
+        {!selecting && filters.availability?.includes('reserved') && (
+          <QuantitesReservees
+            siteId={filters.siteId}
+            categoryId={filters.categoryId}
+            typeId={filters.typeId}
+          />
         )}
 
         {list.error ? (

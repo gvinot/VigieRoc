@@ -17,6 +17,7 @@ import {
   ProblemSchema,
   ROUTES,
   ReservationCreatedSchema,
+  ReservedQuantitiesSchema,
   ScanResponseSchema,
   route,
 } from '@app/contracts';
@@ -818,5 +819,91 @@ describe('Envoi répété : la même clé rend la même réponse, sans rien écr
     const { status, json } = await post(path, {}, null);
     expect(status).toBe(400);
     expect(ProblemSchema.parse(json).code).toBe('idempotency.key_missing');
+  });
+});
+
+describe('Les quantités réservées derrière la tuile Réservés (demande du 06/12, H111)', () => {
+  const upcoming = async (search = '') => {
+    const { status, json } = await get(`${ROUTES.reservedQuantities}${search}`);
+    expect(status).toBe(200);
+    return ReservedQuantitiesSchema.parse(json);
+  };
+
+  it('S8 : une ligne par sortie, type et site ; le total est celui de la tuile', async () => {
+    const r = await upcoming();
+    expect(r.fromOn).toBe('2026-12-02');
+    expect(r.toOn).toBe('2027-01-01');
+    expect(r.items).toEqual([
+      expect.objectContaining({
+        outingId: falaise().id,
+        title: 'Sortie falaise',
+        startOn: '2026-12-06',
+        endOn: '2026-12-07',
+        typeName: 'Corde à simple',
+        siteName: 'Aplemont',
+        quantity: 6,
+      }),
+      expect.objectContaining({ typeName: 'Dégaine', siteName: 'Aplemont', quantity: 24 }),
+    ]);
+    expect(r.total).toBe(30);
+    expect(r.total).toBe(store.dashboardSummary({}).reservedNext30Days);
+  });
+
+  it('les 30 prochains jours seulement ; les réservations soldées ne comptent pas', async () => {
+    const proche = await createOuting({
+      title: 'Sortie proche',
+      startOn: '2027-01-01',
+      endOn: '2027-01-02',
+    });
+    const loin = await createOuting({
+      title: 'Sortie lointaine',
+      startOn: '2027-01-02',
+      endOn: '2027-01-03',
+    });
+    for (const [o, q] of [
+      [proche, 2],
+      [loin, 3],
+    ] as const) {
+      const { status } = await post(ROUTES.reservations, {
+        outingId: o.id,
+        lines: [line('COR', 'Gonneville-la-Mallet', q)],
+      });
+      expect(status).toBe(201);
+    }
+    const r = await upcoming();
+    expect(r.items.map((l) => l.title)).toEqual([
+      'Sortie falaise',
+      'Sortie falaise',
+      'Sortie proche',
+    ]);
+    expect(r.total).toBe(32);
+    expect(r.total).toBe(store.dashboardSummary({}).reservedNext30Days);
+  });
+
+  it.each<[string, () => string, number]>([
+    ['un site', () => `?siteId=${site('Aplemont')}`, 30],
+    ['un autre site', () => `?siteId=${site('Louis Blanc')}`, 0],
+    ['plusieurs sites', () => `?siteId=${site('Louis Blanc')},${site('Aplemont')}`, 30],
+    ['un type', () => `?typeId=${type('DEG')}`, 24],
+    [
+      'la catégorie des cordes',
+      () => `?categoryId=${store.dataset.types.find((t) => t.code === 'COR')?.categoryId ?? ''}`,
+      30,
+    ],
+    [
+      'la catégorie des raquettes',
+      () => `?categoryId=${store.dataset.types.find((t) => t.code === 'RAQ')?.categoryId ?? ''}`,
+      0,
+    ],
+  ])('filtré par %s', async (_, search, total) => {
+    expect((await upcoming(search())).total).toBe(total);
+  });
+
+  it('au site et à la catégorie de l’accueil, le total est celui de la tuile', async () => {
+    const categoryId = store.dataset.types.find((t) => t.code === 'COR')?.categoryId ?? '';
+    const r = await upcoming(`?siteId=${site('Aplemont')}&categoryId=${categoryId}`);
+    expect(r.total).toBe(
+      store.dashboardSummary({ siteId: site('Aplemont'), categoryId }).reservedNext30Days,
+    );
   });
 });

@@ -7,8 +7,10 @@ import type { DashboardScope } from '../api/queries';
 import { inventoryHref, type InventoryFilters } from '../inventaire/filtres';
 
 /**
- * Les indicateurs qui ouvrent une liste. Réservés n'en ouvre pas [HYPOTHÈSE H29] : une réservation
- * porte sur des quantités par type, et ses unités ne sont choisies qu'à la remise (RM-27).
+ * Les indicateurs qui ouvrent une liste. Réservés (demande du 06/12, [VALIDÉ le 06/12], H111,
+ * remplace le choix du 03/12) ouvre l'inventaire filtré sur la disponibilité « Réservé », sous le
+ * bloc « Quantités réservées », dont le total est le nombre de la tuile : une réservation porte
+ * sur des quantités par type, et ses unités ne sont choisies qu'à la remise (RM-27).
  */
 export type Indicator =
   | 'inService'
@@ -16,6 +18,7 @@ export type Indicator =
   | 'notUsable'
   | 'loanable'
   | 'onLoan'
+  | 'reserved'
   | 'inspectionsSoon'
   | 'openAnomalies'
   | 'obsolescence'
@@ -28,6 +31,8 @@ const FILTERS: Readonly<Record<Indicator, InventoryFilters>> = {
   // [HYPOTHÈSE H33] Prêtable exclut les réservés, comme le décompte.
   loanable: { verdictFilter: 'loanable' },
   onLoan: { availability: ['on_loan'] },
+  // H111 : le total de la tuile est celui du bloc « Quantités réservées », pas celui de la liste.
+  reserved: { availability: ['reserved'] },
   inspectionsSoon: { alert: ['inspection_soon'] },
   openAnomalies: { alert: ['open_anomaly'] },
   // Phase B : N-1, N-2 ou dépassée, comme le total de la tuile. Demande du club du 05/12 : triée

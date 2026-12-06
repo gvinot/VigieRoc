@@ -17,7 +17,13 @@ import {
   route,
   type DashboardSummary,
 } from '@app/contracts';
-import { OBSOLESCENCE_GROUPS, isoDate, type AlertType, type ObsolescenceGroup } from '@app/domain';
+import {
+  EVENT_TYPES,
+  OBSOLESCENCE_GROUPS,
+  isoDate,
+  type AlertType,
+  type ObsolescenceGroup,
+} from '@app/domain';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
@@ -223,6 +229,14 @@ describe('Fiche et journal (INV-02, OPS-12)', () => {
     expect(page.items.length).toBeGreaterThan(0);
     expect(new Set(page.items.map((e) => e.eventType))).toEqual(new Set(['inspected']));
     expect(page.total).toBe(page.items.length);
+    // H110 : les types présents dans tout le journal, quel que soit le filtre, dans l'ordre des types.
+    const all = await get(EventPageSchema, route(ROUTES.equipmentEvents, { id: equipment.id }), {
+      limit: '200',
+    });
+    const present = new Set(all.items.map((e) => e.eventType));
+    expect(page.eventTypes).toEqual(EVENT_TYPES.filter((t) => present.has(t)));
+    expect(all.eventTypes).toEqual(page.eventTypes);
+    expect(page.eventTypes).not.toContain('loaned');
     expect(
       await failure(`${route(ROUTES.equipmentEvents, { id: equipment.id })}?eventType=inconnu`),
     ).toMatchObject({ status: 400 });
@@ -251,14 +265,19 @@ describe('Fiche et journal (INV-02, OPS-12)', () => {
     });
     const inspected = s4.find((e) => e.eventType === 'inspected');
     // Le dernier contrôle de S4 suit le remplacement de la sangle.
-    expect(inspected?.summary).toMatch(
-      /^Contrôle après réparation\. Conforme\. Prochaine échéance le \d\d\/\d\d\/\d{4}\. 11 points conformes\.$/,
-    );
+    // Demande du 06/12 (H110) : le résultat et la prochaine échéance quittent la phrase, sans le
+    // nombre de points conformes ; ils viennent à part, lus sur le contrôle.
+    expect(inspected?.summary).toBe('Contrôle après réparation.');
+    expect(inspected?.inspectionOutcome).toEqual({
+      result: 'compliant',
+      nextDueOn: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) as unknown,
+    });
 
     const s5 = await journal(scenarioCode('S5'));
-    expect(s5.find((e) => e.eventType === 'inspected')?.summary).toBe(
-      'Non conforme. 10 points conformes, 1 point non conforme.',
-    );
+    const s5Inspected = s5.find((e) => e.eventType === 'inspected');
+    expect(s5Inspected?.summary).toBeUndefined();
+    expect(s5Inspected?.inspectionOutcome).toEqual({ result: 'non_compliant' });
+    expect(s5.find((e) => e.eventType === 'moved')?.inspectionOutcome).toBeUndefined();
     expect(s5.find((e) => e.eventType === 'anomaly_reported')?.summary).toBe(
       'Mousqueton côté corde : le doigt ne se referme plus. Gravité majeure.',
     );
