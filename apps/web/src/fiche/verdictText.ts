@@ -49,7 +49,9 @@ export function verdictInstruction(eq: EquipmentDetail): string {
     case 'to_inspect':
       return 'Ne pas utiliser ni prêter avant le contrôle.';
     case 'to_complete':
-      return `Date limite inconnue${COLON} ne pas utiliser ni prêter.`;
+      return v.restrictions[0]?.kind === 'checklist_missing'
+        ? `Liste de contrôle du type manquante${COLON} ne pas utiliser ni prêter.`
+        : `Date limite inconnue${COLON} ne pas utiliser ni prêter.`;
     case 'immobilized':
       return 'Ne pas utiliser ni prêter.';
     case 'end_of_life':
@@ -98,6 +100,9 @@ function loanBlockerText(blocker: LoanBlocker, eq: EquipmentDetail): string {
           : "modalité d'emprunt du type";
     case 'attached_to_set':
       return `se prête avec l'ensemble ${blocker.parentCode}`;
+    // Décision du club du 06/12 (H119).
+    case 'site_not_lending':
+      return 'ce site ne prête pas';
   }
 }
 
@@ -133,6 +138,11 @@ export interface TraceLine {
   /** Le nom en gras : la personne, ou « Automatique ». */
   readonly who?: string;
   readonly text: string;
+  /**
+   * Demande du 06/12 (H124) : la ligne ouvre la saisie des dates qui manquent. L'API ne propose
+   * la saisie (`completion`) qu'avec equipment.write.
+   */
+  readonly completes?: true;
 }
 
 /** Les actes d'une décision humaine, tels qu'ils se lisent dans la trace. */
@@ -204,6 +214,8 @@ function automaticCause(r: Restriction, eq: EquipmentDetail): string | undefined
           return `${typeName.toLowerCase()} ${c.code} ${state.toLowerCase()}`;
         })
         .join(', ');
+    case 'checklist_missing':
+      return 'type EPI sans liste de contrôle';
     case 'immobilized':
     case 'disposed':
       return undefined;
@@ -217,12 +229,15 @@ function automaticCause(r: Restriction, eq: EquipmentDetail): string | undefined
  */
 export function verdictTrace(eq: EquipmentDetail): TraceLine[] {
   const v = eq.verdict;
-  const automatic = (text: string, also = false): TraceLine => ({
+  const automatic = (text: string, also = false, completes = false): TraceLine => ({
     kind: 'automatic',
     who: 'Automatique',
     text,
     ...(also ? { also } : {}),
+    ...(completes ? { completes } : {}),
   });
+  const completes = (r: Restriction | undefined) =>
+    r?.kind === 'end_of_life_undetermined' && eq.completion !== undefined;
   const near = v.endOfLifeNear
     ? `date limite le ${formatDate(v.endOfLifeNear.date)}, ${formatDaysLeft(v.endOfLifeNear.daysLeft)}`
     : undefined;
@@ -232,7 +247,7 @@ export function verdictTrace(eq: EquipmentDetail): TraceLine[] {
   // 1. Ce qui fixe le titre, quand c'est une règle.
   const [first, ...others] = v.restrictions;
   const firstCause = first ? automaticCause(first, eq) : undefined;
-  if (firstCause) lines.push(automatic(firstCause));
+  if (firstCause) lines.push(automatic(firstCause, false, completes(first)));
   if (v.title === 'end_of_life_near' && near) lines.push(automatic(near));
 
   // 2. Les décisions des personnes, la plus récente d'abord. Une précision déjà lue (le motif
@@ -260,7 +275,7 @@ export function verdictTrace(eq: EquipmentDetail): TraceLine[] {
   // 3. Les autres raisons, après le titre (ordre validé le 27/11).
   for (const r of others) {
     const cause = automaticCause(r, eq);
-    if (cause) lines.push(automatic(cause, true));
+    if (cause) lines.push(automatic(cause, true, completes(r)));
   }
   if (v.title === 'usable' && near) lines.push(automatic(near, true));
 

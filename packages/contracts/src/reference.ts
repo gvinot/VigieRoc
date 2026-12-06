@@ -16,6 +16,11 @@ export const SiteSchema = z.object({
   id: IdSchema,
   name: z.string(),
   color: PlaceColorSchema.optional(),
+  /**
+   * Décision du club du 06/12 (RM-03 restreint) : le site prête du matériel. Un site qui ne prête
+   * pas n'apparaît pas dans les choix de site de la réservation, du prêt et de la disponibilité.
+   */
+  lendsEquipment: z.boolean(),
   locations: z.array(
     z.object({ id: IdSchema, name: z.string(), color: PlaceColorSchema.optional() }),
   ),
@@ -49,8 +54,20 @@ export const EquipmentTypeSchema = z.object({
   loanMode: z.enum(LOAN_MODES),
   tracksLength: z.boolean(),
   inspectionRequired: z.boolean(),
+  /** La liste de contrôle du type, s'il en a une (phase C, `inspection_template_id`). */
+  inspectionTemplateId: IdSchema.optional(),
+  /**
+   * [PROPOSITION du 06/12, H118] Un type EPI sans liste de contrôle : ses équipements sont « à
+   * compléter » jusqu'à ce qu'il en reçoive une (`ppeChecklistMissing`).
+   */
+  checklistMissing: z.boolean(),
 });
+export type EquipmentType = z.infer<typeof EquipmentTypeSchema>;
 export const EquipmentTypeListSchema = z.array(EquipmentTypeSchema);
+
+/** Une catégorie de matériel (phase C, `categories`), pour le choix d'un nouveau type. */
+export const CategorySchema = z.object({ id: IdSchema, name: z.string() });
+export const CategoryListSchema = z.array(CategorySchema);
 
 /**
  * GET /club : le nom du club, depuis ses paramètres (club_settings, PAR-09). Il s'imprime à côté

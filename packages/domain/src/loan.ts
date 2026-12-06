@@ -51,15 +51,33 @@ export function dueOnRefusal(
  */
 export const DEFAULT_OUTING_MARGIN_DAYS = 0;
 
+/**
+ * Décision du club du 06/12 : la marge se règle aussi par modèle, vide par défaut. Vide, c'est
+ * celle du club qui s'applique ; renseignée, celle du modèle la remplace pour ses unités.
+ */
+export function modelOutingMarginDays(
+  modelMarginDays: number | undefined,
+  clubMarginDays: number,
+): number {
+  return modelMarginDays ?? clubMarginDays;
+}
+
 /** Ce que lit l'avertissement d'un prêt perso sur les réservations. */
 export interface LoanReservationCheck {
   /** Le jour du prêt : aujourd'hui. */
   readonly loanedOn: IsoDate;
   readonly dueOn: IsoDate;
-  /** La marge avant une sortie, en jours ; une valeur négative compte pour 0. */
+  /** La marge avant une sortie du club, en jours ; une valeur négative compte pour 0. */
   readonly marginDays: number;
-  /** Les unités du prêt : leur site et leur type. */
-  readonly units: readonly { readonly siteId: string; readonly typeId: string }[];
+  /**
+   * Les unités du prêt : leur site, leur type et, si leur modèle en a une, leur marge, qui
+   * remplace celle du club (décision du 06/12, `modelOutingMarginDays`).
+   */
+  readonly units: readonly {
+    readonly siteId: string;
+    readonly typeId: string;
+    readonly marginDays?: number | undefined;
+  }[];
   /**
    * Les unités prêtables aujourd'hui pour une sortie officielle, par site et par type, celles du
    * prêt comprises : le même compte que la disponibilité d'une sortie (RM-16, RM-27).
@@ -102,17 +120,29 @@ export function loanPeriodWithMargin(
  * comme celui de Q34 (RM-04 : l'automatisme ne fait que signaler).
  * [HYPOTHÈSE H112] Les réservations qui chevauchent la période s'additionnent, comme dans la
  * disponibilité d'une sortie (RM-27) ; un stock déjà insuffisant avant le prêt est aussi signalé.
+ * Depuis le 06/12, la marge est celle du modèle de chaque unité, sinon celle du club ; [HYPOTHÈSE
+ * H120] quand un même type, sur un même site, mêle des modèles de marges différentes, la plus
+ * longue vaut pour tout le type : l'avertissement prévient plutôt trop que pas assez.
  */
 export function reservationsAtRisk(check: LoanReservationCheck): ReservationAtRisk[] {
-  const period = loanPeriodWithMargin(check.loanedOn, check.dueOn, check.marginDays);
-  const taken = new Map<string, { siteId: string; typeId: string; count: number }>();
+  const taken = new Map<
+    string,
+    { siteId: string; typeId: string; count: number; marginDays: number }
+  >();
   for (const u of check.units) {
     const key = `${u.siteId}|${u.typeId}`;
     const t = taken.get(key);
-    taken.set(key, { siteId: u.siteId, typeId: u.typeId, count: (t?.count ?? 0) + 1 });
+    const margin = Math.max(0, modelOutingMarginDays(u.marginDays, check.marginDays));
+    taken.set(key, {
+      siteId: u.siteId,
+      typeId: u.typeId,
+      count: (t?.count ?? 0) + 1,
+      marginDays: Math.max(t?.marginDays ?? 0, margin),
+    });
   }
   const risks: ReservationAtRisk[] = [];
   for (const t of taken.values()) {
+    const period = loanPeriodWithMargin(check.loanedOn, check.dueOn, t.marginDays);
     const claims = check.claims
       .filter(
         (c) => c.siteId === t.siteId && c.typeId === t.typeId && periodsOverlap(c.period, period),

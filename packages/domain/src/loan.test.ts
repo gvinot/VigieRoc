@@ -6,6 +6,7 @@ import {
   dueOnRefusal,
   endOfLifeBeforeReturn,
   loanPeriodWithMargin,
+  modelOutingMarginDays,
   reservationsAtRisk,
   type LoanReservationCheck,
 } from './loan';
@@ -146,6 +147,38 @@ describe('[PROPOSITION de Guillaume du 06/12, H112] prêt perso et réservations
         { claims: [sortie('2026-12-10', '2026-12-11', 8)] },
         { reserved: 8, after: 5 },
       ],
+      // Décision du 06/12 : la marge du modèle remplace celle du club pour ses unités.
+      [
+        'retour la veille, le modèle a une marge de 1 jour, le club aucune',
+        {
+          dueOn: d('2026-12-09'),
+          units: Array.from({ length: 3 }, () => ({ siteId: aplemont, typeId: BAU, marginDays: 1 })),
+        },
+        { reserved: 4, after: 3 },
+      ],
+      [
+        'retour la veille, le modèle a une marge de 0 jour, le club 1 : celle du modèle',
+        {
+          dueOn: d('2026-12-09'),
+          marginDays: 1,
+          units: Array.from({ length: 3 }, () => ({ siteId: aplemont, typeId: BAU, marginDays: 0 })),
+        },
+        undefined,
+      ],
+      [
+        'retour la veille, modèle sans marge : celle du club, 1 jour',
+        { dueOn: d('2026-12-09'), marginDays: 1, units: baudriers(3) },
+        { reserved: 4, after: 3 },
+      ],
+      // [HYPOTHÈSE H120] Deux modèles d'un même type : la marge la plus longue vaut pour le type.
+      [
+        'retour la veille, deux modèles, l’un avec 1 jour : la plus longue',
+        {
+          dueOn: d('2026-12-09'),
+          units: [...baudriers(2), { siteId: aplemont, typeId: BAU, marginDays: 1 }],
+        },
+        { reserved: 4, after: 3 },
+      ],
       [
         'une marge négative compte pour 0',
         { dueOn: d('2026-12-10'), marginDays: -3, units: baudriers(3) },
@@ -193,6 +226,16 @@ describe('[PROPOSITION de Guillaume du 06/12, H112] prêt perso et réservations
       [louisBlanc, BAU, 1, 0],
       [aplemont, CAS, 2, 1],
     ]);
+  });
+
+  it.each([
+    // marge du modèle, marge du club, marge retenue
+    [undefined, 0, 0],
+    [undefined, 2, 2],
+    [3, 0, 3],
+    [0, 2, 0],
+  ] as const)('décision du 06/12 : modèle %s, club %s, marge %s', (model, club, expected) => {
+    expect(modelOutingMarginDays(model, club)).toBe(expected);
   });
 
   it('[HYPOTHÈSE H113] la marge vaut 0 par défaut ; la période va du prêt au retour, plus la marge', () => {

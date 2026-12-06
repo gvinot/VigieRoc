@@ -49,10 +49,52 @@ export function serialDuplicate(
 
 /**
  * RM-26 : un équipement créé démarre « à contrôler », jusqu'à son contrôle de mise en service.
- * H6 : un type sans modèle de contrôle n'en a pas ; il démarre autorisé.
+ * H6 : un type sans modèle de contrôle n'en a pas ; il démarre autorisé. [PROPOSITION de Guillaume
+ * du 06/12, H118] Sauf un type EPI sans liste (`ppeChecklistMissing`) : il ne démarre jamais
+ * autorisé sans contrôle, et attend sa liste puis son contrôle de mise en service.
  */
-export function initialSafetyStatus(inspectionRequired: boolean): SafetyStatus {
-  return inspectionRequired ? 'to_inspect' : 'authorized';
+export function initialSafetyStatus(
+  inspectionRequired: boolean,
+  checklistMissing = false,
+): SafetyStatus {
+  return inspectionRequired || checklistMissing ? 'to_inspect' : 'authorized';
+}
+
+/** Ce que la règle lit d'un type pour savoir s'il lui manque une liste de contrôle. */
+export interface ChecklistOfType {
+  readonly isPpe: boolean;
+  /** Le type a son modèle de contrôle. */
+  readonly hasChecklist: boolean;
+  /**
+   * Le type est contrôlé avec son ensemble : un point d'une liste vise ce type de composant,
+   * comme le mousqueton et la sangle de la dégaine (P7, étape 5, H27).
+   */
+  readonly checkedWithSet: boolean;
+}
+
+/**
+ * [PROPOSITION de Guillaume du 06/12, H118] Un type EPI sans liste de contrôle, qui n'est pas
+ * contrôlé avec un ensemble, met ses équipements « à compléter » : ils ne sont pas utilisables
+ * tant que le type n'a pas de liste. H6 (types non EPI sans modèle de contrôle) ne change pas.
+ */
+export function ppeChecklistMissing(type: ChecklistOfType): boolean {
+  return type.isPpe && !type.hasChecklist && !type.checkedWithSet;
+}
+
+/** Pourquoi un code de type est refusé. */
+export type TypeCodeRefusal = 'invalid' | 'duplicate';
+
+/**
+ * D-24 et décision du club du 06/12 (INV-03) : le code d'un type, choisi à sa création, fait trois
+ * lettres majuscules et n'appartient à aucun autre type, même rebuté. Immuable ensuite : il est
+ * dans l'identifiant de chaque équipement.
+ */
+export function typeCodeRefusal(
+  code: string,
+  existingCodes: readonly string[],
+): TypeCodeRefusal | undefined {
+  if (!/^[A-Z]{3}$/.test(code)) return 'invalid';
+  return existingCodes.includes(code) ? 'duplicate' : undefined;
 }
 
 /**

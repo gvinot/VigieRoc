@@ -96,6 +96,40 @@ function inspectionText(e: EventRow, ctx: JournalContext): string | undefined {
   return parts.length > 0 ? parts.join(' ') : undefined;
 }
 
+const FIELD_TEXT: Readonly<Record<string, string>> = {
+  manufacturedOn: 'Date de fabrication',
+  firstUsedOn: 'Date de mise en service',
+};
+
+/** Une date telle qu'elle a été saisie, à sa précision (RM-32) : 03/2019, ou l'année seule. */
+function dateAtPrecision(date: string, precision: unknown): string {
+  const shown = formatDate(date);
+  if (precision === 'year') return shown.slice(6);
+  if (precision === 'month') return shown.slice(3);
+  return shown;
+}
+
+/**
+ * Demande du 06/12 (H124) : une fiche complétée dit ce qui a été saisi, puis la date limite
+ * avant → après. Une autre modification garde le libellé du type seul.
+ */
+function completionText(p: EventRow['payload']): string | undefined {
+  const changes = p['changes'];
+  if (!Array.isArray(changes) || changes.length === 0) return undefined;
+  const parts = changes.flatMap((c: unknown) => {
+    if (typeof c !== 'object' || c === null) return [];
+    const change = c as { field?: unknown; to?: unknown; precision?: unknown };
+    const label = typeof change.field === 'string' ? FIELD_TEXT[change.field] : undefined;
+    const to = text(change.to);
+    return label && to ? [`${label} : ${dateAtPrecision(to, change.precision)}.`] : [];
+  });
+  const eol = p['endOfLife'] as { from?: unknown; to?: unknown } | undefined;
+  const from = endOfLifeText(eol?.from);
+  const to = endOfLifeText(eol?.to);
+  if (from && to && from !== to) parts.push(`Date limite : ${from} → ${to}.`);
+  return parts.length > 0 ? parts.join(' ') : undefined;
+}
+
 /** La phrase d'un événement ; undefined quand le libellé du type suffit. */
 export function eventSummary(e: EventRow, ctx: JournalContext): string | undefined {
   const p = e.payload;
@@ -231,6 +265,7 @@ export function eventSummary(e: EventRow, ctx: JournalContext): string | undefin
         : "L'équipement revient dans « À étiqueter ».";
     }
     case 'updated':
+      return completionText(p);
     case 'sent_to_maintenance':
     case 'declared_missing':
     case 'found':

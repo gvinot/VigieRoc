@@ -263,6 +263,13 @@ export const DisposalApprovalSchema = z.discriminatedUnion('decision', [
 ]);
 export type DisposalApproval = z.infer<typeof DisposalApprovalSchema>;
 
+/**
+ * POST /disposals : proposer le rebut d'un équipement en Fin de vie, sans anomalie ([PROPOSITION
+ * du 07/12, H126]), avec `disposal.propose` et un motif (P8, RM-06). Il attend un administrateur.
+ */
+export const DisposalProposalSchema = z.object({ equipmentId: IdSchema, reason: ReasonSchema });
+export type DisposalProposal = z.infer<typeof DisposalProposalSchema>;
+
 /** POST /disposals/{id}/cancellation : annuler un rebut validé, avec motif (RM-06). */
 export const DisposalCancellationSchema = z.object({ reason: ReasonSchema });
 export type DisposalCancellation = z.infer<typeof DisposalCancellationSchema>;

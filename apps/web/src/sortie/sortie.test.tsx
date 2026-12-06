@@ -129,6 +129,11 @@ describe('P3 : préparer une sortie officielle', () => {
     // La falaise réserve 6 des 8 cordes d'Aplemont sur la même période (RM-27).
     await screen.findByRole('list', { name: 'Quantités à réserver' });
     const sites = screen.getByRole('group', { name: 'Site' });
+    // Décision du club du 06/12 : les sites qui ne prêtent pas ne sont pas proposés (H119).
+    expect(within(sites).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Aplemont',
+      'Louis Blanc',
+    ]);
     await user.click(within(sites).getByRole('button', { name: 'Aplemont' }));
     expect(within(sites).getByRole('button', { name: 'Aplemont', pressed: true })).toBeTruthy();
     const list = screen.getByRole('list', { name: 'Quantités à réserver' });
@@ -141,7 +146,8 @@ describe('P3 : préparer une sortie officielle', () => {
     expect(within(cords).getByText('2 disponibles : il en manque 2')).toBeTruthy();
     expect(
       screen.getByText(
-        'Sur la période, 1 corde à simple à Louis Blanc, 1 corde à simple à Gonneville-la-Mallet, 1 corde à simple à Saint Jo, 1 corde à simple à Simone Veil.',
+        // Décision du 06/12 : seuls les sites qui prêtent (H119).
+        '1 corde à simple est disponible à Louis Blanc sur la période.',
       ),
     ).toBeTruthy();
     const harnesses = within(list).getByText('Baudriers').closest('li');
