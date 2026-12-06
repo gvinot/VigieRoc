@@ -282,6 +282,16 @@ describe('Chaque tuile mène au bon filtre', () => {
           'Sortie falaise, 06/12 au 07/12/2026 · 24 dégaines · Aplemont',
         ]),
       );
+      // Demande du 06/12 : chaque ligne mène à la fiche de sa sortie (OPS-05).
+      const falaise = store.dataset.outings.find((o) => o.title === 'Sortie falaise');
+      const lien = within(bloc).getByRole('link', {
+        name: 'Sortie falaise, 06/12 au 07/12/2026 · 24 dégaines · Aplemont',
+      });
+      expect(lien.getAttribute('href')).toBe(`/sorties/${falaise?.id ?? ''}`);
+      expect(within(bloc).getAllByRole('link')).toHaveLength(lignes.length);
+      await user.click(lien);
+      expect(router.state.location.pathname).toBe(`/sorties/${falaise?.id ?? ''}`);
+      expect(await screen.findByRole('heading', { name: 'Sortie falaise' })).toBeTruthy();
     },
   );
 

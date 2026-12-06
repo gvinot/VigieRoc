@@ -235,8 +235,8 @@ describe('P3, étape 1 : créer une sortie, avec sa validation par le président
     await createOuting({ title: 'Sortie bloc', startOn: '2026-12-12', endOn: '2026-12-13' });
     const { json } = await get(ROUTES.outings);
     const titles = OutingsSchema.parse(json).items.map((o) => o.title);
-    // Les sorties raquettes et couenne sont passées.
-    expect(titles).toEqual(['Sortie falaise', 'Sortie bloc']);
+    // Les sorties raquettes et couenne sont passées ; la sortie initiation est du 09/12 (H114).
+    expect(titles).toEqual(['Sortie falaise', 'Sortie initiation', 'Sortie bloc']);
   });
 
   it('S8 : la Sortie falaise et sa réservation', async () => {
@@ -828,8 +828,16 @@ describe('Les quantités réservées derrière la tuile Réservés (demande du 0
     expect(status).toBe(200);
     return ReservedQuantitiesSchema.parse(json);
   };
+  /** La sortie initiation du jeu fictif (H114) : tous les baudriers prêtables d'Aplemont. */
+  const initiation = () => {
+    const outing = store.dataset.outings.find((o) => o.title === 'Sortie initiation');
+    const quantity = store.dataset.reservations.find((r) => r.outingId === outing?.id)?.lines[0]
+      ?.quantity;
+    if (!outing || !quantity) throw new Error('Sortie initiation');
+    return { outing, quantity };
+  };
 
-  it('S8 : une ligne par sortie, type et site ; le total est celui de la tuile', async () => {
+  it('S8 et la sortie initiation : une ligne par sortie, type et site ; le total est celui de la tuile', async () => {
     const r = await upcoming();
     expect(r.fromOn).toBe('2026-12-02');
     expect(r.toOn).toBe('2027-01-01');
@@ -844,8 +852,19 @@ describe('Les quantités réservées derrière la tuile Réservés (demande du 0
         quantity: 6,
       }),
       expect.objectContaining({ typeName: 'Dégaine', siteName: 'Aplemont', quantity: 24 }),
+      {
+        outingId: initiation().outing.id,
+        title: 'Sortie initiation',
+        startOn: '2026-12-09',
+        endOn: '2026-12-10',
+        typeId: type('BAU'),
+        typeName: 'Baudrier',
+        siteId: site('Aplemont'),
+        siteName: 'Aplemont',
+        quantity: initiation().quantity,
+      },
     ]);
-    expect(r.total).toBe(30);
+    expect(r.total).toBe(30 + initiation().quantity);
     expect(r.total).toBe(store.dashboardSummary({}).reservedNext30Days);
   });
 
@@ -874,29 +893,36 @@ describe('Les quantités réservées derrière la tuile Réservés (demande du 0
     expect(r.items.map((l) => l.title)).toEqual([
       'Sortie falaise',
       'Sortie falaise',
+      'Sortie initiation',
       'Sortie proche',
     ]);
-    expect(r.total).toBe(32);
+    expect(r.total).toBe(32 + initiation().quantity);
     expect(r.total).toBe(store.dashboardSummary({}).reservedNext30Days);
   });
 
-  it.each<[string, () => string, number]>([
-    ['un site', () => `?siteId=${site('Aplemont')}`, 30],
-    ['un autre site', () => `?siteId=${site('Louis Blanc')}`, 0],
-    ['plusieurs sites', () => `?siteId=${site('Louis Blanc')},${site('Aplemont')}`, 30],
-    ['un type', () => `?typeId=${type('DEG')}`, 24],
+  // Le nombre de baudriers de la sortie initiation s'ajoute quand le filtre les garde.
+  it.each<[string, () => string, number, boolean]>([
+    ['un site', () => `?siteId=${site('Aplemont')}`, 30, true],
+    ['un autre site', () => `?siteId=${site('Louis Blanc')}`, 0, false],
+    ['plusieurs sites', () => `?siteId=${site('Louis Blanc')},${site('Aplemont')}`, 30, true],
+    ['un type', () => `?typeId=${type('DEG')}`, 24, false],
+    ['les baudriers', () => `?typeId=${type('BAU')}`, 0, true],
     [
       'la catégorie des cordes',
       () => `?categoryId=${store.dataset.types.find((t) => t.code === 'COR')?.categoryId ?? ''}`,
       30,
+      true,
     ],
     [
       'la catégorie des raquettes',
       () => `?categoryId=${store.dataset.types.find((t) => t.code === 'RAQ')?.categoryId ?? ''}`,
       0,
+      false,
     ],
-  ])('filtré par %s', async (_, search, total) => {
-    expect((await upcoming(search())).total).toBe(total);
+  ])('filtré par %s', async (_, search, total, withHarnesses) => {
+    expect((await upcoming(search())).total).toBe(
+      total + (withHarnesses ? initiation().quantity : 0),
+    );
   });
 
   it('au site et à la catégorie de l’accueil, le total est celui de la tuile', async () => {

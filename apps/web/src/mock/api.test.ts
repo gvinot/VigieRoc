@@ -707,7 +707,13 @@ describe('Tableau de bord (TDB-01, P1)', () => {
         n.componentNotUsable,
     ).toBe(n.total);
     expect(n.inspectionOverdue).toBeGreaterThanOrEqual(6);
-    expect(s.reservedNext30Days).toBe(30);
+    // S8 (6 cordes, 24 dégaines) et la sortie initiation, tous les baudriers prêtables d'Aplemont
+    // (H114).
+    const initiation = store.dataset.outings.find((o) => o.title === 'Sortie initiation');
+    const harnesses = store.dataset.reservations.find((r) => r.outingId === initiation?.id)
+      ?.lines[0]?.quantity;
+    expect(harnesses).toBeGreaterThan(1);
+    expect(s.reservedNext30Days).toBe(30 + (harnesses ?? 0));
     expect(s.missing).toBe(1);
     expect(s.onLoan.overdue).toBeGreaterThanOrEqual(1);
     expect(s.onLoan.long).toBe(1);

@@ -1,5 +1,6 @@
 import {
   ALERT_TYPES,
+  addDays,
   DEFAULT_ALERT_HORIZONS,
   VERDICT_TITLES,
   addMonths,
@@ -209,9 +210,9 @@ describe('Volumes de la phase C', () => {
       expect(data.sites.find((s) => s.id === c.siteId)?.name).toBe('Aplemont');
     }
   });
-  it('25 emprunteurs, 3 sorties, deux ans d’historique', () => {
+  it('25 emprunteurs, 4 sorties (la sortie initiation depuis le 06/12, H114), deux ans d’historique', () => {
     expect(data.borrowers).toHaveLength(25);
-    expect(data.outings).toHaveLength(3);
+    expect(data.outings).toHaveLength(4);
     const oldest = data.events[0]?.recordedAt.slice(0, 10) ?? today;
     expect(oldest).toBe(addMonths(today, -24));
   });
@@ -654,5 +655,43 @@ describe('L’historique raconte chaque scénario (OPS-12, H108)', () => {
       'immobilized',
       'disposal_proposed',
     ]);
+  });
+});
+
+describe('La sortie initiation (06/12, [HYPOTHÈSE] H114)', () => {
+  const initiation = () => {
+    const outing = data.outings.find((o) => o.title === 'Sortie initiation');
+    if (!outing) throw new Error('Sortie initiation');
+    return outing;
+  };
+
+  it('validée, dans 7 jours, écrite en dernier', () => {
+    const o = initiation();
+    expect(o).toMatchObject({
+      startOn: addDays(today, 7),
+      endOn: addDays(today, 8),
+      status: 'approved',
+      approvedByName: 'M. Garnier',
+    });
+    expect(data.outings.at(-1)).toBe(o);
+  });
+
+  it('réserve tous les baudriers d’Aplemont prêtables aujourd’hui pour une sortie officielle', () => {
+    const aplemont = data.sites.find((s) => s.name === 'Aplemont')?.id;
+    const loanable = data.equipment.filter(
+      (eq) =>
+        eq.siteId === aplemont &&
+        eq.parentEquipmentId === undefined &&
+        typeOf(eq).type.code === 'BAU' &&
+        verdictOf(eq.internalCode, 'official_outing').loanable,
+    );
+    expect(loanable.length).toBeGreaterThan(1);
+    const reservations = data.reservations.filter((r) => r.outingId === initiation().id);
+    expect(reservations).toHaveLength(1);
+    expect(reservations[0]).toMatchObject({
+      siteId: aplemont,
+      status: 'active',
+      lines: [{ typeId: data.types.find((t) => t.code === 'BAU')?.id, quantity: loanable.length }],
+    });
   });
 });
