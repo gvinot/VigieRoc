@@ -17,6 +17,8 @@ import { EtiquettesScreen, ETIQUETTES_HREF } from './etiquettes/EtiquettesScreen
 import { FileControles } from './controle/FileControles';
 import { ScanControle } from './controle/ScanControle';
 import { FicheRapideScreen } from './fiche/FicheRapideScreen';
+import { ControleConsulte } from './historique/ControleConsulte';
+import { HistoriqueScreen } from './historique/HistoriqueScreen';
 import { EquipementNouveau } from './inventaire/EquipementNouveau';
 import { InventaireScreen } from './inventaire/InventaireScreen';
 import { PlusScreen } from './plus/PlusScreen';
@@ -75,6 +77,8 @@ export function App() {
         <Route path="/equipement/:code/anomalie" element={<AnomalieDepuisFiche />} />
         <Route path="/equipement/:code/retour-maintenance" element={<RetourMaintenanceScreen />} />
         <Route path="/equipement/:code/signalement" element={<SignalementScreen />} />
+        <Route path="/equipement/:code/historique" element={<HistoriqueScreen />} />
+        <Route path="/equipement/:code/controles/:id" element={<ControleConsulte />} />
         <Route path="/rebuts/:id" element={<RebutValidation />} />
         <Route path="/operations/sorties" element={<FileSorties />} />
         <Route path="/sorties/nouvelle" element={<SortieNouvelle />} />

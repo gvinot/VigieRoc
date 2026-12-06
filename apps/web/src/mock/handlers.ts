@@ -32,6 +32,7 @@ import {
   EquipmentPageSchema,
   EquipmentTypeListSchema,
   EventListQuerySchema,
+  InspectionDetailSchema,
   EventPageSchema,
   HandoverPreviewRequestSchema,
   HandoverPreviewSchema,
@@ -212,7 +213,7 @@ export function createHandlers(store: MockStore) {
       guarded(store, 'equipment.read', () => {
         const page = parsed(EventListQuerySchema, query(request));
         const eq = store.equipmentById(param(params['id']));
-        return ok(EventPageSchema, store.equipmentEvents(eq, page.cursor, page.limit));
+        return ok(EventPageSchema, store.equipmentEvents(eq, page));
       }),
     ),
 
@@ -422,6 +423,13 @@ export function createHandlers(store: MockStore) {
     // P7, OPS-11 : les contrôles à faire.
     http.get(anyOrigin(ROUTES.inspectionsDue), () =>
       guarded(store, 'equipment.read', () => ok(InspectionsDueSchema, store.inspectionsDue())),
+    ),
+
+    // Après /inspections/due : un contrôle enregistré, depuis l'historique (H107).
+    http.get(anyOrigin(ROUTES.inspection), ({ params }) =>
+      guarded(store, 'equipment.read', () =>
+        ok(InspectionDetailSchema, store.inspectionDetail(param(params['id']))),
+      ),
     ),
 
     // P7, OPS-07 : la liste de points d'un équipement, ou le refus du contrôle. L'habilitation

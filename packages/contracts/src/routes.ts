@@ -45,6 +45,11 @@ export const ROUTES = {
    * au contrat v0 pour que l'écran affiche le résultat de l'API.
    */
   inspectionPreview: `${API_PREFIX}/inspections/preview`,
+  /**
+   * GET, un contrôle enregistré, ouvert depuis l'historique ([HYPOTHÈSE H107]). Ajoutée au
+   * contrat v0.
+   */
+  inspection: `${API_PREFIX}/inspections/:id`,
   /** P7, OPS-11 : GET, les contrôles à faire. Ajoutée au contrat v0 pour la file de travail. */
   inspectionsDue: `${API_PREFIX}/inspections/due`,
   /** P7, OPS-07 : GET, la liste de points à appliquer à un équipement, ou le refus du contrôle. */

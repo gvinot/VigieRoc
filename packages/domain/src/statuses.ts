@@ -55,7 +55,10 @@ export function isLoanModeCompatible(mode: LoanMode, kind?: LoanKind): boolean {
   return true;
 }
 
-/** Les 23 types d'événements du journal (phase C, table events). */
+/**
+ * Les types d'événements du journal (phase C, table events) : les 23 de la phase C, plus
+ * « étiquette manquante », ajouté le 06/12 (phase C, révision 38 ; H102, H104).
+ */
 export const EVENT_TYPES = [
   'created', // création
   'updated', // modification
@@ -80,6 +83,7 @@ export const EVENT_TYPES = [
   'disposal_cancelled', // rebut annulé
   'end_of_life_recalculated', // date limite recalculée
   'corrected', // correction
+  'label_missing', // étiquette manquante (06/12), sans effet sur le verdict
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

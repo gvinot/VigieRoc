@@ -3,7 +3,14 @@
  */
 import { ACCESS_MODES, EVENT_TYPES } from '@app/domain';
 import { z } from 'zod';
-import { DateTimeSchema, IdSchema, PageQuerySchema, PersonRefSchema, pageSchema } from './common';
+import {
+  DateTimeSchema,
+  IdSchema,
+  PageQuerySchema,
+  PersonRefSchema,
+  listOf,
+  pageSchema,
+} from './common';
 
 export const EventSchema = z.object({
   id: IdSchema,
@@ -24,8 +31,28 @@ export const EventSchema = z.object({
   anomalyId: IdSchema.optional(),
   disposalId: IdSchema.optional(),
   correctsEventId: IdSchema.optional(),
+  /**
+   * Ce qui s'est passé, en une phrase, pour l'historique ([HYPOTHÈSE H106]) : avant → après d'un
+   * mouvement, prochaine échéance d'un contrôle, emprunteur et date de retour d'un emprunt… Le
+   * motif (`reason`) et le mode d'accès s'y ajoutent à l'écran. Absente quand le libellé du type
+   * suffit.
+   */
+  summary: z.string().optional(),
+  /** RM-07 : l'événement est annulé par cette correction ; il reste au journal. */
+  correctedByEventId: IdSchema.optional(),
+  /** La sortie officielle de l'emprunt, pour mener à son écran (H106). */
+  outingId: IdSchema.optional(),
 });
 export type EventDto = z.infer<typeof EventSchema>;
 
 export const EventPageSchema = pageSchema(EventSchema);
-export const EventListQuerySchema = PageQuerySchema;
+export type EventPage = z.infer<typeof EventPageSchema>;
+
+/**
+ * Le journal d'un équipement, le plus récent d'abord ; `eventType` garde les types demandés,
+ * séparés par des virgules (puces de l'historique, OPS-12, H106).
+ */
+export const EventListQuerySchema = PageQuerySchema.extend({
+  eventType: listOf(z.enum(EVENT_TYPES)),
+});
+export type EventListQuery = z.input<typeof EventListQuerySchema>;

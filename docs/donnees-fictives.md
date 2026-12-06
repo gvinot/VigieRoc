@@ -49,6 +49,8 @@ Le prototype est le vrai frontend, branché sur une API simulée (D-01). Les don
 
 V2, V7 et V8 complètent la phase C pour que la démonstration montre les neuf bandeaux du composant Verdict. Les tests de `packages/fixtures` vérifient chaque scénario, les neuf titres et toutes les alertes de la phase B.
 
+Chaque scénario a son historique (H108) : S1 y ajoute un mouvement de BAU-00012 noté par glissement, puis annulé le lendemain (la seule correction du jeu, RM-07) ; S8 n'a pas d'événement d'équipement, la sortie réservant des quantités (RM-27). L'état gardé de la démonstration passe en version 6.
+
 Autres situations présentes : la sortie couenne rendue en retard (12 dégaines et 2 cordes), un DVA prêté sans date de retour depuis 45 jours (emprunt long), des raquettes en maintenance, une corde réservée à l'encadrement (prêt désactivé), une anomalie mineure sans immobilisation, un baudrier rebuté il y a six mois.
 
 ### Profils de démonstration
@@ -73,7 +75,8 @@ Routes de lecture servies aujourd'hui :
 | `GET /v1/scan/{code}`                                     | Scanner, fiche rapide (OPS-01, OPS-02), prêt (OPS-03) |
 | `GET /v1/equipment`                                       | Inventaire filtré (INV-01, P1, P2)                    |
 | `GET /v1/equipment/{id}`                                  | Fiche complète (INV-02)                               |
-| `GET /v1/equipment/{id}/events`                           | Historique (OPS-12)                                   |
+| `GET /v1/equipment/{id}/events`                           | Historique (OPS-12), filtré par `eventType` (H106)    |
+| `GET /v1/inspections/{id}`                                | Un contrôle enregistré, depuis l'historique (H107)    |
 | `GET /v1/equipment/{id}/neighbors`                        | Glissement (OPS-02)                                   |
 | `GET /v1/dashboard/summary`, `GET /v1/alerts`             | Tableau de bord (TDB-01, P1)                          |
 | `GET /v1/sites`, `GET /v1/equipment-types`                | Filtres                                               |
@@ -101,7 +104,7 @@ Routes d'écriture servies aujourd'hui :
 | `POST /v1/labels/scans`                  | Premier scan par la caméra : H102, H103                       |
 | `POST /v1/equipment/{id}/label-missing`  | « Étiquette manquante » sur la fiche : H102, H104             |
 
-- **Étiquettes** (06/12). `POST /v1/labels/prints` (`equipment.write`, clé d'idempotence) note « imprimée » chaque code de la planche ; une étiquette déjà posée est remplacée (`reprinted`). `POST /v1/labels/scans` (`equipment.read`) reçoit la valeur lue par la caméra et confirme l'étiquette ; un QR qui n'est pas du club est refusé (`scan.invalid_code`, `scan.unknown_code`). `POST /v1/equipment/{id}/label-missing` (`equipment.write`, clé d'idempotence) retire l'étiquette (`label_missing`), écrit une « Modification » au journal, raison « Étiquette manquante », et rend la fiche ; refus `label.already_unlabeled` (409) pour un équipement déjà sans étiquette. La liste de l'inventaire accepte plusieurs valeurs par filtre, séparées par des virgules, et `label` (`unlabeled`, `printed`, `confirmed`) ; `locationId=none` pour « Sans emplacement » (H100, H101).
+- **Étiquettes** (06/12). `POST /v1/labels/prints` (`equipment.write`, clé d'idempotence) note « imprimée » chaque code de la planche ; une étiquette déjà posée est remplacée (`reprinted`). `POST /v1/labels/scans` (`equipment.read`) reçoit la valeur lue par la caméra et confirme l'étiquette ; un QR qui n'est pas du club est refusé (`scan.invalid_code`, `scan.unknown_code`). `POST /v1/equipment/{id}/label-missing` (`equipment.write`, clé d'idempotence) retire l'étiquette (`label_missing`), écrit une « étiquette manquante » au journal, avec l'état avant et après (H109), et rend la fiche ; refus `label.already_unlabeled` (409) pour un équipement déjà sans étiquette. La liste de l'inventaire accepte plusieurs valeurs par filtre, séparées par des virgules, et `label` (`unlabeled`, `printed`, `confirmed`) ; `locationId=none` pour « Sans emplacement » (H100, H101).
 - **Emprunt perso.** L'emprunteur est choisi ou créé sur place ; sa participation peut être jointe s'il vient de payer. Chaque équipement remis porte le mode d'accès à sa fiche (H7). L'API vérifie tout avant d'écrire, puis enregistre l'emprunteur, la participation, l'emprunt et les événements du journal ensemble (D-09) : un refus n'écrit rien.
 - **Participation manquante** (RM-18, modifiée le 03/12). Le prêt est enregistré quand même. La réponse porte l'avertissement `participation_missing` avec l'exercice, et l'événement « emprunt » de chaque équipement le note (H12).
 - **Email à l'emprunteur** (phase B, section 8). À la validation, si son adresse est connue, l'API range dans une boîte d'envoi un message avec le matériel emprunté (codes et désignations) et, quand elle est fixée, la date de retour (validé le 03/12). La réponse en donne l'aperçu, ou `null` sans adresse. Rien n'est envoyé (phase B, section 9), et la réinitialisation vide la boîte. Le retour s'en sert aussi, pour les manquants seulement.

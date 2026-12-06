@@ -6,6 +6,7 @@ import {
   EquipmentDetailSchema,
   EquipmentPageSchema,
   EventPageSchema,
+  InspectionDetailSchema,
   MeSchema,
   NeighborsResponseSchema,
   ProblemSchema,
@@ -209,8 +210,127 @@ describe('Fiche et journal (INV-02, OPS-12)', () => {
     expect(
       all.items.find((e) => e.eventType === 'end_of_life_recalculated')?.actor,
     ).toBeUndefined();
-    const times = all.items.map((e) => e.recordedAt);
+    // H106 : par le moment réel ; la mise en service précède son import dans le journal.
+    const times = all.items.map((e) => e.occurredAt);
     expect([...times].sort().reverse()).toEqual(times);
+  });
+
+  it('H106 : les puces de l’historique filtrent par type, plusieurs types séparés par des virgules', async () => {
+    const { equipment } = await scan(scenarioCode('S4'));
+    const page = await get(EventPageSchema, route(ROUTES.equipmentEvents, { id: equipment.id }), {
+      eventType: 'loaned,returned,inspected',
+    });
+    expect(page.items.length).toBeGreaterThan(0);
+    expect(new Set(page.items.map((e) => e.eventType))).toEqual(new Set(['inspected']));
+    expect(page.total).toBe(page.items.length);
+    expect(
+      await failure(`${route(ROUTES.equipmentEvents, { id: equipment.id })}?eventType=inconnu`),
+    ).toMatchObject({ status: 400 });
+  });
+
+  it('H106 : chaque ligne dit ce qui s’est passé (S4, S5, S12)', async () => {
+    const journal = async (code: string) => {
+      const { equipment } = await scan(code);
+      return (
+        await get(EventPageSchema, route(ROUTES.equipmentEvents, { id: equipment.id }), {
+          limit: '200',
+        })
+      ).items;
+    };
+    const s4 = await journal(scenarioCode('S4'));
+    const [, removed, added] = store.dataset.scenarios.S4.equipmentCodes;
+    expect(s4.find((e) => e.eventType === 'component_replaced')?.summary).toBe(
+      `${removed ?? ''} remplacé par ${added ?? ''}.`,
+    );
+    expect(s4.find((e) => e.eventType === 'end_of_life_recalculated')?.summary).toMatch(
+      /^Date limite : .+ → .+\.$/,
+    );
+    expect(s4.find((e) => e.eventType === 'returned_to_service')).toMatchObject({
+      summary: 'Immobilisé → Autorisé.',
+      reason: 'Contrôle conforme',
+    });
+    const inspected = s4.find((e) => e.eventType === 'inspected');
+    // Le dernier contrôle de S4 suit le remplacement de la sangle.
+    expect(inspected?.summary).toMatch(
+      /^Contrôle après réparation\. Conforme\. Prochaine échéance le \d\d\/\d\d\/\d{4}\. 11 points conformes\.$/,
+    );
+
+    const s5 = await journal(scenarioCode('S5'));
+    expect(s5.find((e) => e.eventType === 'inspected')?.summary).toBe(
+      'Non conforme. 10 points conformes, 1 point non conforme.',
+    );
+    expect(s5.find((e) => e.eventType === 'anomaly_reported')?.summary).toBe(
+      'Mousqueton côté corde : le doigt ne se referme plus. Gravité majeure.',
+    );
+
+    const s12 = await journal(scenarioCode('S12'));
+    expect(s12[0]).toMatchObject({
+      eventType: 'disposal_proposed',
+      summary: 'Un administrateur doit valider le rebut.',
+      reason: 'Coque fêlée : casque non réparable',
+    });
+  });
+
+  it('H106 : l’emprunt nomme l’emprunteur avec borrower.read seulement (section 7)', async () => {
+    const code = scenarioCode('S6');
+    const { equipment } = await scan(code);
+    const loaned = async () =>
+      (
+        await get(EventPageSchema, route(ROUTES.equipmentEvents, { id: equipment.id }), {
+          eventType: 'loaned',
+        })
+      ).items[0]?.summary;
+    expect(await loaned()).toMatch(
+      /^Hugo Lambert, sortie perso, retour prévu le \d\d\/\d\d\/\d{4}\.$/,
+    );
+    asUser('J. Durand');
+    expect(await loaned()).toMatch(/^Sortie perso, retour prévu le /);
+  });
+
+  it('RM-07 : la correction dit ce qu’elle annule, l’événement annulé reste, marqué (S1)', async () => {
+    const { equipment } = await scan(scenarioCode('S1', 1));
+    const all = (
+      await get(EventPageSchema, route(ROUTES.equipmentEvents, { id: equipment.id }), {
+        limit: '200',
+      })
+    ).items;
+    const moved = all.find((e) => e.eventType === 'moved');
+    const correction = all.find((e) => e.eventType === 'corrected');
+    expect(moved).toMatchObject({
+      accessMode: 'swipe',
+      summary: 'Aplemont · Local matériel → Aplemont · Coffre.',
+      correctedByEventId: correction?.id,
+    });
+    expect(correction?.correctsEventId).toBe(moved?.id);
+    expect(correction?.summary).toMatch(/^Annule « Mouvement » du \d\d\/\d\d\/\d{4}\.$/);
+    expect(correction?.reason).toMatch(/^Saisi sur le mauvais équipement/);
+    const corrections = await get(
+      EventPageSchema,
+      route(ROUTES.equipmentEvents, { id: equipment.id }),
+      { eventType: 'corrected' },
+    );
+    expect(corrections.items.map((e) => e.id)).toEqual([correction?.id]);
+  });
+
+  it('H107 : un contrôle enregistré se lit, avec ses points et son contrôleur', async () => {
+    const { equipment } = await scan(scenarioCode('S5'));
+    const events = await get(EventPageSchema, route(ROUTES.equipmentEvents, { id: equipment.id }), {
+      eventType: 'inspected',
+    });
+    const id = events.items[0]?.inspectionId ?? '';
+    const detail = await get(InspectionDetailSchema, route(ROUTES.inspection, { id }));
+    expect(detail).toMatchObject({
+      equipment: { code: equipment.code },
+      result: 'non_compliant',
+      inspector: { displayName: 'C. Martin' },
+      corrected: false,
+    });
+    expect(detail.anomalyId).toBeDefined();
+    expect(detail.points.filter((p) => p.result === 'non_compliant')).toHaveLength(1);
+    expect(detail.points.find((p) => p.result === 'non_compliant')?.component).toBeDefined();
+    expect(
+      await failure(route(ROUTES.inspection, { id: '01938aaa-0000-7000-8000-000000000000' })),
+    ).toMatchObject({ status: 404, body: { code: 'inspection.not_found' } });
   });
 
   it('404 sur un identifiant inconnu', async () => {

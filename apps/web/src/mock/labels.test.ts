@@ -188,9 +188,13 @@ describe('« Étiquette manquante » (POST /equipment/{id}/label-missing, H104)'
       expect(done.equipment.labelState).toBe('unlabeled');
       expect(done.equipment.verdict).toEqual(before.equipment.verdict);
       expect(done.equipment.safetyStatus).toBe(before.equipment.safetyStatus);
-      expect(done.events.map((e) => [e.eventType, e.reason])).toEqual([
-        ['updated', 'Étiquette manquante'],
+      // Phase C, révision 38 : son propre type d'événement, plus une « modification ».
+      expect(done.events.map((e) => [e.eventType, e.payload])).toEqual([
+        ['label_missing', { from: state, to: 'unlabeled' }],
       ]);
+      expect(done.events[0]?.summary).toBe(
+        `Étiquette ${state === 'printed' ? 'imprimée' : 'confirmée'} notée manquante : l'équipement revient dans « À étiqueter ».`,
+      );
       expect(
         store.dataset.anomalies.filter((a) => a.equipmentId === eq.id && a.status === 'open'),
       ).toHaveLength(before.equipment.openAnomalies.length);

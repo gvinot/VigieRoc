@@ -265,8 +265,8 @@ describe('La version de l’état gardé', () => {
     // ici la nouvelle version et la nouvelle empreinte. Les testeurs repartiront du jeu fictif.
     const dataset = JSON.stringify(buildDemoDataset(isoDate('2026-01-01')));
     expect({ version: SNAPSHOT_VERSION, dataset: fingerprint(dataset) }).toEqual({
-      version: 5,
-      dataset: 'd4b945f5',
+      version: 6,
+      dataset: 'e52128bc',
     });
   });
 });
