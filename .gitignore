@@ -10,3 +10,6 @@ coverage/
 !apps/web/.env.development
 !apps/web/.env.demo
 .DS_Store
+# Parcours Playwright : traces, captures et rapport.
+apps/web/parcours-resultats/
+apps/web/playwright-report/

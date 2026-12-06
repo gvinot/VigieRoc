@@ -8,6 +8,7 @@
     "build": "vite build",
     "build:demo": "vite build --mode demo",
     "preview": "vite preview",
+    "parcours": "playwright test",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
@@ -29,6 +30,8 @@
     "zxing-wasm": "catalog:"
   },
   "devDependencies": {
+    "@axe-core/playwright": "catalog:",
+    "@playwright/test": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@testing-library/user-event": "catalog:",

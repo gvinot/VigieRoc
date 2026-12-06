@@ -10,6 +10,8 @@ export default defineConfig(
       '**/dist/',
       '**/coverage/',
       'apps/web/public/mockServiceWorker.js',
+      'apps/web/parcours-resultats/',
+      'apps/web/playwright-report/',
     ],
   },
   js.configs.recommended,
