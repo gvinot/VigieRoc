@@ -1,6 +1,6 @@
 # Phase C — Modèle de données
 
-> Copie du document de référence « Phase C, modèle de données », révision 36, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase C, modèle de données », révision 37, exportée le 5 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -117,38 +117,46 @@ Voici le dictionnaire des deux tables centrales. Le dictionnaire complet sera g�
 
 ### `equipment` : l'objet physique et son état courant
 
-| Colonne                     | Type         | Vide | Description                                                                                     |
-| --------------------------- | ------------ | ---- | ----------------------------------------------------------------------------------------------- |
-| `id`                        | uuid         | Non  | Clé technique, `uuidv7()`                                                                       |
-| `internal_code`             | text         | Non  | Identifiant interne affiché et imprimé, par exemple BAU-00042 ; immuable (RM-12, D-24)          |
-| `model_id`                  | uuid         | Non  | Modèle                                                                                          |
-| `manufacturer_id`           | uuid         | Non  | Fabricant du modèle, recopié et garanti par une clé composite ; sert à l'unicité du n° de série |
-| `parent_equipment_id`       | uuid         | Oui  | Ensemble auquel le composant est rattaché (D-08)                                                |
-| `serial_number`             | text         | Oui  | N° de série du fabricant                                                                        |
-| `serial_missing_reason`     | text         | Oui  | Non fourni, illisible ou à saisir ; renseigné si et seulement si le n° de série est vide        |
-| `lot_number`                | text         | Oui  | N° de lot du fabricant                                                                          |
-| `manufactured_on`           | date         | Oui  | Date de fabrication                                                                             |
-| `manufactured_on_precision` | text         | Oui  | Jour, mois ou année : précision réelle de la date                                               |
-| `purchased_on`              | date         | Oui  | Date d'achat                                                                                    |
-| `first_use_status`          | text         | Non  | Jamais utilisé ou en service                                                                    |
-| `first_used_on`             | date         | Oui  | Date de mise en service ; vide et « en service » signifie date inconnue                         |
-| `length_m`                  | numeric(5,1) | Oui  | Longueur actuelle, pour les types qui la suivent (cordes)                                       |
-| `site_id`                   | uuid         | Oui  | Site de stockage ; vide : l'équipement sert sur l'ensemble des sites (03/12)                    |
-| `location_id`               | uuid         | Oui  | Emplacement précis                                                                              |
-| `color_code_id`             | uuid         | Oui  | Repère couleur du club ; il vient du lieu (site ou emplacement), validé le 03/12                |
-| `physical_condition`        | text         | Non  | Neuf, bon, usé, endommagé, hors d'usage                                                         |
-| `safety_status`             | text         | Non  | Statut enregistré : autorisé, à contrôler, immobilisé, rebuté                                   |
-| `availability`              | text         | Non  | Disponible, réservé, emprunté, en maintenance, introuvable                                      |
-| `is_loanable`               | boolean      | Non  | Interrupteur par unité, en plus de la modalité du type                                          |
-| `end_of_life_on`            | date         | Oui  | Date limite calculée, en cache (D-22) ; vide = indéterminée                                     |
-| `end_of_life_rule_id`       | uuid         | Oui  | Version de règle qui a produit la date limite                                                   |
-| `next_inspection_due_on`    | date         | Oui  | Prochaine échéance de contrôle, en cache                                                        |
-| `custom_values`             | jsonb        | Non  | Valeurs des champs personnalisés, validées par leurs définitions                                |
-| `purchase_line_id`          | uuid         | Oui  | Ligne d'achat d'origine                                                                         |
-| `purchase_price_cents`      | integer      | Oui  | Prix d'achat, y compris pour le matériel importé sans achat ; vide si inconnu, jamais 0         |
-| `notes`                     | text         | Oui  | Observations libres                                                                             |
-| `created_at`, `updated_at`  | timestamptz  | Non  | Horodatage technique                                                                            |
-| `version`                   | integer      | Non  | Verrouillage optimiste                                                                          |
+| Colonne                     | Type         | Vide | Description                                                                                                                                                                                       |
+| --------------------------- | ------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                        | uuid         | Non  | Clé technique, `uuidv7()`                                                                                                                                                                         |
+| `internal_code`             | text         | Non  | Identifiant interne affiché et imprimé, par exemple BAU-00042 ; immuable (RM-12, D-24)                                                                                                            |
+| `model_id`                  | uuid         | Non  | Modèle                                                                                                                                                                                            |
+| `manufacturer_id`           | uuid         | Non  | Fabricant du modèle, recopié et garanti par une clé composite ; sert à l'unicité du n° de série                                                                                                   |
+| `parent_equipment_id`       | uuid         | Oui  | Ensemble auquel le composant est rattaché (D-08)                                                                                                                                                  |
+| `serial_number`             | text         | Oui  | N° de série du fabricant                                                                                                                                                                          |
+| `serial_missing_reason`     | text         | Oui  | Non fourni, illisible ou à saisir ; renseigné si et seulement si le n° de série est vide                                                                                                          |
+| `lot_number`                | text         | Oui  | N° de lot du fabricant                                                                                                                                                                            |
+| `manufactured_on`           | date         | Oui  | Date de fabrication                                                                                                                                                                               |
+| `manufactured_on_precision` | text         | Oui  | Jour, mois ou année : précision réelle de la date                                                                                                                                                 |
+| `purchased_on`              | date         | Oui  | Date d'achat                                                                                                                                                                                      |
+| `first_use_status`          | text         | Non  | Jamais utilisé ou en service                                                                                                                                                                      |
+| `first_used_on`             | date         | Oui  | Date de mise en service ; vide et « en service » signifie date inconnue                                                                                                                           |
+| `first_used_on_precision`   | text         | Oui  | Jour, mois ou année, comme pour la fabrication. Ajoutée le 05/12 : la mise en service se saisit au mois, enregistrée au 1er du mois ; la date limite part de la date la plus tôt possible (RM-32) |
+| `length_m`                  | numeric(5,1) | Oui  | Longueur actuelle, pour les types qui la suivent (cordes)                                                                                                                                         |
+| `site_id`                   | uuid         | Oui  | Site de stockage ; vide : l'équipement sert sur l'ensemble des sites (03/12)                                                                                                                      |
+| `location_id`               | uuid         | Oui  | Emplacement précis                                                                                                                                                                                |
+| `color_code_id`             | uuid         | Oui  | Repère couleur du club ; il vient du lieu (site ou emplacement), validé le 03/12                                                                                                                  |
+| `physical_condition`        | text         | Non  | Neuf, bon, usé, endommagé, hors d'usage                                                                                                                                                           |
+| `safety_status`             | text         | Non  | Statut enregistré : autorisé, à contrôler, immobilisé, rebuté                                                                                                                                     |
+| `availability`              | text         | Non  | Disponible, réservé, emprunté, en maintenance, introuvable                                                                                                                                        |
+| `is_loanable`               | boolean      | Non  | Interrupteur par unité, en plus de la modalité du type                                                                                                                                            |
+| `end_of_life_on`            | date         | Oui  | Date limite calculée, en cache (D-22) ; vide = indéterminée                                                                                                                                       |
+| `end_of_life_rule_id`       | uuid         | Oui  | Version de règle qui a produit la date limite                                                                                                                                                     |
+| `next_inspection_due_on`    | date         | Oui  | Prochaine échéance de contrôle, en cache                                                                                                                                                          |
+| `custom_values`             | jsonb        | Non  | Valeurs des champs personnalisés, validées par leurs définitions                                                                                                                                  |
+| `purchase_line_id`          | uuid         | Oui  | Ligne d'achat d'origine                                                                                                                                                                           |
+| `purchase_price_cents`      | integer      | Oui  | Prix d'achat, y compris pour le matériel importé sans achat ; vide si inconnu, jamais 0                                                                                                           |
+| `notes`                     | text         | Oui  | Observations libres                                                                                                                                                                               |
+| `created_at`, `updated_at`  | timestamptz  | Non  | Horodatage technique                                                                                                                                                                              |
+| `version`                   | integer      | Non  | Verrouillage optimiste                                                                                                                                                                            |
+
+**Ajouts du 05/12, après la démonstration au club** (à créer avec les migrations de F2 ; noms de colonnes à fixer avec la première migration) :
+
+- `physical_condition` : un contrôle non conforme note usé, endommagé ou hors d'usage, jamais bon, et neuf seulement au contrôle de mise en service (produit défectueux à la sortie d'usine).
+- Emprunts : un lieu de retour facultatif (site, puis emplacement de ce site), au prêt perso comme à la remise d'une sortie officielle ; la date de retour devient obligatoire au prêt perso (RM-20 modifiée).
+- Contrôles : la date du contrôle peut être antidatée, jamais future ni antérieure à la date de fabrication connue, le moment de la saisie restant dans l'événement (`recorded_at`) ; le contrôle garde la liste des points cochés d'un coup par « Tout conforme ».
+- Documents : une photo de contrôle peut désigner le point de la liste de contrôle qu'elle illustre, le rattachement restant au contrôle seul (D-23).
 
 ### `events` : le journal, en ajout seul
 

@@ -1,6 +1,6 @@
 # Phase D — Architecture technique
 
-> Copie du document de référence « Phase D, architecture technique », révision 41, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/Cn7GbDxvzDTy1892zrjBE2). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase D, architecture technique », révision 42, exportée le 3 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/Cn7GbDxvzDTy1892zrjBE2). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
