@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 110, exportée le 6 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 116, exportée le 7 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -277,6 +277,14 @@ Règles : RM-13, RM-22. Aucun événement écrit.
 
 ## 4. Statuts et transitions
 
+**Statut de sécurité affiché et RM-34 [VALIDÉ le 07/12]**
+
+- Quatre statuts de sécurité sont enregistrés, toujours par une personne : autorisé, à contrôler, immobilisé, rebuté. Aucun n'est jamais écrit par l'automatisme.
+- L'application affiche le statut de sécurité effectif, calculé à chaque lecture : rebuté ou immobilisé s'il est enregistré ; sinon « Non autorisé », avec sa raison et la mention « automatique », quand une raison automatique interdit l'usage (fin de vie, date limite inconnue, composant non utilisable) ; sinon à contrôler si l'échéance est vide ou dépassée ; sinon le statut enregistré. « Non autorisé » n'est jamais enregistré : il ne peut pas être en retard sur la date du jour (D-22).
+- La ligne Sécurité d'une fiche montre ce seul statut effectif, jamais plus permissif que le verdict. La décision enregistrée reste visible dans l'historique, pas sur la ligne. Les pastilles de la fiche (sécurité, état physique, disponibilité) restent alignées, une par ligne.
+- Le mot « légalement » n'est pas employé : les durées de vie viennent des fabricants et des recommandations de la FFME.
+- **RM-34** : quand une modification de date fait disparaître une fin de vie (la date limite repasse dans le futur), le statut enregistré passe à « à contrôler », avec un motif au journal ; l'équipement ne redevient jamais autorisé sans une personne (RM-04). Compléter une fiche « à compléter » n'est pas concerné.
+
 Le statut de sécurité ne revient à « autorisé » que par un contrôle conforme d'une personne habilitée. Tout le reste peut seulement restreindre (RM-04).
 
 > Schéma « statut de sécurité · 4 états, 7 transitions » : à voir dans le document en ligne.
@@ -546,3 +554,47 @@ J2 atteint le 24 novembre 2026 : tous les points sont validés. Suite au jalon J
 - [x] Rôle « Trésorier », matrice des permissions, signalement ouvert aux lecteurs (section 7)
 - [x] Notifications, récapitulatifs et rappel 2 jours avant le retour (section 8)
 - [x] Liste de ce qui est réel et simulé dans le prototype (section 9)
+
+## 11. Comptes adhérents et réservation perso (07/12)
+
+Demandes de la réunion du 06/12 (président, vice-président, responsable matériel) et réponses de Guillaume du 07/12. Jusqu'ici, un adhérent n'était qu'un emprunteur, sans compte ; il devient un utilisateur. Section validée par Guillaume le 07/12 [VALIDÉ le 07/12], sauf ce qui est marqué [PROPOSITION].
+
+### Le rôle Adhérent et son interface
+
+- **Nouveau rôle « Adhérent »**, le plus restreint : voir l'inventaire, scanner, réserver pour une sortie perso, gérer son compte. Il ne voit ni prix, ni nom des emprunteurs, ni données d'un autre adhérent (minimisation, phase D).
+- **Interface simplifiée** : la barre du bas d'un adhérent sans autre rôle compte quatre entrées, Inventaire, Réserver, Scanner et Mon compte. Un adhérent qui a aussi un rôle de bénévole garde l'interface complète.
+- **Fiche vue par un adhérent** : le verdict, le lieu et la disponibilité ; un équipement emprunté dit « emprunté, retour le JJ/MM/AA », sans le nom de l'emprunteur.
+
+### L'inscription
+
+- **Phase de test, puis adoption progressive** [VALIDÉ le 07/12] : au début, un compte se crée sur invitation du club (un administrateur saisit l'email ; l'adhérent choisit son mot de passe). Plus tard, un adhérent pourra créer son compte avec son email, son numéro de licence et son mot de passe ; le numéro de licence le relie à sa fiche d'emprunteur.
+- **Données demandées** : nom, prénom, confirmation de majorité (une case « Je suis majeur », au lieu de la date de naissance, qui ne servait qu'à repérer les mineurs) [VALIDÉ le 07/12], diplômes facultatifs choisis dans une liste paramétrée par le club sur ordinateur [VALIDÉ le 07/12].
+- **Compte et emprunteur** : un compte d'adhérent est relié à une fiche d'emprunteur (phase C, « compte lié »). Les emprunts déjà faits sous son nom restent les siens.
+
+### Licence et cotisation emprunt, saisies par le trésorier
+
+- **Le trésorier enregistre, pour chaque adhérent et chaque exercice**, le paiement de la licence et celui de la cotisation emprunt (la participation de RM-18), à la main [VALIDÉ le 07/12] ; une importation automatique viendra plus tard.
+- **Nouvelle permission `membership.write`** : enregistrer licences et cotisations. Trésorier et administrateur.
+
+### P11. Réserver pour une sortie perso
+
+Acteur : adhérent connecté et majeur. Écrans : Réserver (OPS, téléphone), file « Réservations à accepter ». Toute personne habilitée à organiser une sortie officielle (permission de réserver) peut aussi organiser une sortie perso ; sa réservation ne passe pas par l'acceptation [VALIDÉ le 07/12 ; cohérent avec la demande du 05/12 : sans droit de réservation, le responsable du matériel valide].
+
+1. Il ouvre Réserver. Son nom vient de son compte ; il ne le saisit pas.
+2. Il donne les dates de sa sortie et les lieux : le site de retrait, parmi ceux qui prêtent (06/12), et le lieu de la sortie.
+3. Il indique des quantités par type, parmi ce qui est réservable pour une sortie perso : modalité « sortie perso autorisée » (RM-17), site qui prête, prêtable sur toute la période. Ce filtre diffère de celui des sorties officielles [VALIDÉ le 06/12]. Comme pour une sortie officielle, la réservation porte sur des quantités (RM-27) ; c'est le club qui choisit quels équipements prêter, au retrait (P5) [VALIDÉ le 07/12, Q66].
+4. Il envoie la demande. Selon sa situation pour l'exercice [VALIDÉ le 07/12] :
+   - licence non payée : la réservation est refusée, avec la raison ;
+   - licence payée, cotisation emprunt non payée : la demande part, et l'écran affiche « Si votre réservation est acceptée, pensez à payer votre cotisation. » ;
+   - licence et cotisation payées : la demande part, avec « En attente d'acceptation ».
+5. Le responsable du matériel accepte ou refuse chaque demande, au vu du stock disponible, des dates et de la personne [VALIDÉ le 07/12]. En acceptant, il choisit le lieu d'emprunt, parmi les sites qui prêtent ; en refusant, il donne un motif. L'adhérent reçoit un email dans les deux cas, avec le lieu d'emprunt ou le motif [VALIDÉ le 07/12, Q68], et voit le résultat dans Mon compte. Une demande sans réponse expire [VALIDÉ le 07/12, Q67] au bout de 7 jours, et au plus tard la veille du début de la sortie [PROPOSITION : délai par défaut, paramètre du club] ; l'adhérent en est prévenu par email.
+6. Une réservation acceptée compte dans la disponibilité comme les autres (RM-27). Le retrait suit P5 : l'emprunt est rattaché à la réservation.
+
+Règles : RM-17, RM-18, RM-27, marge avant une sortie (par modèle, 06/12). Événements : réservation demandée, acceptée, refusée.
+
+### Questions ouvertes
+
+- **Q65** : un adhérent qui ne confirme pas sa majorité peut-il réserver ? Répondue le 07/12 : non. Personne ne réserve au nom d'un mineur : soit il part en sortie officielle, soit un adulte (un parent par exemple) réserve le matériel des enfants dans sa propre sortie perso.
+- **Q66** : la réservation perso porte-t-elle sur des quantités par type, comme celle d'une sortie officielle (RM-27), ou sur des modèles, voire des équipements précis ? Répondue le 07/12 : des quantités par type ; le club choisit les équipements au retrait.
+- **Q67** : faut-il un délai d'acceptation au-delà duquel une demande expire ? Répondue le 07/12 : oui, avec un délai par défaut (voir l'étape 5).
+- **Q68** : l'adhérent reçoit-il un email à l'acceptation ou au refus ? Répondue le 07/12 : oui ; à l'acceptation, l'email donne le lieu d'emprunt choisi par le responsable du matériel.
