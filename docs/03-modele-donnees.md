@@ -1,6 +1,6 @@
 # Phase C — Modèle de données
 
-> Copie du document de référence « Phase C, modèle de données », révision 41, exportée le 7 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase C, modèle de données », révision 46, exportée le 8 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -11,7 +11,7 @@ Ce document propose le modèle relationnel PostgreSQL de l'application : 43 tabl
 Tout est PROPOSITION jusqu'au jalon J3. Les cinq décisions de modélisation à trancher sont rassemblées en dernière section (D-20 à D-24).
 
 - **Une table par concept**, nommée en anglais, en snake_case et au pluriel ; les libellés français vivent dans le dictionnaire et l'interface.
-- **Clés primaires** **`uuid`** générées par `uuidv7()`, fonction intégrée à PostgreSQL depuis la version 18 ([PostgreSQL](https://www.postgresql.org/about/press/presskit18)) (D-20).
+- **Clés primaires `uuid`** générées par `uuidv7()`, fonction intégrée à PostgreSQL depuis la version 18 ([PostgreSQL](https://www.postgresql.org/about/press/presskit18)) (D-20).
 - **Types** : montants en centimes (`integer`), dates en `date`, instants en `timestamptz`, données variables en `jsonb` validé par des définitions.
 - **Listes de valeurs** : celles que le code fixe (statuts) en `text` avec contrainte CHECK ; celles que le club paramètre (types, sites) en tables (D-21).
 - **Aucune suppression physique** des données métier (RM-14) : les référentiels s'archivent (`archived_at`), les clés étrangères sont en `ON DELETE RESTRICT`.
@@ -268,7 +268,7 @@ Une vue SQL, `equipment_effective_status`, sert les listes et le tableau de bord
 
 [RISQUE] Ces verdicts existent donc deux fois : dans la vue SQL et dans le module TypeScript, qui sert la fiche d'un équipement. Un test automatique compare les deux sur tout le jeu fictif à chaque modification, pour qu'ils ne divergent jamais (R2 du cadrage).
 
-[VALIDÉ le 07/12] Statut de sécurité affiché et RM-34 (phase B, section 4) : la vue `equipment_effective_status` (et le module TypeScript) donne une valeur calculée de plus, « non autorisé » (`not_authorized`), avec sa raison (`end_of_life`, `end_of_life_unknown`, `component_unusable`), entre « immobilisé » et « à contrôler ». Elle n'est jamais écrite dans `equipment.safety_status`, dont le CHECK garde ses quatre valeurs. RM-34 : le service qui enregistre une modification de date recalcule la date limite ; si une fin de vie disparaît, il écrit dans la même transaction `safety_status = 'to_inspect'` et un événement avec le motif « fin de vie levée par une modification de date ». Le test de concordance couvre la nouvelle valeur et ses raisons.
+[VALIDÉ le 07/12] Statut de sécurité affiché et RM-34 (phase B, section 4) : la vue `equipment_effective_status` (et le module TypeScript) donne une valeur calculée de plus, « non autorisé » (`not_authorized`), avec sa raison (`end_of_life`, `end_of_life_unknown`, `component_unusable`, et depuis le 07/12 checklist_missing pour un type EPI créé sans liste de contrôle), entre « immobilisé » et « à contrôler ». Elle n'est jamais écrite dans `equipment.safety_status`, dont le CHECK garde ses quatre valeurs. RM-34 : le service qui enregistre une modification de date recalcule la date limite ; si une fin de vie disparaît, il écrit dans la même transaction `safety_status = 'to_inspect'` et un événement avec le motif « fin de vie levée par une modification de date ». Le test de concordance couvre la nouvelle valeur et ses raisons. [PROPOSITION du 07/12] Modalité d'emprunt sur trois niveaux : la colonne de \`equipment_types\` devient facultative, \`equipment\` reçoit \`loan_mode\` (vide = comme le modèle), la modalité effective est la plus précise et, sans aucune valeur, non empruntable ; la vue la calcule. Anomalies [PROPOSITION du 07/12] : \`anomalies\` reçoit \`nature\` (\`damage\`, \`event\`, \`other\`), \`declared_condition\` et \`declared_by\` (état physique déclaré au signalement, obligatoire pour un dégât constaté : usé, endommagé, hors d'usage) et \`decided_condition\` (état confirmé ou corrigé à la décision). Sorties : \`outings\` reçoit \`approval_mode\` (\`president\` validée par le président, \`noted\` validation notée par un encadrant ou le responsable du matériel) et \`approval_noted_by\`.
 
 [VALIDÉ le 27/11] Un équipement en maintenance ou introuvable reste « Utilisable » : seule la disponibilité bloque le prêt. L'affichage de ces verdicts (huit cas, du plus favorable au plus grave) est décrit dans le composant Verdict du [design system](design-system/README.md).
 
@@ -311,12 +311,12 @@ Onze migrations versionnées créent le schéma dans l'ordre des dépendances. E
 
 ### Données initiales
 
-| Jeu                      | Contenu                                                                           | Environnements                                      |
-| ------------------------ | --------------------------------------------------------------------------------- | --------------------------------------------------- |
-| Permissions et rôles     | 19 permissions, 4 rôles prédéfinis                                                | Tous                                                |
-| Paramètres du club       | Exercice d'octobre à septembre, horizons de 12 et 24 mois, périodicité de 12 mois | Tous                                                |
-| Checklists de contrôle   | Critères issus des recommandations FFME, version marquée « à remplacer » (Q22)    | Tous                                                |
-| Données de démonstration | Scénarios de la section suivante                                                  | Développement, démo, recette ; jamais en production |
+| Jeu                      | Contenu                                                                                                                                                                                                                                                  | Environnements                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Permissions et rôles     | 19 permissions d'origine plus outing.approve, reservation.request, reservation.approve et membership.write ; 6 rôles par défaut depuis le 07/12 (Administrateur, Président, Responsable du matériel, Encadrant, Trésorier, Adhérent ; phase B section 7) | Tous                                                |
+| Paramètres du club       | Exercice d'octobre à septembre, horizons de 12 et 24 mois, périodicité de 12 mois                                                                                                                                                                        | Tous                                                |
+| Checklists de contrôle   | Critères issus des recommandations FFME, version marquée « à remplacer » (Q22)                                                                                                                                                                           | Tous                                                |
+| Données de démonstration | Scénarios de la section suivante                                                                                                                                                                                                                         | Développement, démo, recette ; jamais en production |
 
 Les données de démonstration ont une seule source, un paquet partagé. Il alimente à la fois l'API simulée du prototype et la base de recette : le club verra les mêmes situations dans les deux.
 
@@ -348,14 +348,14 @@ Les noms des emprunteurs sont inventés ; aucune donnée réelle du club n'entre
 
 Cinq décisions de modélisation, une règle de calcul et une question RGPD sont à trancher. Les décisions techniques D-25 à D-29 sont dans le document de phase D.
 
-| ID    | Décision                          | Ma recommandation                                                                       | Ton arbitrage              |
-| ----- | --------------------------------- | --------------------------------------------------------------------------------------- | -------------------------- |
-| D-20  | Clés primaires                    | `uuid` généré par `uuidv7()`                                                            | **Recommandation retenue** |
-| D-21  | Listes de valeurs                 | `text` et CHECK pour les statuts fixés par le code ; tables pour les listes du club     | **Recommandation retenue** |
-| D-22  | Dates calculées                   | Calcul en TypeScript, cache en base, vue SQL pour les listes                            | **Recommandation retenue** |
-| D-23  | Rattachement des documents        | Une table, une clé par objet possible, CHECK « exactement une »                         | **Recommandation retenue** |
-| D-24  | Identifiant interne et QR         | Révisée le 25 novembre : code BAU-00042, QR contenant le code seul (voir phase D, D-30) | **Recommandation retenue** |
-| RM-32 | Prudence sur les dates imprécises | Retenir la date la plus tôt possible                                                    | **Recommandation retenue** |
+| ID    | Décision                          | Ma recommandation                                                                       | Ton arbitrage          |
+| ----- | --------------------------------- | --------------------------------------------------------------------------------------- | ---------------------- |
+| D-20  | Clés primaires                    | `uuid` généré par `uuidv7()`                                                            | Recommandation retenue |
+| D-21  | Listes de valeurs                 | `text` et CHECK pour les statuts fixés par le code ; tables pour les listes du club     | Recommandation retenue |
+| D-22  | Dates calculées                   | Calcul en TypeScript, cache en base, vue SQL pour les listes                            | Recommandation retenue |
+| D-23  | Rattachement des documents        | Une table, une clé par objet possible, CHECK « exactement une »                         | Recommandation retenue |
+| D-24  | Identifiant interne et QR         | Révisée le 25 novembre : code BAU-00042, QR contenant le code seul (voir phase D, D-30) | Recommandation retenue |
+| RM-32 | Prudence sur les dates imprécises | Retenir la date la plus tôt possible                                                    | Recommandation retenue |
 
 #### D-20 : clés primaires
 
@@ -383,7 +383,7 @@ Cinq décisions de modélisation, une règle de calcul et une question RGPD sont
 - **Recommandation** : BAU-00042, avec le code du type à la création et un numéro unique pour tout le parc, jamais modifié même si le type change. Le QR contient l'adresse web de la fiche : scanné avec l'appareil photo du téléphone, il ouvre directement l'application ; le scanner intégré lit la même adresse.
 - **Conséquence** : le nom de domaine de l'application doit être fixé avant d'imprimer les premières étiquettes réelles, car il sera gravé dans chaque QR.
 
-**Révision du 25 novembre 2026****, retenue le même jour (orientation O-06 du cadrage****)** : avec un seul utilisateur qui scanne depuis l'application, ouvrir la fiche avec l'appareil photo du téléphone apporte peu. Je recommande désormais un QR qui contient seulement le code. Les étiquettes restent alors valables quel que soit l'hébergeur ou le nom de domaine, et le nom du club imprimé à côté identifie le propriétaire d'un objet perdu. Le détail est dans la [phase D](04-architecture-technique.md), section « Hébergement et nom de domaine ».
+**Révision du 25 novembre 2026, retenue le même jour (orientation O-06 du cadrage)** : avec un seul utilisateur qui scanne depuis l'application, ouvrir la fiche avec l'appareil photo du téléphone apporte peu. Je recommande désormais un QR qui contient seulement le code. Les étiquettes restent alors valables quel que soit l'hébergeur ou le nom de domaine, et le nom du club imprimé à côté identifie le propriétaire d'un objet perdu. Le détail est dans la [phase D](04-architecture-technique.md), section « Hébergement et nom de domaine ».
 
 ### Question RGPD
 
