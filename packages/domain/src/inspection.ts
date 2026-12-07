@@ -8,7 +8,7 @@ import {
   type DatePrecision,
   type IsoDate,
 } from './dates';
-import { anomalyPhysicalConditions, type AnomalyNature } from './returns';
+import type { AnomalyNature } from './returns';
 import { PHYSICAL_CONDITIONS, type PhysicalCondition, type SafetyStatus } from './statuses';
 
 /** Périodicité par défaut d'un modèle de contrôle, en mois (RM-30, données initiales). */
@@ -369,12 +369,13 @@ export function inspectionDateRefusal(
  *
  * Non conforme, la règle suit la nature de l'anomalie que le contrôle ouvre ([VALIDÉ le 07/12],
  * phase B révision 123, réponse à Q69, remplace la réponse du club du 05/12 « jamais Bon ») :
- * - un dégât constaté note Usé, Endommagé ou Hors d'usage, jamais Neuf ni Bon, comme un
- *   signalement (`anomalyPhysicalConditions`) ;
+ * - un dégât constaté note Usé, Endommagé ou Hors d'usage, jamais Bon ;
  * - sinon (événement subi, autre, ou un contrôle lié à une anomalie, qui n'en ouvre pas),
  *   « Bon » reste possible ([HYPOTHÈSE H154]).
  * [PROPOSITION de Guillaume, VALIDÉ le 05/12] « Neuf » n'est proposé qu'au contrôle de mise en
- * service, pour un produit neuf défectueux à la sortie d'usine, hors dégât constaté.
+ * service, pour un produit neuf défectueux à la sortie d'usine, quelle que soit la nature : Q69 ne
+ * retire pas cette règle (correction du 07/12, H154). Hors mise en service, un dégât constaté note
+ * donc les mêmes états qu'un signalement (`anomalyPhysicalConditions`).
  */
 export function allowedPhysicalConditions(
   result: InspectionResult,
@@ -382,6 +383,7 @@ export function allowedPhysicalConditions(
   nature?: AnomalyNature,
 ): PhysicalCondition[] {
   if (result === 'compliant') return [...PHYSICAL_CONDITIONS];
-  if (nature === 'damage') return anomalyPhysicalConditions(nature);
-  return PHYSICAL_CONDITIONS.filter((c) => c !== 'new' || kind === 'commissioning');
+  return PHYSICAL_CONDITIONS.filter(
+    (c) => (c !== 'new' || kind === 'commissioning') && (c !== 'good' || nature !== 'damage'),
+  );
 }

@@ -428,11 +428,12 @@ describe('État physique d’un contrôle (réponse du club du 05/12 ; Q69, rép
     ['compliant', 'periodic', undefined, ['new', 'good', 'worn', 'damaged', 'unusable']],
     ['compliant', 'commissioning', undefined, ['new', 'good', 'worn', 'damaged', 'unusable']],
     ['compliant', 'periodic', 'damage', ['new', 'good', 'worn', 'damaged', 'unusable']],
-    // Non conforme, dégât constaté : la règle d'un signalement, jamais Neuf ni Bon.
+    // Non conforme, dégât constaté : la règle d'un signalement, jamais Neuf ni Bon…
     ['non_compliant', 'periodic', 'damage', ['worn', 'damaged', 'unusable']],
     ['non_compliant', 'after_anomaly', 'damage', ['worn', 'damaged', 'unusable']],
     ['non_compliant', 'after_repair', 'damage', ['worn', 'damaged', 'unusable']],
-    ['non_compliant', 'commissioning', 'damage', ['worn', 'damaged', 'unusable']],
+    // … sauf « Neuf » à la mise en service : un produit neuf défectueux (05/12, correction du 07/12).
+    ['non_compliant', 'commissioning', 'damage', ['new', 'worn', 'damaged', 'unusable']],
     // Événement subi ou autre : « Bon » reste possible.
     ['non_compliant', 'periodic', 'event', ['good', 'worn', 'damaged', 'unusable']],
     ['non_compliant', 'periodic', 'other', ['good', 'worn', 'damaged', 'unusable']],
@@ -446,19 +447,17 @@ describe('État physique d’un contrôle (réponse du club du 05/12 ; Q69, rép
     expect(allowedPhysicalConditions(result, kind, nature)).toEqual(expected);
   });
 
-  it('un contrôle non conforme qui ouvre un dégât constaté ne note jamais « Bon » ni « Neuf »', () => {
+  it('un contrôle non conforme qui ouvre un dégât constaté ne note jamais « Bon »', () => {
     for (const kind of INSPECTION_KINDS) {
-      const allowed = allowedPhysicalConditions('non_compliant', kind, 'damage');
-      expect(allowed).not.toContain('good');
-      expect(allowed).not.toContain('new');
+      expect(allowedPhysicalConditions('non_compliant', kind, 'damage')).not.toContain('good');
     }
   });
 
-  it('« Neuf » n’est proposé, non conforme, qu’à la mise en service', () => {
+  it('« Neuf » n’est proposé, non conforme, qu’à la mise en service, quelle que soit la nature', () => {
     for (const kind of INSPECTION_KINDS) {
       for (const nature of [undefined, ...ANOMALY_NATURES]) {
         expect(allowedPhysicalConditions('non_compliant', kind, nature).includes('new')).toBe(
-          kind === 'commissioning' && nature !== 'damage',
+          kind === 'commissioning',
         );
       }
     }

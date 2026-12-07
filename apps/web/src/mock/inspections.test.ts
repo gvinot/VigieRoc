@@ -1033,12 +1033,13 @@ describe('L’état physique d’un contrôle non conforme (05/12 ; Q69, répond
       conditions: ['new', 'good', 'worn', 'damaged', 'unusable'],
     },
     {
+      // « Neuf » reste proposé : un produit neuf défectueux à la sortie d'usine (05/12, H154).
       name: 'non conforme à la mise en service, dégât constaté',
       code: NEW_HELMET,
       over: { 2: 'non_compliant' },
       nature: 'damage',
       size: 6,
-      conditions: ['worn', 'damaged', 'unusable'],
+      conditions: ['new', 'worn', 'damaged', 'unusable'],
     },
   ] as const)('$name : l’API donne les états possibles', async (c) => {
     const { status, json } = await post(
@@ -1064,7 +1065,7 @@ describe('L’état physique d’un contrôle non conforme (05/12 ; Q69, répond
     { code: S1, size: 7, nature: 'other', condition: 'good', status: 201 },
     { code: S1, size: 7, nature: 'other', condition: 'new', status: 422 },
     { code: NEW_HELMET, size: 6, nature: 'other', condition: 'new', status: 201 },
-    { code: NEW_HELMET, size: 6, nature: 'damage', condition: 'new', status: 422 },
+    { code: NEW_HELMET, size: 6, nature: 'damage', condition: 'new', status: 201 },
     { code: NEW_HELMET, size: 6, nature: 'damage', condition: 'good', status: 422 },
   ] as const)('non conforme, $code, $nature, état $condition : $status', async (c) => {
     const before = counts();
@@ -1080,6 +1081,9 @@ describe('L’état physique d’un contrôle non conforme (05/12 ; Q69, répond
     if (c.status === 422) {
       expect(ProblemSchema.parse(json).code).toBe('inspection.condition_not_allowed');
       expect(counts()).toEqual(before);
+    } else if (c.nature === 'damage') {
+      // Un dégât constaté déclare l'état noté, « Neuf » compris à la mise en service.
+      expect(store.dataset.anomalies.at(-1)?.declaredCondition).toBe(c.condition);
     }
   });
 });

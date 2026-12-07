@@ -86,7 +86,7 @@ test('P7 : contrôle non conforme depuis le scan : l’équipement est immobilis
     .getByRole('group', { name: "Nature de l'anomalie" })
     .getByRole('button', { name: 'Dégât constaté' })
     .click();
-  // Un dégât constaté : Usé, Endommagé ou Hors d'usage, jamais « Bon » ni « Neuf ».
+  // Un dégât constaté, hors mise en service : Usé, Endommagé ou Hors d'usage, ni « Bon » ni « Neuf ».
   await expect(etat.getByRole('button')).toHaveText(['Usé', 'Endommagé', "Hors d'usage"]);
   await etat.getByRole('button', { name: 'Endommagé' }).click();
   await page

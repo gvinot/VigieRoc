@@ -240,12 +240,17 @@ describe('[VALIDÉ le 07/12] la nature d’une anomalie et l’état physique', 
     expect(anomalyConditionRefusal(nature, condition)).toBe(refusal);
   });
 
-  it('dégât constaté : la même règle au contrôle non conforme qui l’ouvre (Q69, 07/12)', () => {
-    for (const kind of INSPECTION_KINDS) {
+  it('dégât constaté : la même règle au contrôle non conforme qui l’ouvre, hors mise en service (Q69, 07/12)', () => {
+    for (const kind of INSPECTION_KINDS.filter((k) => k !== 'commissioning')) {
       expect(allowedPhysicalConditions('non_compliant', kind, 'damage')).toEqual(
         anomalyPhysicalConditions('damage'),
       );
     }
+    // À la mise en service, « Neuf » en plus : un produit neuf défectueux (05/12).
+    expect(allowedPhysicalConditions('non_compliant', 'commissioning', 'damage')).toEqual([
+      'new',
+      ...anomalyPhysicalConditions('damage'),
+    ]);
   });
 
   it.each([

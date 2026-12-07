@@ -331,7 +331,8 @@ describe('Décisions du 05/12 : « Tout conforme », date du contrôle, état ph
       within(group)
         .getAllByRole('button')
         .map((b) => b.textContent);
-    // « Bon » reste possible tant que le contrôle n'ouvre pas un dégât constaté ; jamais « Neuf ».
+    // « Bon » reste possible tant que le contrôle n'ouvre pas un dégât constaté ; « Neuf », jamais
+    // hors mise en service.
     await within(group).findByRole('button', { name: 'Bon' });
     expect(states()).toEqual(['Bon', 'Usé', 'Endommagé', "Hors d'usage"]);
     await user.click(within(group).getByRole('button', { name: 'Bon' }));

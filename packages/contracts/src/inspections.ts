@@ -118,7 +118,8 @@ export const InspectionPreviewRequestSchema = z.object({
   /**
    * [VALIDÉ le 07/12] La nature de l'anomalie qu'ouvrirait un contrôle non conforme : les états
    * physiques permis la suivent (`allowedPhysicalConditions`, Q69). Un dégât constaté note Usé,
-   * Endommagé ou Hors d'usage ; sinon, « Bon » reste possible ([HYPOTHÈSE H154]).
+   * Endommagé ou Hors d'usage, et Neuf à la mise en service ; sinon, « Bon » reste possible
+   * ([HYPOTHÈSE H154]).
    */
   nature: z.enum(ANOMALY_NATURES).optional(),
 });
@@ -212,9 +213,9 @@ export const InspectionPreviewSchema = z.object({
   /** La date du contrôle retenue : celle demandée, ou aujourd'hui. */
   inspectedOn: IsoDateSchema,
   /**
-   * Les états physiques que ce contrôle peut noter (réponse du club du 05/12) : non conforme,
-   * jamais « Bon », et « Neuf » seulement au contrôle de mise en service. L'écran ne propose
-   * qu'eux.
+   * Les états physiques que ce contrôle peut noter (05/12 ; Q69, répondue le 07/12) : non
+   * conforme, « Bon » seulement hors dégât constaté, et « Neuf » seulement au contrôle de mise en
+   * service, quelle que soit la nature. L'écran ne propose qu'eux.
    */
   physicalConditions: z.array(z.enum(PHYSICAL_CONDITIONS)).min(1),
   /** Q40 : « à surveiller » laisse le contrôle conforme. */

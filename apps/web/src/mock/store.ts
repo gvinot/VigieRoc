@@ -3185,7 +3185,8 @@ export class MockStore {
       kind,
       inspectedOn,
       // Q69, répondue le 07/12 : non conforme, l'état suit la nature de l'anomalie à ouvrir ; un
-      // dégât constaté jamais « Bon » ni « Neuf ». « Neuf » à la mise en service (05/12).
+      // dégât constaté jamais « Bon ». « Neuf » à la mise en service seulement, quelle que soit la
+      // nature (05/12, H154).
       physicalConditions: allowedPhysicalConditions(
         result,
         kind,
@@ -3249,9 +3250,11 @@ export class MockStore {
         throw new RefusedError(
           422,
           'inspection.condition_not_allowed',
-          input.nature === 'damage'
-            ? 'Un contrôle non conforme qui constate un dégât note l’état Usé, Endommagé ou Hors d’usage'
-            : 'Un contrôle non conforme note l’état Neuf seulement à la mise en service',
+          input.nature !== 'damage'
+            ? 'Un contrôle non conforme note l’état Neuf seulement à la mise en service'
+            : preview.kind === 'commissioning'
+              ? 'Un contrôle de mise en service qui constate un dégât note l’état Neuf, Usé, Endommagé ou Hors d’usage'
+              : 'Un contrôle non conforme qui constate un dégât note l’état Usé, Endommagé ou Hors d’usage',
         );
       }
       // Décision du 05/12 : les photos des points non conformes vont avec celles du contrôle.

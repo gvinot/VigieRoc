@@ -52,7 +52,8 @@ export type PhysicalCondition = (typeof PHYSICAL_CONDITIONS)[number];
 
 /**
  * Les états d'un équipement abîmé : usé, endommagé, hors d'usage. Ce que note un dégât constaté,
- * au signalement comme au contrôle non conforme qui l'ouvre ([VALIDÉ le 07/12], Q69).
+ * au signalement comme au contrôle non conforme qui l'ouvre, hors mise en service ([VALIDÉ le
+ * 07/12], Q69).
  */
 export const DEGRADED_PHYSICAL_CONDITIONS = [
   'worn',
