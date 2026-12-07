@@ -5,7 +5,7 @@
  * Quitter une saisie par Retour demande la même confirmation que le geste retour du téléphone.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { changerDeProfil, demarrer, ouvrir, saisirCode } from './outils';
+import { changerDeProfil, charger, demarrer, ouvrir, saisirCode } from './outils';
 
 const enTete = (page: Page) => page.getByRole('banner');
 const retour = (page: Page) => enTete(page).getByRole('button', { name: 'Retour' });
@@ -86,7 +86,7 @@ test('Retour : chaque écran ouvert directement mène à son parent', async ({ p
 
 test('Retour : une page rechargée sur une fiche mène à l’Inventaire', async ({ page }) => {
   // A. Roux est le profil par défaut : la page peut s'ouvrir telle quelle, sans passer par Plus.
-  await page.goto('/fiche/BAU-00001');
+  await charger(page, '/fiche/BAU-00001');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('BAU-00001');
   await retour(page).click();
   await page.waitForURL((url) => url.pathname === '/inventaire');

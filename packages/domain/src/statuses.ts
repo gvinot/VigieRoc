@@ -23,11 +23,16 @@ export const EFFECTIVE_SAFETY_STATUSES = [
 ] as const;
 export type EffectiveSafetyStatusCode = (typeof EFFECTIVE_SAFETY_STATUSES)[number];
 
-/** Les raisons automatiques de « non autorisé » : fin de vie, date limite inconnue, composant. */
+/**
+ * Les raisons automatiques de « non autorisé » : fin de vie, date limite inconnue, composant non
+ * utilisable ; et, décision du 07/12 (phase B section 4 révision 117, phase C révision 42), liste
+ * de contrôle manquante pour un type EPI.
+ */
 export const NOT_AUTHORIZED_REASONS = [
   'end_of_life',
   'end_of_life_unknown',
   'component_unusable',
+  'checklist_missing',
 ] as const;
 export type NotAuthorizedReason = (typeof NOT_AUTHORIZED_REASONS)[number];
 

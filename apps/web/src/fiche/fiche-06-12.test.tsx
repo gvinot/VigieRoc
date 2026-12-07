@@ -158,6 +158,51 @@ describe('[VALIDÉ le 07/12] la ligne Sécurité : le statut de sécurité effec
     expect(screen.queryByText('Autorisé', { selector: '.ep-pastille' })).toBeNull();
   });
 
+  it('un type EPI sans liste de contrôle : « Liste de contrôle manquante », famille À compléter', async () => {
+    // Décision du 07/12 (remplace H128) : un piolet créé sur téléphone, type EPI sans liste.
+    const category = store.dataset.categories.find((c) => c.name === 'Neige et avalanche');
+    const site = store.dataset.sites.find((x) => x.name === 'Aplemont');
+    if (!category || !site) throw new Error('référentiel');
+    const { type } = store.createEquipmentType(
+      {
+        name: 'Piolet',
+        categoryId: category.id,
+        code: 'PIO',
+        isPpe: true,
+        loanMode: 'personal_allowed',
+      },
+      '01938ccc-0000-7000-8000-000000000001',
+    );
+    const { model } = store.createModel(
+      {
+        manufacturerName: 'Fabricant A',
+        reference: 'PIO-01',
+        name: 'Piolet classique',
+        typeId: type.id,
+      },
+      '01938ccc-0000-7000-8000-000000000002',
+    );
+    const { equipment } = store.createEquipment(
+      {
+        modelId: model.id,
+        serialMissingReason: 'not_provided',
+        manufacturedOn: isoDate('2026-03-01'),
+        manufacturedOnPrecision: 'month',
+        siteId: site.id,
+      },
+      '01938ccc-0000-7000-8000-000000000003',
+    );
+    renderAt([`/fiche/${equipment.code}`]);
+    const pill = await screen.findByText('Non autorisé', { selector: '.ep-pastille' });
+    expect(pill.classList.contains('ep-pastille--controle')).toBe(true);
+    expect(
+      within(pill.parentElement ?? document.body).getByText(
+        'Liste de contrôle manquante · automatique',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText('À contrôler', { selector: '.ep-pastille' })).toBeNull();
+  });
+
   it.each([
     // V2 : prêtable.
     ['BAU-00001', 'Autorisé'],

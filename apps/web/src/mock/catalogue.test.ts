@@ -247,8 +247,9 @@ describe('[PROPOSITION de Guillaume du 06/12, H118] un type EPI sans liste de co
     const eq = await createUnit(model.id);
     expect(eq.code).toMatch(/^PIO-\d{5}$/);
     expect(byCode(eq.code).safetyStatus).toBe('to_inspect');
-    // Validé le 07/12 : la date limite inconnue en fait un « Non autorisé ».
-    expect(eq.safetyStatus).toEqual({ status: 'not_authorized', reason: 'end_of_life_unknown' });
+    // Décision du 07/12 : « Non autorisé », la liste manquante d'abord (avant la date limite
+    // inconnue), jamais « À contrôler », qui mènerait à un contrôle refusé.
+    expect(eq.safetyStatus).toEqual({ status: 'not_authorized', reason: 'checklist_missing' });
     // Le type créé sur téléphone n'a pas non plus de règle de durée de vie (H117) : la date
     // limite reste indéterminée, deuxième raison, après la liste manquante.
     expect(eq.verdict).toMatchObject({

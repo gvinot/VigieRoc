@@ -5,16 +5,43 @@
  * simulée démarre donc sur le jeu fictif du jour, comme après « Réinitialiser la démonstration »
  * (H96). Le profil se choisit ensuite dans Plus, comme le ferait un testeur.
  */
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /** Les profils de démonstration (docs/donnees-fictives.md). */
 export type Profil = 'A. Roux' | 'C. Martin' | 'L. Petit' | 'A. Leroy' | 'J. Durand' | 'B. Morel';
 
 /** Ouvre la démonstration avec un profil, puis l'écran demandé. */
 export async function demarrer(page: Page, profil: Profil, adresse: string): Promise<void> {
-  await page.goto('/plus');
+  await charger(page, '/plus');
   await changerDeProfil(page, profil);
   await ouvrir(page, adresse);
+}
+
+/** Au plus, pour que la démonstration démarre : la page, ses fichiers et l'API simulée. */
+const DEMARRAGE_MAX = 90_000;
+
+/**
+ * Charge la démonstration à cette adresse et attend son premier écran.
+ *
+ * Le démarrage est le seul moment où la page parle au serveur local : index.html, le script et la
+ * feuille de style, puis mockServiceWorker.js, sans lequel l'API simulée ne démarre pas ni aucun
+ * écran ne se rend (main.tsx). Ensuite, tout se passe dans le navigateur. Sur un poste chargé, une
+ * connexion à localhost peut rester en attente 10 à 30 s (mesuré le 07/12 sur un portable à deux
+ * cœurs, quatre navigateurs ouverts, même vers un serveur Node minimal) : le délai d'un parcours
+ * passait alors dans le démarrage, et le choix du profil échouait faute d'écran.
+ *
+ * Le démarrage a donc son propre délai : on attend que l'application soit rendue, et le délai du
+ * parcours ne commence qu'ensuite.
+ */
+export async function charger(page: Page, adresse: string): Promise<void> {
+  const delai = test.info().timeout;
+  const debut = Date.now();
+  test.setTimeout(delai + DEMARRAGE_MAX);
+  await page.goto(adresse, { timeout: DEMARRAGE_MAX });
+  await expect(page.locator('#racine > *').first()).toBeAttached({
+    timeout: DEMARRAGE_MAX - (Date.now() - debut),
+  });
+  test.setTimeout(delai + (Date.now() - debut));
 }
 
 /**

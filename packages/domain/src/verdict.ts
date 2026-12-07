@@ -293,6 +293,7 @@ const NOT_AUTHORIZED_REASON_OF: Readonly<
   end_of_life_passed: 'end_of_life',
   component_not_usable: 'component_unusable',
   end_of_life_undetermined: 'end_of_life_unknown',
+  checklist_missing: 'checklist_missing',
 };
 
 /**
@@ -301,16 +302,16 @@ const NOT_AUTHORIZED_REASON_OF: Readonly<
  *
  * 1. rebuté ou immobilisé, s'il est enregistré ;
  * 2. sinon « non autorisé », avec sa raison, quand une raison automatique interdit l'usage : fin
- *    de vie, composant non utilisable, date limite inconnue, la plus grave d'abord (validé le
- *    27/11) ;
+ *    de vie, composant non utilisable, liste de contrôle manquante, date limite inconnue, la plus
+ *    grave d'abord (validé le 27/11 ; la liste manquante d'abord, H118) ;
  * 3. sinon à contrôler, si l'échéance de contrôle est vide ou dépassée, ou si le statut enregistré
  *    l'est ;
  * 4. sinon le statut enregistré.
  *
  * Il n'est jamais plus permissif que le verdict : « autorisé » si et seulement si l'équipement
- * est utilisable (`evaluateVerdict`). [HYPOTHÈSE H128] Un type EPI sans liste de contrôle
- * ([PROPOSITION du 06/12], H118) n'est pas une des trois raisons validées : l'équipement est « à
- * contrôler ».
+ * est utilisable (`evaluateVerdict`). Décision du 07/12 (remplace H128) : un type EPI sans liste
+ * de contrôle (H118) rend l'équipement « non autorisé », raison `checklist_missing`, et non « à
+ * contrôler », qui mènerait à un contrôle refusé.
  */
 export function effectiveSafetyStatus(
   eq: EquipmentState,
@@ -328,6 +329,5 @@ export function effectiveSafetyStatus(
     const reason = NOT_AUTHORIZED_REASON_OF[r.kind];
     if (reason) return { status: 'not_authorized', reason };
   }
-  if (status === 'to_inspect' || eq.checklistMissing === true) return { status: 'to_inspect' };
   return { status };
 }

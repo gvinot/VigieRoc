@@ -455,15 +455,44 @@ describe('[VALIDÉ le 07/12] statut de sécurité effectif (phase B, section 4)'
       equipment({ safety: recorded('disposed'), endOfLife: unknown }),
       { status: 'disposed' },
     ],
+    // Décision du 07/12 (remplace H128) : jamais « à contrôler », qui mènerait à un contrôle refusé.
     [
-      '[HYPOTHÈSE H128] type EPI sans liste, autorisé enregistré : à contrôler',
+      'type EPI sans liste, autorisé enregistré : non autorisé, liste de contrôle manquante',
       equipment({ checklistMissing: true }),
-      { status: 'to_inspect' },
+      { status: 'not_authorized', reason: 'checklist_missing' },
+    ],
+    [
+      'type EPI sans liste, équipement neuf « à contrôler » (RM-26) : liste de contrôle manquante',
+      equipment({
+        safety: { recordedStatus: 'to_inspect', inspectionRequired: false },
+        checklistMissing: true,
+      }),
+      { status: 'not_authorized', reason: 'checklist_missing' },
+    ],
+    [
+      'type EPI sans liste, échéance dépassée : liste de contrôle manquante',
+      equipment({ safety: overdue, checklistMissing: true }),
+      { status: 'not_authorized', reason: 'checklist_missing' },
+    ],
+    [
+      'type EPI sans liste et date limite inconnue : la liste d’abord (H118)',
+      equipment({ checklistMissing: true, endOfLife: unknown }),
+      { status: 'not_authorized', reason: 'checklist_missing' },
+    ],
+    [
+      'type EPI sans liste et composant non utilisable : le composant, plus grave (27/11)',
+      equipment({ checklistMissing: true, components: [brokenComponent] }),
+      { status: 'not_authorized', reason: 'component_unusable' },
     ],
     [
       'type EPI sans liste et fin de vie : non autorisé, fin de vie',
       equipment({ checklistMissing: true, endOfLife: eol('2026-01-01') }),
       { status: 'not_authorized', reason: 'end_of_life' },
+    ],
+    [
+      'type EPI sans liste, immobilisé : immobilisé',
+      equipment({ checklistMissing: true, safety: recorded('immobilized') }),
+      { status: 'immobilized' },
     ],
   ] as const)('%s', (_label, eq, expected) => {
     expect(effectiveSafetyStatus(eq, today)).toEqual(expected);
@@ -477,7 +506,7 @@ describe('[VALIDÉ le 07/12] statut de sécurité effectif (phase B, section 4)'
     not_usable: ['not_authorized:component_unusable'],
     // À contrôler enregistré l'emporte sur À compléter dans le titre, pas dans le statut.
     to_inspect: ['to_inspect', 'not_authorized:end_of_life_unknown'],
-    to_complete: ['not_authorized:end_of_life_unknown', 'to_inspect'],
+    to_complete: ['not_authorized:end_of_life_unknown', 'not_authorized:checklist_missing'],
     usable: ['authorized'],
     end_of_life_near: ['authorized'],
     loanable: ['authorized'],

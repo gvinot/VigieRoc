@@ -35,6 +35,8 @@ export const NOT_AUTHORIZED_REASON_LABELS: Readonly<Record<NotAuthorizedReason, 
   end_of_life: 'Fin de vie',
   end_of_life_unknown: 'Date limite inconnue',
   component_unusable: 'Composant non utilisable',
+  // Décision du 07/12 : un type EPI sans liste de contrôle (H118).
+  checklist_missing: 'Liste de contrôle manquante',
 };
 
 export const AVAILABILITY_LABELS: Readonly<Record<Availability, string>> = {
