@@ -15,9 +15,9 @@ import { NBSP } from '../controle/texte';
 import { Champ, useEnvoi } from '../sortie/commun';
 import { Feuille } from '../ui/Feuille';
 
-/** RM-17 : les trois modalités d'emprunt, dans les mots de la phase B. */
+/** RM-17 : les trois modalités d'emprunt, avec les libellés de l'interface (docs/06). */
 const LOAN_MODE_LABELS: Readonly<Record<LoanMode, string>> = {
-  official_outing: 'Sortie officielle',
+  official_outing: 'Sorties officielles',
   personal_allowed: 'Sortie perso autorisée',
   not_loanable: 'Non empruntable',
 };
