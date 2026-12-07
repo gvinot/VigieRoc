@@ -98,6 +98,7 @@ const CRACK: ReturnProblem = {
   description: 'Fêlure sur la coque',
   severity: 'major',
   immobilize: true,
+  physicalCondition: 'damaged',
 };
 const LABEL: ReturnProblem = {
   description: 'Étiquette décollée',
@@ -149,7 +150,7 @@ describe('OPS-08 depuis la fiche : les règles du retour (Q39, section 4)', () =
     [
       'critique',
       (): string => V2,
-      { ...CRACK, severity: 'critical' },
+      { ...CRACK, severity: 'critical', physicalCondition: 'unusable' },
       'immobilized',
       'available',
       ['anomaly_reported', 'immobilized'],
@@ -288,6 +289,7 @@ describe('Le signalement d’un lecteur (section 7, H56, validée le 04/12)', ()
         description: 'Sangle entaillée',
         severity,
         immobilize,
+        ...(severity === 'minor' ? {} : { physicalCondition: 'damaged' as const }),
       });
       expect(code, JSON.stringify(json)).toBe(expected);
       expect(equipment(V2).safetyStatus).toBe(status);

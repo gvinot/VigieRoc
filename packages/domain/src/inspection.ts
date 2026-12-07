@@ -8,7 +8,12 @@ import {
   type DatePrecision,
   type IsoDate,
 } from './dates';
-import { PHYSICAL_CONDITIONS, type PhysicalCondition, type SafetyStatus } from './statuses';
+import {
+  DEGRADED_PHYSICAL_CONDITIONS,
+  PHYSICAL_CONDITIONS,
+  type PhysicalCondition,
+  type SafetyStatus,
+} from './statuses';
 
 /** Périodicité par défaut d'un modèle de contrôle, en mois (RM-30, données initiales). */
 export const DEFAULT_INSPECTION_PERIOD_MONTHS = 12;
@@ -374,11 +379,8 @@ export function allowedPhysicalConditions(
   kind: InspectionKind,
 ): PhysicalCondition[] {
   if (result === 'compliant') return [...PHYSICAL_CONDITIONS];
+  const degraded: readonly PhysicalCondition[] = DEGRADED_PHYSICAL_CONDITIONS;
   return PHYSICAL_CONDITIONS.filter(
-    (c) =>
-      c === 'worn' ||
-      c === 'damaged' ||
-      c === 'unusable' ||
-      (c === 'new' && kind === 'commissioning'),
+    (c) => degraded.includes(c) || (c === 'new' && kind === 'commissioning'),
   );
 }

@@ -1,7 +1,7 @@
 import type { EquipmentTypeCreate, Model, ModelCreate } from '@app/contracts';
 import type { LoanMode } from '@app/domain';
 import { useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Info, Plus } from 'lucide-react';
 import { useId, useState } from 'react';
 import { ApiError } from '../api/client';
 import {
@@ -12,15 +12,12 @@ import {
   useInspectionTemplates,
 } from '../api/queries';
 import { NBSP } from '../controle/texte';
+import { LOAN_MODE_LABELS } from '../labels';
 import { Champ, useEnvoi } from '../sortie/commun';
 import { Feuille } from '../ui/Feuille';
 
-/** RM-17 : les trois modalités d'emprunt, avec les libellés de l'interface (docs/06). */
-const LOAN_MODE_LABELS: Readonly<Record<LoanMode, string>> = {
-  official_outing: 'Sorties officielles',
-  personal_allowed: 'Sortie perso autorisée',
-  not_loanable: 'Non empruntable',
-};
+/** Demande du 07/12 : ce que dit le bouton i de « Marge avant une sortie (jours) ». */
+const MARGIN_HELP = `Nombre de jours à laisser entre le retour prévu d'un emprunt et le début d'une sortie qui a réservé ce matériel. Vide${NBSP}: la marge du club.`;
 
 /** Les refus de l'API qui se disent sous un champ. */
 const MODEL_FIELD_OF_PROBLEM: Readonly<Record<string, ModelField>> = {
@@ -63,6 +60,8 @@ export function NouveauModele({
     margin: '',
   });
   const [errors, setErrors] = useState<Partial<Record<ModelField, string>>>({});
+  // L'explication de la marge est repliée à l'ouverture, comme la consigne du verdict.
+  const [marginHelp, setMarginHelp] = useState(false);
   const envoi = useEnvoi(
     createModel,
     "Le modèle n'a pas pu être créé. Vérifiez la connexion, puis réessayez.",
@@ -208,12 +207,34 @@ export function NouveauModele({
             <Plus className="ep-icone" aria-hidden="true" />
             Nouveau type
           </button>
-          <Champ
-            id={id('margin')}
-            label="Marge avant une sortie (jours)"
-            error={errors.margin}
-            help="Facultative. Vide : la marge du club."
-          >
+          <div className={`ep-champ${errors.margin ? ' ep-champ--erreur' : ''}`}>
+            <div className="champ__tete">
+              <label htmlFor={id('margin')} className="ep-champ__libelle legende">
+                Marge avant une sortie (jours)
+              </label>
+              {/* Demande du 07/12 : le bouton i du composant Verdict explique la marge. */}
+              <button
+                type="button"
+                className="ep-verdict__info champ__info"
+                aria-expanded={marginHelp}
+                aria-controls={`${id('margin')}-explication`}
+                aria-label={
+                  marginHelp
+                    ? 'Masquer l’explication de la marge avant une sortie'
+                    : 'Afficher l’explication de la marge avant une sortie'
+                }
+                onClick={() => {
+                  setMarginHelp(!marginHelp);
+                }}
+              >
+                <span className="ep-verdict__info-cercle">
+                  <Info className="ep-icone" />
+                </span>
+              </button>
+            </div>
+            <p id={`${id('margin')}-explication`} className="corps sans-marge" hidden={!marginHelp}>
+              {MARGIN_HELP}
+            </p>
             <div className="ep-champ__boite">
               <input
                 id={id('margin')}
@@ -228,7 +249,10 @@ export function NouveauModele({
                 }}
               />
             </div>
-          </Champ>
+            <p id={`${id('margin')}-aide`} className="ep-champ__aide legende sans-marge">
+              {errors.margin ?? `Facultative. Vide${NBSP}: la marge du club.`}
+            </p>
+          </div>
           {envoi.failure && (
             <div className="ep-message ep-message--stop" role="alert">
               <p className="corps sans-marge">{envoi.failure}</p>
@@ -299,16 +323,17 @@ function NouveauType({
       ...(draft.categoryId ? {} : { categoryId: 'Choisissez la catégorie.' }),
       ...(draft.code.trim() ? {} : { code: 'Saisissez le code de 3 lettres.' }),
       ...(draft.isPpe === undefined ? { isPpe: 'Dites si le type est un EPI.' } : {}),
-      ...(draft.loanMode ? {} : { loanMode: "Choisissez la modalité d'emprunt." }),
     };
     setErrors(next);
-    if (Object.values(next).some(Boolean) || draft.isPpe === undefined || !draft.loanMode) return;
+    if (Object.values(next).some(Boolean) || draft.isPpe === undefined) return;
     const body: EquipmentTypeCreate = {
       name: draft.name.trim(),
       categoryId: draft.categoryId,
       code: draft.code.trim(),
       isPpe: draft.isPpe,
-      loanMode: draft.loanMode,
+      // [PROPOSITION du 07/12, à valider] Facultative : la valeur par défaut des modèles et des
+      // équipements du type.
+      ...(draft.loanMode ? { loanMode: draft.loanMode } : {}),
       ...(draft.templateId ? { inspectionTemplateId: draft.templateId } : {}),
     };
     const result = await envoi.submit(body, (error) => {
@@ -411,18 +436,23 @@ function NouveauType({
               </p>
             )}
           </fieldset>
-          <Champ id={id('loanMode')} label="Modalité d'emprunt" error={errors.loanMode}>
+          <Champ
+            id={id('loanMode')}
+            label="Modalité d'emprunt (facultatif)"
+            help={`La valeur par défaut des modèles et des équipements du type, qui peuvent en choisir une autre. Sans modalité${NBSP}: non empruntable.`}
+            error={errors.loanMode}
+          >
             <div className="ep-champ__boite">
               <select
                 id={id('loanMode')}
                 className="corps"
                 value={draft.loanMode}
-                {...described('loanMode')}
+                {...described('loanMode', true)}
                 onChange={(e) => {
                   set('loanMode', e.target.value as LoanMode | '');
                 }}
               >
-                <option value="">Choisir une modalité</option>
+                <option value="">Aucune</option>
                 {(Object.keys(LOAN_MODE_LABELS) as LoanMode[]).map((mode) => (
                   <option key={mode} value={mode}>
                     {LOAN_MODE_LABELS[mode]}

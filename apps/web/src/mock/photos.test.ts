@@ -165,6 +165,7 @@ describe('Les photos jointes, puis affichées', () => {
             description: 'Fêlure sur la coque',
             severity: 'major',
             immobilize: true,
+            physicalCondition: 'damaged',
             photos: [{ storageKey: key }],
           },
         },

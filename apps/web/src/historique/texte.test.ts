@@ -116,11 +116,11 @@ describe('familles d’événements : une puce par famille présente (demande du
 
   it.each<[string, readonly (typeof EVENT_TYPES)[number][], readonly string[]]>([
     ['un journal vide', [], []],
-    ['une création seule', ['created'], ['Fiche et dates']],
+    ['une création seule', ['created'], ['Dates']],
     [
       'dans l’ordre des familles, pas dans celui du journal',
       ['corrected', 'moved', 'inspected', 'created'],
-      ['Contrôles', 'Mouvements', 'Fiche et dates', 'Corrections'],
+      ['Contrôles', 'Mouvements', 'Dates', 'Corrections'],
     ],
     [
       'une famille de plusieurs types ne compte qu’une fois',
@@ -130,7 +130,7 @@ describe('familles d’événements : une puce par famille présente (demande du
     [
       'retrouvé et introuvable sont des mouvements, l’étiquette a sa famille',
       ['found', 'label_missing', 'component_replaced', 'returned'],
-      ['Emprunts et retours', 'Mouvements', 'Composants', 'Étiquettes'],
+      ['Emprunts', 'Mouvements', 'Composants', 'Étiquettes'],
     ],
   ])('%s', (_, presents, attendu) => {
     expect(famillesPresentes(presents).map((f) => f.label)).toEqual(attendu);

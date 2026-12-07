@@ -7,10 +7,16 @@
  *
  * Aucune règle n'est recalculée ici : la phrase lit ce que l'opération a écrit.
  */
-import type { EndOfLife, LabelState, SafetyStatus } from '@app/domain';
+import type { EndOfLife, LabelState, LoanMode, PhysicalCondition, SafetyStatus } from '@app/domain';
 import type { EventRow, InspectionRow } from '@app/fixtures';
 import { formatDate, formatDateTime, formatFiscalYear, sentence } from '../format';
-import { EVENT_TYPE_LABELS, INSPECTION_KIND_LABELS, SAFETY_STATUS_LABELS } from '../labels';
+import {
+  EVENT_TYPE_LABELS,
+  INSPECTION_KIND_LABELS,
+  LOAN_MODE_LABELS,
+  PHYSICAL_CONDITION_LABELS,
+  SAFETY_STATUS_LABELS,
+} from '../labels';
 
 /** Espace insécable avant les deux-points (design system, Rédaction). */
 const COLON = ' :';
@@ -53,6 +59,23 @@ const status = (v: unknown): string | undefined =>
   typeof v === 'string' && v in SAFETY_STATUS_LABELS
     ? SAFETY_STATUS_LABELS[v as SafetyStatus]
     : undefined;
+
+const condition = (v: unknown): string | undefined =>
+  typeof v === 'string' && v in PHYSICAL_CONDITION_LABELS
+    ? PHYSICAL_CONDITION_LABELS[v as PhysicalCondition]
+    : undefined;
+
+/** « État physique : Bon état → Endommagé. », ou l'état seul s'il ne change pas. */
+function conditionChange(v: unknown): string | undefined {
+  if (typeof v !== 'object' || v === null) return undefined;
+  const { from, to } = v as { from?: unknown; to?: unknown };
+  const after = condition(to);
+  if (!after) return undefined;
+  const before = condition(from);
+  return before && before !== after
+    ? `État physique : ${before} → ${after}.`
+    : `État physique : ${after}.`;
+}
 
 /** « 1 point coché », « 7 points cochés » : chaque mot s'accorde. */
 const plural = (n: number, words: string) =>
@@ -121,7 +144,18 @@ function completionText(p: EventRow['payload']): string | undefined {
   if (!Array.isArray(changes) || changes.length === 0) return undefined;
   const parts = changes.flatMap((c: unknown) => {
     if (typeof c !== 'object' || c === null) return [];
-    const change = c as { field?: unknown; to?: unknown; precision?: unknown };
+    const change = c as { field?: unknown; from?: unknown; to?: unknown; precision?: unknown };
+    // [PROPOSITION du 07/12] La modalité de l'équipement : la modalité effective avant et après.
+    if (change.field === 'loanMode') {
+      const mode = (v: unknown) =>
+        typeof v === 'string' && v in LOAN_MODE_LABELS
+          ? LOAN_MODE_LABELS[v as LoanMode]
+          : undefined;
+      const [from, to] = [mode(change.from), mode(change.to)];
+      if (!from || !to) return [];
+      const asModel = (c as { asModel?: unknown }).asModel === true ? ', comme le modèle' : '';
+      return [`Modalité d'emprunt${COLON} ${from} → ${to}${asModel}.`];
+    }
     const label = typeof change.field === 'string' ? FIELD_TEXT[change.field] : undefined;
     const to = text(change.to);
     return label && to ? [`${label}${COLON} ${dateAtPrecision(to, change.precision)}.`] : [];
@@ -160,6 +194,9 @@ export function eventSummary(e: EventRow, ctx: JournalContext): string | undefin
       if (severity === 'minor') parts.push('Gravité mineure.');
       if (severity === 'major') parts.push('Gravité majeure.');
       if (severity === 'critical') parts.push('Gravité critique.');
+      // [PROPOSITION du 07/12] L'état physique constaté, s'il est noté.
+      const condition = conditionChange(p['physicalCondition']);
+      if (condition) parts.push(condition);
       if (e.loanId) parts.push('Signalée au retour.');
       return parts.length > 0 ? parts.join(' ') : undefined;
     }

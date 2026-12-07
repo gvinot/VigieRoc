@@ -43,6 +43,8 @@ import type {
   EquipmentType,
   EquipmentTypeCreate,
   EquipmentTypeCreated,
+  EquipmentTypeChecklist,
+  EquipmentTypeUpdated,
   DisposalProposal,
   ModelCreate,
   ModelCreated,
@@ -110,6 +112,7 @@ import {
   DEFAULT_ALERT_HORIZONS,
   EVENT_TYPES,
   ROLE_PERMISSIONS,
+  anomalyConditionRefusal,
   anomalyImmobilizes,
   type ReportRefusal,
   addDays,
@@ -187,6 +190,7 @@ import {
   type IsoDate,
   type LabelState,
   type LoanKind,
+  type LoanMode,
   type OutingRefusal,
   type Period,
   type Permission,
@@ -549,6 +553,23 @@ export class MockStore {
     return eq;
   }
 
+  /**
+   * RM-28, modifiée par la [PROPOSITION du 07/12, à valider] : la modalité de l'équipement, sinon
+   * celle de son modèle, sinon celle de son type.
+   */
+  private loanModeOf(eq: EquipmentRow): LoanMode {
+    return effectiveLoanMode(
+      this.typeOf(eq).loanMode,
+      this.modelOf(eq).loanModeOverride,
+      eq.loanModeOverride,
+    );
+  }
+
+  /** Ce que donne « comme le modèle » : la modalité du modèle, sinon celle du type. */
+  private modelLoanModeOf(eq: EquipmentRow): LoanMode {
+    return effectiveLoanMode(this.typeOf(eq).loanMode, this.modelOf(eq).loanModeOverride);
+  }
+
   private modelOf(eq: EquipmentRow) {
     const model = this.data.models.find((m) => m.id === eq.modelId);
     if (!model) throw new Error(`Modèle inconnu : ${eq.internalCode}`);
@@ -597,7 +618,6 @@ export class MockStore {
   /** L'état d'un équipement tel que packages/domain l'attend. */
   stateOf(eq: EquipmentRow): EquipmentState {
     const type = this.typeOf(eq);
-    const model = this.modelOf(eq);
     const parent = eq.parentEquipmentId ? this.equipmentById(eq.parentEquipmentId) : undefined;
     const components = this.componentsOf(eq);
     const site = this.data.sites.find((x) => x.id === eq.siteId);
@@ -611,7 +631,7 @@ export class MockStore {
       endOfLife: eq.endOfLife,
       availability: eq.availability,
       loanEnabled: eq.isLoanable,
-      loanMode: effectiveLoanMode(type.loanMode, model.loanModeOverride),
+      loanMode: this.loanModeOf(eq),
       ...(parent ? { parentCode: parent.internalCode } : {}),
       ...(components.length > 0 ? { components: components.map((c) => this.stateOf(c)) } : {}),
       // Décision du club du 06/12 (RM-03 restreint, H119).
@@ -867,7 +887,9 @@ export class MockStore {
       ...(eq.lengthM !== undefined ? { lengthM: eq.lengthM } : {}),
       physicalCondition: eq.physicalCondition,
       loanEnabled: eq.isLoanable,
-      loanMode: effectiveLoanMode(type.loanMode, model.loanModeOverride),
+      loanMode: this.loanModeOf(eq),
+      ...(eq.loanModeOverride ? { loanModeOverride: eq.loanModeOverride } : {}),
+      modelLoanMode: this.modelLoanModeOf(eq),
       endOfLife: eq.endOfLife,
       ...(parent ? { parent: { id: parent.id, code: parent.internalCode } } : {}),
       components: this.componentsOf(eq).map((c) => ({
@@ -906,6 +928,7 @@ export class MockStore {
             ...(a.severity ? { severity: a.severity } : {}),
           };
         }),
+      ...this.pendingDisposalOf(eq),
       verdict,
       ...this.completionOf(eq),
       trace: this.traceOf(eq, verdict),
@@ -914,6 +937,19 @@ export class MockStore {
         ? { purchasePriceCents: eq.purchasePriceCents }
         : {}),
       version: eq.version,
+    };
+  }
+
+  /** Demande du 07/12 : le rebut proposé qui attend un administrateur, s'il y en a un. */
+  private pendingDisposalOf(eq: EquipmentRow): Pick<EquipmentDetail, 'pendingDisposal'> {
+    const disposal = this.data.disposals.find(
+      (d) => d.equipmentId === eq.id && d.status === 'proposed',
+    );
+    if (!disposal) return {};
+    const proposedBy = this.person(disposal.proposedBy);
+    if (!proposedBy) throw new Error(`Auteur inconnu : ${disposal.id}`);
+    return {
+      pendingDisposal: { id: disposal.id, proposedOn: disposal.proposedOn, proposedBy },
     };
   }
 
@@ -1039,16 +1075,19 @@ export class MockStore {
       actions.push('inspect');
     }
     if (!this.reportRefusalOf(eq) && this.can('anomaly.report')) actions.push('report_anomaly');
+    const disposalPending = this.data.disposals.some(
+      (d) => d.equipmentId === eq.id && d.status === 'proposed',
+    );
+    // Demande du 07/12 : un rebut en attente bloque toute décision sur l'anomalie (H69) ; la fiche
+    // ne propose donc pas « Traiter l'anomalie », qui mènerait à une impasse.
     if (
+      !disposalPending &&
       this.data.anomalies.some((a) => a.equipmentId === eq.id && a.status === 'open') &&
       (this.can('inspection.record') || this.can('disposal.propose'))
     ) {
       actions.push('decide_anomaly');
     }
-    if (
-      this.data.disposals.some((d) => d.equipmentId === eq.id && d.status === 'proposed') &&
-      this.can('disposal.approve')
-    ) {
+    if (disposalPending && this.can('disposal.approve')) {
       actions.push('approve_disposal');
     }
     if (active && !component && eq.availability !== 'on_loan' && this.can('movement.write')) {
@@ -1057,6 +1096,10 @@ export class MockStore {
     // Section 4 : le retour de maintenance revient à l'éditeur ([HYPOTHÈSE H46]).
     if (!component && eq.availability === 'in_maintenance' && this.can('equipment.write')) {
       actions.push('return_from_maintenance');
+    }
+    // Demande du 07/12 : un type EPI sans liste en reçoit une existante, avec equipment.write.
+    if (this.checklistMissingOf(type) && this.can('equipment.write')) {
+      actions.push('choose_checklist');
     }
     // Demande du 06/12 (H104) : l'étiquette manque, avec equipment.write.
     if (this.labelStateOf(eq) !== 'unlabeled' && this.can('equipment.write')) {
@@ -1603,7 +1646,7 @@ export class MockStore {
       categoryId: t.categoryId,
       categoryName: this.data.categories.find((c) => c.id === t.categoryId)?.name ?? '',
       isPpe: t.isPpe,
-      loanMode: t.loanMode,
+      ...(t.loanMode ? { loanMode: t.loanMode } : {}),
       tracksLength: t.tracksLength,
       inspectionRequired: t.inspectionTemplateId !== undefined,
       ...(t.inspectionTemplateId ? { inspectionTemplateId: t.inspectionTemplateId } : {}),
@@ -1643,6 +1686,10 @@ export class MockStore {
       typeId: m.typeId,
       typeName: this.data.types.find((t) => t.id === m.typeId)?.name ?? '',
       isSet: this.data.modelComponents.some((mc) => mc.setModelId === m.id),
+      loanMode: effectiveLoanMode(
+        this.data.types.find((t) => t.id === m.typeId)?.loanMode,
+        m.loanModeOverride,
+      ),
       ...(m.outingMarginDays !== undefined ? { outingMarginDays: m.outingMarginDays } : {}),
     };
   }
@@ -1701,6 +1748,40 @@ export class MockStore {
    * lettres est choisi : majuscules, unique (`typeCodeRefusal`) ; aucune route ne le change
    * ensuite (D-24). Un EPI sans liste met ses équipements « à compléter » (H118).
    */
+  /**
+   * Demande du 07/12 : un type EPI sans liste de contrôle reçoit une liste existante, choisie sur
+   * téléphone depuis un de ses équipements. Comme la création d'un type, avec equipment.write
+   * (H117). Un type qui a déjà sa liste la garde : la changer reste sur ordinateur. Ses équipements,
+   * restés « à contrôler » depuis leur création (RM-26, H118), attendent leur contrôle.
+   */
+  chooseTypeChecklist(
+    typeId: string,
+    input: EquipmentTypeChecklist,
+    key: string,
+  ): EquipmentTypeUpdated {
+    return this.idempotent(key, 'equipment-type-checklist', { typeId, ...input }, () => {
+      this.require('equipment.write');
+      const type = this.data.types.find((t) => t.id === typeId);
+      if (!type) throw new NotFoundError('type.not_found', 'Ce type n’existe pas');
+      const template = this.data.inspectionTemplates.find(
+        (t) => t.id === input.inspectionTemplateId,
+      );
+      if (!template) {
+        throw new NotFoundError('template.not_found', 'Cette liste de contrôle n’existe pas');
+      }
+      if (type.inspectionTemplateId !== undefined) {
+        throw new RefusedError(
+          409,
+          'type.checklist_present',
+          `${type.name} a déjà sa liste de contrôle : la changer se fait sur ordinateur`,
+        );
+      }
+      const row: EquipmentTypeRow = { ...type, inspectionTemplateId: template.id };
+      this.data.types = this.data.types.map((t) => (t.id === type.id ? row : t));
+      return { type: this.typeDto(row) };
+    });
+  }
+
   createEquipmentType(input: EquipmentTypeCreate, key: string): EquipmentTypeCreated {
     return this.idempotent(key, 'equipment-types', input, () => {
       this.require('equipment.write');
@@ -1740,7 +1821,7 @@ export class MockStore {
         name: input.name.trim(),
         isPpe: input.isPpe,
         unit: 'piece',
-        loanMode: input.loanMode,
+        ...(input.loanMode ? { loanMode: input.loanMode } : {}),
         tracksLength: false,
         ...(input.inspectionTemplateId ? { inspectionTemplateId: input.inspectionTemplateId } : {}),
       };
@@ -1825,6 +1906,20 @@ export class MockStore {
           field: 'firstUsedOn',
           to: input.firstUsedOn,
           precision: input.firstUsedOnPrecision,
+        });
+      }
+      // [PROPOSITION du 07/12, à valider] La modalité de l'équipement, ou « comme le modèle »
+      // (null) ; le journal garde la modalité effective avant et après.
+      if (input.loanMode !== undefined && (input.loanMode ?? undefined) !== eq.loanModeOverride) {
+        const from = this.loanModeOf(eq);
+        row = { ...row };
+        if (input.loanMode === null) delete row.loanModeOverride;
+        else row.loanModeOverride = input.loanMode;
+        changes.push({
+          field: 'loanMode',
+          from,
+          to: this.loanModeOf(row),
+          ...(input.loanMode === null ? { asModel: true } : {}),
         });
       }
       row.version = eq.version + 1;
@@ -2009,6 +2104,7 @@ export class MockStore {
         ),
         availability: 'available',
         isLoanable: true,
+        ...(input.loanMode ? { loanModeOverride: input.loanMode } : {}),
         endOfLife: { kind: 'undetermined', missing: [] },
         ...(input.purchasePriceCents ? { purchasePriceCents: input.purchasePriceCents } : {}),
         createdAt: this.clock().toISOString(),
@@ -2564,11 +2660,24 @@ export class MockStore {
     };
     this.data.anomalies.push(anomaly);
     const photos = this.attachPhotos(problem.photos, { anomalyId: anomaly.id });
+    // [PROPOSITION du 07/12] L'état physique constaté devient celui de l'équipement, un constat
+    // sans effet sur le verdict (RM-01) ; l'événement garde l'avant et l'après.
+    const condition = problem.physicalCondition;
+    const conditionChange =
+      condition === undefined ? undefined : { from: eq.physicalCondition, to: condition };
+    if (condition !== undefined && condition !== eq.physicalCondition) {
+      eq.physicalCondition = condition;
+      eq.version += 1;
+    }
     events.push(
       this.appendEvent(eq, 'anomaly_reported', {
         ...origin,
         anomalyId: anomaly.id,
-        payload: { description: problem.description, severity: problem.severity },
+        payload: {
+          description: problem.description,
+          severity: problem.severity,
+          ...(conditionChange ? { physicalCondition: conditionChange } : {}),
+        },
       }),
     );
     const after = safetyStatusAfterAnomaly(eq.safetyStatus, immobilizing);
@@ -2594,6 +2703,20 @@ export class MockStore {
       immobilizing,
       photos,
     };
+  }
+
+  /**
+   * [PROPOSITION du 07/12] L'état physique d'un signalement, au retour ou depuis la fiche : demandé
+   * pour une anomalie majeure ou critique, parmi Usé, Endommagé et Hors d'usage.
+   */
+  private checkProblemCondition(code: string, problem: ReturnProblem): void {
+    const refusal = anomalyConditionRefusal(problem.severity, problem.physicalCondition);
+    if (!refusal) return;
+    const messages = {
+      physical_condition_required: `${code} : une anomalie majeure ou critique demande l'état physique constaté`,
+      physical_condition_not_allowed: `${code} : une anomalie majeure ou critique note Usé, Endommagé ou Hors d'usage`,
+    } as const;
+    throw new RefusedError(422, `anomaly.${refusal}`, messages[refusal]);
   }
 
   /** OPS-08 depuis la fiche : ce qui empêche le signalement ([HYPOTHÈSE H55]). */
@@ -2629,6 +2752,7 @@ export class MockStore {
         };
         throw new RefusedError(409, `anomaly.${refusal}`, messages[refusal]);
       }
+      this.checkProblemCondition(eq.internalCode, input.problem);
       this.checkPhotos(input.problem.photos);
 
       // Tout est vérifié : on écrit.
@@ -2657,6 +2781,7 @@ export class MockStore {
         l.problem ? [{ ...l, problem: l.problem }] : [],
       );
       if (problems.length > 0) this.require('anomaly.report');
+      for (const p of problems) this.checkProblemCondition(p.code, p.problem);
       if (problems.some((p) => anomalyImmobilizes(p.problem.severity, p.problem.immobilize))) {
         this.require('safety.restrict');
       }
@@ -4288,10 +4413,7 @@ export class MockStore {
       (eq) =>
         eq.siteId === siteId &&
         this.typeOf(eq).id === typeId &&
-        isLoanModeCompatible(
-          effectiveLoanMode(type.loanMode, this.modelOf(eq).loanModeOverride),
-          'official_outing',
-        ),
+        isLoanModeCompatible(this.loanModeOf(eq), 'official_outing'),
     );
   }
 

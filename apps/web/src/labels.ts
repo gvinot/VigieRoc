@@ -8,6 +8,7 @@ import type {
   EffectiveSafetyStatusCode,
   EventType,
   InspectionKind,
+  LoanMode,
   NotAuthorizedReason,
   PhysicalCondition,
   SafetyStatus,
@@ -45,6 +46,16 @@ export const AVAILABILITY_LABELS: Readonly<Record<Availability, string>> = {
   on_loan: 'Emprunté',
   in_maintenance: 'En maintenance',
   missing: 'Introuvable',
+};
+
+/**
+ * RM-17 : les trois modalités d'emprunt, dans l'ordre des choix, avec les mots de la demande du
+ * 07/12 (« sorties officielles seulement »).
+ */
+export const LOAN_MODE_LABELS: Readonly<Record<LoanMode, string>> = {
+  not_loanable: 'Non empruntable',
+  official_outing: 'Sorties officielles seulement',
+  personal_allowed: 'Sortie perso autorisée',
 };
 
 /** « Bon état » plutôt que « Bon » seul, comme dans les maquettes et le composant Pastille. */

@@ -1,9 +1,9 @@
 /**
  * P2 · La fiche et ses trois pastilles (OPS-02), demande du club du 07/12 : sécurité,
- * disponibilité et état physique, une par ligne, dans la même colonne. La pastille ne passe jamais
- * à la ligne ; seule la raison de « Non autorisé » peut passer sous elle, sans décaler les autres
- * lignes. Au format d'un téléphone de 390 px (H96), sur les fiches du jeu fictif et sur un modèle
- * au nom long, créé pendant le parcours.
+ * disponibilité et état physique côte à côte sur une ligne, alignées par le haut. La raison de
+ * « Non autorisé » s'écrit en légende sous la pastille de sécurité, sans décaler les deux autres.
+ * Au format d'un téléphone de 390 px (H96), sur les fiches du jeu fictif et sur un modèle au nom
+ * long, créé pendant le parcours.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { demarrer, ficheAffichee } from './outils';
@@ -31,29 +31,34 @@ async function verifierPastilles(page: Page, securite: string, raison?: string) 
   );
   if (!s || !d || !e) throw new Error('trois pastilles attendues');
   for (const p of [s, d, e]) {
-    // La même colonne, à 1 px près.
-    expect(Math.abs(p.x - s.x)).toBeLessThan(1);
-    // La pastille ne passe jamais à la ligne, et tient dans l'écran.
+    // Le même haut, à 1 px près : la raison ne fait pas descendre les autres.
+    expect(Math.abs(p.y - s.y)).toBeLessThan(1);
+    // La pastille n'est jamais coupée, et tient dans l'écran.
     expect(p.height).toBeLessThan(UNE_LIGNE);
     expect(p.x + p.width).toBeLessThanOrEqual(largeur);
   }
-  // Une par ligne, dans l'ordre : sécurité, disponibilité, état physique.
-  expect(d.y).toBeGreaterThanOrEqual(s.y + s.height);
-  expect(e.y).toBeGreaterThanOrEqual(d.y + d.height);
+  // Côte à côte, dans l'ordre : sécurité, disponibilité, état physique.
+  expect(d.x).toBeGreaterThanOrEqual(s.x + s.width);
+  expect(e.x).toBeGreaterThanOrEqual(d.x + d.width);
 
   const legende = fiche.locator('.fiche__dimension').first().locator('.legende');
   if (raison === undefined) {
     await expect(legende).toHaveCount(0);
     return;
   }
-  // La raison, dans la même cellule : à droite de la pastille, ou dessous si la place manque.
+  // La raison, en légende sous la pastille de sécurité, sur une ligne, dans l'écran.
   await expect(legende).toHaveText(`${raison} · automatique`);
-  const l = await boite(page, '.fiche__dimension:first-child .legende');
-  expect(l.x).toBeGreaterThanOrEqual(s.x - 1);
-  expect(l.y).toBeGreaterThanOrEqual(s.y - 1);
+  // Sa boîte n'a pas de largeur (elle ne compte pas dans celle de la cellule) : on mesure le texte.
+  const l = await legende.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const r = range.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+  expect(Math.abs(l.x - s.x)).toBeLessThan(1);
+  expect(l.y).toBeGreaterThanOrEqual(s.y + s.height);
+  expect(l.height).toBeLessThan(UNE_LIGNE / 2);
   expect(l.x + l.width).toBeLessThanOrEqual(largeur);
-  // Elle ne chevauche pas la ligne suivante.
-  expect(l.y + l.height).toBeLessThanOrEqual(d.y);
 }
 
 for (const [code, securite, raison] of [

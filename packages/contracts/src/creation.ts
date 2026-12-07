@@ -23,6 +23,11 @@ export const ModelSchema = z.object({
   /** Un ensemble, comme la dégaine, se compose de composants rattachés (D-08). */
   isSet: z.boolean(),
   /**
+   * La modalité d'emprunt du modèle, sinon celle de son type (RM-28) : ce que donne « comme le
+   * modèle » pour un équipement ([PROPOSITION du 07/12, à valider]).
+   */
+  loanMode: z.enum(LOAN_MODES),
+  /**
    * Décision du club du 06/12 : la marge avant une sortie propre au modèle, en jours. Absente,
    * c'est le paramètre du club qui s'applique (`modelOutingMarginDays`).
    */
@@ -58,14 +63,26 @@ export const EquipmentTypeCreateSchema = z.object({
   code: z.string().trim(),
   /** Obligatoire : un EPI, ou non. */
   isPpe: z.boolean(),
-  /** RM-17 : la modalité d'emprunt du type. */
-  loanMode: z.enum(LOAN_MODES),
+  /**
+   * RM-17 : la modalité d'emprunt du type ; [PROPOSITION du 07/12, à valider] facultative, la valeur
+   * par défaut de ses modèles et de ses équipements.
+   */
+  loanMode: z.enum(LOAN_MODES).optional(),
   /** Une liste parmi les existantes ; sans liste, un EPI est « à compléter » (H118). */
   inspectionTemplateId: IdSchema.optional(),
 });
 export type EquipmentTypeCreate = z.infer<typeof EquipmentTypeCreateSchema>;
 export const EquipmentTypeCreatedSchema = z.object({ type: EquipmentTypeSchema });
 export type EquipmentTypeCreated = z.infer<typeof EquipmentTypeCreatedSchema>;
+
+/**
+ * PATCH /equipment-types/{id} (demande du 07/12) : un type EPI sans liste reçoit une liste
+ * existante, à choisir sur téléphone ; écrire les points d'une nouvelle liste reste sur ordinateur.
+ */
+export const EquipmentTypeChecklistSchema = z.object({ inspectionTemplateId: IdSchema });
+export type EquipmentTypeChecklist = z.infer<typeof EquipmentTypeChecklistSchema>;
+export const EquipmentTypeUpdatedSchema = z.object({ type: EquipmentTypeSchema });
+export type EquipmentTypeUpdated = z.infer<typeof EquipmentTypeUpdatedSchema>;
 
 /** GET /inspection-templates (phase D : « lire les checklists ») : les listes existantes. */
 export const InspectionTemplateSummarySchema = z.object({
@@ -102,6 +119,8 @@ export const EquipmentCreateSchema = z
     locationId: IdSchema.optional(),
     purchasedOn: IsoDateSchema.optional(),
     purchasePriceCents: CentsSchema.optional(),
+    /** [PROPOSITION du 07/12, à valider] La modalité de l'équipement ; absente, comme le modèle. */
+    loanMode: z.enum(LOAN_MODES).optional(),
   })
   .refine((b) => (b.serialNumber === undefined) !== (b.serialMissingReason === undefined), {
     error: 'Un n° de série, ou le motif de son absence, mais pas les deux',

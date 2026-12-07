@@ -32,6 +32,11 @@ test('P6 : retour avec un manquant et un problème signalé', async ({ page }) =
   await feuille.getByLabel('Ce qui ne va pas').fill('Fêlure sur la coque');
   await feuille.getByRole('button', { name: 'Majeure' }).click();
   await expect(feuille.getByRole('switch', { name: 'Immobiliser maintenant' })).toBeChecked();
+  // [PROPOSITION du 07/12] Majeure : l'état physique constaté, parmi Usé, Endommagé, Hors d'usage.
+  await expect(
+    feuille.getByRole('group', { name: 'État physique constaté' }).getByRole('button'),
+  ).toHaveText(['Usé', 'Endommagé', "Hors d'usage"]);
+  await feuille.getByRole('button', { name: 'Endommagé' }).click();
   await feuille.getByRole('button', { name: 'Enregistrer le signalement' }).click();
   await expect(feuille).toBeHidden();
   const casque = emprunt.getByRole('listitem').filter({ hasText: 'CAS-00026' });

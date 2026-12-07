@@ -158,6 +158,20 @@ describe('La saisie', () => {
     ).toBeTruthy();
   });
 
+  it('[PROPOSITION du 07/12] la modalité d’emprunt : comme le modèle par défaut, ou une autre', async () => {
+    const user = userEvent.setup();
+    renderAt([...NEW]);
+    const select = screen.getByLabelText<HTMLSelectElement>("Modalité d'emprunt");
+    // Sans modèle choisi, « comme le modèle » ne dit pas encore laquelle.
+    expect(select.selectedOptions[0]?.text).toBe('Comme le modèle');
+    await fill(user);
+    expect(select.selectedOptions[0]?.text).toBe('Comme le modèle (Sortie perso autorisée)');
+    await user.selectOptions(select, 'Non empruntable');
+    await submit(user);
+    await screen.findByRole('heading', { name: 'Équipement créé' });
+    expect(store.dataset.equipment.at(-1)?.loanModeOverride).toBe('not_loanable');
+  });
+
   it('ce qui manque est dit sous chaque champ, et rien n’est créé', async () => {
     const user = userEvent.setup();
     renderAt([...NEW]);
@@ -435,6 +449,25 @@ describe('Décision du club du 06/12 : créer un modèle, et son type, sur tél�
     expect(store.dataset.models).toHaveLength(before);
   });
 
+  it('demande du 07/12 : le bouton i de la marge avant une sortie l’explique', async () => {
+    const user = userEvent.setup();
+    const sheet = await openNewModel(user, 'Piolet Nord');
+    const info = within(sheet).getByRole('button', {
+      name: 'Afficher l’explication de la marge avant une sortie',
+    });
+    const text = within(sheet).getByText(/^Nombre de jours à laisser entre le retour prévu/);
+    expect(text.hidden).toBe(true);
+    await user.click(info);
+    expect(info.getAttribute('aria-expanded')).toBe('true');
+    expect(text.hidden).toBe(false);
+    expect(text.textContent).toMatch(
+      /^Nombre de jours à laisser entre le retour prévu d'un emprunt et le début d'une sortie qui a réservé ce matériel\. Vide\s: la marge du club\.$/,
+    );
+    expect(info.getAttribute('aria-label')).toBe(
+      'Masquer l’explication de la marge avant une sortie',
+    );
+  });
+
   it('un type absent : « Nouveau type », puis le modèle ; un EPI sans liste sera « À compléter »', async () => {
     const user = userEvent.setup();
     const sheet = await openNewModel(user, 'Piolet Nord');
@@ -446,10 +479,11 @@ describe('Décision du club du 06/12 : créer un modèle, et son type, sur tél�
       'Choisissez la catégorie.',
       'Saisissez le code de 3 lettres.',
       'Dites si le type est un EPI.',
-      "Choisissez la modalité d'emprunt.",
     ]) {
       expect(within(typeSheet).getByText(text)).toBeTruthy();
     }
+    // [PROPOSITION du 07/12] La modalité du type est facultative : la valeur par défaut.
+    expect(within(typeSheet).queryByText("Choisissez la modalité d'emprunt.")).toBeNull();
     await user.type(within(typeSheet).getByLabelText('Nom'), 'Piolet');
     await user.selectOptions(within(typeSheet).getByLabelText('Catégorie'), 'Neige et avalanche');
     // Le code s'écrit en capitales ; un code qui existe est refusé par l'API.
@@ -457,7 +491,7 @@ describe('Décision du club du 06/12 : créer un modèle, et son type, sur tél�
     expect(within(typeSheet).getByLabelText<HTMLInputElement>('Code').value).toBe('BAU');
     await user.click(within(typeSheet).getByRole('button', { name: 'Oui' }));
     await user.selectOptions(
-      within(typeSheet).getByLabelText("Modalité d'emprunt"),
+      within(typeSheet).getByLabelText("Modalité d'emprunt (facultatif)"),
       'Sortie perso autorisée',
     );
     expect(

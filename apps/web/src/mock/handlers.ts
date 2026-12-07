@@ -22,6 +22,8 @@ import {
   EquipmentCompletionSchema,
   EquipmentTypeCreateSchema,
   EquipmentTypeCreatedSchema,
+  EquipmentTypeChecklistSchema,
+  EquipmentTypeUpdatedSchema,
   InspectionTemplateListSchema,
   ModelCreateSchema,
   ModelCreatedSchema,
@@ -299,6 +301,21 @@ export function createHandlers(store: MockStore) {
         return created(
           EquipmentTypeCreatedSchema,
           store.createEquipmentType(parsed(EquipmentTypeCreateSchema, body), key),
+        );
+      });
+    }),
+    // Demande du 07/12 : un type EPI sans liste en reçoit une existante.
+    http.patch(anyOrigin(ROUTES.equipmentType), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'equipment.write', () => {
+        const key = idempotencyKey(request);
+        return ok(
+          EquipmentTypeUpdatedSchema,
+          store.chooseTypeChecklist(
+            param(params['id']),
+            parsed(EquipmentTypeChecklistSchema, body),
+            key,
+          ),
         );
       });
     }),

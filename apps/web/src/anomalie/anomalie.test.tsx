@@ -253,7 +253,12 @@ describe('P8 : une décision bloquée par un rebut en attente ([HYPOTHÈSE H55])
       {
         equipmentId: equipment(MINOR).id,
         accessMode: 'scan',
-        problem: { description: 'Sangle entaillée', severity: 'major', immobilize: true },
+        problem: {
+          description: 'Sangle entaillée',
+          severity: 'major',
+          immobilize: true,
+          physicalCondition: 'damaged',
+        },
       },
       'signalement-minor',
     ).anomaly.id;
@@ -319,6 +324,49 @@ describe('P8 : une décision bloquée par un rebut en attente ([HYPOTHÈSE H55])
     renderAt([`/anomalies/${id}`]);
     await screen.findByRole('radiogroup', { name: `Que faire de ${MINOR} ?` });
     expect(screen.queryByText('Décision en attente du rebut')).toBeNull();
+  });
+});
+
+describe('Demande du 07/12 : la fiche d’un équipement dont le rebut est en attente', () => {
+  it.each([
+    // qui, « Valider ou refuser le rebut » (disposal.approve)
+    ['C. Martin', false],
+    ['A. Roux', false],
+    ['A. Leroy', true],
+  ])('%s : « Rebut en attente », sans « Traiter l’anomalie »', async (name, approve) => {
+    asUser(name);
+    const router = renderAt([`/fiche/${S12}`]);
+    const waiting = (await screen.findByText('Rebut en attente')).closest('[role="status"]');
+    expect(waiting?.textContent).toContain('Proposé par C. Martin le');
+    expect(waiting?.textContent).toContain('Un administrateur le valide ou le refuse.');
+    expect(screen.queryByRole('button', { name: "Traiter l'anomalie" })).toBeNull();
+    const button = screen.queryByRole('button', { name: 'Valider ou refuser le rebut' });
+    expect(button !== null).toBe(approve);
+    if (button) {
+      await userEvent.setup().click(button);
+      expect(router.state.location.pathname).toBe(`/rebuts/${disposalOf(S12).id}`);
+      expect(await screen.findByText('Le rebut est définitif')).toBeTruthy();
+    }
+  });
+
+  it('l’API le dit : le rebut en attente, et ni « Traiter l’anomalie » ni impasse', () => {
+    for (const [name, approve] of [
+      ['C. Martin', false],
+      ['A. Leroy', true],
+    ] as const) {
+      asUser(name);
+      const { equipment: detail, actions } = store.scan(S12);
+      expect(detail.pendingDisposal).toMatchObject({
+        id: disposalOf(S12).id,
+        proposedBy: { displayName: 'C. Martin' },
+      });
+      expect(actions).not.toContain('decide_anomaly');
+      expect(actions.includes('approve_disposal')).toBe(approve);
+    }
+    // Une anomalie ouverte sans rebut en attente garde « Traiter l’anomalie ».
+    asUser('C. Martin');
+    expect(store.scan(MINOR).equipment.pendingDisposal).toBeUndefined();
+    expect(store.scan(MINOR).actions).toContain('decide_anomaly');
   });
 });
 
@@ -584,6 +632,7 @@ describe('Les photos du signalement (P8, étape 1, [HYPOTHÈSE H54])', () => {
               description: 'Fêlure sur la coque',
               severity: 'major',
               immobilize: true,
+              physicalCondition: 'damaged',
               ...(photos.length > 0 ? { photos } : {}),
             },
           },

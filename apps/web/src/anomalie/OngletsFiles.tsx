@@ -9,6 +9,7 @@ import {
   useMe,
 } from '../api/queries';
 import { FILE_SORTIES_HREF } from '../sortie/texte';
+import { revealInRow } from '../ui/rangee';
 import { FILE_ANOMALIES_HREF, FILE_REBUTS_HREF } from './texte';
 
 export type FileTravail = 'controles' | 'anomalies' | 'rebuts' | 'sorties';
@@ -69,14 +70,9 @@ export function OngletsFiles({ current }: { current: FileTravail }) {
   // de la file ouverte s'y montre en entier.
   useLayoutEffect(() => {
     const tab = document.getElementById(tabId(current));
-    const list = tab?.parentElement;
-    if (!tab || !list) return;
+    if (!tab) return;
     if (focusTab) tab.focus();
-    const left = tab.getBoundingClientRect().left - list.getBoundingClientRect().left;
-    const start = list.scrollLeft + left;
-    const end = start + tab.offsetWidth - list.clientWidth;
-    if (end > list.scrollLeft) list.scrollLeft = end;
-    else if (start < list.scrollLeft) list.scrollLeft = start;
+    revealInRow(tab);
   }, [current, shown.length, focusTab]);
 
   const open = (file: FileTravail, state?: TabFocusState) => {

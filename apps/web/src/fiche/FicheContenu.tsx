@@ -5,6 +5,7 @@ import {
   Check,
   ClipboardCheck,
   HandHelping,
+  Hourglass,
   MessageSquareWarning,
   OctagonX,
   TriangleAlert,
@@ -18,7 +19,8 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { newIdempotencyKey } from '../api/client';
 import { declareLabelMissing, scanQuery } from '../api/queries';
-import { placeLabel } from '../format';
+import { rebutHref } from '../anomalie/texte';
+import { formatDate, placeLabel } from '../format';
 import {
   AVAILABILITY_LABELS,
   EFFECTIVE_SAFETY_STATUS_LABELS,
@@ -28,6 +30,7 @@ import {
 } from '../labels';
 import { Feuille } from '../ui/Feuille';
 import { Lieu } from '../ui/Lieu';
+import { ChoisirListe } from './ChoisirListe';
 import { FAMILY_ICON, Verdict } from './Verdict';
 import { VERDICT_FAMILIES, type VerdictFamily } from './verdictText';
 
@@ -77,7 +80,7 @@ export function PastilleSecurite({
         <Icon className="ep-icone" />
         {EFFECTIVE_SAFETY_STATUS_LABELS.not_authorized}
       </span>
-      <span className="legende texte-doux">
+      <span className="legende texte-doux fiche__raison">
         {`${NOT_AUTHORIZED_REASON_LABELS[safety.reason]} · automatique`}
       </span>
     </>
@@ -262,8 +265,8 @@ export function FicheContenu({
         )}
       </div>
       <Verdict equipment={equipment} afterScan={afterScan} historyHref={`${base}/historique`} />
-      {/* Demande du club du 07/12 : une pastille par ligne, dans la même colonne ; seule la raison
-          de « Non autorisé » passe sous sa pastille, sans décaler les autres lignes. */}
+      {/* Demande du club du 07/12 : les trois pastilles côte à côte, alignées par le haut ; la
+          raison de « Non autorisé » sous la pastille de sécurité, sans décaler les deux autres. */}
       <div className="fiche__dimensions">
         <div className="fiche__dimension">
           <PastilleSecurite
@@ -285,6 +288,32 @@ export function FicheContenu({
         </div>
       </div>
       <div className="fiche__actions">
+        {equipment.pendingDisposal && (
+          // Demande du 07/12 : le rebut attend un administrateur ; aucune décision sur l'anomalie ne
+          // passe d'ici là. Avec disposal.approve, la validation s'ouvre d'ici.
+          <div className="ep-message ep-message--attente" role="status">
+            <p className="ep-message__titre corps-fort sans-marge">
+              <Hourglass className="ep-icone" />
+              Rebut en attente
+            </p>
+            <p className="corps sans-marge">
+              {`Proposé par ${equipment.pendingDisposal.proposedBy.displayName} le ${formatDate(equipment.pendingDisposal.proposedOn)}. Un administrateur le valide ou le refuse.`}
+            </p>
+          </div>
+        )}
+        {equipment.pendingDisposal && actions.includes('approve_disposal') && (
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+            onClick={() => {
+              if (equipment.pendingDisposal) {
+                void navigate(rebutHref(equipment.pendingDisposal.id));
+              }
+            }}
+          >
+            Valider ou refuser le rebut
+          </button>
+        )}
         {primary && (
           <button
             type="button"
@@ -298,6 +327,10 @@ export function FicheContenu({
             {primary.Icon && <primary.Icon className="ep-icone" />}
             {primary.label}
           </button>
+        )}
+        {actions.includes('choose_checklist') && (
+          // Demande du 07/12 : la ligne Sécurité dit « Liste de contrôle manquante ».
+          <ChoisirListe typeId={equipment.typeId} typeName={equipment.typeName} />
         )}
         {actions.includes('report_anomaly') && (
           <button

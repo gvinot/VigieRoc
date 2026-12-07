@@ -50,12 +50,24 @@ export type Availability = (typeof AVAILABILITIES)[number];
 export const PHYSICAL_CONDITIONS = ['new', 'good', 'worn', 'damaged', 'unusable'] as const;
 export type PhysicalCondition = (typeof PHYSICAL_CONDITIONS)[number];
 
+/**
+ * Les états d'un équipement abîmé : usé, endommagé, hors d'usage. Ce que note un contrôle non
+ * conforme (réponse du club du 05/12), et un signalement majeur ou critique ([PROPOSITION de
+ * Guillaume du 07/12]).
+ */
+export const DEGRADED_PHYSICAL_CONDITIONS = [
+  'worn',
+  'damaged',
+  'unusable',
+] as const satisfies readonly PhysicalCondition[];
+
 /** Première utilisation : jamais utilisé, ou en service (date connue ou non). */
 export const FIRST_USE_STATUSES = ['never_used', 'in_service'] as const;
 export type FirstUseStatus = (typeof FIRST_USE_STATUSES)[number];
 
 /**
- * RM-17 : modalité d'emprunt, portée par le type et ajustable par modèle (RM-28).
+ * RM-17 : modalité d'emprunt, portée par le type et ajustable par modèle (RM-28), puis par
+ * équipement ([PROPOSITION du 07/12, à valider]).
  * - not_loanable : non empruntable ;
  * - official_outing : sorties officielles seulement ;
  * - personal_allowed : sortie perso autorisée, donc aussi les sorties officielles (H4, VALIDÉ le 02/12).
@@ -67,9 +79,23 @@ export type LoanMode = (typeof LOAN_MODES)[number];
 export const LOAN_KINDS = ['official_outing', 'personal'] as const;
 export type LoanKind = (typeof LOAN_KINDS)[number];
 
-/** RM-28 : la modalité du modèle, si elle est ajustée, remplace celle du type. */
-export function effectiveLoanMode(typeMode: LoanMode, modelMode?: LoanMode): LoanMode {
-  return modelMode ?? typeMode;
+/**
+ * [HYPOTHÈSE H136] La modalité quand aucun niveau n'en donne : non empruntable, la plus restrictive
+ * (RM-04 : l'absence d'un réglage ne peut pas ouvrir le prêt).
+ */
+export const DEFAULT_LOAN_MODE: LoanMode = 'not_loanable';
+
+/**
+ * RM-28, modifiée par la [PROPOSITION du 07/12, à valider] : trois niveaux, le type, puis le
+ * modèle, puis l'équipement ; le plus précis l'emporte. Sur le type, la modalité est facultative :
+ * c'est la valeur par défaut de ses modèles et de ses équipements.
+ */
+export function effectiveLoanMode(
+  typeMode?: LoanMode,
+  modelMode?: LoanMode,
+  equipmentMode?: LoanMode,
+): LoanMode {
+  return equipmentMode ?? modelMode ?? typeMode ?? DEFAULT_LOAN_MODE;
 }
 
 /**

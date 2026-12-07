@@ -55,7 +55,7 @@ export const FAMILLES_EVENEMENTS = [
       'disposal_cancelled',
     ],
   },
-  { id: 'emprunts', label: 'Emprunts et retours', types: ['loaned', 'returned'] },
+  { id: 'emprunts', label: 'Emprunts', types: ['loaned', 'returned'] },
   { id: 'mouvements', label: 'Mouvements', types: ['moved', 'declared_missing', 'found'] },
   {
     id: 'composants',
@@ -65,7 +65,7 @@ export const FAMILLES_EVENEMENTS = [
   { id: 'etiquettes', label: 'Étiquettes', types: ['label_missing'] },
   {
     id: 'fiche',
-    label: 'Fiche et dates',
+    label: 'Dates',
     types: ['created', 'updated', 'put_into_service', 'length_changed', 'end_of_life_recalculated'],
   },
   { id: 'corrections', label: 'Corrections', types: ['corrected'] },

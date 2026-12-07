@@ -1,5 +1,5 @@
 import type { EquipmentCompleted, EquipmentCompletion, EquipmentDetail } from '@app/contracts';
-import type { DatePrecision } from '@app/domain';
+import type { DatePrecision, LoanMode } from '@app/domain';
 import { CalendarDays, CircleCheckBig } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
@@ -7,6 +7,7 @@ import { completeEquipment, useScan } from '../api/queries';
 import { Arret, Attente, TitreEquipement, useEnvoi } from '../anomalie/commun';
 import { Champ } from '../sortie/commun';
 import { localToday } from '../today';
+import { ChoixModalite } from '../ui/ChoixModalite';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
 import { Verdict } from './Verdict';
@@ -42,6 +43,7 @@ function isoOf({ precision, value }: Saisie): string | undefined {
  * trace automatique du verdict, avec equipment.write. Les dates qui manquent sont celles que l'API
  * nomme (`completion`), chacune avec sa précision (RM-32). L'enregistrement est une
  * « Modification » de l'historique ; le verdict montré ensuite est celui que l'API renvoie.
+ * [PROPOSITION du 07/12, à valider] La modalité d'emprunt de l'équipement s'y choisit aussi.
  */
 export function CompleterScreen() {
   const { code = '' } = useParams();
@@ -112,6 +114,8 @@ function Saisie({
     Object.fromEntries(fields.map((f) => [f, { precision: 'month', value: '' }])),
   );
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const initialMode = equipment.loanModeOverride ?? '';
+  const [loanMode, setLoanMode] = useState<LoanMode | ''>(initialMode);
   const set = (field: Field, next: Partial<Saisie>) => {
     setSaisies((s) => ({
       ...s,
@@ -141,6 +145,8 @@ function Saisie({
       ...(dates.first_use_date
         ? { firstUsedOn: dates.first_use_date, firstUsedOnPrecision: at('first_use_date') }
         : {}),
+      // Seulement si elle change ; null : comme le modèle.
+      ...(loanMode !== initialMode ? { loanMode: loanMode || null } : {}),
     } as EquipmentCompletion;
     await envoi.submit({ id: equipment.id, body });
   };
@@ -226,6 +232,12 @@ function Saisie({
             </fieldset>
           );
         })}
+        <ChoixModalite
+          id={`${base}-loanMode`}
+          value={loanMode}
+          modelMode={equipment.modelLoanMode}
+          onChange={setLoanMode}
+        />
       </main>
       <footer className="ecran__pied">
         {/* Un refus de l'API (date future, fiche changée entre-temps) : son message. */}

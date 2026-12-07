@@ -3,7 +3,13 @@
  * problème signalé au retour (OPS-08, phase B section 4, gravité Q39 validée le 03/12).
  */
 import type { Permission } from './access';
-import type { Availability, SafetyStatus } from './statuses';
+import {
+  DEGRADED_PHYSICAL_CONDITIONS,
+  PHYSICAL_CONDITIONS,
+  type Availability,
+  type PhysicalCondition,
+  type SafetyStatus,
+} from './statuses';
 
 /**
  * Gravité d'une anomalie (Q39, validée le 03/12), d'après les deux catégories des recommandations
@@ -26,6 +32,39 @@ export function isImmobilizationImposed(severity: AnomalySeverity): boolean {
  */
 export function anomalyImmobilizes(severity: AnomalySeverity, requested: boolean): boolean {
   return isImmobilizationImposed(severity) || requested;
+}
+
+/**
+ * [PROPOSITION de Guillaume du 07/12, à valider] L'état physique constaté au signalement : une
+ * anomalie majeure ou critique le demande, parmi Usé, Endommagé et Hors d'usage, la règle du
+ * contrôle non conforme ; pour une mineure, il reste facultatif, parmi les cinq états. Pour tous les
+ * profils, adhérent et lecteur compris.
+ */
+export function isPhysicalConditionRequired(severity: AnomalySeverity): boolean {
+  return severity !== 'minor';
+}
+
+/** Les états physiques qu'un signalement de cette gravité peut noter. */
+export function anomalyPhysicalConditions(severity: AnomalySeverity): PhysicalCondition[] {
+  return isPhysicalConditionRequired(severity)
+    ? [...DEGRADED_PHYSICAL_CONDITIONS]
+    : [...PHYSICAL_CONDITIONS];
+}
+
+export type AnomalyConditionRefusal =
+  'physical_condition_required' | 'physical_condition_not_allowed';
+
+/** Ce que l'API refuse dans l'état physique d'un signalement. */
+export function anomalyConditionRefusal(
+  severity: AnomalySeverity,
+  condition: PhysicalCondition | undefined,
+): AnomalyConditionRefusal | undefined {
+  if (condition === undefined) {
+    return isPhysicalConditionRequired(severity) ? 'physical_condition_required' : undefined;
+  }
+  return anomalyPhysicalConditions(severity).includes(condition)
+    ? undefined
+    : 'physical_condition_not_allowed';
 }
 
 /**

@@ -19,6 +19,7 @@ import {
   EquipmentCreatedSchema,
   EquipmentPageSchema,
   EquipmentTypeCreatedSchema,
+  EquipmentTypeUpdatedSchema,
   EquipmentTypeListSchema,
   EventPageSchema,
   HandoverPreviewSchema,
@@ -61,6 +62,7 @@ import {
   type EquipmentCreate,
   type EquipmentListQuery,
   type EquipmentTypeCreate,
+  type EquipmentTypeChecklist,
   type InspectionCreate,
   type InspectionPreviewRequest,
   type ModelCreate,
@@ -588,6 +590,14 @@ export const createModel = (body: ModelCreate, idempotencyKey: string) =>
 /** POST /equipment-types (INV-03, décision du club du 06/12) : un type absent. */
 export const createEquipmentType = (body: EquipmentTypeCreate, idempotencyKey: string) =>
   postJson(EquipmentTypeCreatedSchema, ROUTES.equipmentTypes, body, idempotencyKey);
+
+/** PATCH /equipment-types/{id} (demande du 07/12) : une liste existante pour un type EPI. */
+export const chooseTypeChecklist = (
+  id: string,
+  body: EquipmentTypeChecklist,
+  idempotencyKey: string,
+) =>
+  patchJson(EquipmentTypeUpdatedSchema, route(ROUTES.equipmentType, { id }), body, idempotencyKey);
 
 /** Les catégories, pour un type nouveau. */
 export const useCategories = () =>

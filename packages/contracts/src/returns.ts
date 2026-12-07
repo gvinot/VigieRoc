@@ -6,7 +6,12 @@
  * L'API rattache chaque code à son emprunt ; l'écran ne fait qu'afficher ce rattachement. Un
  * problème signalé au retour part avec le retour et devient une anomalie (OPS-08, gravité Q39).
  */
-import { ANOMALY_SEVERITIES, LOAN_KINDS, isImmobilizationImposed } from '@app/domain';
+import {
+  ANOMALY_SEVERITIES,
+  LOAN_KINDS,
+  PHYSICAL_CONDITIONS,
+  isImmobilizationImposed,
+} from '@app/domain';
 import { z } from 'zod';
 import {
   DateTimeSchema,
@@ -36,6 +41,12 @@ export const ReturnProblemSchema = z
     description: z.string().trim().min(1),
     severity: z.enum(ANOMALY_SEVERITIES),
     immobilize: z.boolean(),
+    /**
+     * [PROPOSITION du 07/12] L'état physique constaté : demandé pour une anomalie majeure ou
+     * critique (Usé, Endommagé, Hors d'usage), facultatif pour une mineure. L'API refuse selon
+     * `anomalyConditionRefusal` (422).
+     */
+    physicalCondition: z.enum(PHYSICAL_CONDITIONS).optional(),
     /** OPS-08 : les photos du problème, jointes à l'anomalie. */
     photos: PhotosAttachSchema.optional(),
   })
