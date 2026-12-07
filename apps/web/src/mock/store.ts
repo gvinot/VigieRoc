@@ -2667,7 +2667,7 @@ export class MockStore {
     };
     this.data.anomalies.push(anomaly);
     const photos = this.attachPhotos(problem.photos, { anomalyId: anomaly.id });
-    // [PROPOSITION du 07/12] Un dégât constaté : l'état physique déclaré devient celui de
+    // [VALIDÉ le 07/12] Un dégât constaté : l'état physique déclaré devient celui de
     // l'équipement, un constat sans effet sur le verdict (RM-01) ; l'événement garde l'avant et
     // l'après, et la nature. Un événement subi ou autre ne change pas l'état.
     const condition = problem.physicalCondition;
@@ -2716,7 +2716,7 @@ export class MockStore {
   }
 
   /**
-   * [PROPOSITION du 07/12, remplace la règle de la PR #45] L'état physique d'un signalement, au
+   * [VALIDÉ le 07/12, remplace la règle de la PR #45] L'état physique d'un signalement, au
    * retour ou depuis la fiche : demandé pour un dégât constaté, parmi Usé, Endommagé et Hors
    * d'usage ; absent pour un événement subi ou autre, qui ne change pas l'état.
    */
@@ -3184,8 +3184,13 @@ export class MockStore {
     const preview: InspectionPreview = {
       kind,
       inspectedOn,
-      // Réponse du club du 05/12 : non conforme, jamais « Bon » ; « Neuf » à la mise en service.
-      physicalConditions: allowedPhysicalConditions(result, kind),
+      // Q69, répondue le 07/12 : non conforme, l'état suit la nature de l'anomalie à ouvrir ; un
+      // dégât constaté jamais « Bon » ni « Neuf ». « Neuf » à la mise en service (05/12).
+      physicalConditions: allowedPhysicalConditions(
+        result,
+        kind,
+        anomaly ? undefined : input.nature,
+      ),
       result,
       safetyStatusBefore: eq.safetyStatus,
       // [HYPOTHÈSE H43] Lié à une anomalie, un contrôle conforme ne lève rien : c'est la décision
@@ -3239,14 +3244,14 @@ export class MockStore {
       if (nonCompliant && !linked && severity === undefined) {
         throw new Error('Q39 : le contrat exige une gravité pour un contrôle non conforme');
       }
-      // Réponse du club du 05/12 : l'état physique que ce contrôle peut noter.
+      // L'état physique que ce contrôle peut noter (05/12 ; Q69, répondue le 07/12).
       if (!preview.physicalConditions.includes(input.physicalCondition)) {
         throw new RefusedError(
           422,
           'inspection.condition_not_allowed',
-          preview.kind === 'commissioning'
-            ? 'Un contrôle non conforme note l’état Neuf, Usé, Endommagé ou Hors d’usage'
-            : 'Un contrôle non conforme note l’état Usé, Endommagé ou Hors d’usage',
+          input.nature === 'damage'
+            ? 'Un contrôle non conforme qui constate un dégât note l’état Usé, Endommagé ou Hors d’usage'
+            : 'Un contrôle non conforme note l’état Neuf seulement à la mise en service',
         );
       }
       // Décision du 05/12 : les photos des points non conformes vont avec celles du contrôle.
@@ -3335,11 +3340,13 @@ export class MockStore {
           reportedOn: this.today,
           description: anomalyDescription(preview.nonCompliant, input.notes),
           severity,
-          // [PROPOSITION du 07/12, H147] La nature choisie ; l'état noté par le contrôle est l'état
-          // déclaré, par la personne habilitée.
+          // [VALIDÉ le 07/12, H147] La nature choisie. Pour un dégât constaté, l'état noté par le
+          // contrôle est l'état déclaré, par la personne habilitée ; un événement subi ou autre
+          // n'en déclare pas, comme au signalement ([HYPOTHÈSE H154]).
           ...(input.nature ? { nature: input.nature } : {}),
-          declaredCondition: input.physicalCondition,
-          declaredBy: this.user.id,
+          ...(input.nature === 'damage'
+            ? { declaredCondition: input.physicalCondition, declaredBy: this.user.id }
+            : {}),
           // P7 : un contrôle non conforme immobilise ; Q39 l'impose pour majeure et critique.
           immobilizing: true,
           status: 'open',
@@ -3724,7 +3731,7 @@ export class MockStore {
             return this.proposeDisposal(anomaly, input.reason);
         }
       })();
-      // [PROPOSITION du 07/12] L'état physique confirmé ou corrigé par la personne habilitée
+      // [VALIDÉ le 07/12] L'état physique confirmé ou corrigé par la personne habilitée
       // devient celui de l'équipement de l'anomalie ; le premier événement de la décision le note.
       const eq = this.equipmentById(anomaly.equipmentId);
       const decidedCondition = { from: eq.physicalCondition, to: input.physicalCondition };

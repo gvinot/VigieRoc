@@ -45,7 +45,7 @@ export function queueLine(item: AnomalySummary): string {
 const COLON = ' :';
 
 /**
- * [PROPOSITION du 07/12] La nature, et l'état physique déclaré s'il y en a un : « Dégât constaté,
+ * [VALIDÉ le 07/12] La nature, et l'état physique déclaré s'il y en a un : « Dégât constaté,
  * état déclaré : Endommagé ». Rien pour une anomalie signalée avant les natures.
  */
 export function natureLine(detail: AnomalyDetail): string | undefined {
@@ -57,7 +57,7 @@ export function natureLine(detail: AnomalyDetail): string | undefined {
 }
 
 /**
- * P8 ([PROPOSITION du 07/12]) : d'où vient l'état physique proposé à la décision. « Déclaré
+ * P8 ([VALIDÉ le 07/12]) : d'où vient l'état physique proposé à la décision. « Déclaré
  * Endommagé par A. Roux : confirmez ou corrigez. », sinon l'état actuel de l'équipement.
  */
 export function decisionConditionHelp(detail: AnomalyDetail): string {

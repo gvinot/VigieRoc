@@ -19,7 +19,13 @@ import {
   route,
   type InspectionAnswer,
 } from '@app/contracts';
-import { isoDate, type AnomalySeverity, type EventType, type SafetyStatus } from '@app/domain';
+import {
+  isoDate,
+  type AnomalyNature,
+  type AnomalySeverity,
+  type EventType,
+  type SafetyStatus,
+} from '@app/domain';
 import {
   CARABINER_POINTS,
   FFME_SOURCE,
@@ -114,6 +120,7 @@ function inspection(
   over: {
     answers?: InspectionAnswer[];
     severity?: AnomalySeverity;
+    nature?: AnomalyNature;
     notes?: string;
     templateId?: string;
   } = {},
@@ -123,10 +130,10 @@ function inspection(
     templateId: over.templateId ?? templateOf(code).id,
     accessMode: 'scan',
     answers: over.answers ?? answers(),
-    // Un contrôle non conforme note Usé, Endommagé ou Hors d'usage (réponse du 05/12).
+    // Non conforme, « Endommagé » vaut pour toute nature, dégât constaté compris (Q69, 07/12).
     physicalCondition: conditionFor(over.answers ?? answers()),
-    // [PROPOSITION du 07/12] La gravité d'une anomalie ouverte par le contrôle vient avec sa nature.
-    ...(over.severity ? { severity: over.severity, nature: 'damage' as const } : {}),
+    // [VALIDÉ le 07/12] La gravité d'une anomalie ouverte par le contrôle vient avec sa nature.
+    ...(over.severity ? { severity: over.severity, nature: over.nature ?? 'damage' } : {}),
     ...(over.notes ? { notes: over.notes } : {}),
   };
 }
@@ -985,7 +992,7 @@ describe('La date du contrôle : aujourd’hui par défaut, antidatée, jamais f
   });
 });
 
-describe('L’état physique d’un contrôle non conforme (décision du 05/12)', () => {
+describe('L’état physique d’un contrôle non conforme (05/12 ; Q69, répondue le 07/12)', () => {
   it.each([
     {
       name: 'conforme',
@@ -995,18 +1002,43 @@ describe('L’état physique d’un contrôle non conforme (décision du 05/12)'
       conditions: ['new', 'good', 'worn', 'damaged', 'unusable'],
     },
     {
-      name: 'non conforme',
+      name: 'non conforme, nature pas encore choisie',
       code: S1,
       over: { 2: 'non_compliant' },
+      size: 7,
+      conditions: ['good', 'worn', 'damaged', 'unusable'],
+    },
+    {
+      name: 'non conforme, dégât constaté',
+      code: S1,
+      over: { 2: 'non_compliant' },
+      nature: 'damage',
       size: 7,
       conditions: ['worn', 'damaged', 'unusable'],
     },
     {
-      name: 'non conforme à la mise en service',
+      name: 'non conforme, événement subi',
+      code: S1,
+      over: { 2: 'non_compliant' },
+      nature: 'event',
+      size: 7,
+      conditions: ['good', 'worn', 'damaged', 'unusable'],
+    },
+    {
+      name: 'non conforme à la mise en service, autre',
       code: NEW_HELMET,
       over: { 2: 'non_compliant' },
+      nature: 'other',
       size: 6,
-      conditions: ['new', 'worn', 'damaged', 'unusable'],
+      conditions: ['new', 'good', 'worn', 'damaged', 'unusable'],
+    },
+    {
+      name: 'non conforme à la mise en service, dégât constaté',
+      code: NEW_HELMET,
+      over: { 2: 'non_compliant' },
+      nature: 'damage',
+      size: 6,
+      conditions: ['worn', 'damaged', 'unusable'],
     },
   ] as const)('$name : l’API donne les états possibles', async (c) => {
     const { status, json } = await post(
@@ -1015,6 +1047,7 @@ describe('L’état physique d’un contrôle non conforme (décision du 05/12)'
         equipmentId: equipment(c.code).id,
         templateId: templateOf(c.code).id,
         answers: answers(c.over, c.size),
+        ...('nature' in c ? { nature: c.nature } : {}),
       },
       null,
     );
@@ -1023,17 +1056,23 @@ describe('L’état physique d’un contrôle non conforme (décision du 05/12)'
   });
 
   it.each([
-    { code: S1, size: 7, condition: 'good', status: 422 },
-    { code: S1, size: 7, condition: 'new', status: 422 },
-    { code: S1, size: 7, condition: 'worn', status: 201 },
-    { code: NEW_HELMET, size: 6, condition: 'new', status: 201 },
-    { code: NEW_HELMET, size: 6, condition: 'good', status: 422 },
-  ] as const)('non conforme, $code, état $condition : $status', async (c) => {
+    { code: S1, size: 7, nature: 'damage', condition: 'good', status: 422 },
+    { code: S1, size: 7, nature: 'damage', condition: 'new', status: 422 },
+    { code: S1, size: 7, nature: 'damage', condition: 'worn', status: 201 },
+    // « Bon » reste possible quand le contrôle n'ouvre pas un dégât constaté.
+    { code: S1, size: 7, nature: 'event', condition: 'good', status: 201 },
+    { code: S1, size: 7, nature: 'other', condition: 'good', status: 201 },
+    { code: S1, size: 7, nature: 'other', condition: 'new', status: 422 },
+    { code: NEW_HELMET, size: 6, nature: 'other', condition: 'new', status: 201 },
+    { code: NEW_HELMET, size: 6, nature: 'damage', condition: 'new', status: 422 },
+    { code: NEW_HELMET, size: 6, nature: 'damage', condition: 'good', status: 422 },
+  ] as const)('non conforme, $code, $nature, état $condition : $status', async (c) => {
     const before = counts();
     const { status, json } = await post(ROUTES.inspections, {
       ...inspection(c.code, {
         answers: answers({ 2: 'non_compliant' }, c.size),
         severity: 'major',
+        nature: c.nature,
       }),
       physicalCondition: c.condition,
     });
@@ -1127,14 +1166,15 @@ describe('« Ajouter une photo » sur un point non conforme (décision du 05/12)
   });
 });
 
-// --- Nature de l'anomalie ouverte par le contrôle ([PROPOSITION du 07/12]) ----------------------
+// --- Nature de l'anomalie ouverte par le contrôle ([VALIDÉ le 07/12]) ----------------------
 
-describe('[PROPOSITION du 07/12] la nature de l’anomalie ouverte par un contrôle non conforme (H147)', () => {
+describe('[VALIDÉ le 07/12] la nature de l’anomalie ouverte par un contrôle non conforme (H147)', () => {
   it.each([
     // corps envoyé en plus des réponses non conformes, réponse
     ['gravité sans nature', { severity: 'major' }, 400],
     ['nature sans gravité', { nature: 'damage' }, 400],
-    ['nature et gravité', { severity: 'major', nature: 'event' }, 201],
+    ['dégât constaté et gravité', { severity: 'major', nature: 'damage' }, 201],
+    ['événement subi et gravité', { severity: 'major', nature: 'event' }, 201],
   ] as const)('%s : %i', async (_label, extra, expected) => {
     const before = store.dataset.anomalies.length;
     const { status, json } = await post(ROUTES.inspections, {
@@ -1144,12 +1184,18 @@ describe('[PROPOSITION du 07/12] la nature de l’anomalie ouverte par un contr�
     expect(status, JSON.stringify(json)).toBe(expected);
     expect(store.dataset.anomalies.length).toBe(before + (expected === 201 ? 1 : 0));
     if (expected !== 201) return;
-    // L'état noté par le contrôle est l'état déclaré, par la personne qui contrôle.
     const anomaly = store.dataset.anomalies.at(-1);
-    expect(anomaly).toMatchObject({
-      nature: 'event',
-      declaredCondition: 'damaged',
-      declaredBy: store.dataset.users.find((u) => u.displayName === 'A. Roux')?.id,
-    });
+    if (extra.nature === 'damage') {
+      // Un dégât constaté : l'état noté par le contrôle est l'état déclaré, par qui contrôle.
+      expect(anomaly).toMatchObject({
+        nature: 'damage',
+        declaredCondition: 'damaged',
+        declaredBy: store.dataset.users.find((u) => u.displayName === 'A. Roux')?.id,
+      });
+    } else {
+      // [HYPOTHÈSE H154] Un événement subi ne déclare pas d'état, comme au signalement.
+      expect(anomaly?.nature).toBe('event');
+      expect(anomaly?.declaredCondition).toBeUndefined();
+    }
   });
 });

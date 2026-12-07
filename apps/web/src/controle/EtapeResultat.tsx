@@ -105,7 +105,7 @@ export function EtapeResultat({
   notes: string;
   onNotes: (notes: string) => void;
   /**
-   * [PROPOSITION du 07/12, H147] La nature de l'anomalie que le contrôle non conforme ouvre ; l'état
+   * [VALIDÉ le 07/12, H147] La nature de l'anomalie que le contrôle non conforme ouvre ; l'état
    * physique noté par le contrôle en est l'état déclaré.
    */
   nature: AnomalyNature | undefined;

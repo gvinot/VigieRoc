@@ -98,7 +98,7 @@ export const AnomalyDetailSchema = z.object({
   status: z.enum(['open', 'decided']),
   description: z.string(),
   severity: z.enum(ANOMALY_SEVERITIES).optional(),
-  /** [PROPOSITION du 07/12] La nature ; absente pour une anomalie signalée avant les natures. */
+  /** [VALIDÉ le 07/12] La nature ; absente pour une anomalie signalée avant les natures. */
   nature: z.enum(ANOMALY_NATURES).optional(),
   /**
    * L'état physique déclaré au signalement (dégât constaté) ou noté par le contrôle non conforme
@@ -108,7 +108,7 @@ export const AnomalyDetailSchema = z.object({
     .object({ condition: z.enum(PHYSICAL_CONDITIONS), declaredBy: PersonRefSchema })
     .optional(),
   /**
-   * P8 ([PROPOSITION du 07/12]) : l'état physique proposé à la décision, que la personne habilitée
+   * P8 ([VALIDÉ le 07/12]) : l'état physique proposé à la décision, que la personne habilitée
    * confirme ou corrige : l'état déclaré, sinon l'état actuel (`decisionConditionPrefill`).
    */
   decisionCondition: z.enum(PHYSICAL_CONDITIONS),
@@ -165,7 +165,7 @@ export type AnomalyDetail = z.infer<typeof AnomalyDetailSchema>;
 
 /**
  * Les quatre décisions de P8. RM-04 : la levée d'une restriction est motivée ; RM-05 : la remise
- * en service cite le contrôle conforme lié à l'anomalie. [PROPOSITION du 07/12] Chacune porte
+ * en service cite le contrôle conforme lié à l'anomalie. [VALIDÉ le 07/12] Chacune porte
  * l'état physique de l'équipement de l'anomalie, confirmé ou corrigé (obligatoire).
  */
 const DecidedCondition = { physicalCondition: z.enum(PHYSICAL_CONDITIONS) };

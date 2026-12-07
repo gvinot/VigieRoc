@@ -41,14 +41,14 @@ export const ReturnProblemSchema = z
   .object({
     description: z.string().trim().min(1),
     /**
-     * [PROPOSITION du 07/12, remplace la règle de la PR #45] La nature : dégât constaté,
+     * [VALIDÉ le 07/12, remplace la règle de la PR #45] La nature : dégât constaté,
      * événement subi ou autre.
      */
     nature: z.enum(ANOMALY_NATURES),
     severity: z.enum(ANOMALY_SEVERITIES),
     immobilize: z.boolean(),
     /**
-     * [PROPOSITION du 07/12] L'état physique constaté : demandé pour un dégât constaté (Usé,
+     * [VALIDÉ le 07/12] L'état physique constaté : demandé pour un dégât constaté (Usé,
      * Endommagé, Hors d'usage), absent sinon : l'état ne change pas. L'API refuse selon
      * `anomalyConditionRefusal` (422).
      */

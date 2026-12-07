@@ -14,7 +14,8 @@ export const formatCount = (n: number): string => numbers.format(n);
 /** Le libellé d'une alerte, au singulier puis au pluriel (maquette AccueilAlertesMobile). */
 const ALERT_NAMES: Readonly<Record<AlertType, readonly [string, string]>> = {
   loaned_not_usable: ['Emprunté, devenu non utilisable', 'Empruntés, devenus non utilisables'],
-  end_of_life_passed: ['Date limite dépassée', 'Date limite dépassée'],
+  // Demande du 07/12 : « Date limite dépassée » devient « Obsolète », comme le filtre (H152).
+  end_of_life_passed: ['Obsolète', 'Obsolète'],
   inspection_overdue: ['Contrôle échu', 'Contrôles échus'],
   open_anomaly: ['Anomalie ouverte', 'Anomalies ouvertes'],
   loan_overdue: ['Emprunt en retard', 'Emprunts en retard'],

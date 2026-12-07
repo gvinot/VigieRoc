@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isoDate as d } from './dates';
+import { ANOMALY_NATURES } from './returns';
 import {
   INSPECTION_ITEM_RESULTS,
   INSPECTION_KINDS,
@@ -422,23 +423,44 @@ describe('Date du contrôle (décision du 05/12)', () => {
   });
 });
 
-describe('État physique d’un contrôle (réponse du club du 05/12)', () => {
+describe('État physique d’un contrôle (réponse du club du 05/12 ; Q69, répondue le 07/12)', () => {
   it.each([
-    ['compliant', 'periodic', ['new', 'good', 'worn', 'damaged', 'unusable']],
-    ['compliant', 'commissioning', ['new', 'good', 'worn', 'damaged', 'unusable']],
-    // Non conforme : jamais « Bon ».
-    ['non_compliant', 'periodic', ['worn', 'damaged', 'unusable']],
-    ['non_compliant', 'after_anomaly', ['worn', 'damaged', 'unusable']],
-    ['non_compliant', 'after_repair', ['worn', 'damaged', 'unusable']],
+    ['compliant', 'periodic', undefined, ['new', 'good', 'worn', 'damaged', 'unusable']],
+    ['compliant', 'commissioning', undefined, ['new', 'good', 'worn', 'damaged', 'unusable']],
+    ['compliant', 'periodic', 'damage', ['new', 'good', 'worn', 'damaged', 'unusable']],
+    // Non conforme, dégât constaté : la règle d'un signalement, jamais Neuf ni Bon.
+    ['non_compliant', 'periodic', 'damage', ['worn', 'damaged', 'unusable']],
+    ['non_compliant', 'after_anomaly', 'damage', ['worn', 'damaged', 'unusable']],
+    ['non_compliant', 'after_repair', 'damage', ['worn', 'damaged', 'unusable']],
+    ['non_compliant', 'commissioning', 'damage', ['worn', 'damaged', 'unusable']],
+    // Événement subi ou autre : « Bon » reste possible.
+    ['non_compliant', 'periodic', 'event', ['good', 'worn', 'damaged', 'unusable']],
+    ['non_compliant', 'periodic', 'other', ['good', 'worn', 'damaged', 'unusable']],
+    ['non_compliant', 'after_repair', 'event', ['good', 'worn', 'damaged', 'unusable']],
+    // [HYPOTHÈSE H154] Sans nature : lié à une anomalie, le contrôle n'en ouvre pas.
+    ['non_compliant', 'after_anomaly', undefined, ['good', 'worn', 'damaged', 'unusable']],
     // « Neuf » seulement au contrôle de mise en service : un produit neuf défectueux.
-    ['non_compliant', 'commissioning', ['new', 'worn', 'damaged', 'unusable']],
-  ] as const)('%s, %s : %o', (result, kind, expected) => {
-    expect(allowedPhysicalConditions(result, kind)).toEqual(expected);
+    ['non_compliant', 'commissioning', 'other', ['new', 'good', 'worn', 'damaged', 'unusable']],
+    ['non_compliant', 'commissioning', 'event', ['new', 'good', 'worn', 'damaged', 'unusable']],
+  ] as const)('%s, %s, nature %s : %o', (result, kind, nature, expected) => {
+    expect(allowedPhysicalConditions(result, kind, nature)).toEqual(expected);
   });
 
-  it('« Bon » n’est jamais proposé pour un contrôle non conforme', () => {
+  it('un contrôle non conforme qui ouvre un dégât constaté ne note jamais « Bon » ni « Neuf »', () => {
     for (const kind of INSPECTION_KINDS) {
-      expect(allowedPhysicalConditions('non_compliant', kind)).not.toContain('good');
+      const allowed = allowedPhysicalConditions('non_compliant', kind, 'damage');
+      expect(allowed).not.toContain('good');
+      expect(allowed).not.toContain('new');
+    }
+  });
+
+  it('« Neuf » n’est proposé, non conforme, qu’à la mise en service', () => {
+    for (const kind of INSPECTION_KINDS) {
+      for (const nature of [undefined, ...ANOMALY_NATURES]) {
+        expect(allowedPhysicalConditions('non_compliant', kind, nature).includes('new')).toBe(
+          kind === 'commissioning' && nature !== 'damage',
+        );
+      }
     }
   });
 });

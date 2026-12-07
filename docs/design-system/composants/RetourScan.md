@@ -1,6 +1,6 @@
 # RetourScan
 
-La réponse qui suit chaque scan en rafale (P4, P6) : verte si l'équipement est accepté, sombre à liseré rouge s'il est refusé, avec la raison.
+La réponse qui suit chaque scan en rafale (P4, P5 depuis le 07/12/2026, P6) : verte si l'équipement est accepté, sombre à liseré rouge s'il est refusé, avec la raison.
 
 ## Ce que fournit l'écran
 

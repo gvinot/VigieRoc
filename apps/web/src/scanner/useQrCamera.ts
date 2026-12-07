@@ -27,9 +27,6 @@ import { qrDecoder, type DecoderKind } from './decoder';
 /** Une lecture toutes les 100 ms au plus : 10 par seconde, au moins 8 avec le décodage. */
 export const SCAN_INTERVAL_MS = 100;
 
-/** [PROPOSITION du 07/12, H127] Sans lecture pendant 3 s, l'écran conseille de s'éloigner. */
-export const STALE_AFTER_MS = 3000;
-
 /**
  * [PROPOSITION du 07/12, H127] Lire de près : au moins 1280 × 720, 1920 × 1080 si possible. Un
  * téléphone qui ne le permet pas refuse ces bornes (OverconstrainedError) : on redemande alors la
@@ -262,9 +259,6 @@ export function useQrCamera(
   /** Change à chaque « Changer de caméra » : la caméra se rouvre. */
   const [generation, setGeneration] = useState(0);
   const [diagnostic, setDiagnostic] = useState<CameraDiagnostic>(EMPTY_DIAGNOSTIC);
-  /** Pas de lecture depuis 3 s, caméra active et lecture non suspendue. */
-  const [stale, setStale] = useState(false);
-  const lastReadRef = useRef(0);
   const trackRef = useRef<MediaStreamTrack | undefined>(undefined);
   const pausedRef = useRef(paused);
   const handleCode = useEffectEvent(onCode);
@@ -272,8 +266,6 @@ export function useQrCamera(
 
   useEffect(() => {
     pausedRef.current = paused;
-    // Une lecture qui reprend repart de zéro pour le conseil.
-    lastReadRef.current = Date.now();
   }, [paused]);
 
   useEffect(() => {
@@ -357,7 +349,6 @@ export function useQrCamera(
         reads: 0,
       };
       setDiagnostic(baseDiagnostic);
-      lastReadRef.current = Date.now();
       setStatus('running');
 
       const decoder = await qrDecoder().catch(() => undefined);
@@ -423,10 +414,7 @@ export function useQrCamera(
             durations.push(took);
             if (durations.length > DECODE_SAMPLES) durations.shift();
             reads += 1;
-            if (value && !isStopped()) {
-              lastReadRef.current = Date.now();
-              handleCode(value);
-            }
+            if (value && !isStopped()) handleCode(value);
           } catch {
             // Image illisible ou décodeur pas encore prêt : la lecture suivante réessaie.
           }
@@ -435,7 +423,6 @@ export function useQrCamera(
         const now = performance.now();
         // Le diagnostic se met à jour une fois par seconde, pas à chaque lecture.
         if (now - lastReport >= 1000) report(now);
-        setStale(!pausedRef.current && Date.now() - lastReadRef.current >= STALE_AFTER_MS);
         timer = setTimeout(() => void tick(), Math.max(0, SCAN_INTERVAL_MS - (now - startedAt)));
       };
       void tick();
@@ -515,7 +502,6 @@ export function useQrCamera(
     zoomSupported: zoom !== undefined,
     zoomOn,
     toggleZoom,
-    stale: status === 'running' && stale,
     /** « Changer de caméra » : plusieurs caméras arrière. */
     canSwitchCamera: status === 'running' && cameras.length > 1,
     switchCamera,

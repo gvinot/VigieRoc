@@ -275,7 +275,7 @@ export interface AnomalyRow {
   readonly description: string;
   readonly severity?: AnomalySeverity;
   /**
-   * [PROPOSITION du 07/12] Dégât constaté, événement subi ou autre ; absente pour une anomalie
+   * [VALIDÉ le 07/12] Dégât constaté, événement subi ou autre ; absente pour une anomalie
    * d'avant les natures. Phase C, à ajouter : `anomalies.nature` ([HYPOTHÈSE H147]).
    */
   readonly nature?: AnomalyNature;
@@ -294,7 +294,7 @@ export interface AnomalyRow {
   decidedBy?: string;
   decidedOn?: IsoDate;
   note?: string;
-  /** L'état physique retenu par la décision (P8, [PROPOSITION du 07/12]). */
+  /** L'état physique retenu par la décision (P8, [VALIDÉ le 07/12]). */
   decidedCondition?: PhysicalCondition;
 }
 

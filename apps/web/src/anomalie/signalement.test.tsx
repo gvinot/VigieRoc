@@ -147,7 +147,7 @@ describe('OPS-08 depuis la fiche : le formulaire du retour, le verdict de l’AP
     await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Sangle entaillée');
     await user.click(screen.getByRole('button', { name: nature }));
     await user.click(screen.getByRole('button', { name: severity }));
-    // [PROPOSITION du 07/12] Un dégât constaté demande l'état physique constaté.
+    // [VALIDÉ le 07/12] Un dégât constaté demande l'état physique constaté.
     if (nature === 'Dégât constaté') {
       await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
       expect(screen.getByText("Choisissez l'état physique constaté.")).toBeTruthy();
@@ -280,7 +280,7 @@ describe('Quitter une saisie (validé le 02/12)', () => {
   });
 });
 
-describe('[PROPOSITION du 07/12] la nature d’une anomalie, et l’état physique constaté', () => {
+describe('[VALIDÉ le 07/12] la nature d’une anomalie, et l’état physique constaté', () => {
   it.each([
     // nature, états proposés (aucun : l'état ne change pas)
     ['Dégât constaté', ['Usé', 'Endommagé', "Hors d'usage"]],

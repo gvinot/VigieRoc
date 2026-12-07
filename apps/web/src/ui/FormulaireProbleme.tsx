@@ -29,7 +29,7 @@ const COLON = ' :';
  * gravité (Q39, validée le 03/12), l'immobilisation et les photos (maquette RetourProbleme). La
  * gravité n'a pas de valeur par défaut : c'est un point de sécurité (design system, Selecteur).
  * Majeure ou critique, l'immobilisation est imposée. `children` suit le bouton d'enregistrement.
- * [PROPOSITION de Guillaume, 07/12, à valider ; remplace la règle de la PR #45] La nature de
+ * [VALIDÉ le 07/12 ; remplace la règle de la PR #45] La nature de
  * l'anomalie, sans valeur par défaut [HYPOTHÈSE H147] : un dégât constaté demande l'état physique
  * constaté, parmi Usé, Endommagé et Hors d'usage ; un événement subi ou autre ne le change pas. La
  * gravité décide seule de l'immobilisation (Q39).

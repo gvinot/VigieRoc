@@ -286,7 +286,7 @@ describe('OPS-04 : ce qui revient, ce qui manque', () => {
     await user.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     expect(within(sheet).getByText('Imposé pour une gravité majeure ou critique.')).toBeTruthy();
-    // [PROPOSITION du 07/12] Un dégât constaté : l'état physique constaté, sans « Bon » ni « Neuf ».
+    // [VALIDÉ le 07/12] Un dégât constaté : l'état physique constaté, sans « Bon » ni « Neuf ».
     await user.click(within(sheet).getByRole('button', { name: 'Enregistrer le signalement' }));
     expect(within(sheet).getByText("Choisissez l'état physique constaté.")).toBeTruthy();
     expect(within(sheet).queryByRole('button', { name: 'Bon' })).toBeNull();

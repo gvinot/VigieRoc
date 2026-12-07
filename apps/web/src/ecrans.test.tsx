@@ -246,6 +246,17 @@ describe('Fiche ouverte depuis l’inventaire filtré (OPS-02, décision du 04/1
   });
 });
 
+describe('L’écran d’ouverture (demande du club du 07/12)', () => {
+  it('l’application s’ouvre sur l’Accueil ; le scanner reste au centre de la barre du bas', async () => {
+    const user = userEvent.setup();
+    renderAt('/');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Accueil' })).toBeTruthy();
+    const barre = screen.getByRole('navigation', { name: 'Navigation principale' });
+    await user.click(within(barre).getByRole('button', { name: 'Scanner' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Scanner' })).toBeTruthy();
+  });
+});
+
 describe('Le bouton Retour de l’en-tête (demande du 06/12, H99)', () => {
   const header = () => screen.getByRole('banner');
 

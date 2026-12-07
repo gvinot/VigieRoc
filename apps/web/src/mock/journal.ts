@@ -169,7 +169,7 @@ function completionText(p: EventRow['payload']): string | undefined {
 }
 
 /** La phrase d'un événement ; undefined quand le libellé du type suffit. */
-/** [PROPOSITION du 07/12] La nature d'une anomalie, au journal. */
+/** [VALIDÉ le 07/12] La nature d'une anomalie, au journal. */
 const NATURE_TEXT: Readonly<Record<string, string>> = {
   damage: 'Dégât constaté.',
   event: 'Événement subi.',
@@ -177,7 +177,7 @@ const NATURE_TEXT: Readonly<Record<string, string>> = {
 };
 
 /**
- * [PROPOSITION du 07/12] L'état physique retenu par une décision (P8) : confirmé tel que déclaré,
+ * [VALIDÉ le 07/12] L'état physique retenu par une décision (P8) : confirmé tel que déclaré,
  * ou corrigé. `conditionCode` nomme l'équipement quand l'événement est celui d'un autre (l'ensemble
  * d'un composant).
  */
@@ -231,7 +231,7 @@ function baseSummary(e: EventRow, ctx: JournalContext): string | undefined {
       if (severity === 'minor') parts.push('Gravité mineure.');
       if (severity === 'major') parts.push('Gravité majeure.');
       if (severity === 'critical') parts.push('Gravité critique.');
-      // [PROPOSITION du 07/12] L'état physique déclaré par l'auteur de la ligne, s'il est noté.
+      // [VALIDÉ le 07/12] L'état physique déclaré par l'auteur de la ligne, s'il est noté.
       const condition = conditionChange(p['physicalCondition'], 'déclaré');
       if (condition) parts.push(condition);
       if (e.loanId) parts.push('Signalée au retour.');

@@ -1,6 +1,7 @@
 /**
- * P5 · Prêter pour une sortie perso (OPS-01, OPS-03), profil A. Roux, responsable du matériel.
- * Le prêt part d'un scan ; S10, le baudrier réservé aux sorties officielles, est refusé.
+ * P5 · Prêter pour une sortie perso (OPS-01 en rafale, OPS-03), profil A. Roux, responsable du
+ * matériel. Le prêt part d'un scan ; le matériel se scanne en rafale (décision du 07/12) ; S10, le
+ * baudrier réservé aux sorties officielles, est refusé.
  */
 import { expect, test } from '@playwright/test';
 import { demarrer, jourAffiche, jourIso, ouvrir, pastille, saisirCode } from './outils';
@@ -19,15 +20,18 @@ test('P5 : prêt perso avec date de retour, puis l’aperçu de l’email à l�
   );
   await page.getByRole('button', { name: 'Prêter' }).click();
 
-  // Étape 1 : le matériel, un scan par équipement.
+  // Étape 1 : le matériel, scanné en rafale ; chaque scan répond sans fermer la caméra.
   await expect(page.getByText('Étape 1 sur 3 · Matériel')).toBeVisible();
   const materiel = page.getByRole('list', { name: 'Matériel du prêt' });
   await expect(materiel).toContainText('BAU-00004');
-  for (const code of ['CAS-00030', 'BAU-00230']) {
-    await page.getByRole('button', { name: /Scanner un autre équipement/ }).click();
-    await saisirCode(page, code, 'Ajouter au prêt');
-    await expect(materiel).toContainText(code);
-  }
+  await page.getByRole('button', { name: /Scanner un autre équipement/ }).click();
+  await saisirCode(page, 'CAS-00030', 'Ajouter au prêt');
+  await expect(page.getByRole('status').filter({ hasText: 'CAS-00030 · Prêtable' })).toBeVisible();
+  await saisirCode(page, 'BAU-00230', 'Ajouter au prêt');
+  await expect(page.getByRole('alert')).toContainText('BAU-00230 refusé');
+  await expect(page.getByRole('alert')).toContainText('Réservé aux sorties officielles.');
+  await page.getByRole('button', { name: 'Voir le prêt (3)' }).click();
+  await expect(materiel).toContainText('CAS-00030');
   // RM-17 : réservé aux sorties officielles, refusé avec sa raison.
   await expect(materiel.getByRole('listitem').filter({ hasText: 'BAU-00230' })).toContainText(
     /Refusé\s: réservé aux sorties officielles/,

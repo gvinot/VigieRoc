@@ -114,7 +114,7 @@ describe('Onglet Indicateurs', () => {
     const { n1, n2, passed } = s.obsolescence;
     expect(
       within(obsolescence).getByText(
-        `N-1 : ${String(n1)} · N-2 : ${String(n2)} · dépassée : ${String(passed)}`,
+        `N-1 : ${String(n1)} · N-2 : ${String(n2)} · obsolète : ${String(passed)}`,
       ),
     ).toBeTruthy();
   });
@@ -207,7 +207,7 @@ describe('Chaque tuile mène au bon filtre', () => {
     ).toBeTruthy();
     const headings = [...list.querySelectorAll('.ligne-groupe')].map((li) => li.textContent);
     // La liste filtrée n'a que les échéances d'obsolescence : pas de groupe « Autres ».
-    expect(headings[0]).toBe('Date limite dépassée');
+    expect(headings[0]).toBe('Obsolète');
     expect(headings).not.toContain('Autres équipements');
   });
 

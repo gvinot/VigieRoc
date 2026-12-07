@@ -5,11 +5,15 @@ import {
 } from '@app/contracts';
 import { isIsoDate, type AccessMode } from '@app/domain';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { Check, OctagonX } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
 import { createPersonalLoan, loanScanQuery } from '../api/queries';
+import { countEquipment } from '../format';
+import { VERDICT_LABELS } from '../labels';
 import { scanFailureText } from '../scanner/ScannerScreen';
+import { refusalReason } from '../sortie/texte';
 import { VueScan } from '../scanner/VueScan';
 import { localToday } from '../today';
 import { EnTete } from '../ui/EnTete';
@@ -33,6 +37,13 @@ import { QuitterPret } from './QuitterPret';
 
 type Step = 'materiel' | 'emprunteur' | 'validation' | 'enregistre';
 
+/** La réponse au dernier scan (design system, RetourScan) : elle reste jusqu'au scan suivant. */
+interface Feedback {
+  readonly kind: 'accepted' | 'refused';
+  readonly title: string;
+  readonly text: string;
+}
+
 /** Ce que porte la navigation vers le prêt : le mode d'accès à la fiche, ou un scan à ouvrir. */
 export interface PretState {
   readonly access?: AccessMode;
@@ -55,6 +66,11 @@ export const pretHref = (code: string) => `/equipement/${code}/pret`;
  * validation. Tout est envoyé à la fin, en une opération (POST /loans) avec sa clé
  * d'idempotence. La barre du bas reste masquée pendant la saisie.
  *
+ * Le matériel se scanne en rafale (décision du 07/12, [HYPOTHÈSE H150]) : la caméra reste ouverte,
+ * chaque scan répond aussitôt avec le verdict de l'API pour un prêt perso (design system,
+ * RetourScan), et « Voir le prêt » ramène à la liste. Un équipement refusé y entre avec sa raison,
+ * puis en est retiré avant de continuer (H11), comme avant.
+ *
  * Quitter une saisie (validé le 02/12) : Retour revient à l'étape précédente ; à la première,
  * il demande confirmation dès qu'un équipement est dans le prêt. Le geste retour du téléphone
  * fait de même.
@@ -72,6 +88,7 @@ export function PretScreen() {
     code ? [{ code, access: initial.access === 'scan' ? 'scan' : 'swipe' }] : [],
   );
   const [scanning, setScanning] = useState(initial.scan === true);
+  const [feedback, setFeedback] = useState<Feedback>();
   const [quitOpen, setQuitOpen] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [borrowerDraft, setBorrowerDraft] = useState<BorrowerDraft>(EMPTY_BORROWER);
@@ -131,20 +148,42 @@ export function PretScreen() {
     goBack(garde);
   };
 
-  /** Ajoute un équipement scanné, ou rend la raison pour laquelle il ne l'est pas. */
+  /**
+   * Ajoute un équipement scanné, ou rend la raison pour laquelle il ne l'est pas. En rafale, la
+   * caméra reste ouverte : la réponse s'affiche sous le viseur.
+   */
   const addScanned = async (raw: string, typed: boolean): Promise<string | undefined> => {
     try {
       const data = await queryClient.query(loanScanQuery(raw, 'personal'));
-      const scanned = data.equipment.code;
-      if (lines.some((l) => l.code === scanned)) return `${scanned} est déjà dans le prêt.`;
+      const eq = data.equipment;
+      const scanned = eq.code;
+      if (lines.some((l) => l.code === scanned)) {
+        setFeedback({ kind: 'refused', title: `${scanned} refusé`, text: 'Déjà dans le prêt.' });
+        return `${scanned} est déjà dans le prêt.`;
+      }
       queryClient.setQueryData(loanScanQuery(scanned, 'personal').queryKey, data);
       // H7 : un code saisi à la main compte comme un scan.
       setLines([...lines, { code: scanned, access: 'scan' }]);
       setNotice(undefined);
-      setScanning(false);
+      // H11 : refusé, il entre dans la liste avec sa raison, et n'est pas prêté.
+      setFeedback(
+        eq.verdict.loanable
+          ? {
+              kind: 'accepted',
+              title: `${scanned} · ${VERDICT_LABELS[eq.verdict.title]}`,
+              text: eq.modelName,
+            }
+          : {
+              kind: 'refused',
+              title: `${scanned} refusé`,
+              text: `${refusalReason(eq)} Il ne sera pas prêté.`,
+            },
+      );
       return undefined;
     } catch (error) {
-      return scanFailureText(error, typed);
+      const text = scanFailureText(error, typed);
+      setFeedback({ kind: 'refused', title: 'Code refusé', text });
+      return text;
     }
   };
 
@@ -221,10 +260,39 @@ export function PretScreen() {
         <VueScan
           onBack={back}
           resolve={addScanned}
-          readyText="Visez l'étiquette QR de l'équipement. Il s'ajoute au prêt dès la lecture."
-          pendingText="Lecture de la fiche…"
+          pendingText="Verdict pour le prêt…"
           failureTitle="Équipement non ajouté"
           submitLabel="Ajouter au prêt"
+          burst={{
+            counter: lines.length > 0 ? countEquipment(lines.length) : undefined,
+            feedback: feedback && (
+              <div
+                className={`ep-retour-scan${feedback.kind === 'refused' ? ' ep-retour-scan--refus' : ''}`}
+                role={feedback.kind === 'refused' ? 'alert' : 'status'}
+              >
+                {feedback.kind === 'refused' ? (
+                  <OctagonX className="ep-icone" />
+                ) : (
+                  <Check className="ep-icone" />
+                )}
+                <div className="ep-retour-scan__textes">
+                  <p className="corps-fort sans-marge">{feedback.title}</p>
+                  <p className="legende sans-marge">{feedback.text}</p>
+                </div>
+              </div>
+            ),
+            action: lines.length > 0 && (
+              <button
+                type="button"
+                className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+                onClick={() => {
+                  setScanning(false);
+                }}
+              >
+                {`Voir le prêt (${String(lines.length)})`}
+              </button>
+            ),
+          }}
         />
       </div>
     );
@@ -241,6 +309,7 @@ export function PretScreen() {
           lines={loaded}
           notice={notice}
           onScan={() => {
+            setFeedback(undefined);
             setScanning(true);
           }}
           onRemove={(removed) => {

@@ -257,7 +257,7 @@ describe('Les filtres', () => {
     await user.click(await screen.findByRole('button', { name: 'Filtres' }));
     await choose(user, 'Échéances', 'Obsolescence N-1');
     await choose(user, 'Échéances', 'Obsolescence N-2');
-    await choose(user, 'Échéances', 'Date limite dépassée');
+    await choose(user, 'Échéances', 'Obsolète');
     const { total } = list({
       alert: ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'],
     });
@@ -273,7 +273,7 @@ describe('Les filtres', () => {
     expect(chips.map((c) => c.getAttribute('aria-label'))).toEqual([
       'Retirer le filtre Obsolescence N-1',
       'Retirer le filtre Obsolescence N-2',
-      'Retirer le filtre Date limite dépassée',
+      'Retirer le filtre Obsolète',
     ]);
   });
 
@@ -490,7 +490,7 @@ describe('Le tri et le filtre Emprunteur (demandes du club du 05/12)', () => {
     expect(headings).toEqual(
       (
         [
-          ['end_of_life_passed', 'Date limite dépassée'],
+          ['end_of_life_passed', 'Obsolète'],
           ['obsolescence_n1', 'Obsolescence N-1'],
           ['obsolescence_n2', 'Obsolescence N-2'],
           ['other', 'Autres équipements'],
@@ -499,7 +499,7 @@ describe('Le tri et le filtre Emprunteur (demandes du club du 05/12)', () => {
         .filter(([g]) => present.has(g))
         .map(([, label]) => label),
     );
-    expect(headings[0]).toBe('Date limite dépassée');
+    expect(headings[0]).toBe('Obsolète');
     // Chaque intitulé précède la première ligne de son groupe.
     const first = rows.find((li) => li.textContent === 'Obsolescence N-1')?.nextElementSibling;
     const firstN1 = items.find((i) => i.obsolescenceGroup === 'obsolescence_n1');

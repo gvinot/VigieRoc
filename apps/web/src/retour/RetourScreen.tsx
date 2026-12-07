@@ -213,7 +213,6 @@ export function RetourScreen() {
         <VueScan
           onBack={back}
           resolve={addScanned}
-          readyText="Scannez chaque équipement rendu, dans n'importe quel ordre."
           pendingText="Rattachement à son emprunt…"
           failureTitle="Équipement non ajouté"
           submitLabel="Ajouter au retour"

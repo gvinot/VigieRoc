@@ -17,17 +17,19 @@ const SAME_CODE_PAUSE_MS = 3000;
  * En rafale, l'écran fournit lui-même la réponse à chaque scan (design system, RetourScan) et ce
  * qui suit : `burst` remplace alors le message de refus.
  *
- * [PROPOSITION du 07/12, H127] Lire de près : « ×2 » si la caméra zoome jusque-là, et un conseil
- * après 3 s sans lecture. Sur un téléphone qui ne permet ni l'un ni l'autre, rien ne change.
- * Décision du 07/12 ([HYPOTHÈSE H139 à H142]) : l'image est lue autour du cadre de visée ; la
- * toucher fait la mise au point si le téléphone le permet ; « Changer de caméra » s'il en a
- * plusieurs à l'arrière.
+ * [PROPOSITION du 07/12, H127] Lire de près : « ×2 » si la caméra zoome jusque-là ; sinon, rien
+ * ne change. Décision du 07/12 ([HYPOTHÈSE H139 à H142]) : l'image est lue autour du cadre de
+ * visée ; la toucher fait la mise au point si le téléphone le permet ; « Changer de caméra » s'il
+ * en a plusieurs à l'arrière.
+ *
+ * Décision du 07/12, retouches du scan ([HYPOTHÈSE H149]) : plus de consigne sous le viseur quand
+ * la caméra tourne, ni de conseil après 3 s sans lecture. La ligne d'état ne parle plus que pendant
+ * une lecture, ou quand la caméra manque.
  */
 export function VueScan({
   title = 'Scanner',
   onBack,
   resolve,
-  readyText,
   pendingText,
   failureTitle,
   submitLabel,
@@ -39,8 +41,6 @@ export function VueScan({
   /** Retour (EnTete, 06/12) : le scanner lui-même n'est pas une racine de la barre du bas. */
   onBack: () => void;
   resolve: (raw: string, typed: boolean) => Promise<string | undefined>;
-  /** La consigne quand la caméra tourne. */
-  readyText: string;
   pendingText: string;
   failureTitle: string;
   /** Le bouton de la saisie du code. */
@@ -63,9 +63,10 @@ export function VueScan({
   const [failure, setFailure] = useState<string>();
   const lastRefused = useRef<{ value: string; at: number } | undefined>(undefined);
 
+  /** Rien quand la caméra démarre ou tourne : le viseur se suffit (décision du 07/12). */
   const statusText: Readonly<Record<CameraStatus, string>> = {
-    starting: readyText,
-    running: readyText,
+    starting: '',
+    running: '',
     denied:
       "L'accès à la caméra est refusé. Autorisez-le dans les réglages du navigateur, ou saisissez le code.",
     unavailable: "Caméra indisponible sur cet appareil. Saisissez le code de l'équipement.",
@@ -156,12 +157,6 @@ export function VueScan({
           )}
           <p className="corps viseur__texte sans-marge" role="status">
             {pending ? pendingText : statusText[camera.status]}
-            {!pending && camera.stale && (
-              <>
-                <br />
-                Éloignez un peu le téléphone si l&apos;image est floue.
-              </>
-            )}
           </p>
           {(camera.zoomSupported || camera.canSwitchCamera) && (
             <div className="viseur__reglages">

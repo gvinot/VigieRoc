@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedPhysicalConditions } from './inspection';
+import { INSPECTION_KINDS, allowedPhysicalConditions } from './inspection';
 import {
   ANOMALY_SEVERITIES,
   anomalyConditionRefusal,
@@ -212,7 +212,7 @@ describe('P6 : les scans rattachés à leurs emprunts, les manquants restent emp
   });
 });
 
-describe('[PROPOSITION du 07/12] la nature d’une anomalie et l’état physique', () => {
+describe('[VALIDÉ le 07/12] la nature d’une anomalie et l’état physique', () => {
   it.each([
     // nature, obligatoire, états permis
     ['damage', true, ['worn', 'damaged', 'unusable']],
@@ -240,10 +240,12 @@ describe('[PROPOSITION du 07/12] la nature d’une anomalie et l’état physiqu
     expect(anomalyConditionRefusal(nature, condition)).toBe(refusal);
   });
 
-  it('dégât constaté : la règle du contrôle non conforme, hors mise en service', () => {
-    expect(anomalyPhysicalConditions('damage')).toEqual(
-      allowedPhysicalConditions('non_compliant', 'periodic'),
-    );
+  it('dégât constaté : la même règle au contrôle non conforme qui l’ouvre (Q69, 07/12)', () => {
+    for (const kind of INSPECTION_KINDS) {
+      expect(allowedPhysicalConditions('non_compliant', kind, 'damage')).toEqual(
+        anomalyPhysicalConditions('damage'),
+      );
+    }
   });
 
   it.each([

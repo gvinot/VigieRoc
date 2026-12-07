@@ -115,6 +115,12 @@ export const InspectionPreviewRequestSchema = z.object({
    * jamais dans le futur (`inspectionDateRefusal`). La prochaine échéance en part (RM-30).
    */
   inspectedOn: IsoDateSchema.optional(),
+  /**
+   * [VALIDÉ le 07/12] La nature de l'anomalie qu'ouvrirait un contrôle non conforme : les états
+   * physiques permis la suivent (`allowedPhysicalConditions`, Q69). Un dégât constaté note Usé,
+   * Endommagé ou Hors d'usage ; sinon, « Bon » reste possible ([HYPOTHÈSE H154]).
+   */
+  nature: z.enum(ANOMALY_NATURES).optional(),
 });
 export type InspectionPreviewRequest = z.infer<typeof InspectionPreviewRequestSchema>;
 
@@ -143,9 +149,10 @@ export const InspectionCreateSchema = InspectionPreviewRequestSchema.extend({
    */
   severity: z.enum(ANOMALY_SEVERITIES).optional(),
   /**
-   * [PROPOSITION du 07/12] La nature de l'anomalie ouverte par un contrôle non conforme ; présente
+   * [VALIDÉ le 07/12] La nature de l'anomalie ouverte par un contrôle non conforme ; présente
    * avec la gravité, et seulement avec elle. L'état physique du contrôle reste demandé (réponse
-   * du club du 05/12) : il est l'état déclaré de l'anomalie ([HYPOTHÈSE H147], [QUESTION] Q69).
+   * du club du 05/12) ; pour un dégât constaté, il est l'état déclaré de l'anomalie (H147, Q69
+   * répondue le 07/12, [HYPOTHÈSE H154]).
    */
   nature: z.enum(ANOMALY_NATURES).optional(),
 })

@@ -174,7 +174,7 @@ describe('activeFilters : les puces retirables, comme dans InventaireSelectionMo
     // Une puce par alerte.
     [
       { alert: ['obsolescence_n1', 'obsolescence_n2', 'end_of_life_passed'] },
-      ['Obsolescence N-1', 'Obsolescence N-2', 'Date limite dépassée'],
+      ['Obsolescence N-1', 'Obsolescence N-2', 'Obsolète'],
     ],
     [{ categoryId: 'c1', verdict: 'end_of_life_near' }, ['EPI', 'Fin de vie proche']],
     [{ alert: ['open_anomaly'] }, ['Anomalie ouverte']],
@@ -393,7 +393,7 @@ describe('Les intitulés des groupes, triée par obsolescence ([HYPOTHÈSE H93])
           'end_of_life',
         ),
       ),
-    ).toEqual(['Date limite dépassée', 'Obsolescence N-1', '', 'Autres équipements', '']);
+    ).toEqual(['Obsolète', 'Obsolescence N-1', '', 'Autres équipements', '']);
   });
 
   it('un groupe absent n’a pas d’intitulé', () => {

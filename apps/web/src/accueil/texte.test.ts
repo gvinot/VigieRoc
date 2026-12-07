@@ -23,8 +23,8 @@ describe('alertLabel : le libellé de la maquette, accordé au nombre', () => {
   it.each<[AlertType, number, string]>([
     ['loaned_not_usable', 1, 'Emprunté, devenu non utilisable'],
     ['loaned_not_usable', 2, 'Empruntés, devenus non utilisables'],
-    ['end_of_life_passed', 1, 'Date limite dépassée'],
-    ['end_of_life_passed', 2, 'Date limite dépassée'],
+    ['end_of_life_passed', 1, 'Obsolète'],
+    ['end_of_life_passed', 2, 'Obsolète'],
     ['inspection_overdue', 1, 'Contrôle échu'],
     ['inspection_overdue', 12, 'Contrôles échus'],
     ['open_anomaly', 3, 'Anomalies ouvertes'],

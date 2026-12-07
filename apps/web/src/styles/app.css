@@ -409,6 +409,10 @@ body,
   color: var(--on-brun);
   text-align: center;
 }
+/* Sans rien à dire, la ligne d'état ne prend pas de place (décision du 07/12). */
+.viseur__texte:empty {
+  display: none;
+}
 
 /* « ×2 » ([PROPOSITION du 07/12]) : une puce, au-dessus de l'image de la caméra. */
 .viseur__zoom {

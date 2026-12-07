@@ -79,11 +79,18 @@ const lineOf = async (code: string) => {
     .then((el) => el.closest('li') as HTMLElement);
 };
 
-async function addByCode(user: UserEvent, code: string) {
-  await user.click(screen.getByRole('button', { name: /Scanner un autre équipement/ }));
+/** Un scan dans la caméra ouverte : « Saisir le code », sans caméra sous jsdom (H7). */
+async function scanCode(user: UserEvent, code: string) {
   await user.click(await screen.findByRole('button', { name: /Saisir le code/ }));
   await user.type(screen.getByLabelText("Code de l'équipement"), code);
   await user.click(screen.getByRole('button', { name: 'Ajouter au prêt' }));
+}
+
+/** Depuis la liste : ouvrir la rafale, scanner, puis « Voir le prêt » (décision du 07/12). */
+async function addByCode(user: UserEvent, code: string) {
+  await user.click(screen.getByRole('button', { name: /Scanner un autre équipement/ }));
+  await scanCode(user, code);
+  await user.click(await screen.findByRole('button', { name: /^Voir le prêt/ }));
 }
 
 async function chooseBorrower(user: UserEvent, search: string, name: string) {
@@ -202,8 +209,39 @@ describe('Étape 1 : le matériel', () => {
   it('un code déjà dans la liste n’est pas ajouté deux fois', async () => {
     const user = userEvent.setup();
     await startLoan();
-    await addByCode(user, 'bau 1');
+    await user.click(screen.getByRole('button', { name: /Scanner un autre équipement/ }));
+    await scanCode(user, 'bau 1');
     expect(await screen.findByText(`${V2} est déjà dans le prêt.`)).toBeTruthy();
+  });
+
+  it('le matériel se scanne en rafale : la caméra reste ouverte, chaque scan répond (07/12)', async () => {
+    const user = userEvent.setup();
+    await startLoan();
+    await user.click(screen.getByRole('button', { name: /Scanner un autre équipement/ }));
+
+    // Accepté : le verdict de l'API pour un prêt perso, et la caméra reste ouverte.
+    await scanCode(user, 'CAS-00030');
+    const accepted = await screen.findByText('CAS-00030 · Prêtable');
+    expect(accepted.closest('.ep-retour-scan')?.getAttribute('role')).toBe('status');
+    expect(screen.getByText('2 équipements')).toBeTruthy();
+
+    // Refusé : la raison, et il ne sera pas prêté (H11).
+    await scanCode(user, S10);
+    const refused = await screen.findByRole('alert');
+    expect(within(refused).getByText(`${S10} refusé`)).toBeTruthy();
+    expect(
+      within(refused).getByText('Réservé aux sorties officielles. Il ne sera pas prêté.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Étape 1 sur 3 · Matériel')).toBeNull();
+
+    // « Voir le prêt » ramène à la liste, avec les trois lignes.
+    await user.click(screen.getByRole('button', { name: 'Voir le prêt (3)' }));
+    await screen.findByText('Étape 1 sur 3 · Matériel');
+    expect(await lineOf('CAS-00030')).toBeTruthy();
+    expect(
+      within(await lineOf(S10)).getByText(/Refusé : réservé aux sorties officielles/),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continuer avec 2 équipements' })).toBeTruthy();
   });
 
   it('la barre du bas reste masquée pendant la saisie', async () => {
