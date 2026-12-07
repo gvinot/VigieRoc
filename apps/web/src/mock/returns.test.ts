@@ -134,8 +134,10 @@ const problem = (
   description,
   severity,
   immobilize,
-  // [PROPOSITION du 07/12] Majeure ou critique : l'état physique constaté.
-  ...(severity === 'minor' ? {} : { physicalCondition: 'damaged' as const }),
+  // [PROPOSITION du 07/12] Mineure : un manquant ; au-delà, un dégât et son état constaté.
+  ...(severity === 'minor'
+    ? { nature: 'other' as const }
+    : { nature: 'damage' as const, physicalCondition: 'damaged' as const }),
 });
 
 // --- Aperçu ------------------------------------------------------------------------------------

@@ -10,6 +10,8 @@ import {
   DecisionEnregistree,
   TitreEquipement,
   useDecision,
+  ChampEtatPhysique,
+  useEtatDecision,
   useSortieSaisie,
 } from './commun';
 import { anomalieHref } from './texte';
@@ -32,9 +34,10 @@ export function ComposantScreen() {
   const [outcome, setOutcome] = useState<Outcome>();
   const [errors, setErrors] = useState<{ added?: string; outcome?: string }>({});
   const decision = useDecision(id);
+  const etat = useEtatDecision(anomaly.data);
   const ids = { removed: useId(), added: useId(), outcome: useId(), outcomeHelp: useId() };
   const { back, dialog } = useSortieSaisie(
-    (addedCode !== undefined || outcome !== undefined) && !decision.result,
+    (addedCode !== undefined || outcome !== undefined || etat.changed) && !decision.result,
     anomalieHref(id),
   );
 
@@ -84,12 +87,13 @@ export function ComposantScreen() {
       ...(outcome ? {} : { outcome: `Choisissez ce que devient ${removed?.code ?? ''}.` }),
     };
     setErrors(next);
-    if (!removed || !addedCode || !outcome) return;
+    if (!removed || !addedCode || !outcome || !etat.condition) return;
     void decision.submit({
       decision: 'replace_component',
       removedCode: removed.code,
       addedCode,
       removedOutcome: outcome,
+      physicalCondition: etat.condition,
     });
   };
 
@@ -203,6 +207,11 @@ export function ComposantScreen() {
             </div>
           </>
         )}
+        <ChampEtatPhysique
+          detail={detail}
+          condition={etat.condition}
+          onChange={etat.setCondition}
+        />
         <p className="legende texte-doux sans-marge">
           {`Date limite de ${set.code} recalculée. ${set.code} attend ensuite un contrôle conforme.`}
         </p>

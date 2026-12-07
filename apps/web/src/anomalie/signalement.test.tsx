@@ -84,6 +84,7 @@ describe('OPS-08 depuis la fiche : le formulaire du retour, le verdict de l’AP
   it.each([
     {
       name: 'majeure, avec une photo : immobilisé',
+      nature: 'Dégât constaté',
       who: 'A. Roux',
       code: V2,
       severity: 'Majeure',
@@ -93,6 +94,7 @@ describe('OPS-08 depuis la fiche : le formulaire du retour, le verdict de l’AP
     },
     {
       name: 'mineure, sans immobiliser : reste autorisé',
+      nature: 'Autre',
       who: 'A. Roux',
       code: V2,
       severity: 'Mineure',
@@ -102,6 +104,7 @@ describe('OPS-08 depuis la fiche : le formulaire du retour, le verdict de l’AP
     },
     {
       name: 'mineure, immobilisée au choix',
+      nature: 'Autre',
       who: 'A. Roux',
       code: V2,
       severity: 'Mineure',
@@ -111,6 +114,7 @@ describe('OPS-08 depuis la fiche : le formulaire du retour, le verdict de l’AP
     },
     {
       name: 'un lecteur signale et immobilise (H56)',
+      nature: 'Événement subi',
       who: 'J. Durand',
       code: V2,
       severity: 'Critique',
@@ -120,6 +124,7 @@ describe('OPS-08 depuis la fiche : le formulaire du retour, le verdict de l’AP
     },
     {
       name: 'une anomalie déjà ouverte : une autre s’ajoute (H55)',
+      nature: 'Dégât constaté',
       who: 'A. Roux',
       code: MINOR,
       severity: 'Majeure',
@@ -127,7 +132,7 @@ describe('OPS-08 depuis la fiche : le formulaire du retour, le verdict de l’AP
       photos: [],
       status: 'immobilized',
     },
-  ] as const)('$name', async ({ who, code, severity, minorImmobilize, photos, status }) => {
+  ] as const)('$name', async ({ who, code, nature, severity, minorImmobilize, photos, status }) => {
     asUser(who);
     const before = store.dataset.anomalies.length;
     const user = userEvent.setup();
@@ -136,12 +141,14 @@ describe('OPS-08 depuis la fiche : le formulaire du retour, le verdict de l’AP
     // Rien n'est choisi d'avance : la gravité est un point de sécurité.
     await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
     expect(screen.getByText('Décrivez ce qui ne va pas.')).toBeTruthy();
+    expect(screen.getByText('Choisissez la nature.')).toBeTruthy();
     expect(screen.getByText('Choisissez la gravité.')).toBeTruthy();
 
     await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Sangle entaillée');
+    await user.click(screen.getByRole('button', { name: nature }));
     await user.click(screen.getByRole('button', { name: severity }));
-    // [PROPOSITION du 07/12] Majeure ou critique : l'état physique constaté est demandé.
-    if (severity !== 'Mineure') {
+    // [PROPOSITION du 07/12] Un dégât constaté demande l'état physique constaté.
+    if (nature === 'Dégât constaté') {
       await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
       expect(screen.getByText("Choisissez l'état physique constaté.")).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Endommagé' }));
@@ -200,6 +207,7 @@ describe('Les refus ([HYPOTHÈSE H55])', () => {
     const user = userEvent.setup();
     await openReport(user, S12);
     await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Jugulaire déchirée');
+    await user.click(screen.getByRole('button', { name: 'Dégât constaté' }));
     await user.click(screen.getByRole('button', { name: 'Majeure' }));
     await user.click(screen.getByRole('button', { name: 'Endommagé' }));
     await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
@@ -214,6 +222,7 @@ describe('Les refus ([HYPOTHÈSE H55])', () => {
     // Entre l'ouverture et l'envoi, l'équipement part en maintenance.
     equipment(V2).availability = 'in_maintenance';
     await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Sangle entaillée');
+    await user.click(screen.getByRole('button', { name: 'Dégât constaté' }));
     await user.click(screen.getByRole('button', { name: 'Majeure' }));
     await user.click(screen.getByRole('button', { name: 'Endommagé' }));
     await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
@@ -271,37 +280,37 @@ describe('Quitter une saisie (validé le 02/12)', () => {
   });
 });
 
-describe('[PROPOSITION du 07/12] l’état physique constaté au signalement', () => {
+describe('[PROPOSITION du 07/12] la nature d’une anomalie, et l’état physique constaté', () => {
   it.each([
-    // gravité, libellé du champ, états proposés
-    [
-      'Mineure',
-      'État physique constaté (facultatif)',
-      ['Neuf', 'Bon', 'Usé', 'Endommagé', "Hors d'usage"],
-    ],
-    ['Majeure', 'État physique constaté', ['Usé', 'Endommagé', "Hors d'usage"]],
-    ['Critique', 'État physique constaté', ['Usé', 'Endommagé', "Hors d'usage"]],
-  ] as const)('%s : « %s », %j', async (severity, label, choices) => {
+    // nature, états proposés (aucun : l'état ne change pas)
+    ['Dégât constaté', ['Usé', 'Endommagé', "Hors d'usage"]],
+    ['Événement subi', []],
+    ['Autre', []],
+  ] as const)('%s : %j', async (nature, choices) => {
     const user = userEvent.setup();
     await openReport(user, V2);
-    // Le champ vient avec la gravité.
+    // Le champ vient avec la nature, pas avec la gravité.
     expect(screen.queryByRole('group', { name: /État physique/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: severity }));
-    const group = screen.getByRole('group', { name: label });
+    await user.click(screen.getByRole('button', { name: 'Majeure' }));
+    expect(screen.queryByRole('group', { name: /État physique/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: nature }));
+    const group = screen.queryByRole('group', { name: 'État physique constaté' });
     expect(
-      within(group)
-        .getAllByRole('button')
-        .map((b) => b.textContent),
+      group
+        ? within(group)
+            .getAllByRole('button')
+            .map((b) => b.textContent)
+        : [],
     ).toEqual(choices);
   });
 
-  it('« Bon » choisi pour une mineure ne passe pas à une majeure : l’état est à rechoisir', async () => {
+  it('dégât constaté : l’état est demandé, devient celui de l’équipement, et le journal le note', async () => {
     const user = userEvent.setup();
     await openReport(user, V2);
     await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Sangle entaillée');
+    await user.click(screen.getByRole('button', { name: 'Dégât constaté' }));
+    // La gravité décide seule de l'immobilisation (Q39) : une mineure reste au choix.
     await user.click(screen.getByRole('button', { name: 'Mineure' }));
-    await user.click(screen.getByRole('button', { name: 'Bon' }));
-    await user.click(screen.getByRole('button', { name: 'Majeure' }));
     await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
     expect(screen.getByText("Choisissez l'état physique constaté.")).toBeTruthy();
     await user.click(screen.getByRole('button', { name: "Hors d'usage" }));
@@ -309,26 +318,35 @@ describe('[PROPOSITION du 07/12] l’état physique constaté au signalement', (
     expect(
       await screen.findByRole('heading', { name: `Anomalie signalée sur ${V2}` }),
     ).toBeTruthy();
-    // L'état constaté devient celui de l'équipement ; le journal garde l'avant et l'après.
     expect(equipment(V2).physicalCondition).toBe('unusable');
-    const event = store.dataset.events.find(
-      (e) => e.anomalyId === store.dataset.anomalies.at(-1)?.id,
-    );
+    expect(equipment(V2).safetyStatus).toBe('authorized');
+    const anomaly = store.dataset.anomalies.at(-1);
+    expect(anomaly).toMatchObject({ nature: 'damage', declaredCondition: 'unusable' });
+    const event = store.dataset.events.find((e) => e.anomalyId === anomaly?.id);
     expect(event?.payload).toMatchObject({
+      nature: 'damage',
       physicalCondition: { from: 'good', to: 'unusable' },
     });
   });
 
-  it('mineure : sans état, l’état de l’équipement ne change pas', async () => {
+  it('un état choisi pour un dégât ne part pas avec un événement subi : l’état ne change pas', async () => {
     const user = userEvent.setup();
     const before = equipment(V2).physicalCondition;
     await openReport(user, V2);
-    await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Étiquette décollée');
-    await user.click(screen.getByRole('button', { name: 'Mineure' }));
+    await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Chute de 10 m sur la dalle');
+    await user.click(screen.getByRole('button', { name: 'Dégât constaté' }));
+    await user.click(screen.getByRole('button', { name: 'Endommagé' }));
+    await user.click(screen.getByRole('button', { name: 'Événement subi' }));
+    await user.click(screen.getByRole('button', { name: 'Critique' }));
     await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
     expect(
       await screen.findByRole('heading', { name: `Anomalie signalée sur ${V2}` }),
     ).toBeTruthy();
+    // Critique : immobilisé (Q39), quelle que soit la nature.
+    expect(equipment(V2).safetyStatus).toBe('immobilized');
     expect(equipment(V2).physicalCondition).toBe(before);
+    const anomaly = store.dataset.anomalies.at(-1);
+    expect(anomaly?.nature).toBe('event');
+    expect(anomaly?.declaredCondition).toBeUndefined();
   });
 });

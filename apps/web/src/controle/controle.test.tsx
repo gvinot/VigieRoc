@@ -148,13 +148,22 @@ describe('OPS-11 : la file des contrôles à faire', () => {
       {
         equipmentId: equipment(S1).id,
         accessMode: 'scan',
-        problem: { description: 'Sangle décolorée', severity: 'minor', immobilize: false },
+        problem: {
+          description: 'Sangle décolorée',
+          nature: 'other',
+          severity: 'minor',
+          immobilize: false,
+        },
       },
       'signalement-s1',
     );
     store.decideAnomaly(
       reported.anomaly.id,
-      { decision: 'propose_disposal', reason: 'Baudrier trop ancien.' },
+      {
+        decision: 'propose_disposal',
+        reason: 'Baudrier trop ancien.',
+        physicalCondition: 'damaged',
+      },
       'rebut-s1',
     );
     renderAt(['/operations']);
@@ -339,6 +348,7 @@ describe('Décisions du 05/12 : « Tout conforme », date du contrôle, état ph
     );
     await toResult(user);
     await user.click(await screen.findByRole('button', { name: 'Endommagé' }));
+    await user.click(screen.getByRole('button', { name: 'Dégât constaté' }));
     const severity = screen.getByRole('group', { name: "Gravité de l'anomalie" });
     await user.click(within(severity).getByRole('button', { name: 'Majeure' }));
     await user.click(await screen.findByRole('button', { name: 'Enregistrer et immobiliser' }));
@@ -384,6 +394,7 @@ describe('P7, étape 5 : le contrôle d’une dégaine couvre ses trois composan
       ),
     ).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Usé' }));
+    await user.click(screen.getByRole('button', { name: 'Dégât constaté' }));
     await user.click(screen.getByRole('button', { name: 'Majeure' }));
     await user.click(screen.getByRole('button', { name: 'Enregistrer et immobiliser' }));
     await screen.findByRole('heading', { name: `${QUICKDRAW} est immobilisé` });
@@ -460,8 +471,12 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
     const save = screen.getByRole('button', { name: 'Enregistrer et immobiliser' });
     await user.click(screen.getByRole('button', { name: 'Endommagé' }));
     await user.click(save);
+    expect(screen.getByText('Choisissez la nature.')).toBeTruthy();
     expect(screen.getByText('Choisissez la gravité.')).toBeTruthy();
 
+    // [PROPOSITION du 07/12] La nature, sans valeur par défaut, avec la gravité.
+    const nature = screen.getByRole('group', { name: "Nature de l'anomalie" });
+    await user.click(within(nature).getByRole('button', { name: 'Événement subi' }));
     // H23 : majeure ou critique, sans valeur par défaut.
     const severity = screen.getByRole('group', { name: "Gravité de l'anomalie" });
     expect(within(severity).queryByRole('button', { name: 'Mineure' })).toBeNull();
@@ -480,7 +495,11 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
         `Contrôle non conforme : « ${LOAD_STRAPS} ». Sangle de cuisse entaillée sur 1 cm.`,
       ),
     ).toBeTruthy();
-    expect(equipment(S1).safetyStatus).toBe('immobilized');
+    expect(equipment(S1).safetyStatus).toBe('immobilized'); // [PROPOSITION du 07/12, H147] La nature choisie ; l'état du contrôle est l'état déclaré.
+    expect(store.dataset.anomalies.at(-1)).toMatchObject({
+      nature: 'event',
+      declaredCondition: 'damaged',
+    });
   });
 
   it('« Contrôle suivant » ouvre le contrôle suivant de la file', async () => {
@@ -610,6 +629,7 @@ describe('P7, étape 3 : les photos du contrôle ([HYPOTHÈSE H57])', () => {
     const condition = save === 'Enregistrer et immobiliser' ? 'Endommagé' : 'Bon';
     await user.click(await screen.findByRole('button', { name: condition }));
     if (save === 'Enregistrer et immobiliser') {
+      await user.click(screen.getByRole('button', { name: 'Dégât constaté' }));
       const severity = screen.getByRole('group', { name: "Gravité de l'anomalie" });
       await user.click(within(severity).getByRole('button', { name: 'Majeure' }));
     }

@@ -287,7 +287,11 @@ describe('Refus : rien n’est écrit', () => {
   it.each([
     ['J. Durand', 403],
     ['A. Leroy', 201],
-    ['B. Morel', 201],
+    ['A. Roux', 201],
+    // Validé le 07/12 : l'encadrant ne crée pas d'équipement, le président non plus.
+    ['C. Martin', 403],
+    ['M. Garnier', 403],
+    ['B. Morel', 403],
   ] as const)('equipment.write : %s → %i', async (name, status) => {
     asUser(name);
     expect((await post(body())).status).toBe(status);

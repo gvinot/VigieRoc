@@ -649,10 +649,18 @@ describe('La feuille Filtres se ferme sans quitter l’inventaire', () => {
 
 describe('Droits : une action sans permission n’apparaît pas', () => {
   it.each([
-    ['A. Roux', 'éditeur habilité EPI', true, ['Imprimer les étiquettes', 'Contrôler']],
+    [
+      'A. Roux',
+      'responsable du matériel habilité EPI',
+      true,
+      ['Imprimer les étiquettes', 'Contrôler'],
+    ],
+    // Validé le 07/12 : l'encadrant ne crée pas d'équipement et n'imprime pas d'étiquettes.
+    ['C. Martin', 'encadrant habilité EPI', false, ['Contrôler']],
+    ['M. Garnier', 'président', false, []],
     ['A. Leroy', 'administrateur, sans habilitation EPI', true, ['Imprimer les étiquettes']],
-    ['J. Durand', 'lecteur', false, []],
-    ['B. Morel', 'trésorier et éditeur, sans habilitation EPI', true, ['Imprimer les étiquettes']],
+    ['J. Durand', 'adhérent', false, []],
+    ['B. Morel', 'trésorier et encadrant, sans habilitation EPI', false, []],
   ] as const)('%s (%s) : + %s, sélection %j', async (name, _role, canCreate, actions) => {
     const user = userEvent.setup();
     asUser(name);

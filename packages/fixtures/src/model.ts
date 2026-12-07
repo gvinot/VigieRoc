@@ -4,6 +4,7 @@
  */
 import type {
   AccessMode,
+  AnomalyNature,
   AnomalySeverity,
   Availability,
   DatePrecision,
@@ -183,6 +184,14 @@ export interface OutingRow {
   /** Validation par le président (qui, quand). */
   readonly approvedByName?: string;
   readonly approvedOn?: IsoDate;
+  /**
+   * Validé le 07/12 ([HYPOTHÈSE H145]) : validée par le président lui-même (`president`, son
+   * compte dans `approvedBy`), ou notée par quelqu'un (`noted`, `notedBy` et `notedAt`).
+   */
+  readonly approvalKind?: 'president' | 'noted';
+  readonly approvedBy?: string;
+  readonly notedBy?: string;
+  readonly notedAt?: string;
   readonly status: 'planned' | 'approved' | 'done';
   /** Qui a créé la sortie, et quand : le journal est celui des équipements ([HYPOTHÈSE H51]). */
   readonly createdBy?: string;
@@ -265,6 +274,17 @@ export interface AnomalyRow {
   readonly reportedOn: IsoDate;
   readonly description: string;
   readonly severity?: AnomalySeverity;
+  /**
+   * [PROPOSITION du 07/12] Dégât constaté, événement subi ou autre ; absente pour une anomalie
+   * d'avant les natures. Phase C, à ajouter : `anomalies.nature` ([HYPOTHÈSE H147]).
+   */
+  readonly nature?: AnomalyNature;
+  /**
+   * L'état physique déclaré au signalement, ou noté par le contrôle qui a ouvert l'anomalie, et qui
+   * l'a déclaré. Phase C, à ajouter : `anomalies.declared_physical_condition`, `declared_by`.
+   */
+  readonly declaredCondition?: PhysicalCondition;
+  readonly declaredBy?: string;
   readonly immobilizing: boolean;
   /** Emprunt de la ligne d'origine (phase C), pour un problème signalé au retour (P6). */
   readonly loanId?: string;
@@ -274,6 +294,8 @@ export interface AnomalyRow {
   decidedBy?: string;
   decidedOn?: IsoDate;
   note?: string;
+  /** L'état physique retenu par la décision (P8, [PROPOSITION du 07/12]). */
+  decidedCondition?: PhysicalCondition;
 }
 
 export interface DisposalRow {

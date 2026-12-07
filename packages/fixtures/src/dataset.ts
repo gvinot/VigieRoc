@@ -81,7 +81,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     seed,
   );
   const { users: u, borrowers: br, sites, locations: loc, models: md, types } = c;
-  const inspectors = [u.roux.id, u.martin.id, u.martin.id, u.petit.id];
+  const inspectors = [u.roux.id, u.martin.id, u.martin.id, u.martin.id];
 
   const typeOf = (model: ModelRow) => {
     const t = typeById.get(model.typeId);
@@ -454,7 +454,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     {
       severity: 'major',
       immobilize: true,
-      immobilizedBy: u.petit.id,
+      immobilizedBy: u.martin.id,
     },
   );
   b.decide(
@@ -485,6 +485,9 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     leaderBorrowerId: br.claire.id,
     approvedByName: 'M. Garnier',
     approvedOn: dd(-40),
+    approvalKind: 'noted',
+    notedBy: u.roux.id,
+    notedAt: `${dd(-40)}T18:00:00.000Z`,
     status: 'done',
   });
   const o3 = outing({
@@ -495,6 +498,9 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     leaderBorrowerId: br.paul.id,
     approvedByName: 'M. Garnier',
     approvedOn: dd(-15),
+    approvalKind: 'noted',
+    notedBy: u.roux.id,
+    notedAt: `${dd(-15)}T18:00:00.000Z`,
     status: 'done',
   });
   // S8 : sortie falaise validée, 6 cordes et 24 dégaines réservées à Aplemont (RM-19, RM-27).
@@ -506,6 +512,9 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     leaderBorrowerId: br.paul.id,
     approvedByName: 'M. Garnier',
     approvedOn: dd(-7),
+    // Validée par le président lui-même dans l'application (07/12, H145).
+    approvalKind: 'president',
+    approvedBy: u.garnier.id,
     status: 'approved',
   });
   const reservation = (r: Omit<ReservationRow, 'id'>): ReservationRow => ({ id: b.id(), ...r });
@@ -669,7 +678,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     {
       severity: 'major',
       immobilize: true,
-      immobilizedBy: u.petit.id,
+      immobilizedBy: u.martin.id,
     },
   );
 
@@ -684,7 +693,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     {
       severity: 'critical',
       immobilize: true,
-      immobilizedBy: u.petit.id,
+      immobilizedBy: u.martin.id,
     },
   );
   b.decide(
@@ -963,7 +972,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   });
 
   // --- S1 : un mouvement saisi par erreur, puis annulé (RM-07, R22 ; 06/12, H108) ------------
-  // Écrit en dernier : aucun identifiant ni code d'avant ne bouge. L. Petit range le Coffre et
+  // Écrit en dernier : aucun identifiant ni code d'avant ne bouge. C. Martin range le Coffre et
   // note par glissement (« Non scannée ») un mouvement sur un baudrier resté au Local matériel ;
   // il l'annule le lendemain. Le mouvement reste au journal, marqué annulé ; le baudrier n'a pas
   // bougé.
@@ -972,14 +981,14 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   const wrongMove = b.move(
     s1Moved,
     dd(-40),
-    u.petit.id,
+    u.martin.id,
     { siteId: sites.aplemont.id, locationId: loc.apChest.id },
     'swipe',
   );
   b.correct(
     wrongMove,
     dd(-39),
-    u.petit.id,
+    u.martin.id,
     "Saisi sur le mauvais équipement : le baudrier n'a pas quitté le Local matériel",
   );
   // --- Une sortie qui réserve tous les baudriers prêtables d'Aplemont (06/12, H114) -----------
@@ -1021,6 +1030,9 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     leaderBorrowerId: br.claire.id,
     approvedByName: 'M. Garnier',
     approvedOn: dd(-3),
+    approvalKind: 'noted',
+    notedBy: u.roux.id,
+    notedAt: `${dd(-3)}T18:00:00.000Z`,
     status: 'approved',
   });
   reservations.push(

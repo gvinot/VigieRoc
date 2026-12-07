@@ -8,7 +8,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /** Les profils de démonstration (docs/donnees-fictives.md). */
-export type Profil = 'A. Roux' | 'C. Martin' | 'L. Petit' | 'A. Leroy' | 'J. Durand' | 'B. Morel';
+export type Profil = 'A. Roux' | 'C. Martin' | 'M. Garnier' | 'A. Leroy' | 'J. Durand' | 'B. Morel';
 
 /** Ouvre la démonstration avec un profil, puis l'écran demandé. */
 export async function demarrer(page: Page, profil: Profil, adresse: string): Promise<void> {

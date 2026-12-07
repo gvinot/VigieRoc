@@ -8,10 +8,12 @@
  */
 import {
   ACCESS_MODES,
+  ANOMALY_NATURES,
   ANOMALY_SEVERITIES,
   DECISION_OUTCOMES,
   DISPOSAL_STATUSES,
   INSPECTION_RESULTS,
+  PHYSICAL_CONDITIONS,
   SAFETY_STATUSES,
 } from '@app/domain';
 import { z } from 'zod';
@@ -96,6 +98,22 @@ export const AnomalyDetailSchema = z.object({
   status: z.enum(['open', 'decided']),
   description: z.string(),
   severity: z.enum(ANOMALY_SEVERITIES).optional(),
+  /** [PROPOSITION du 07/12] La nature ; absente pour une anomalie signalée avant les natures. */
+  nature: z.enum(ANOMALY_NATURES).optional(),
+  /**
+   * L'état physique déclaré au signalement (dégât constaté) ou noté par le contrôle non conforme
+   * qui a ouvert l'anomalie, et qui l'a déclaré ([HYPOTHÈSE H147]).
+   */
+  declaredCondition: z
+    .object({ condition: z.enum(PHYSICAL_CONDITIONS), declaredBy: PersonRefSchema })
+    .optional(),
+  /**
+   * P8 ([PROPOSITION du 07/12]) : l'état physique proposé à la décision, que la personne habilitée
+   * confirme ou corrige : l'état déclaré, sinon l'état actuel (`decisionConditionPrefill`).
+   */
+  decisionCondition: z.enum(PHYSICAL_CONDITIONS),
+  /** L'état retenu par la décision. */
+  decidedCondition: z.enum(PHYSICAL_CONDITIONS).optional(),
   reportedOn: IsoDateSchema,
   reportedBy: PersonRefSchema,
   /** Signalée pendant un retour (P6). */
@@ -147,13 +165,16 @@ export type AnomalyDetail = z.infer<typeof AnomalyDetailSchema>;
 
 /**
  * Les quatre décisions de P8. RM-04 : la levée d'une restriction est motivée ; RM-05 : la remise
- * en service cite le contrôle conforme lié à l'anomalie.
+ * en service cite le contrôle conforme lié à l'anomalie. [PROPOSITION du 07/12] Chacune porte
+ * l'état physique de l'équipement de l'anomalie, confirmé ou corrigé (obligatoire).
  */
+const DecidedCondition = { physicalCondition: z.enum(PHYSICAL_CONDITIONS) };
 export const AnomalyDecisionSchema = z.discriminatedUnion('decision', [
   z.object({
     decision: z.literal('return_to_service'),
     inspectionId: IdSchema,
     reason: ReasonSchema,
+    ...DecidedCondition,
   }),
   z.object({
     decision: z.literal('replace_component'),
@@ -161,9 +182,14 @@ export const AnomalyDecisionSchema = z.discriminatedUnion('decision', [
     addedCode: InternalCodeSchema,
     /** RM-15 : le composant retiré est rebuté (rebut proposé, RM-06) ou réaffecté. */
     removedOutcome: z.enum(['disposal', 'reassigned']),
+    ...DecidedCondition,
   }),
-  z.object({ decision: z.literal('send_to_maintenance'), reason: ReasonSchema }),
-  z.object({ decision: z.literal('propose_disposal'), reason: ReasonSchema }),
+  z.object({
+    decision: z.literal('send_to_maintenance'),
+    reason: ReasonSchema,
+    ...DecidedCondition,
+  }),
+  z.object({ decision: z.literal('propose_disposal'), reason: ReasonSchema, ...DecidedCondition }),
 ]);
 export type AnomalyDecisionRequest = z.infer<typeof AnomalyDecisionSchema>;
 

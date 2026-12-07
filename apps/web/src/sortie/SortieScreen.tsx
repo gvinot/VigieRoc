@@ -8,9 +8,10 @@ import { countEquipment, formatDate, formatDateTime } from '../format';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
 import { Avancement } from './commun';
-import { NoterValidation } from './NoterValidation';
+import { NoterValidation, ValiderSortie } from './NoterValidation';
 import {
   APPROVAL_PENDING,
+  approvalTexts,
   FILE_SORTIES_HREF,
   isFromCreation,
   outingLine,
@@ -42,7 +43,7 @@ export function SortieScreen() {
   const navigate = useNavigate();
   const outing = useQuery(outingQuery(id));
   const me = useMe().data;
-  const [approving, setApproving] = useState(false);
+  const [approving, setApproving] = useState<'note' | 'validate'>();
   const retour = useRetour();
   // Ouverte par « Voir la sortie » : Retour remplace l'écran par la file, où elle se retrouve.
   const fromCreation = isFromCreation(useLocation().state);
@@ -80,8 +81,12 @@ export function SortieScreen() {
     (me?.permissions.includes('loan.write') ?? false) &&
     o.approval !== undefined &&
     (!first || incomplete);
-  // [HYPOTHÈSE H53] La validation se note après coup, avec le droit d'écrire les sorties.
-  const canApprove = (me?.permissions.includes('outing.write') ?? false) && !o.approval;
+  // Validé le 07/12 (H145) : le président valide lui-même (`outing.approve`) ; les autres notent
+  // sa validation après coup, avec le droit d'écrire les sorties ([HYPOTHÈSE H53]).
+  const canValidate = (me?.permissions.includes('outing.approve') ?? false) && !o.approval;
+  const canNote =
+    !canValidate && (me?.permissions.includes('outing.write') ?? false) && !o.approval;
+  const approval = o.approval && approvalTexts(o.approval);
   const distinct = (values: readonly string[]) => [...new Set(values)].join(', ');
 
   return (
@@ -113,11 +118,8 @@ export function SortieScreen() {
         </div>
         <dl className="ep-liste">
           <Info label="Lieu">{o.place}</Info>
-          <Info label="Validée par">
-            {o.approval
-              ? `${o.approval.approvedByName}, le ${formatDate(o.approval.approvedOn)}`
-              : 'Pas encore validée'}
-          </Info>
+          <Info label="Validée par">{approval ? approval.approved : 'Pas encore validée'}</Info>
+          {approval?.noted && <Info label="Validation notée par">{approval.noted}</Info>}
           {first ? (
             <>
               <Info label="Remis le">
@@ -155,17 +157,17 @@ export function SortieScreen() {
           </div>
         )}
       </main>
-      {canApprove && (
+      {(canValidate || canNote) && (
         <footer className="ecran__pied">
           <button
             type="button"
             className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
             onClick={() => {
-              setApproving(true);
+              setApproving(canValidate ? 'validate' : 'note');
             }}
           >
             <Stamp className="ep-icone" />
-            Noter la validation
+            {canValidate ? 'Valider la sortie' : 'Noter la validation'}
           </button>
         </footer>
       )}
@@ -181,12 +183,21 @@ export function SortieScreen() {
           </button>
         </footer>
       )}
-      {approving && (
+      {approving === 'validate' && (
+        <ValiderSortie
+          outingId={o.id}
+          title={o.title}
+          onClose={() => {
+            setApproving(undefined);
+          }}
+        />
+      )}
+      {approving === 'note' && (
         <NoterValidation
           outingId={o.id}
           title={o.title}
           onClose={() => {
-            setApproving(false);
+            setApproving(undefined);
           }}
         />
       )}

@@ -38,6 +38,7 @@ const PARENTS: readonly (readonly [RegExp, (match: RegExpMatchArray) => string])
   [/^\/sorties\/([^/]+)\/remise$/, (m) => `/sorties/${m[1] ?? ''}`],
   [/^\/sorties\/[^/]+$/, () => '/operations/sorties'],
   [/^\/demonstration$/, () => '/plus'],
+  [/^\/plus\/diagnostic-camera$/, () => '/plus'],
 ];
 
 /** L'écran parent d'une adresse ; une adresse inconnue (« Écran à venir ») mène à l'Accueil. */

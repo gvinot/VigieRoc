@@ -4,11 +4,13 @@
  */
 import type { AnomalyDecided, AnomalyDecisionRequest, AnomalyDetail } from '@app/contracts';
 import { useQueryClient } from '@tanstack/react-query';
+import { PHYSICAL_CONDITIONS, type PhysicalCondition } from '@app/domain';
 import { CircleCheckBig, OctagonX } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
 import { decideAnomaly } from '../api/queries';
+import { PHYSICAL_CONDITION_CHOICES } from '../controle/texte';
 import { Verdict } from '../fiche/Verdict';
 import { SEVERITY_LABELS } from '../labels';
 import { EnTete } from '../ui/EnTete';
@@ -16,7 +18,14 @@ import { useRetour } from '../ui/retour';
 import { VignettesPhotos } from '../ui/Photos';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie } from '../ui/useGardeSaisie';
-import { FILE_ANOMALIES_HREF, SEVERITY_CLASSES, decidedTitle, reportedLine } from './texte';
+import {
+  FILE_ANOMALIES_HREF,
+  SEVERITY_CLASSES,
+  decidedTitle,
+  decisionConditionHelp,
+  natureLine,
+  reportedLine,
+} from './texte';
 
 /** La raison d'un échec de l'API, terminée par un point. */
 export const failureText = (error: unknown, fallback: string) =>
@@ -32,8 +41,12 @@ export function TitreEquipement({ code, modelName }: { code: string; modelName: 
   );
 }
 
-/** Ce qui a été vu, sa gravité en toutes lettres (design system, Gravite), par qui, quand, et les photos prises au signalement. */
+/**
+ * Ce qui a été vu, sa gravité en toutes lettres (design system, Gravite), sa nature et l'état
+ * déclaré (proposition du 07/12), par qui, quand, et les photos prises au signalement.
+ */
 export function CarteAnomalie({ detail }: { detail: AnomalyDetail }) {
+  const nature = natureLine(detail);
   return (
     <div className="ep-ligne">
       <span className="ep-ligne__textes">
@@ -45,6 +58,7 @@ export function CarteAnomalie({ detail }: { detail: AnomalyDetail }) {
             </span>
           )}
         </span>
+        {nature && <span className="legende">{nature}</span>}
         <span className="legende texte-doux">{reportedLine(detail)}</span>
         <VignettesPhotos photos={detail.photos} label="Photos du signalement" />
       </span>
@@ -85,6 +99,56 @@ export function Arret({
       </p>
       <p className="corps sans-marge">{children}</p>
       {action}
+    </div>
+  );
+}
+
+/**
+ * P8 ([PROPOSITION de Guillaume, 07/12, à valider]) : l'état physique, champ obligatoire de la
+ * décision, prérempli avec l'état que l'API propose (l'état déclaré au signalement, sinon l'état
+ * actuel) ; la personne habilitée le confirme ou le corrige. Les cinq états sont proposés
+ * ([HYPOTHÈSE H148]).
+ */
+export function useEtatDecision(detail: AnomalyDetail | undefined) {
+  const [chosen, setChosen] = useState<PhysicalCondition>();
+  const condition = chosen ?? detail?.decisionCondition;
+  return { condition, changed: chosen !== undefined, setCondition: setChosen };
+}
+
+export function ChampEtatPhysique({
+  detail,
+  condition,
+  onChange,
+}: {
+  detail: AnomalyDetail;
+  condition: PhysicalCondition | undefined;
+  onChange: (condition: PhysicalCondition) => void;
+}) {
+  const labelId = useId();
+  const helpId = useId();
+  return (
+    <div className="ep-champ">
+      <p id={labelId} className="ep-champ__libelle legende sans-marge">
+        État physique (obligatoire)
+      </p>
+      <div className="ep-puces" role="group" aria-labelledby={labelId} aria-describedby={helpId}>
+        {PHYSICAL_CONDITIONS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            className="ep-puce corps-fort"
+            aria-pressed={condition === c}
+            onClick={() => {
+              onChange(c);
+            }}
+          >
+            {PHYSICAL_CONDITION_CHOICES[c]}
+          </button>
+        ))}
+      </div>
+      <p id={helpId} className="ep-champ__aide legende sans-marge">
+        {decisionConditionHelp(detail)}
+      </p>
     </div>
   );
 }

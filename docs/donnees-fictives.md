@@ -44,7 +44,7 @@ Le prototype est le vrai frontend, branché sur une API simulée (D-01). Les don
 | S12 | Rebut proposé en attente d'un administrateur                       | P8 ; RM-06            | CAS-00024                         |
 | S13 | Dix casques neufs à contrôler avant mise en service                | P9 ; RM-26            | CAS-00232 à CAS-00241             |
 | S14 | DVA introuvable après la sortie raquettes                          | P1                    | DVA-00209                         |
-| S15 | Trésorier et éditeur, sans habilitation EPI                        | Droits                | Profil B. Morel                   |
+| S15 | Trésorier et encadrant, sans habilitation EPI                      | Droits                | Profil B. Morel                   |
 | V2  | Fin de vie proche : date limite dans 12 jours                      | Verdict ; RM-33       | BAU-00001                         |
 | V7  | Fin de vie : seule l'année de fabrication est connue               | Verdict ; RM-32       | BAU-00002                         |
 | V8  | Non utilisable : un mousqueton de la dégaine est immobilisé        | Verdict, P8 ; RM-15   | DEG-00063, MOU-00064              |
@@ -57,14 +57,16 @@ Autres situations présentes : la sortie couenne rendue en retard (12 dégaines 
 
 ### Profils de démonstration
 
-| Profil    | Rôles                              | Pour montrer                                    |
-| --------- | ---------------------------------- | ----------------------------------------------- |
-| A. Roux   | Éditeur, habilité EPI              | Le responsable du matériel : profil par défaut  |
-| C. Martin | Éditeur, habilité EPI              | Contrôles et décisions après une anomalie       |
-| L. Petit  | Éditeur, habilité EPI              | Immobilisations                                 |
-| A. Leroy  | Administrateur                     | Validation des rebuts                           |
-| J. Durand | Lecteur                            | Signalement ; ni emprunteurs ni prix            |
-| B. Morel  | Trésorier et éditeur, non habilité | S15 : prête et voit la finance, ne contrôle pas |
+| Profil     | Rôles                                 | Pour montrer                                                                                    |
+| ---------- | ------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| A. Roux    | Responsable du matériel, habilité EPI | Profil par défaut ; voit les rebuts sans les valider                                            |
+| C. Martin  | Encadrant, habilité EPI               | Contrôles, immobilisations et décisions après une anomalie ; ni création d'équipement ni rebuts |
+| M. Garnier | Président                             | Valide lui-même une sortie officielle ; consulte tout                                           |
+| A. Leroy   | Administrateur                        | Validation des rebuts                                                                           |
+| J. Durand  | Adhérent                              | Signalement ; ni emprunteurs ni prix                                                            |
+| B. Morel   | Trésorier et encadrant, non habilité  | S15 : prête et voit la finance, ne contrôle pas                                                 |
+
+Rôles par défaut du 07/12 (H146) : M. Garnier, président, prend la place de L. Petit, dont les actions du jeu fictif passent à C. Martin. Les identifiants ne changent pas.
 
 ## L'API simulée (`apps/web/src/mock`)
 

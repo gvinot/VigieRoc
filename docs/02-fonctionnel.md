@@ -459,41 +459,48 @@ Le 03/12, le club confirme qu'il n'utilise pas de grille officielle de gravité 
 
 ## 7. Droits et permissions
 
-Les droits reposent sur 19 permissions, regroupées en 4 rôles prédéfinis, cumulables et modifiables par l'administrateur (D-11). Contrôler et remettre en service exigent en plus une habilitation EPI, quel que soit le rôle.
+Les droits reposent sur 22 permissions, regroupées en 6 rôles par défaut, cumulables et modifiables par l'administrateur (D-11). Contrôler et remettre en service exigent en plus une habilitation EPI, quel que soit le rôle.
 
-### Permissions par rôle
+### Permissions par rôle (modifié le 07/12)
 
-Le rôle « Trésorier » est nouveau : c'est un lecteur qui accède à la finance. Les codes sont en anglais, comme le reste du code.
+Décision du 07/12 (révision 119, « Rôles par défaut ») : six rôles par défaut remplacent les quatre d'origine (Lecteur, Éditeur, Trésorier, Administrateur). Éditeur devient Responsable du matériel ou Encadrant ; Lecteur devient Adhérent. Les codes sont en anglais, comme le reste du code.
 
-| Permission          | Description                                                   | Lecteur | Éditeur     | Trésorier | Administrateur |
-| ------------------- | ------------------------------------------------------------- | ------- | ----------- | --------- | -------------- |
-| `dashboard.read`    | Voir le tableau de bord, hors valeur du parc                  | Oui     | Oui         | Oui       | Oui            |
-| `equipment.read`    | Consulter l'inventaire, les fiches et le journal              | Oui     | Oui         | Oui       | Oui            |
-| `anomaly.report`    | Signaler une anomalie                                         | Oui     | Oui         | Oui       | Oui            |
-| `equipment.write`   | Créer, modifier, importer, imprimer les étiquettes            | Non     | Oui         | Non       | Oui            |
-| `loan.write`        | Enregistrer emprunts et retours                               | Non     | Oui         | Non       | Oui            |
-| `reservation.write` | Créer et modifier des réservations (Q14)                      | Non     | Oui         | Non       | Oui            |
-| `outing.write`      | Créer des sorties et noter leur validation                    | Non     | Oui         | Non       | Oui            |
-| `movement.write`    | Déplacer, déclarer introuvable                                | Non     | Oui         | Non       | Oui            |
-| `safety.restrict`   | Immobiliser                                                   | Non     | Oui         | Non       | Oui            |
-| `inspection.record` | Enregistrer un contrôle, remettre en service                  | Non     | Si habilité | Non       | Si habilité    |
-| `disposal.propose`  | Proposer un rebut                                             | Non     | Oui         | Non       | Oui            |
-| `disposal.approve`  | Valider ou annuler un rebut                                   | Non     | Non         | Non       | Oui            |
-| `borrower.read`     | Voir l'annuaire des emprunteurs (données personnelles)        | Non     | Oui         | Oui       | Oui            |
-| `borrower.write`    | Créer un emprunteur, enregistrer une participation            | Non     | Oui         | Oui       | Oui            |
-| `finance.read`      | Voir prix, valeur du parc, prévisions                         | Non     | Non         | Oui       | Oui            |
-| `finance.write`     | Gérer achats, fournisseurs, budget                            | Non     | Non         | Oui       | Oui            |
-| `settings.write`    | Paramétrer taxonomie, règles, lieux, checklists, champs, club | Non     | Non         | Non       | Oui            |
-| `users.manage`      | Gérer comptes, rôles et habilitations                         | Non     | Non         | Non       | Oui            |
-| `loan.self`         | Emprunt autonome par un adhérent autorisé (après la V1)       | Non     | Non         | Non       | Non            |
+| Permission            | Description                                                   | Administrateur | Président | Responsable du matériel | Encadrant   | Trésorier | Adhérent |
+| --------------------- | ------------------------------------------------------------- | -------------- | --------- | ----------------------- | ----------- | --------- | -------- |
+| `dashboard.read`      | Voir le tableau de bord, hors valeur du parc                  | Oui            | Oui       | Oui                     | Oui         | Oui       | Oui      |
+| `equipment.read`      | Consulter l'inventaire, les fiches et le journal              | Oui            | Oui       | Oui                     | Oui         | Oui       | Oui      |
+| `anomaly.report`      | Signaler une anomalie                                         | Oui            | Oui       | Oui                     | Oui         | Oui       | Oui      |
+| `equipment.write`     | Créer, modifier, importer, imprimer les étiquettes            | Oui            | Non       | Oui                     | Non         | Non       | Non      |
+| `loan.write`          | Enregistrer emprunts et retours                               | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
+| `reservation.write`   | Créer et modifier des réservations (Q14)                      | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
+| `reservation.approve` | Accepter ou refuser une réservation perso (section 11)        | Oui            | Non       | Oui                     | Non         | Non       | Non      |
+| `outing.write`        | Créer des sorties et noter la validation du président         | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
+| `outing.approve`      | Valider soi-même une sortie officielle en attente             | Non            | Oui       | Non                     | Non         | Non       | Non      |
+| `movement.write`      | Déplacer, déclarer introuvable                                | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
+| `safety.restrict`     | Immobiliser                                                   | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
+| `inspection.record`   | Enregistrer un contrôle, remettre en service                  | Si habilité    | Non       | Si habilité             | Si habilité | Non       | Non      |
+| `disposal.propose`    | Proposer un rebut                                             | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
+| `disposal.approve`    | Valider ou annuler un rebut                                   | Oui            | Non       | Non                     | Non         | Non       | Non      |
+| `borrower.read`       | Voir l'annuaire des emprunteurs (données personnelles)        | Oui            | Oui       | Oui                     | Oui         | Oui       | Non      |
+| `borrower.write`      | Créer un emprunteur, enregistrer une participation            | Oui            | Non       | Oui                     | Oui         | Oui       | Non      |
+| `membership.write`    | Enregistrer licences et cotisations (section 11)              | Oui            | Non       | Non                     | Non         | Oui       | Non      |
+| `finance.read`        | Voir prix, valeur du parc, prévisions                         | Oui            | Oui       | Non                     | Non         | Oui       | Non      |
+| `finance.write`       | Gérer achats, fournisseurs, budget                            | Oui            | Non       | Non                     | Non         | Oui       | Non      |
+| `settings.write`      | Paramétrer taxonomie, règles, lieux, checklists, champs, club | Oui            | Non       | Non                     | Non         | Non       | Non      |
+| `users.manage`        | Gérer comptes, rôles et habilitations                         | Oui            | Non       | Non                     | Non         | Non       | Non      |
+| `loan.self`           | Emprunt autonome par un adhérent autorisé (après la V1)       | Non            | Non       | Non                     | Non         | Non       | Non      |
 
-- **Lecteur et signalement** : un lecteur peut signaler une anomalie, écart assumé avec le brief, parce que toute personne qui voit un défaut doit pouvoir le remonter.
+- **Président** : il consulte tout et valide lui-même une sortie officielle en attente (`outing.approve`). L'encadrant et le responsable du matériel notent toujours la validation à sa place (« Noter la validation », par et le) ; la sortie distingue « validée par le président » et « validation notée par X ».
+- **Encadrant** : il ne crée ni ne modifie d'équipement, n'importe pas, n'imprime pas d'étiquettes, n'accepte pas les réservations perso et ne voit pas l'onglet Rebuts.
+- **Responsable du matériel** : tout ce qu'avait l'éditeur, plus `reservation.approve`. Il voit l'onglet Rebuts ; valider et refuser un rebut restent à `disposal.approve` (administrateur, RM-06).
+- **Onglet Rebuts** : visible seulement par l'administrateur et le responsable du matériel ; les autres voient « Rebut en attente » sur la fiche.
+- **Adhérent et signalement** (le lecteur avant le 07/12) : un adhérent peut signaler une anomalie, écart assumé avec le brief, parce que toute personne qui voit un défaut doit pouvoir le remonter.
 - **Signalement d'un lecteur** [VALIDÉ par le club le 04/12, Q55] : il immobilise une anomalie majeure ou critique, parce que la grille de gravité (Q39) l'impose ; pour une anomalie mineure, immobiliser est un choix qui demande la permission « Immobiliser », que le lecteur n'a pas. Le signalement est refusé sur un équipement rebuté ou en maintenance, accepté sur un équipement emprunté, un composant rattaché ou un équipement dont le rebut est proposé.
-- **Données personnelles** : un lecteur ne voit ni l'annuaire ni le nom des emprunteurs ; une fiche lui montre seulement « emprunté jusqu'au 12 décembre ».
+- **Données personnelles** : un adhérent ne voit ni l'annuaire ni le nom des emprunteurs ; une fiche lui montre seulement « emprunté jusqu'au 12 décembre ».
 - **Habilitation EPI** : attribuée par un administrateur, datée, avec un justificatif facultatif. Son absence masque les actions de contrôle.
 - **Vérification** : toutes les permissions sont vérifiées côté serveur ; l'interface ne fait que masquer.
 
-**Cumul de rôles (VALIDÉ au J2)** : un utilisateur peut avoir plusieurs rôles, par exemple trésorier et éditeur. Ses permissions sont l'union de celles de ses rôles ; aucun rôle ne retire une permission accordée par un autre.
+**Cumul de rôles (VALIDÉ au J2)** : un utilisateur peut avoir plusieurs rôles, par exemple trésorier et encadrant. Ses permissions sont l'union de celles de ses rôles ; aucun rôle ne retire une permission accordée par un autre.
 
 ## 8. Notifications
 

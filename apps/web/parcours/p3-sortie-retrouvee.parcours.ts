@@ -2,10 +2,11 @@
  * P3 · Une sortie créée se retrouve (défaut signalé le 06/12) : après « Terminer », puis après
  * « Voir la sortie » et Retour, la sortie est dans la file, avec son statut. Profil A. Roux.
  *
- * La sortie n'est pas validée : elle est « En attente de validation » (demande du 06/12).
+ * La sortie n'est pas validée : elle est « En attente de validation » (demande du 06/12). Le
+ * président la valide lui-même (décision du 07/12, H145) : profils C. Martin, puis M. Garnier.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { demarrer, jourIso } from './outils';
+import { changerDeProfil, demarrer, jourIso, ouvrir } from './outils';
 
 async function creerSortie(page: Page, nom: string): Promise<void> {
   await page.getByRole('button', { name: 'Nouvelle sortie' }).click();
@@ -46,4 +47,26 @@ test('P3 : une sortie créée se retrouve après « Voir la sortie » puis Retou
   // Le geste retour du téléphone ne rouvre pas une saisie vide.
   await page.goBack();
   await expect(page.getByText('Étape 1 sur 2 · La sortie')).toHaveCount(0);
+});
+
+test('P3 : l’encadrant crée la sortie, le président la valide lui-même (07/12)', async ({
+  page,
+}) => {
+  await demarrer(page, 'C. Martin', '/operations/sorties');
+  await creerSortie(page, 'Sortie grande voie');
+  await page.getByRole('button', { name: 'Voir la sortie' }).click();
+  await expect(page.getByText('En attente de validation', { exact: true })).toBeVisible();
+  // L'encadrant note la validation ; il ne valide pas lui-même.
+  await expect(page.getByRole('button', { name: 'Noter la validation' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Valider la sortie' })).toHaveCount(0);
+  const adresse = new URL(page.url()).pathname;
+
+  await changerDeProfil(page, 'M. Garnier');
+  await ouvrir(page, adresse);
+  await page.getByRole('button', { name: 'Valider la sortie' }).click();
+  const feuille = page.getByRole('dialog', { name: 'Valider la sortie' });
+  await feuille.getByRole('button', { name: 'Valider la sortie' }).click();
+  await expect(feuille).toBeHidden();
+  await expect(page.getByText('En attente de validation', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('main')).toContainText('le président, M. Garnier, le');
 });

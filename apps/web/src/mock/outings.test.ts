@@ -192,12 +192,56 @@ describe('P3, étape 1 : créer une sortie, avec sa validation par le président
     expect(approved.status).toBe(200);
     expect(OutingSchema.parse((approved.json as { outing: unknown }).outing)).toMatchObject({
       status: 'approved',
-      approval: body,
+      // Validé le 07/12 (H145) : la validation notée garde qui l'a notée.
+      approval: {
+        ...body,
+        kind: 'noted',
+        notedBy: { displayName: 'A. Roux' },
+        notedAt: now.toISOString(),
+      },
     });
     // Déjà validée : rien à noter.
     const again = await post(path, body);
     expect(again.status).toBe(409);
     expect(ProblemSchema.parse(again.json).code).toBe('outing.already_approved');
+  });
+
+  it('validé le 07/12 : le président valide lui-même la sortie en attente (H145)', async () => {
+    const outing = await createOuting({ approval: undefined });
+    const path = route(ROUTES.outingPresidentApproval, { id: outing.id });
+    // Ni l'encadrant ni le responsable du matériel ne valident à la place du président…
+    for (const name of ['C. Martin', 'A. Roux', 'A. Leroy']) {
+      asUser(name);
+      expect((await post(path, {})).status).toBe(403);
+    }
+    // … et le président ne « note » pas : il valide.
+    asUser('M. Garnier');
+    const noted = await post(route(ROUTES.outingApproval, { id: outing.id }), {
+      approvedByName: 'M. Garnier',
+      approvedOn: '2026-12-02',
+    });
+    expect(noted.status).toBe(403);
+    const approved = await post(path, {});
+    expect(approved.status).toBe(200);
+    const president = store.dataset.users.find((u) => u.displayName === 'M. Garnier');
+    expect(OutingSchema.parse((approved.json as { outing: unknown }).outing)).toMatchObject({
+      status: 'approved',
+      approval: {
+        kind: 'president',
+        approvedByName: 'M. Garnier',
+        approvedOn: today,
+        approvedBy: { id: president?.id, displayName: 'M. Garnier' },
+      },
+    });
+    expect((await post(path, {})).status).toBe(409);
+  });
+
+  it('le jeu fictif : la sortie falaise validée par le président, les autres notées', async () => {
+    const outings = (await get(ROUTES.outings)).json as {
+      items: { title: string; approval?: { kind: string } }[];
+    };
+    const kinds = Object.fromEntries(outings.items.map((o) => [o.title, o.approval?.kind]));
+    expect(kinds).toMatchObject({ 'Sortie falaise': 'president', 'Sortie initiation': 'noted' });
   });
 
   it.each([

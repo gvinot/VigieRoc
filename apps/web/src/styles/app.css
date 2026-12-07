@@ -347,6 +347,8 @@ body,
 }
 .viseur__cadre {
   position: relative;
+  /* Le toucher passe à l'image, pour la mise au point (décision du 07/12). */
+  pointer-events: none;
   width: min(240px, 64vw);
   aspect-ratio: 1;
 }
@@ -412,6 +414,20 @@ body,
 .viseur__zoom {
   min-width: var(--cible-min);
   justify-content: center;
+}
+/* « ×2 » et « Changer de caméra » (07/12), côte à côte au-dessus de l'image. */
+.viseur__reglages {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--espace-2);
+}
+
+/* Diagnostic de la caméra (07/12) : l'image, plus petite, en haut de l'écran. */
+.diagnostic__viseur {
+  flex: none;
+  height: 240px;
+  border-radius: var(--rayon-md);
 }
 
 /* Un identifiant ne se coupe jamais (design system, Rédaction). */

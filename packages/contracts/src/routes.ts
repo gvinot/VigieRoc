@@ -83,6 +83,7 @@ export const ROUTES = {
   outing: `${API_PREFIX}/outings/:id`,
   /** P3 : POST, noter la validation par le président (RM-19). */
   outingApproval: `${API_PREFIX}/outings/:id/approval`,
+  outingPresidentApproval: `${API_PREFIX}/outings/:id/president-approval`,
   /**
    * P4, OPS-01 en rafale : POST, le verdict de chaque code scanné pour la sortie, sans rien écrire.
    * Ajoutée au contrat v0, comme l'aperçu du retour : l'écran affiche ce que l'API répond.

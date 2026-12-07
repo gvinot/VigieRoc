@@ -320,27 +320,30 @@ export function buildCatalog(id: () => string, today: IsoDate) {
     qualifications: UserRow['qualifications'],
     demoDescription: string,
   ): UserRow => ({ id: id(), displayName, email, roles, qualifications, demoDescription });
+  // Les six rôles par défaut (validé le 07/12), un profil chacun ; B. Morel cumule (S15, D-11).
+  // L'ordre ne change pas : aucun identifiant ne bouge. M. Garnier, le président qui valide les
+  // sorties, prend la place de L. Petit ([HYPOTHÈSE H146]).
   const users = {
     roux: user(
       'A. Roux',
       'a.roux@exemple.invalid',
-      ['editor'],
+      ['equipment_manager'],
       [since(36)],
-      'Responsable du matériel, habilité EPI : prêts, retours, sorties et contrôles.',
+      "Responsable du matériel, habilité EPI : équipements, étiquettes, prêts, sorties, contrôles, l'onglet Rebuts.",
     ),
     martin: user(
       'C. Martin',
       'c.martin@exemple.invalid',
-      ['editor'],
+      ['instructor'],
       [since(36)],
-      'Éditeur habilité EPI : contrôles et décisions après une anomalie.',
+      "Encadrant, habilité EPI : prêts, retours, sorties, contrôles et décisions ; ne crée pas d'équipement.",
     ),
-    petit: user(
-      'L. Petit',
-      'l.petit@exemple.invalid',
-      ['editor'],
-      [since(30)],
-      'Éditeur habilité EPI : immobilise, prête et contrôle.',
+    garnier: user(
+      'M. Garnier',
+      'm.garnier@exemple.invalid',
+      ['president'],
+      [],
+      'Président : consulte tout, valide lui-même une sortie officielle en attente.',
     ),
     leroy: user(
       'A. Leroy',
@@ -352,16 +355,16 @@ export function buildCatalog(id: () => string, today: IsoDate) {
     durand: user(
       'J. Durand',
       'j.durand@exemple.invalid',
-      ['reader'],
+      ['member'],
       [],
-      'Lecteur : consulte et signale une anomalie ; ne voit ni emprunteurs ni prix.',
+      'Adhérent : consulte et signale une anomalie ; ne voit ni emprunteurs ni prix.',
     ),
     morel: user(
       'B. Morel',
       'b.morel@exemple.invalid',
-      ['treasurer', 'editor'],
+      ['treasurer', 'instructor'],
       [],
-      'S15 : trésorier et éditeur, sans habilitation EPI. Prête, voit la finance, ne contrôle pas.',
+      'Trésorier et encadrant, sans habilitation EPI (S15) : prête, voit la finance, ne contrôle pas.',
     ),
   } satisfies Record<string, UserRow>;
 

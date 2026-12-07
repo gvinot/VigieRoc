@@ -66,15 +66,16 @@ const condition = (v: unknown): string | undefined =>
     : undefined;
 
 /** « État physique : Bon état → Endommagé. », ou l'état seul s'il ne change pas. */
-function conditionChange(v: unknown): string | undefined {
+function conditionChange(v: unknown, qualifier?: string): string | undefined {
   if (typeof v !== 'object' || v === null) return undefined;
   const { from, to } = v as { from?: unknown; to?: unknown };
   const after = condition(to);
   if (!after) return undefined;
   const before = condition(from);
+  const label = qualifier ? `État physique ${qualifier}` : 'État physique';
   return before && before !== after
-    ? `État physique : ${before} → ${after}.`
-    : `État physique : ${after}.`;
+    ? `${label}${COLON} ${before} → ${after}.`
+    : `${label}${COLON} ${after}.`;
 }
 
 /** « 1 point coché », « 7 points cochés » : chaque mot s'accorde. */
@@ -168,7 +169,41 @@ function completionText(p: EventRow['payload']): string | undefined {
 }
 
 /** La phrase d'un événement ; undefined quand le libellé du type suffit. */
+/** [PROPOSITION du 07/12] La nature d'une anomalie, au journal. */
+const NATURE_TEXT: Readonly<Record<string, string>> = {
+  damage: 'Dégât constaté.',
+  event: 'Événement subi.',
+  other: 'Autre nature (manquant, marquage, notice).',
+};
+
+/**
+ * [PROPOSITION du 07/12] L'état physique retenu par une décision (P8) : confirmé tel que déclaré,
+ * ou corrigé. `conditionCode` nomme l'équipement quand l'événement est celui d'un autre (l'ensemble
+ * d'un composant).
+ */
+function decidedConditionText(p: EventRow['payload']): string | undefined {
+  const v = p['decidedCondition'];
+  if (typeof v !== 'object' || v === null) return undefined;
+  const { from, to } = v as { from?: unknown; to?: unknown };
+  const after = condition(to);
+  if (!after) return undefined;
+  const before = condition(from);
+  const code = text(p['conditionCode']);
+  const prefix = code ? `${code}${COLON} ` : '';
+  return before && before !== after
+    ? `${prefix}état physique corrigé${COLON} ${before} → ${after}.`
+    : `${prefix}état physique confirmé${COLON} ${after}.`;
+}
+
 export function eventSummary(e: EventRow, ctx: JournalContext): string | undefined {
+  const base = baseSummary(e, ctx);
+  const decided = decidedConditionText(e.payload);
+  if (!decided) return base;
+  const sentenceCase = decided.charAt(0).toUpperCase() + decided.slice(1);
+  return base ? `${base} ${sentenceCase}` : sentenceCase;
+}
+
+function baseSummary(e: EventRow, ctx: JournalContext): string | undefined {
   const p = e.payload;
   const loan = e.loanId ? ctx.loan(e.loanId) : undefined;
   const outing = loan?.outingTitle ? `sortie « ${loan.outingTitle} »` : undefined;
@@ -190,12 +225,14 @@ export function eventSummary(e: EventRow, ctx: JournalContext): string | undefin
       const parts: string[] = [];
       const description = text(p['description']);
       if (description) parts.push(sentence(description));
+      const nature = NATURE_TEXT[text(p['nature']) ?? ''];
+      if (nature) parts.push(nature);
       const severity = text(p['severity']);
       if (severity === 'minor') parts.push('Gravité mineure.');
       if (severity === 'major') parts.push('Gravité majeure.');
       if (severity === 'critical') parts.push('Gravité critique.');
-      // [PROPOSITION du 07/12] L'état physique constaté, s'il est noté.
-      const condition = conditionChange(p['physicalCondition']);
+      // [PROPOSITION du 07/12] L'état physique déclaré par l'auteur de la ligne, s'il est noté.
+      const condition = conditionChange(p['physicalCondition'], 'déclaré');
       if (condition) parts.push(condition);
       if (e.loanId) parts.push('Signalée au retour.');
       return parts.length > 0 ? parts.join(' ') : undefined;

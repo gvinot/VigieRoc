@@ -73,7 +73,7 @@ const CASES: readonly {
     instruction: 'Ne pas utiliser ni prêter avant le contrôle.',
     trace: [
       'Automatique · échéance de contrôle du 14/11/2026 dépassée',
-      'L. Petit · dernier contrôle conforme le 14/11/2025',
+      'C. Martin · dernier contrôle conforme le 14/11/2025',
     ],
   },
   {

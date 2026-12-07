@@ -186,6 +186,10 @@ export const leadersQuery = () =>
 export const approveOuting = (id: string, body: OutingApproval, idempotencyKey: string) =>
   postJson(OutingCreatedSchema, route(ROUTES.outingApproval, { id }), body, idempotencyKey);
 
+/** Validé le 07/12 : le président valide lui-même la sortie (`outing.approve`, H145). */
+export const approveOutingAsPresident = (id: string, idempotencyKey: string) =>
+  postJson(OutingCreatedSchema, route(ROUTES.outingPresidentApproval, { id }), {}, idempotencyKey);
+
 /** POST /equipment/{id}/maintenance-return (section 4, [HYPOTHÈSE H46]). */
 export const returnFromMaintenance = (id: string, idempotencyKey: string) =>
   postJson(

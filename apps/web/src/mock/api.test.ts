@@ -111,7 +111,7 @@ describe('Scan (OPS-01)', () => {
     expect(res.equipment.verdict.title).toBe('immobilized');
     expect(res.equipment.trace.map((t) => [t.eventType, t.actor.displayName])).toEqual([
       ['disposal_proposed', 'C. Martin'],
-      ['immobilized', 'L. Petit'],
+      ['immobilized', 'C. Martin'],
       ['anomaly_reported', 'J. Durand'],
     ]);
     expect(res.equipment.trace[2]?.note).toBe('Fêlure sur la coque, côté gauche');
@@ -176,7 +176,7 @@ describe('Droits (phase B section 7)', () => {
   it('change de profil par la route de démonstration', async () => {
     const profiles = await get(DemoProfileListSchema, ROUTES.demoProfiles);
     expect(profiles).toHaveLength(6);
-    const reader = profiles.find((p) => p.roles.includes('reader'));
+    const reader = profiles.find((p) => p.roles.includes('member'));
     const response = await fetch(`${BASE}${ROUTES.demoProfile}`, {
       method: 'PUT',
       body: JSON.stringify({ userId: reader?.id }),

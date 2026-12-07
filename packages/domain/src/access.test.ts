@@ -1,20 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { effectivePermissions, isQualifiedOn, PERMISSIONS, ROLE_PERMISSIONS } from './access';
+import {
+  effectivePermissions,
+  isQualifiedOn,
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
+  ROLES,
+  seesDisposalQueue,
+} from './access';
 import { isoDate as d } from './dates';
 
 const today = d('2026-12-02');
 const qualified = [{ grantedOn: d('2025-09-01') }];
 
-describe('Matrice des permissions (phase B section 7)', () => {
-  it('compte 19 permissions', () => {
-    expect(PERMISSIONS).toHaveLength(19);
+describe('Matrice des permissions (phase B section 7, révision 119, validé le 07/12)', () => {
+  it('compte 22 permissions et 6 rôles par défaut', () => {
+    expect(PERMISSIONS).toHaveLength(22);
+    expect(Object.keys(ROLE_PERMISSIONS)).toEqual([
+      'administrator',
+      'president',
+      'equipment_manager',
+      'instructor',
+      'treasurer',
+      'member',
+    ]);
   });
 
   it.each([
-    ['reader', 3],
-    ['editor', 13],
-    ['treasurer', 7],
-    ['administrator', 18],
+    ['administrator', 20],
+    ['president', 6],
+    ['equipment_manager', 14],
+    ['instructor', 12],
+    ['treasurer', 8],
+    ['member', 3],
   ] as const)('le rôle %s accorde %i permissions', (role, count) => {
     expect(new Set(ROLE_PERMISSIONS[role]).size).toBe(count);
   });
@@ -23,18 +40,91 @@ describe('Matrice des permissions (phase B section 7)', () => {
     for (const perms of Object.values(ROLE_PERMISSIONS)) expect(perms).not.toContain('loan.self');
   });
 
-  it('un lecteur peut signaler une anomalie, mais ne voit ni emprunteurs ni prix', () => {
-    const p = effectivePermissions(['reader'], [], today);
+  // Une ligne par permission : qui l'a, dans l'ordre des colonnes du tableau de docs/02.
+  it.each([
+    ['dashboard.read', [1, 1, 1, 1, 1, 1]],
+    ['equipment.read', [1, 1, 1, 1, 1, 1]],
+    ['anomaly.report', [1, 1, 1, 1, 1, 1]],
+    ['equipment.write', [1, 0, 1, 0, 0, 0]],
+    ['loan.write', [1, 0, 1, 1, 0, 0]],
+    ['reservation.write', [1, 0, 1, 1, 0, 0]],
+    ['reservation.approve', [1, 0, 1, 0, 0, 0]],
+    ['outing.write', [1, 0, 1, 1, 0, 0]],
+    ['outing.approve', [0, 1, 0, 0, 0, 0]],
+    ['movement.write', [1, 0, 1, 1, 0, 0]],
+    ['safety.restrict', [1, 0, 1, 1, 0, 0]],
+    ['inspection.record', [1, 0, 1, 1, 0, 0]],
+    ['disposal.propose', [1, 0, 1, 1, 0, 0]],
+    ['disposal.approve', [1, 0, 0, 0, 0, 0]],
+    ['borrower.read', [1, 1, 1, 1, 1, 0]],
+    ['borrower.write', [1, 0, 1, 1, 1, 0]],
+    ['membership.write', [1, 0, 0, 0, 1, 0]],
+    ['finance.read', [1, 1, 0, 0, 1, 0]],
+    ['finance.write', [1, 0, 0, 0, 1, 0]],
+    ['settings.write', [1, 0, 0, 0, 0, 0]],
+    ['users.manage', [1, 0, 0, 0, 0, 0]],
+    ['loan.self', [0, 0, 0, 0, 0, 0]],
+  ] as const)('%s', (permission, granted) => {
+    expect(ROLES.map((r) => Number(ROLE_PERMISSIONS[r].includes(permission)))).toEqual(granted);
+  });
+
+  it('un adhérent peut signaler une anomalie, mais ne voit ni emprunteurs ni prix', () => {
+    const p = effectivePermissions(['member'], [], today);
     expect(p.has('anomaly.report')).toBe(true);
     expect(p.has('borrower.read')).toBe(false);
     expect(p.has('finance.read')).toBe(false);
   });
+
+  it('l’encadrant ne touche pas aux équipements ni aux réservations perso', () => {
+    const p = effectivePermissions(['instructor'], qualified, today);
+    expect(p.has('equipment.write')).toBe(false);
+    expect(p.has('reservation.approve')).toBe(false);
+    expect(p.has('inspection.record')).toBe(true);
+    expect(p.has('outing.write')).toBe(true);
+  });
+
+  it('le responsable du matériel a tout ce qu’avait l’éditeur, plus reservation.approve', () => {
+    const editor = [
+      'dashboard.read',
+      'equipment.read',
+      'anomaly.report',
+      'equipment.write',
+      'loan.write',
+      'reservation.write',
+      'outing.write',
+      'movement.write',
+      'safety.restrict',
+      'inspection.record',
+      'disposal.propose',
+      'borrower.read',
+      'borrower.write',
+    ] as const;
+    expect(new Set(ROLE_PERMISSIONS.equipment_manager)).toEqual(
+      new Set([...editor, 'reservation.approve']),
+    );
+  });
+});
+
+describe('L’onglet « Rebuts » (validé le 07/12, H144)', () => {
+  it.each([
+    [['administrator'], true],
+    [['equipment_manager'], true],
+    [['president'], false],
+    [['instructor'], false],
+    [['treasurer'], false],
+    [['member'], false],
+    [['treasurer', 'instructor'], false],
+  ] as const)('%j : %s', (roles, expected) => {
+    expect(seesDisposalQueue(effectivePermissions(roles, qualified, today))).toBe(expected);
+  });
 });
 
 describe('Habilitation EPI', () => {
-  it('sans habilitation, un éditeur ne peut pas enregistrer de contrôle', () => {
-    expect(effectivePermissions(['editor'], [], today).has('inspection.record')).toBe(false);
-    expect(effectivePermissions(['editor'], qualified, today).has('inspection.record')).toBe(true);
+  it('sans habilitation, un encadrant ne peut pas enregistrer de contrôle', () => {
+    expect(effectivePermissions(['instructor'], [], today).has('inspection.record')).toBe(false);
+    expect(effectivePermissions(['instructor'], qualified, today).has('inspection.record')).toBe(
+      true,
+    );
   });
 
   it('l’habilitation ne donne rien sans un rôle qui l’autorise', () => {
@@ -43,8 +133,8 @@ describe('Habilitation EPI', () => {
     );
   });
 
-  it('S15 : trésorier et éditeur sans habilitation cumule les droits, sauf le contrôle', () => {
-    const p = effectivePermissions(['treasurer', 'editor'], [], today);
+  it('S15 : trésorier et encadrant sans habilitation cumule les droits, sauf le contrôle', () => {
+    const p = effectivePermissions(['treasurer', 'instructor'], [], today);
     expect(p.has('finance.read')).toBe(true);
     expect(p.has('loan.write')).toBe(true);
     expect(p.has('inspection.record')).toBe(false);

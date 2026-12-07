@@ -83,6 +83,11 @@ test('P7 : contrôle non conforme depuis le scan : l’équipement est immobilis
     page.getByRole('group', { name: 'État physique' }).getByRole('button', { name: 'Bon' }),
   ).toHaveCount(0);
   await page.getByRole('button', { name: 'Endommagé' }).click();
+  // [PROPOSITION du 07/12] La nature de l'anomalie, avec la gravité.
+  await page
+    .getByRole('group', { name: "Nature de l'anomalie" })
+    .getByRole('button', { name: 'Dégât constaté' })
+    .click();
   await page
     .getByRole('group', { name: "Gravité de l'anomalie" })
     .getByRole('button', { name: 'Majeure' })

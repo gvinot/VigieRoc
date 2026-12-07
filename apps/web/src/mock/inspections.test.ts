@@ -125,7 +125,8 @@ function inspection(
     answers: over.answers ?? answers(),
     // Un contrôle non conforme note Usé, Endommagé ou Hors d'usage (réponse du 05/12).
     physicalCondition: conditionFor(over.answers ?? answers()),
-    ...(over.severity ? { severity: over.severity } : {}),
+    // [PROPOSITION du 07/12] La gravité d'une anomalie ouverte par le contrôle vient avec sa nature.
+    ...(over.severity ? { severity: over.severity, nature: 'damage' as const } : {}),
     ...(over.notes ? { notes: over.notes } : {}),
   };
 }
@@ -240,13 +241,13 @@ describe('D-11 : seule une personne habilitée EPI contrôle (isQualifiedOn)', (
     // profil, statut, code du refus
     ['A. Roux', 201, undefined],
     ['C. Martin', 201, undefined],
-    ['L. Petit', 201, undefined],
-    // S15 : éditeur sans habilitation.
+    // S15 : trésorier et encadrant, sans habilitation.
     ['B. Morel', 403, 'inspection.not_qualified'],
     // L'administrateur n'est pas habilité dans le jeu fictif.
     ['A. Leroy', 403, 'inspection.not_qualified'],
-    // Un lecteur n'a pas la permission, habilitation ou non.
+    // Un adhérent ou le président n'a pas la permission, habilitation ou non.
     ['J. Durand', 403, 'auth.forbidden'],
+    ['M. Garnier', 403, 'auth.forbidden'],
   ] as const)('%s : %i %s', async (who, expected, problemCode) => {
     asUser(who);
     const before = counts();
@@ -1123,5 +1124,32 @@ describe('« Ajouter une photo » sur un point non conforme (décision du 05/12)
     const { status, json } = await post(ROUTES.inspections, inspection(S1, { answers: given }));
     expect(status).toBe(400);
     expect(ProblemSchema.parse(json).code).toBe('request.invalid');
+  });
+});
+
+// --- Nature de l'anomalie ouverte par le contrôle ([PROPOSITION du 07/12]) ----------------------
+
+describe('[PROPOSITION du 07/12] la nature de l’anomalie ouverte par un contrôle non conforme (H147)', () => {
+  it.each([
+    // corps envoyé en plus des réponses non conformes, réponse
+    ['gravité sans nature', { severity: 'major' }, 400],
+    ['nature sans gravité', { nature: 'damage' }, 400],
+    ['nature et gravité', { severity: 'major', nature: 'event' }, 201],
+  ] as const)('%s : %i', async (_label, extra, expected) => {
+    const before = store.dataset.anomalies.length;
+    const { status, json } = await post(ROUTES.inspections, {
+      ...inspection(S1, { answers: answers({ 2: 'non_compliant' }) }),
+      ...extra,
+    });
+    expect(status, JSON.stringify(json)).toBe(expected);
+    expect(store.dataset.anomalies.length).toBe(before + (expected === 201 ? 1 : 0));
+    if (expected !== 201) return;
+    // L'état noté par le contrôle est l'état déclaré, par la personne qui contrôle.
+    const anomaly = store.dataset.anomalies.at(-1);
+    expect(anomaly).toMatchObject({
+      nature: 'event',
+      declaredCondition: 'damaged',
+      declaredBy: store.dataset.users.find((u) => u.displayName === 'A. Roux')?.id,
+    });
   });
 });

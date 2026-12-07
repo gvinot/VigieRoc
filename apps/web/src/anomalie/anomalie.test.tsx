@@ -127,10 +127,13 @@ describe('OPS-11 : la file des anomalies', () => {
   });
 
   it.each([
-    // H53 : les sorties officielles ont leur file.
-    ['A. Roux', ['Contrôles', 'Anomalies', 'Sorties']],
-    // RM-06 : la file des rebuts n'est que pour l'administrateur (H48).
+    // Validé le 07/12 (H144) : l'onglet Rebuts, pour l'administrateur et le responsable du
+    // matériel ; les sorties officielles ont leur file (H53).
+    ['A. Roux', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties']],
     ['A. Leroy', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties']],
+    ['C. Martin', ['Contrôles', 'Anomalies', 'Sorties']],
+    ['M. Garnier', ['Contrôles', 'Anomalies', 'Sorties']],
+    ['J. Durand', ['Contrôles', 'Anomalies', 'Sorties']],
   ])('%s : les files en onglets %o, avec leur nombre ([HYPOTHÈSE H94])', async (name, files) => {
     asUser(name);
     renderAt(['/operations/anomalies']);
@@ -191,7 +194,18 @@ describe('OPS-11 : la file des anomalies', () => {
     expect(await screen.findByText('Le rebut est définitif')).toBeTruthy();
   });
 
-  it('un lecteur voit la file, sans pouvoir ouvrir une anomalie', async () => {
+  it('A. Roux, responsable du matériel : la file des rebuts, sans « Valider » ni « Refuser »', async () => {
+    asUser('A. Roux');
+    const user = userEvent.setup();
+    renderAt(['/operations/anomalies']);
+    await user.click(await screen.findByRole('tab', { name: /^Rebuts/ }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(S12) }));
+    expect(await screen.findByText('Validation impossible')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Valider le rebut/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Refuser/ })).toBeNull();
+  });
+
+  it('un adhérent voit la file, sans pouvoir ouvrir une anomalie', async () => {
     asUser('J. Durand');
     renderAt(['/operations/anomalies']);
     await screen.findByText('Étiquette presque illisible');
@@ -246,7 +260,11 @@ describe('P8 : une décision bloquée par un rebut en attente ([HYPOTHÈSE H55])
   function secondAfterDisposal(): string {
     store.decideAnomaly(
       anomalyOf(MINOR).id,
-      { decision: 'propose_disposal', reason: 'Étiquette illisible, baudrier ancien.' },
+      {
+        decision: 'propose_disposal',
+        reason: 'Étiquette illisible, baudrier ancien.',
+        physicalCondition: 'damaged',
+      },
       'rebut-minor',
     );
     return store.reportAnomaly(
@@ -255,6 +273,7 @@ describe('P8 : une décision bloquée par un rebut en attente ([HYPOTHÈSE H55])
         accessMode: 'scan',
         problem: {
           description: 'Sangle entaillée',
+          nature: 'damage',
           severity: 'major',
           immobilize: true,
           physicalCondition: 'damaged',
@@ -308,7 +327,11 @@ describe('P8 : une décision bloquée par un rebut en attente ([HYPOTHÈSE H55])
   it('l’API garde sa garde : une suite demandée par l’adresse est refusée', () => {
     const id = secondAfterDisposal();
     expect(() =>
-      store.decideAnomaly(id, { decision: 'send_to_maintenance', reason: 'Réparation.' }, 'k'),
+      store.decideAnomaly(
+        id,
+        { decision: 'send_to_maintenance', reason: 'Réparation.', physicalCondition: 'damaged' },
+        'k',
+      ),
     ).toThrow(/est proposé : un administrateur le valide ou le refuse d'abord/);
   });
 
@@ -522,6 +545,63 @@ describe('Envoyer en maintenance, proposer le rebut : un motif obligatoire', () 
   );
 });
 
+describe('[PROPOSITION du 07/12] l’état physique de la décision, prérempli (H148)', () => {
+  it('une anomalie du jeu fictif : l’état actuel, confirmé ou corrigé', async () => {
+    const user = userEvent.setup();
+    const target = store.dataset.equipment.find((e) => e.id === anomalyOf(S5_SET).equipmentId);
+    renderAt([decisionPath(S5_SET, 'maintenance')]);
+    const group = await screen.findByRole('group', { name: 'État physique (obligatoire)' });
+    const pressed = within(group)
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('aria-pressed') === 'true');
+    expect(pressed).toHaveLength(1);
+    expect(screen.getByText("L'état actuel de l'équipement : confirmez ou corrigez.")).toBeTruthy();
+    await user.click(within(group).getByRole('button', { name: 'Usé' }));
+    await user.type(screen.getByRole('textbox', { name: /Motif/ }), 'Expertise.');
+    await user.click(screen.getByRole('button', { name: `Envoyer ${S5_SET} en maintenance` }));
+    expect(await screen.findByText(`${S5_SET} part en maintenance`)).toBeTruthy();
+    expect(target?.physicalCondition).toBe('worn');
+  });
+
+  it('un dégât constaté : l’état déclaré, et qui l’a déclaré', async () => {
+    const user = userEvent.setup();
+    const code = 'BAU-00001';
+    asUser('C. Martin');
+    const { anomaly } = store.reportAnomaly(
+      {
+        equipmentId: equipment(code).id,
+        accessMode: 'scan',
+        problem: {
+          description: 'Sangle entaillée',
+          nature: 'damage',
+          severity: 'major',
+          immobilize: true,
+          physicalCondition: 'unusable',
+        },
+      },
+      'signalement-degat',
+    );
+    asUser('A. Roux');
+    renderAt([`/anomalies/${anomaly.id}/maintenance`]);
+    expect(await screen.findByText("Dégât constaté, état déclaré : Hors d'usage")).toBeTruthy();
+    const group = screen.getByRole('group', { name: 'État physique (obligatoire)' });
+    expect(
+      within(group).getByRole('button', { name: "Hors d'usage" }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      screen.getByText("Déclaré Hors d'usage par C. Martin : confirmez ou corrigez."),
+    ).toBeTruthy();
+    // Confirmé tel quel.
+    await user.type(screen.getByRole('textbox', { name: /Motif/ }), 'Expertise.');
+    await user.click(screen.getByRole('button', { name: `Envoyer ${code} en maintenance` }));
+    expect(await screen.findByText(`${code} part en maintenance`)).toBeTruthy();
+    expect(equipment(code).physicalCondition).toBe('unusable');
+    expect(store.dataset.anomalies.find((a) => a.id === anomaly.id)?.decidedCondition).toBe(
+      'unusable',
+    );
+  });
+});
+
 // --- L'administrateur (RM-06) ---------------------------------------------------------------
 
 describe('Valider un rebut : l’administrateur', () => {
@@ -630,6 +710,7 @@ describe('Les photos du signalement (P8, étape 1, [HYPOTHÈSE H54])', () => {
             code: code ?? '',
             problem: {
               description: 'Fêlure sur la coque',
+              nature: 'damage',
               severity: 'major',
               immobilize: true,
               physicalCondition: 'damaged',
@@ -667,7 +748,7 @@ describe('Retour de maintenance (section 4, [HYPOTHÈSE H46])', () => {
   function sendToMaintenance(code: string) {
     store.decideAnomaly(
       anomalyOf(code).id,
-      { decision: 'send_to_maintenance', reason: 'Réparation.' },
+      { decision: 'send_to_maintenance', reason: 'Réparation.', physicalCondition: 'damaged' },
       `maintenance-${code}`,
     );
   }
