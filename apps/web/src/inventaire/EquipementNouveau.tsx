@@ -1,6 +1,6 @@
 import type { EquipmentCreated } from '@app/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, OctagonX, Search, TriangleAlert } from 'lucide-react';
+import { CalendarDays, OctagonX, Plus, Search, TriangleAlert } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
@@ -13,6 +13,7 @@ import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { CarreLieu } from '../ui/Lieu';
 import { useGardeSaisie } from '../ui/useGardeSaisie';
 import { EquipementCree } from './EquipementCree';
+import { NouveauModele } from './NouveauModele';
 import { localToday } from '../today';
 import {
   EMPTY_DRAFT,
@@ -69,16 +70,17 @@ function Champ({
 
 /**
  * INV-03 · Nouvel équipement sur téléphone (ajouté le 03/12), d'après EquipementNouveauMobile puis
- * EquipementCreeMobile. Un équipement à la fois, à partir d'un modèle du catalogue ; un modèle
- * absent se crée sur ordinateur (P9), en attendant la réponse du club. L'API attribue
- * l'identifiant (D-24), refuse un n° de série en double (RM-11) et fixe le statut (RM-26).
+ * EquipementCreeMobile. Un équipement à la fois, à partir d'un modèle du catalogue. Décision du
+ * club du 06/12 (remplace « modèles sur ordinateur seulement » du 03/12) : un modèle absent se crée
+ * ici, et son type s'il manque (`NouveauModele`). L'API attribue l'identifiant (D-24), refuse un
+ * n° de série en double (RM-11) et fixe le statut (RM-26).
  *
  * Quitter une saisie (validé le 02/12) : dès qu'un champ est rempli, Retour, le geste retour du
  * téléphone ou un lien demandent confirmation. La barre du bas reste masquée.
  *
  * Le modèle se cherche par sa désignation, sa marque ou son type ([HYPOTHÈSE H63]) : la liste se
- * filtre pendant la frappe ; sans résultat, l'écran le dit et rappelle que les modèles se créent
- * sur ordinateur (validé le 03/12).
+ * filtre pendant la frappe ; sans résultat, l'écran le dit et propose « Nouveau modèle »
+ * (décision du club du 06/12).
  *
  * La fabrication se tape au clavier numérique, sans « / » : la barre vient seule après le mois.
  * Son erreur n'est dite qu'en quittant le champ, et seulement pour un mois hors de 1 à 12 ou une
@@ -103,6 +105,7 @@ export function EquipementNouveau() {
   const [created, setCreated] = useState<EquipmentCreated>();
   const [quitOpen, setQuitOpen] = useState(false);
   const [purchaseOpen, setPurchaseOpen] = useState(false);
+  const [newModelOpen, setNewModelOpen] = useState(false);
   /** La même création renvoyée garde sa clé ; une autre en tire une nouvelle. */
   const attempt = useRef<{ body: string; key: string } | undefined>(undefined);
   const id = useId();
@@ -112,7 +115,10 @@ export function EquipementNouveau() {
   // Le modèle choisi reste dans la liste, même s'il ne répond plus à la recherche.
   const shownModels = model && !found.includes(model) ? [model, ...found] : found;
   const searching = modelQuery.trim() !== '';
-  const inspectionRequired = types.find((t) => t.id === model?.typeId)?.inspectionRequired;
+  const modelType = types.find((t) => t.id === model?.typeId);
+  const inspectionRequired = modelType?.inspectionRequired;
+  // [PROPOSITION de Guillaume du 06/12, H118] Comme l'API le marque : un type EPI sans liste.
+  const checklistMissing = modelType?.checklistMissing;
   const locations = sites.find((s) => s.id === draft.siteId)?.locations ?? [];
 
   const leave = useRetour();
@@ -216,7 +222,7 @@ export function EquipementNouveau() {
               help={
                 <span role="status">
                   {searching && found.length === 0
-                    ? `Aucun modèle ne correspond à «${NBSP}${modelQuery.trim()}${NBSP}». Un modèle absent du catalogue se crée depuis un ordinateur.`
+                    ? `Aucun modèle ne correspond à «${NBSP}${modelQuery.trim()}${NBSP}». Créez-le ci-dessous.`
                     : 'Désignation, marque ou type.'}
                 </span>
               }
@@ -235,14 +241,26 @@ export function EquipementNouveau() {
                 />
               </div>
             </Champ>
+            {searching && found.length === 0 && (
+              <button
+                type="button"
+                className="ep-bouton ep-bouton--pleine corps-fort"
+                onClick={() => {
+                  setNewModelOpen(true);
+                }}
+              >
+                <Plus className="ep-icone" aria-hidden="true" />
+                Nouveau modèle
+              </button>
+            )}
             <Champ
               id={field('modelId')}
               label="Modèle"
               error={errors.modelId}
               help={
                 <>
-                  Type, notice et durées de vie viennent du modèle. Modèle absent du catalogue : il
-                  se crée depuis un ordinateur.
+                  Type, notice et durées de vie viennent du modèle. Modèle absent du catalogue :
+                  cherchez-le, puis créez-le.
                 </>
               }
             >
@@ -469,11 +487,18 @@ export function EquipementNouveau() {
             )}
           </main>
           <footer className="ecran__pied">
-            {inspectionRequired && (
+            {checklistMissing ? (
               <p className="legende texte-doux sans-marge note-icone">
                 <TriangleAlert className="ep-icone" aria-hidden="true" />
-                {`L'équipement sera «${NBSP}À contrôler${NBSP}» jusqu'à son contrôle de mise en service.`}
+                {`L'équipement sera «${NBSP}À compléter${NBSP}»${NBSP}: son type, un EPI, n'a pas de liste de contrôle.`}
               </p>
+            ) : (
+              inspectionRequired && (
+                <p className="legende texte-doux sans-marge note-icone">
+                  <TriangleAlert className="ep-icone" aria-hidden="true" />
+                  {`L'équipement sera «${NBSP}À contrôler${NBSP}» jusqu'à son contrôle de mise en service.`}
+                </p>
+              )
             )}
             <button
               type="button"
@@ -485,6 +510,19 @@ export function EquipementNouveau() {
             </button>
           </footer>
         </>
+      )}
+      {newModelOpen && (
+        <NouveauModele
+          initialName={modelQuery}
+          onCreated={(created) => {
+            set('modelId', created.id);
+            setModelQuery('');
+            setNewModelOpen(false);
+          }}
+          onClose={() => {
+            setNewModelOpen(false);
+          }}
+        />
       )}
       {quitOpen && (
         <QuitterSaisie

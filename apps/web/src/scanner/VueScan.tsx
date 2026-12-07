@@ -16,6 +16,9 @@ const SAME_CODE_PAUSE_MS = 3000;
  *
  * En rafale, l'écran fournit lui-même la réponse à chaque scan (design system, RetourScan) et ce
  * qui suit : `burst` remplace alors le message de refus.
+ *
+ * [PROPOSITION du 07/12, H127] Lire de près : « ×2 » si la caméra zoome jusque-là, et un conseil
+ * après 3 s sans lecture. Sur un téléphone qui ne permet ni l'un ni l'autre, rien ne change.
  */
 export function VueScan({
   title = 'Scanner',
@@ -137,7 +140,24 @@ export function VueScan({
           )}
           <p className="corps viseur__texte sans-marge" role="status">
             {pending ? pendingText : statusText[camera.status]}
+            {!pending && camera.stale && (
+              <>
+                <br />
+                Éloignez un peu le téléphone si l&apos;image est floue.
+              </>
+            )}
           </p>
+          {camera.zoomSupported && (
+            <button
+              type="button"
+              className="ep-puce viseur__zoom"
+              aria-label="Zoom ×2"
+              aria-pressed={camera.zoomOn}
+              onClick={() => void camera.toggleZoom()}
+            >
+              ×2
+            </button>
+          )}
           <button
             type="button"
             className="ep-bouton corps-fort"

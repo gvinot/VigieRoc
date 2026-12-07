@@ -125,15 +125,29 @@ export function Verdict({
         <ul className="ep-verdict__trace legende">
           {trace.map((line) => {
             const TraceIcon = TRACE_ICON[line.kind];
+            const content = (
+              <>
+                {line.also && 'Aussi : '}
+                {line.who && <strong>{line.who}</strong>}
+                {line.who && ' · '}
+                {line.text}
+              </>
+            );
             return (
               <li key={`${line.kind}-${line.text}`}>
                 <TraceIcon className="ep-icone" />
-                <span>
-                  {line.also && 'Aussi : '}
-                  {line.who && <strong>{line.who}</strong>}
-                  {line.who && ' · '}
-                  {line.text}
-                </span>
+                {line.completes ? (
+                  // Demande du club du 06/12 (H124) : avec equipment.write, la ligne ouvre la
+                  // saisie de ce qui manque ; sans, elle reste du texte.
+                  <Link
+                    className="ep-verdict__trace-lien"
+                    to={`/equipement/${equipment.code}/completer`}
+                  >
+                    {content}
+                  </Link>
+                ) : (
+                  <span>{content}</span>
+                )}
               </li>
             );
           })}

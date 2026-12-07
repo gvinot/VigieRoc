@@ -8,20 +8,24 @@ import {
   AnomalyDetailSchema,
   AnomalyReportedSchema,
   AvailabilitySchema,
+  CategoryListSchema,
   BorrowerSearchResultSchema,
   DashboardSummarySchema,
   DemoProfileListSchema,
   DisposalDecidedSchema,
   DisposalDetailSchema,
   DisposalsSchema,
+  EquipmentCompletedSchema,
   EquipmentCreatedSchema,
   EquipmentPageSchema,
+  EquipmentTypeCreatedSchema,
   EquipmentTypeListSchema,
   EventPageSchema,
   HandoverPreviewSchema,
   InspectionDetailSchema,
   InspectionPreviewSchema,
   InspectionRecordedSchema,
+  InspectionTemplateListSchema,
   InspectionTemplateSchema,
   InspectionsDueSchema,
   LoanCreatedSchema,
@@ -31,6 +35,7 @@ import {
   LabelPrintedSchema,
   LabelScannedSchema,
   MeSchema,
+  ModelCreatedSchema,
   ModelListSchema,
   NeighborsResponseSchema,
   OfficialLoanCreatedSchema,
@@ -51,10 +56,14 @@ import {
   type AnomalyReport,
   type DisposalApproval,
   type DisposalCancellation,
+  type DisposalProposal,
+  type EquipmentCompletion,
   type EquipmentCreate,
   type EquipmentListQuery,
+  type EquipmentTypeCreate,
   type InspectionCreate,
   type InspectionPreviewRequest,
+  type ModelCreate,
   type OfficialLoanCreate,
   type OutingApproval,
   type OutingCreate,
@@ -75,6 +84,7 @@ import {
   getJson,
   newIdempotencyKey,
   postForRead,
+  patchJson,
   postJson,
   postNoContent,
   putJson,
@@ -559,7 +569,7 @@ export const equipmentCountQuery = (params: EquipmentListParams) =>
     placeholderData: keepPreviousData,
   });
 
-/** INV-03 : le catalogue des modèles. Créer un modèle se fait sur ordinateur (P9). */
+/** INV-03 : le catalogue des modèles. Il se complète sur téléphone (décision du club du 06/12). */
 export const useModels = () =>
   useQuery({
     queryKey: ['models'],
@@ -570,3 +580,35 @@ export const useModels = () =>
 /** POST /equipment (INV-03). */
 export const createEquipment = (body: EquipmentCreate, idempotencyKey: string) =>
   postJson(EquipmentCreatedSchema, ROUTES.equipmentList, body, idempotencyKey);
+
+/** POST /models (INV-03, décision du club du 06/12) : un modèle absent du catalogue. */
+export const createModel = (body: ModelCreate, idempotencyKey: string) =>
+  postJson(ModelCreatedSchema, ROUTES.models, body, idempotencyKey);
+
+/** POST /equipment-types (INV-03, décision du club du 06/12) : un type absent. */
+export const createEquipmentType = (body: EquipmentTypeCreate, idempotencyKey: string) =>
+  postJson(EquipmentTypeCreatedSchema, ROUTES.equipmentTypes, body, idempotencyKey);
+
+/** Les catégories, pour un type nouveau. */
+export const useCategories = () =>
+  useQuery({
+    queryKey: ['categories'],
+    queryFn: () => getJson(CategoryListSchema, ROUTES.categories),
+    staleTime: Infinity,
+  });
+
+/** Les listes de contrôle existantes, pour un type nouveau. */
+export const useInspectionTemplates = () =>
+  useQuery({
+    queryKey: ['inspection-templates'],
+    queryFn: () => getJson(InspectionTemplateListSchema, ROUTES.inspectionTemplates),
+    staleTime: Infinity,
+  });
+
+/** PATCH /equipment/{id} (demande du club du 06/12) : compléter une fiche « À compléter ». */
+export const completeEquipment = (id: string, body: EquipmentCompletion, idempotencyKey: string) =>
+  patchJson(EquipmentCompletedSchema, route(ROUTES.equipment, { id }), body, idempotencyKey);
+
+/** POST /disposals ([PROPOSITION du 07/12]) : proposer le rebut d'un équipement en Fin de vie. */
+export const proposeDisposal = (body: DisposalProposal, idempotencyKey: string) =>
+  postJson(DisposalDecidedSchema, ROUTES.disposals, body, idempotencyKey);

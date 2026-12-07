@@ -66,6 +66,28 @@ export async function postJson<S extends z.ZodType>(
 }
 
 /**
+ * PATCH d'une ressource, avec sa clé d'idempotence comme un POST : compléter une fiche (demande du
+ * club du 06/12). La version lue va dans le corps ; l'API refuse une fiche changée entre-temps.
+ */
+export async function patchJson<S extends z.ZodType>(
+  schema: S,
+  path: string,
+  body: unknown,
+  idempotencyKey: string,
+): Promise<z.output<S>> {
+  const response = await fetch(path, {
+    method: 'PATCH',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      [IDEMPOTENCY_KEY_HEADER]: idempotencyKey,
+    },
+    body: JSON.stringify(body),
+  });
+  return read(schema, response);
+}
+
+/**
  * POST qui n'écrit rien, par exemple le rattachement d'un retour avant validation : pas de clé
  * d'idempotence.
  */

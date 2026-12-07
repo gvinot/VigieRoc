@@ -408,6 +408,12 @@ body,
   text-align: center;
 }
 
+/* « ×2 » ([PROPOSITION du 07/12]) : une puce, au-dessus de l'image de la caméra. */
+.viseur__zoom {
+  min-width: var(--cible-min);
+  justify-content: center;
+}
+
 /* Un identifiant ne se coupe jamais (design system, Rédaction). */
 .insecable {
   white-space: nowrap;
@@ -876,6 +882,45 @@ a.tuile,
 }
 .feuille__tete > h2 {
   flex: 1;
+}
+/* La ligne de la trace qui ouvre « Compléter la fiche » (demande du club du 06/12) : un lien
+ * souligné, dans la couleur des liens. */
+.ep-verdict__trace-lien {
+  color: var(--bleu-texte);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ep-verdict__trace-lien strong {
+  color: inherit;
+}
+.ep-verdict__trace-lien:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* La ligne Sécurité d'une raison automatique ([PROPOSITION du 07/12]) : la pastille, puis le
+ * statut enregistré en petit, dessous. */
+.securite-auto {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+/* Deux boutons au pied d'une feuille, l'un au-dessus de l'autre (Nouveau type, 06/12). */
+.feuille__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+}
+/* Un groupe de boutons comme champ (EPI oui ou non, Nouveau type, 06/12). */
+.champ-groupe {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.champ-groupe > legend {
+  padding: 0;
+  margin-bottom: var(--espace-1);
 }
 .feuille__fermer {
   display: inline-flex;
