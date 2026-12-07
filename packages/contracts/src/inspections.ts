@@ -8,6 +8,7 @@
  */
 import {
   ACCESS_MODES,
+  ANOMALY_NATURES,
   ANOMALY_SEVERITIES,
   INSPECTION_ITEM_RESULTS,
   INSPECTION_KINDS,
@@ -141,7 +142,17 @@ export const InspectionCreateSchema = InspectionPreviewRequestSchema.extend({
    * mineure est alignée sur « à surveiller » (Q39). Absente pour un contrôle conforme.
    */
   severity: z.enum(ANOMALY_SEVERITIES).optional(),
+  /**
+   * [PROPOSITION du 07/12] La nature de l'anomalie ouverte par un contrôle non conforme ; présente
+   * avec la gravité, et seulement avec elle. L'état physique du contrôle reste demandé (réponse
+   * du club du 05/12) : il est l'état déclaré de l'anomalie ([HYPOTHÈSE H147], [QUESTION] Q69).
+   */
+  nature: z.enum(ANOMALY_NATURES).optional(),
 })
+  .refine((b) => (b.nature === undefined) === (b.severity === undefined), {
+    error: 'La nature accompagne la gravité d’une anomalie ouverte par le contrôle',
+    path: ['nature'],
+  })
   .refine(
     (b) => (isNonCompliant(b.answers) && b.anomalyId === undefined) === (b.severity !== undefined),
     {

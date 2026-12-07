@@ -86,6 +86,13 @@ test('P8 : remettre en service après un contrôle conforme, avec un motif', asy
 
   // De retour sur la remise en service, avec le contrôle que l'API vient d'enregistrer.
   await expect(page.getByText('Contrôle conforme', { exact: true })).toBeVisible();
+  // [PROPOSITION du 07/12] L'état physique, champ obligatoire, prérempli : confirmé ou corrigé.
+  const etat = page.getByRole('group', { name: 'État physique (obligatoire)' });
+  await etat.getByRole('button', { name: 'Bon', exact: true }).click();
+  await expect(etat.getByRole('button', { name: 'Bon', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await page.getByRole('button', { name: 'Remettre en service' }).click();
   await expect(page.getByText('Saisissez le motif de la remise en service.')).toBeVisible();
   await page

@@ -122,8 +122,21 @@ async function get(path: string) {
   return { status: response.status, json: (await response.json()) as unknown };
 }
 
+/**
+ * [PROPOSITION du 07/12] L'état physique est obligatoire dans une décision : sans état précisé, le
+ * test confirme l'état actuel de l'équipement. Les cas propres à l'état le donnent eux-mêmes.
+ */
+const withCondition = (anomaly: AnomalyRow, body: unknown): unknown =>
+  typeof body === 'object' && body !== null && !('physicalCondition' in body)
+    ? {
+        ...body,
+        physicalCondition: store.dataset.equipment.find((e) => e.id === anomaly.equipmentId)
+          ?.physicalCondition,
+      }
+    : body;
+
 const decide = (anomaly: AnomalyRow, body: unknown, key?: string | null) =>
-  post(route(ROUTES.anomalyDecision, { id: anomaly.id }), body, key);
+  post(route(ROUTES.anomalyDecision, { id: anomaly.id }), withCondition(anomaly, body), key);
 
 async function decided(anomaly: AnomalyRow, body: unknown) {
   const { status, json } = await decide(anomaly, body);
@@ -887,5 +900,62 @@ describe('Clé d’idempotence : un envoi répété ne décide qu’une fois', (
     const again = await post(path, { decision: 'approve' }, key);
     expect(again).toEqual(first);
     expect(store.dataset.events).toHaveLength(events);
+  });
+});
+
+// --- L'état physique de la décision ([PROPOSITION du 07/12]) ------------------------------------
+
+describe('[PROPOSITION du 07/12] l’état physique, champ obligatoire de la décision (H148)', () => {
+  const nbsp = (s: string | undefined) => s?.replaceAll(' ', ' ');
+
+  it('sans état physique : la décision est refusée (400), rien ne change', async () => {
+    const anomaly = openAnomaly(S5_SET);
+    const before = counts();
+    const { status } = await post(route(ROUTES.anomalyDecision, { id: anomaly.id }), {
+      decision: 'send_to_maintenance',
+      reason: 'Expertise.',
+    });
+    expect(status).toBe(400);
+    expect(counts()).toEqual(before);
+    expect(anomaly.status).toBe('open');
+  });
+
+  it.each([
+    // cas, anomalie, état choisi (undefined : l'état actuel, confirmé), début de la phrase
+    ['confirmé', () => openAnomaly(S5_SET), undefined, /^État physique confirmé : [^→]+\.$/],
+    ['corrigé', () => openAnomaly(S5_SET), 'worn', /^État physique corrigé : .+ → Usé\.$/],
+    // RM-29 : l'événement porte sur la dégaine ; la phrase nomme le mousqueton de l'anomalie.
+    [
+      'corrigé, sur un composant',
+      () => openAnomaly(V8_BOLT),
+      'unusable',
+      /^MOU-00064 : état physique corrigé : .+ → Hors d'usage\.$/,
+    ],
+  ] as const)(
+    '%s : l’état devient celui de l’équipement de l’anomalie',
+    async (_l, pick, chosen, sentence) => {
+      const anomaly = pick();
+      const eq = byId(anomaly.equipmentId);
+      const condition = chosen ?? eq?.physicalCondition;
+      const result = await decided(anomaly, {
+        decision: 'send_to_maintenance',
+        reason: 'Expertise.',
+        physicalCondition: condition,
+      });
+      expect(byId(anomaly.equipmentId)?.physicalCondition).toBe(condition);
+      expect(result.anomaly.decidedCondition).toBe(condition);
+      const first = result.events[0];
+      expect(nbsp(first?.summary)).toMatch(sentence);
+    },
+  );
+
+  it('l’état proposé : l’état déclaré au signalement, sinon l’état actuel', async () => {
+    const anomaly = openAnomaly(S5_SET);
+    const detail = AnomalyDetailSchema.parse(
+      (await get(route(ROUTES.anomaly, { id: anomaly.id }))).json,
+    );
+    // Une anomalie du jeu fictif n'a pas de nature : l'état actuel est proposé.
+    expect(detail.nature).toBeUndefined();
+    expect(detail.decisionCondition).toBe(byId(anomaly.equipmentId)?.physicalCondition);
   });
 });

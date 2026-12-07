@@ -96,12 +96,14 @@ const get = async (path: string) => (await fetch(`${BASE}${path}`)).json() as Pr
 
 const CRACK: ReturnProblem = {
   description: 'Fêlure sur la coque',
+  nature: 'damage',
   severity: 'major',
   immobilize: true,
   physicalCondition: 'damaged',
 };
 const LABEL: ReturnProblem = {
   description: 'Étiquette décollée',
+  nature: 'other',
   severity: 'minor',
   immobilize: false,
 };
@@ -289,7 +291,9 @@ describe('Le signalement d’un lecteur (section 7, H56, validée le 04/12)', ()
         description: 'Sangle entaillée',
         severity,
         immobilize,
-        ...(severity === 'minor' ? {} : { physicalCondition: 'damaged' as const }),
+        ...(severity === 'minor'
+          ? { nature: 'other' as const }
+          : { nature: 'damage' as const, physicalCondition: 'damaged' as const }),
       });
       expect(code, JSON.stringify(json)).toBe(expected);
       expect(equipment(V2).safetyStatus).toBe(status);
@@ -320,6 +324,7 @@ describe('Rebut proposé : le signalement est accepté ([HYPOTHÈSE H55])', () =
     const decided = await post(route(ROUTES.anomalyDecision, { id: first }), {
       decision: 'propose_disposal',
       reason: 'Baudrier de plus de dix ans.',
+      physicalCondition: 'damaged',
     });
     expect(decided.status, JSON.stringify(decided.json)).toBe(200);
     const disposal = store.dataset.disposals.find(
@@ -332,6 +337,7 @@ describe('Rebut proposé : le signalement est accepté ([HYPOTHÈSE H55])', () =
     post(route(ROUTES.anomalyDecision, { id }), {
       decision: 'send_to_maintenance',
       reason: 'Réparation.',
+      physicalCondition: 'damaged',
     });
   const openIds = async () =>
     AnomaliesSchema.parse(await get(ROUTES.anomalies)).items.map((a) => a.id);
@@ -451,4 +457,103 @@ describe('Photos et clé d’idempotence', () => {
       1,
     );
   });
+});
+
+// --- Nature d'une anomalie ([PROPOSITION du 07/12]) --------------------------------------------
+
+describe('[PROPOSITION du 07/12] la nature d’une anomalie et l’état physique déclaré (H147)', () => {
+  it.each([
+    // nature, état déclaré, réponse, code du refus
+    ['damage', 'worn', 201, undefined],
+    ['damage', 'damaged', 201, undefined],
+    ['damage', 'unusable', 201, undefined],
+    ['damage', undefined, 422, 'anomaly.physical_condition_required'],
+    ['damage', 'good', 422, 'anomaly.physical_condition_not_allowed'],
+    ['damage', 'new', 422, 'anomaly.physical_condition_not_allowed'],
+    ['event', undefined, 201, undefined],
+    ['event', 'damaged', 422, 'anomaly.physical_condition_unexpected'],
+    ['other', undefined, 201, undefined],
+    ['other', 'worn', 422, 'anomaly.physical_condition_unexpected'],
+  ] as const)('%s, état %s : %i %s', async (nature, condition, expected, code) => {
+    const before = {
+      condition: equipment(V2).physicalCondition,
+      anomalies: store.dataset.anomalies.length,
+      events: store.dataset.events.length,
+    };
+    const { status, json } = await report(V2, {
+      description: 'Sangle entaillée',
+      nature,
+      severity: 'major',
+      immobilize: true,
+      ...(condition ? { physicalCondition: condition } : {}),
+    });
+    expect(status, JSON.stringify(json)).toBe(expected);
+    if (code) {
+      expect(ProblemSchema.parse(json).code).toBe(code);
+      // Refusé avant toute écriture : ni anomalie, ni événement, ni immobilisation.
+      expect(store.dataset.anomalies.length).toBe(before.anomalies);
+      expect(store.dataset.events.length).toBe(before.events);
+      expect(equipment(V2).safetyStatus).toBe('authorized');
+      return;
+    }
+    // La gravité décide seule de l'immobilisation (Q39), quelle que soit la nature.
+    expect(equipment(V2).safetyStatus).toBe('immobilized');
+    expect(equipment(V2).physicalCondition).toBe(condition ?? before.condition);
+  });
+
+  it('sans nature : la demande est refusée (400), rien n’est écrit', async () => {
+    const before = store.dataset.anomalies.length;
+    const { status } = await post(ROUTES.anomalies, {
+      equipmentId: equipment(V2).id,
+      accessMode: 'scan',
+      problem: { description: 'Sangle entaillée', severity: 'minor', immobilize: false },
+    });
+    expect(status).toBe(400);
+    expect(store.dataset.anomalies.length).toBe(before);
+  });
+
+  it.each([
+    // nature, état, phrase de l'historique, état déclaré sur l'anomalie, état proposé à la décision
+    [
+      'damage',
+      'damaged',
+      'Sangle entaillée. Dégât constaté. Gravité majeure. État physique déclaré : Bon état → Endommagé.',
+      'damaged',
+      'damaged',
+    ],
+    ['event', undefined, 'Sangle entaillée. Événement subi. Gravité majeure.', undefined, 'good'],
+    [
+      'other',
+      undefined,
+      'Sangle entaillée. Autre nature (manquant, marquage, notice). Gravité majeure.',
+      undefined,
+      'good',
+    ],
+  ] as const)(
+    '%s : l’historique note la nature, et qui a déclaré l’état',
+    async (nature, condition, summary, declared, proposed) => {
+      asUser('C. Martin');
+      expect(equipment(V2).physicalCondition).toBe('good');
+      const result = await reported(V2, {
+        description: 'Sangle entaillée',
+        nature,
+        severity: 'major',
+        immobilize: true,
+        ...(condition ? { physicalCondition: condition } : {}),
+      });
+      const event = result.events.find((e) => e.eventType === 'anomaly_reported');
+      expect(event?.summary?.replaceAll(' ', ' ')).toBe(summary);
+      expect(event?.actor?.displayName).toBe('C. Martin');
+      const detail = AnomalyDetailSchema.parse(
+        await get(route(ROUTES.anomaly, { id: result.anomaly.id })),
+      );
+      expect(detail.nature).toBe(nature);
+      expect(detail.declaredCondition?.condition).toBe(declared);
+      expect(detail.declaredCondition?.declaredBy.displayName).toBe(
+        declared ? 'C. Martin' : undefined,
+      );
+      // P8 : l'état déclaré est proposé à la décision, sinon l'état actuel.
+      expect(detail.decisionCondition).toBe(proposed);
+    },
+  );
 });

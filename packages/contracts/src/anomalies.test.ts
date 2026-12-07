@@ -17,7 +17,12 @@ describe('Décider (P8) : corps de POST /v1/anomalies/{id}/decision', () => {
   it.each([
     [
       'remettre en service : le contrôle conforme et un motif (RM-04, RM-05)',
-      { decision: 'return_to_service', inspectionId: INSPECTION, reason: 'Étiquette refaite.' },
+      {
+        decision: 'return_to_service',
+        inspectionId: INSPECTION,
+        reason: 'Étiquette refaite.',
+        physicalCondition: 'good',
+      },
     ],
     [
       'remplacer un composant, le retiré rebuté (RM-15)',
@@ -26,6 +31,7 @@ describe('Décider (P8) : corps de POST /v1/anomalies/{id}/decision', () => {
         removedCode: 'MOU-00064',
         addedCode: 'MOU-00244',
         removedOutcome: 'disposal',
+        physicalCondition: 'unusable',
       },
     ],
     [
@@ -35,15 +41,16 @@ describe('Décider (P8) : corps de POST /v1/anomalies/{id}/decision', () => {
         removedCode: 'MOU-00064',
         addedCode: 'MOU-00244',
         removedOutcome: 'reassigned',
+        physicalCondition: 'worn',
       },
     ],
     [
       'envoyer en maintenance, avec un motif',
-      { decision: 'send_to_maintenance', reason: 'Réparation.' },
+      { decision: 'send_to_maintenance', reason: 'Réparation.', physicalCondition: 'damaged' },
     ],
     [
       'proposer le rebut, avec un motif (RM-06)',
-      { decision: 'propose_disposal', reason: 'Coque fêlée.' },
+      { decision: 'propose_disposal', reason: 'Coque fêlée.', physicalCondition: 'unusable' },
     ],
   ])('accepte : %s', (_, input) => {
     expect(AnomalyDecisionSchema.safeParse(input).error).toBeUndefined();
@@ -60,7 +67,13 @@ describe('Décider (P8) : corps de POST /v1/anomalies/{id}/decision', () => {
       'remise en service, motif vide',
       { decision: 'return_to_service', inspectionId: INSPECTION, reason: '  ' },
     ],
-    ['rebut sans motif', { decision: 'propose_disposal' }],
+    ['rebut sans motif', { decision: 'propose_disposal', physicalCondition: 'unusable' }],
+    // [PROPOSITION du 07/12] L'état physique est un champ obligatoire de la décision.
+    ['rebut sans état physique', { decision: 'propose_disposal', reason: 'Coque fêlée.' }],
+    [
+      'maintenance avec un état inconnu',
+      { decision: 'send_to_maintenance', reason: 'Réparation.', physicalCondition: 'cassé' },
+    ],
     ['maintenance sans motif', { decision: 'send_to_maintenance', reason: '' }],
     [
       'remplacement sans le sort du composant retiré (RM-15)',

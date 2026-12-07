@@ -40,12 +40,12 @@ describe('Contrôle (P7) : corps de POST /v1/inspections', () => {
     ],
     ['ouvert depuis la file : recherche', body({ accessMode: 'search' })],
     [
-      'non conforme, gravité majeure (Q39)',
-      body({ answers: answers({ 1: 'non_compliant' }), severity: 'major' }),
+      'non conforme, gravité majeure (Q39), dégât constaté',
+      body({ answers: answers({ 1: 'non_compliant' }), severity: 'major', nature: 'damage' }),
     ],
     [
-      'non conforme, gravité critique (Q39)',
-      body({ answers: answers({ 1: 'non_compliant' }), severity: 'critical' }),
+      'non conforme, gravité critique (Q39), événement subi',
+      body({ answers: answers({ 1: 'non_compliant' }), severity: 'critical', nature: 'event' }),
     ],
     // P8 : le contrôle de la remise en service, lié à l'anomalie (RM-05, H43).
     ['lié à une anomalie, conforme', body({ anomalyId: ANOMALY })],
@@ -77,6 +77,11 @@ describe('Contrôle (P7) : corps de POST /v1/inspections', () => {
       body({ answers: answers({ 1: 'non_compliant' }), severity: 'minor' }),
     ],
     ['conforme avec une gravité : aucune anomalie à créer', body({ severity: 'major' })],
+    [
+      '[PROPOSITION du 07/12] non conforme, une gravité sans nature',
+      body({ answers: answers({ 1: 'non_compliant' }), severity: 'major' }),
+    ],
+    ['conforme avec une nature', body({ nature: 'other' })],
     ['un commentaire vide', body({ answers: [{ order: 1, result: 'watch', comment: ' ' }] })],
     [
       'lié à une anomalie, non conforme avec une gravité : l’anomalie existe déjà',

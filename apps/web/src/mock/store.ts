@@ -113,6 +113,7 @@ import {
   EVENT_TYPES,
   ROLE_PERMISSIONS,
   anomalyConditionRefusal,
+  decisionConditionPrefill,
   anomalyImmobilizes,
   type ReportRefusal,
   addDays,
@@ -2656,14 +2657,19 @@ export class MockStore {
       reportedOn: this.today,
       description: problem.description,
       severity: problem.severity,
+      nature: problem.nature,
+      ...(problem.physicalCondition
+        ? { declaredCondition: problem.physicalCondition, declaredBy: this.user.id }
+        : {}),
       immobilizing,
       ...(origin.loanId ? { loanId: origin.loanId } : {}),
       status: 'open',
     };
     this.data.anomalies.push(anomaly);
     const photos = this.attachPhotos(problem.photos, { anomalyId: anomaly.id });
-    // [PROPOSITION du 07/12] L'état physique constaté devient celui de l'équipement, un constat
-    // sans effet sur le verdict (RM-01) ; l'événement garde l'avant et l'après.
+    // [PROPOSITION du 07/12] Un dégât constaté : l'état physique déclaré devient celui de
+    // l'équipement, un constat sans effet sur le verdict (RM-01) ; l'événement garde l'avant et
+    // l'après, et la nature. Un événement subi ou autre ne change pas l'état.
     const condition = problem.physicalCondition;
     const conditionChange =
       condition === undefined ? undefined : { from: eq.physicalCondition, to: condition };
@@ -2677,6 +2683,7 @@ export class MockStore {
         anomalyId: anomaly.id,
         payload: {
           description: problem.description,
+          nature: problem.nature,
           severity: problem.severity,
           ...(conditionChange ? { physicalCondition: conditionChange } : {}),
         },
@@ -2701,6 +2708,7 @@ export class MockStore {
       code: eq.internalCode,
       typeName: this.typeOf(eq).name,
       description: anomaly.description,
+      nature: problem.nature,
       severity: problem.severity,
       immobilizing,
       photos,
@@ -2708,15 +2716,17 @@ export class MockStore {
   }
 
   /**
-   * [PROPOSITION du 07/12] L'état physique d'un signalement, au retour ou depuis la fiche : demandé
-   * pour une anomalie majeure ou critique, parmi Usé, Endommagé et Hors d'usage.
+   * [PROPOSITION du 07/12, remplace la règle de la PR #45] L'état physique d'un signalement, au
+   * retour ou depuis la fiche : demandé pour un dégât constaté, parmi Usé, Endommagé et Hors
+   * d'usage ; absent pour un événement subi ou autre, qui ne change pas l'état.
    */
   private checkProblemCondition(code: string, problem: ReturnProblem): void {
-    const refusal = anomalyConditionRefusal(problem.severity, problem.physicalCondition);
+    const refusal = anomalyConditionRefusal(problem.nature, problem.physicalCondition);
     if (!refusal) return;
     const messages = {
-      physical_condition_required: `${code} : une anomalie majeure ou critique demande l'état physique constaté`,
-      physical_condition_not_allowed: `${code} : une anomalie majeure ou critique note Usé, Endommagé ou Hors d'usage`,
+      physical_condition_required: `${code} : un dégât constaté demande l'état physique constaté`,
+      physical_condition_not_allowed: `${code} : un dégât constaté note Usé, Endommagé ou Hors d'usage`,
+      physical_condition_unexpected: `${code} : un événement subi ou une autre nature ne change pas l'état physique`,
     } as const;
     throw new RefusedError(422, `anomaly.${refusal}`, messages[refusal]);
   }
@@ -3325,6 +3335,11 @@ export class MockStore {
           reportedOn: this.today,
           description: anomalyDescription(preview.nonCompliant, input.notes),
           severity,
+          // [PROPOSITION du 07/12, H147] La nature choisie ; l'état noté par le contrôle est l'état
+          // déclaré, par la personne habilitée.
+          ...(input.nature ? { nature: input.nature } : {}),
+          declaredCondition: input.physicalCondition,
+          declaredBy: this.user.id,
           // P7 : un contrôle non conforme immobilise ; Q39 l'impose pour majeure et critique.
           immobilizing: true,
           status: 'open',
@@ -3334,7 +3349,11 @@ export class MockStore {
           this.appendEvent(eq, 'anomaly_reported', {
             ...access,
             anomalyId: anomaly.id,
-            payload: { description: anomaly.description, severity },
+            payload: {
+              description: anomaly.description,
+              ...(input.nature ? { nature: input.nature } : {}),
+              severity,
+            },
           }),
         );
       }
@@ -3589,6 +3608,7 @@ export class MockStore {
     const reporter = this.person(a.reportedBy);
     if (!reporter) throw new Error(`Auteur inconnu : ${a.id}`);
     const decider = this.person(a.decidedBy);
+    const declarer = this.person(a.declaredBy);
     const components = [...this.componentsOf(target)].sort((x, y) =>
       x.internalCode < y.internalCode ? -1 : 1,
     );
@@ -3601,6 +3621,12 @@ export class MockStore {
       status: a.status,
       description: a.description,
       ...(a.severity ? { severity: a.severity } : {}),
+      ...(a.nature ? { nature: a.nature } : {}),
+      ...(a.declaredCondition && declarer
+        ? { declaredCondition: { condition: a.declaredCondition, declaredBy: declarer } }
+        : {}),
+      decisionCondition: decisionConditionPrefill(a.declaredCondition, eq.physicalCondition),
+      ...(a.decidedCondition ? { decidedCondition: a.decidedCondition } : {}),
       reportedOn: a.reportedOn,
       reportedBy: reporter,
       duringReturn: a.loanId !== undefined,
@@ -3698,15 +3724,34 @@ export class MockStore {
             return this.proposeDisposal(anomaly, input.reason);
         }
       })();
+      // [PROPOSITION du 07/12] L'état physique confirmé ou corrigé par la personne habilitée
+      // devient celui de l'équipement de l'anomalie ; le premier événement de la décision le note.
+      const eq = this.equipmentById(anomaly.equipmentId);
+      const decidedCondition = { from: eq.physicalCondition, to: input.physicalCondition };
+      if (input.physicalCondition !== eq.physicalCondition) {
+        eq.physicalCondition = input.physicalCondition;
+        eq.version += 1;
+      }
+      const [first, ...others] = done.events;
+      const events = first
+        ? [
+            this.withPayload(first, {
+              decidedCondition,
+              ...(first.equipmentId === eq.id ? {} : { conditionCode: eq.internalCode }),
+            }),
+            ...others,
+          ]
+        : done.events;
       anomaly.status = 'decided';
       anomaly.decision = DECISION_OUTCOMES[input.decision];
       anomaly.decidedBy = this.user.id;
       anomaly.decidedOn = this.today;
+      anomaly.decidedCondition = input.physicalCondition;
       anomaly.note = done.note;
       return {
         anomaly: this.anomalyDetail(anomaly.id),
         equipment: this.detailOf(done.equipment),
-        events: done.events.map((e) => this.eventDto(e)),
+        events: events.map((e) => this.eventDto(e)),
       };
     });
   }
@@ -4193,6 +4238,13 @@ export class MockStore {
     const outing = this.data.outings.find((o) => o.id === id);
     if (!outing) throw new NotFoundError('outing.not_found', `Aucune sortie ${id}`);
     return outing;
+  }
+
+  /** Complète la charge d'un événement écrit dans la même opération, avant qu'elle ne finisse. */
+  private withPayload(event: EventRow, extra: Record<string, unknown>): EventRow {
+    const updated: EventRow = { ...event, payload: { ...event.payload, ...extra } };
+    this.data.events = this.data.events.map((e) => (e.id === event.id ? updated : e));
+    return updated;
   }
 
   /** Les lignes de la phase C sont figées : une sortie modifiée remplace l'ancienne. */

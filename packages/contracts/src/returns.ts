@@ -7,6 +7,7 @@
  * problème signalé au retour part avec le retour et devient une anomalie (OPS-08, gravité Q39).
  */
 import {
+  ANOMALY_NATURES,
   ANOMALY_SEVERITIES,
   LOAN_KINDS,
   PHYSICAL_CONDITIONS,
@@ -39,11 +40,16 @@ const UNIQUE_MESSAGE = 'Un équipement ne figure qu’une fois dans un retour';
 export const ReturnProblemSchema = z
   .object({
     description: z.string().trim().min(1),
+    /**
+     * [PROPOSITION du 07/12, remplace la règle de la PR #45] La nature : dégât constaté,
+     * événement subi ou autre.
+     */
+    nature: z.enum(ANOMALY_NATURES),
     severity: z.enum(ANOMALY_SEVERITIES),
     immobilize: z.boolean(),
     /**
-     * [PROPOSITION du 07/12] L'état physique constaté : demandé pour une anomalie majeure ou
-     * critique (Usé, Endommagé, Hors d'usage), facultatif pour une mineure. L'API refuse selon
+     * [PROPOSITION du 07/12] L'état physique constaté : demandé pour un dégât constaté (Usé,
+     * Endommagé, Hors d'usage), absent sinon : l'état ne change pas. L'API refuse selon
      * `anomalyConditionRefusal` (422).
      */
     physicalCondition: z.enum(PHYSICAL_CONDITIONS).optional(),
@@ -151,6 +157,7 @@ export const ReturnAnomalySchema = z.object({
   code: InternalCodeSchema,
   typeName: z.string(),
   description: z.string(),
+  nature: z.enum(ANOMALY_NATURES),
   severity: z.enum(ANOMALY_SEVERITIES),
   /** L'anomalie immobilise l'équipement (section 4, Q39). */
   immobilizing: z.boolean(),

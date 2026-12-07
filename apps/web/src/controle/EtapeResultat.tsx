@@ -1,10 +1,21 @@
 import type { InspectionPoint, InspectionPreview } from '@app/contracts';
-import type { AnomalySeverity, PhysicalCondition } from '@app/domain';
+import {
+  ANOMALY_NATURES,
+  type AnomalyNature,
+  type AnomalySeverity,
+  type PhysicalCondition,
+} from '@app/domain';
 import { Check, OctagonX, TriangleAlert } from 'lucide-react';
 import { useId } from 'react';
 import { formatDate } from '../format';
 import { PrisePhotos, type Photos } from '../ui/Photos';
-import { SAFETY_STATUS_LABELS, SEVERITY_HELP, SEVERITY_LABELS } from '../labels';
+import {
+  ANOMALY_NATURE_HELP,
+  ANOMALY_NATURE_LABELS,
+  SAFETY_STATUS_LABELS,
+  SEVERITY_HELP,
+  SEVERITY_LABELS,
+} from '../labels';
 import { COLON, NBSP, PHYSICAL_CONDITION_CHOICES, countPoints } from './texte';
 
 /** H23 : un contrôle non conforme immobilise ; la gravité est majeure ou critique (Q39). */
@@ -12,6 +23,7 @@ const SEVERITIES: readonly AnomalySeverity[] = ['major', 'critical'];
 
 export interface ErreursResultat {
   readonly condition?: string;
+  readonly nature?: string;
   readonly severity?: string;
 }
 
@@ -64,6 +76,8 @@ export function EtapeResultat({
   onCondition,
   notes,
   onNotes,
+  nature,
+  onNature,
   severity,
   onSeverity,
   errors,
@@ -90,6 +104,12 @@ export function EtapeResultat({
   onCondition: (condition: PhysicalCondition) => void;
   notes: string;
   onNotes: (notes: string) => void;
+  /**
+   * [PROPOSITION du 07/12, H147] La nature de l'anomalie que le contrôle non conforme ouvre ; l'état
+   * physique noté par le contrôle en est l'état déclaré.
+   */
+  nature: AnomalyNature | undefined;
+  onNature: (nature: AnomalyNature) => void;
   severity: AnomalySeverity | undefined;
   onSeverity: (severity: AnomalySeverity) => void;
   errors: ErreursResultat;
@@ -109,6 +129,8 @@ export function EtapeResultat({
     condition: useId(),
     conditionHelp: useId(),
     notes: useId(),
+    nature: useId(),
+    natureHelp: useId(),
     severity: useId(),
     severityHelp: useId(),
     stop: useId(),
@@ -221,36 +243,69 @@ export function EtapeResultat({
                 L&apos;anomalie reste ouverte : la remise en service sera refusée.
               </p>
             ) : (
-              <div className={`ep-champ${errors.severity ? ' ep-champ--erreur' : ''}`}>
-                <p id={ids.severity} className="ep-champ__libelle legende sans-marge">
-                  Gravité de l&apos;anomalie
-                </p>
-                <div
-                  className="ep-selecteur"
-                  role="group"
-                  aria-labelledby={ids.severity}
-                  aria-describedby={ids.severityHelp}
-                >
-                  {SEVERITIES.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-pressed={severity === s}
-                      onClick={() => {
-                        onSeverity(s);
-                      }}
-                    >
-                      {SEVERITY_LABELS[s]}
-                    </button>
-                  ))}
+              <>
+                <div className={`ep-champ${errors.nature ? ' ep-champ--erreur' : ''}`}>
+                  <p id={ids.nature} className="ep-champ__libelle legende sans-marge">
+                    Nature de l&apos;anomalie
+                  </p>
+                  <div
+                    className="ep-puces"
+                    role="group"
+                    aria-labelledby={ids.nature}
+                    aria-describedby={ids.natureHelp}
+                  >
+                    {ANOMALY_NATURES.map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        className="ep-puce corps-fort"
+                        aria-pressed={nature === n}
+                        onClick={() => {
+                          onNature(n);
+                        }}
+                      >
+                        {ANOMALY_NATURE_LABELS[n]}
+                      </button>
+                    ))}
+                  </div>
+                  <p id={ids.natureHelp} className="ep-champ__aide legende sans-marge">
+                    {errors.nature ??
+                      (nature
+                        ? `${ANOMALY_NATURE_LABELS[nature]}${COLON} ${ANOMALY_NATURE_HELP[nature]}`
+                        : `Dégât constaté, événement subi ou autre${COLON} à choisir.`)}
+                  </p>
                 </div>
-                <p id={ids.severityHelp} className="ep-champ__aide legende sans-marge">
-                  {errors.severity ??
-                    (severity
-                      ? `${SEVERITY_LABELS[severity]}${COLON} ${SEVERITY_HELP[severity]}`
-                      : `Majeure ou critique${COLON} à choisir.`)}
-                </p>
-              </div>
+                <div className={`ep-champ${errors.severity ? ' ep-champ--erreur' : ''}`}>
+                  <p id={ids.severity} className="ep-champ__libelle legende sans-marge">
+                    Gravité de l&apos;anomalie
+                  </p>
+                  <div
+                    className="ep-selecteur"
+                    role="group"
+                    aria-labelledby={ids.severity}
+                    aria-describedby={ids.severityHelp}
+                  >
+                    {SEVERITIES.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        aria-pressed={severity === s}
+                        onClick={() => {
+                          onSeverity(s);
+                        }}
+                      >
+                        {SEVERITY_LABELS[s]}
+                      </button>
+                    ))}
+                  </div>
+                  <p id={ids.severityHelp} className="ep-champ__aide legende sans-marge">
+                    {errors.severity ??
+                      (severity
+                        ? `${SEVERITY_LABELS[severity]}${COLON} ${SEVERITY_HELP[severity]}`
+                        : `Majeure ou critique${COLON} à choisir.`)}
+                  </p>
+                </div>
+              </>
             )}
           </>
         ) : (

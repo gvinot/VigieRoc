@@ -2,6 +2,7 @@ import type { InspectionAnswer, InspectionCreate, InspectionRecorded } from '@ap
 import {
   isIsoDate,
   type AccessMode,
+  type AnomalyNature,
   type AnomalySeverity,
   type PhysicalCondition,
 } from '@app/domain';
@@ -103,6 +104,7 @@ export function ControleScreen() {
   const [bulk, setBulk] = useState<ReadonlySet<number>>(new Set());
   const pointPhotos = usePhotos();
   const [notes, setNotes] = useState('');
+  const [nature, setNature] = useState<AnomalyNature>();
   const [severity, setSeverity] = useState<AnomalySeverity>();
   const photos = usePhotos();
   const [errors, setErrors] = useState<ErreursResultat>({});
@@ -170,10 +172,12 @@ export function ControleScreen() {
     const nonCompliant = outcome.result === 'non_compliant' && anomaly === undefined;
     const next: ErreursResultat = {
       ...(condition ? {} : { condition: "Choisissez l'état physique." }),
+      ...(nonCompliant && !nature ? { nature: 'Choisissez la nature.' } : {}),
       ...(nonCompliant && !severity ? { severity: 'Choisissez la gravité.' } : {}),
     };
     setErrors(next);
-    if (!condition || (nonCompliant && !severity) || photos.sending || pointPhotos.sending) return;
+    if (!condition || (nonCompliant && (!nature || !severity))) return;
+    if (photos.sending || pointPhotos.sending) return;
     const text = notes.trim();
     // Les photos d'un point ne partent que s'il est non conforme (05/12).
     const answersWithPhotos = answerList.map((a) => {
@@ -190,7 +194,7 @@ export function ControleScreen() {
       accessMode: access,
       physicalCondition: condition,
       ...(text ? { notes: text } : {}),
-      ...(nonCompliant && severity ? { severity } : {}),
+      ...(nonCompliant && nature && severity ? { nature, severity } : {}),
       ...(photos.attached.length > 0 ? { photos: photos.attached } : {}),
     };
     const serialized = JSON.stringify(body);
@@ -381,14 +385,28 @@ export function ControleScreen() {
           condition={condition}
           onCondition={(c) => {
             setCondition(c);
-            setErrors(errors.severity ? { severity: errors.severity } : {});
+            setErrors({
+              ...(errors.nature ? { nature: errors.nature } : {}),
+              ...(errors.severity ? { severity: errors.severity } : {}),
+            });
           }}
           notes={notes}
           onNotes={setNotes}
+          nature={nature}
+          onNature={(n) => {
+            setNature(n);
+            setErrors({
+              ...(errors.condition ? { condition: errors.condition } : {}),
+              ...(errors.severity ? { severity: errors.severity } : {}),
+            });
+          }}
           severity={severity}
           onSeverity={(s) => {
             setSeverity(s);
-            setErrors(errors.condition ? { condition: errors.condition } : {});
+            setErrors({
+              ...(errors.condition ? { condition: errors.condition } : {}),
+              ...(errors.nature ? { nature: errors.nature } : {}),
+            });
           }}
           errors={errors}
           failure={failure}

@@ -11,10 +11,12 @@ import {
   Arret,
   Attente,
   CarteAnomalie,
+  ChampEtatPhysique,
   ChampMotif,
   DecisionEnregistree,
   TitreEquipement,
   useDecision,
+  useEtatDecision,
   useSortieSaisie,
 } from './commun';
 import { anomalieHref } from './texte';
@@ -42,9 +44,10 @@ function MotifScreen({ spec }: { spec: MotifSpec }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string>();
   const decision = useDecision(id);
+  const etat = useEtatDecision(anomaly.data);
   const infoId = useId();
   const { back, dialog } = useSortieSaisie(
-    reason.trim() !== '' && !decision.result,
+    (reason.trim() !== '' || etat.changed) && !decision.result,
     anomalieHref(id),
   );
 
@@ -70,7 +73,12 @@ function MotifScreen({ spec }: { spec: MotifSpec }) {
       setError(spec.missing);
       return;
     }
-    void decision.submit({ decision: spec.decision, reason: text });
+    if (!etat.condition) return;
+    void decision.submit({
+      decision: spec.decision,
+      reason: text,
+      physicalCondition: etat.condition,
+    });
   };
 
   return (
@@ -85,6 +93,11 @@ function MotifScreen({ spec }: { spec: MotifSpec }) {
         ) : (
           <>
             {spec.before(detail)}
+            <ChampEtatPhysique
+              detail={detail}
+              condition={etat.condition}
+              onChange={etat.setCondition}
+            />
             <ChampMotif
               label={spec.label}
               value={reason}

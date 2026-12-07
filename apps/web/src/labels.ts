@@ -3,6 +3,7 @@
  * docs/06-regles-metier.md, et le vocabulaire fixe du design system (Rédaction).
  */
 import type {
+  AnomalyNature,
   AnomalySeverity,
   Availability,
   EffectiveSafetyStatusCode,
@@ -91,6 +92,23 @@ export const SEVERITY_HELP: Readonly<Record<AnomalySeverity, string>> = {
   minor: "défaut sans effet sur la sécurité, l'équipement reste utilisable.",
   major: "doute sur la sécurité, l'équipement est mis en retrait.",
   critical: 'défaut qui met la sécurité en jeu, sans réparation envisageable.',
+};
+
+/**
+ * [PROPOSITION de Guillaume, 07/12, à valider] La nature d'une anomalie, au signalement : un dégât
+ * constaté demande l'état physique ; un événement subi ou autre ne le change pas.
+ */
+export const ANOMALY_NATURE_LABELS: Readonly<Record<AnomalyNature, string>> = {
+  damage: 'Dégât constaté',
+  event: 'Événement subi',
+  other: 'Autre',
+};
+
+/** Ce que recouvre chaque nature (proposition du 07/12). */
+export const ANOMALY_NATURE_HELP: Readonly<Record<AnomalyNature, string>> = {
+  damage: "un dégât visible : l'état physique constaté est demandé.",
+  event: "chute importante, choc, produit chimique, chaleur : l'état physique ne change pas.",
+  other: "manquant, marquage, notice : l'état physique ne change pas.",
 };
 
 /**

@@ -163,6 +163,7 @@ describe('Les photos jointes, puis affichées', () => {
           code,
           problem: {
             description: 'Fêlure sur la coque',
+            nature: 'damage',
             severity: 'major',
             immobilize: true,
             physicalCondition: 'damaged',

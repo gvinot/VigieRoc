@@ -5,7 +5,6 @@
 import type { Permission } from './access';
 import {
   DEGRADED_PHYSICAL_CONDITIONS,
-  PHYSICAL_CONDITIONS,
   type Availability,
   type PhysicalCondition,
   type SafetyStatus,
@@ -35,36 +34,59 @@ export function anomalyImmobilizes(severity: AnomalySeverity, requested: boolean
 }
 
 /**
- * [PROPOSITION de Guillaume du 07/12, à valider] L'état physique constaté au signalement : une
- * anomalie majeure ou critique le demande, parmi Usé, Endommagé et Hors d'usage, la règle du
- * contrôle non conforme ; pour une mineure, il reste facultatif, parmi les cinq états. Pour tous les
- * profils, adhérent et lecteur compris.
+ * [PROPOSITION de Guillaume du 07/12, à valider ; remplace la règle de la PR #45] La nature d'une
+ * anomalie, choisie au signalement (fiche, retour, contrôle non conforme) :
+ * - damage, « Dégât constaté » : l'état physique constaté est demandé ;
+ * - event, « Événement subi » : chute importante, choc, produit chimique, chaleur ;
+ * - other, « Autre » : manquant, marquage, notice.
+ * La gravité décide toujours de l'immobilisation (Q39), quelle que soit la nature.
  */
-export function isPhysicalConditionRequired(severity: AnomalySeverity): boolean {
-  return severity !== 'minor';
+export const ANOMALY_NATURES = ['damage', 'event', 'other'] as const;
+export type AnomalyNature = (typeof ANOMALY_NATURES)[number];
+
+/** Un dégât constaté demande l'état physique ; un événement subi ou autre chose ne le change pas. */
+export function isPhysicalConditionRequired(nature: AnomalyNature): boolean {
+  return nature === 'damage';
 }
 
-/** Les états physiques qu'un signalement de cette gravité peut noter. */
-export function anomalyPhysicalConditions(severity: AnomalySeverity): PhysicalCondition[] {
-  return isPhysicalConditionRequired(severity)
-    ? [...DEGRADED_PHYSICAL_CONDITIONS]
-    : [...PHYSICAL_CONDITIONS];
+/**
+ * Les états physiques qu'un signalement de cette nature peut noter : Usé, Endommagé ou Hors
+ * d'usage pour un dégât constaté, jamais Neuf ni Bon ; aucun pour un événement subi ou autre.
+ */
+export function anomalyPhysicalConditions(nature: AnomalyNature): PhysicalCondition[] {
+  return isPhysicalConditionRequired(nature) ? [...DEGRADED_PHYSICAL_CONDITIONS] : [];
 }
 
 export type AnomalyConditionRefusal =
-  'physical_condition_required' | 'physical_condition_not_allowed';
+  | 'physical_condition_required'
+  | 'physical_condition_not_allowed'
+  | 'physical_condition_unexpected';
 
 /** Ce que l'API refuse dans l'état physique d'un signalement. */
 export function anomalyConditionRefusal(
-  severity: AnomalySeverity,
+  nature: AnomalyNature,
   condition: PhysicalCondition | undefined,
 ): AnomalyConditionRefusal | undefined {
-  if (condition === undefined) {
-    return isPhysicalConditionRequired(severity) ? 'physical_condition_required' : undefined;
+  if (!isPhysicalConditionRequired(nature)) {
+    return condition === undefined ? undefined : 'physical_condition_unexpected';
   }
-  return anomalyPhysicalConditions(severity).includes(condition)
+  if (condition === undefined) return 'physical_condition_required';
+  return anomalyPhysicalConditions(nature).includes(condition)
     ? undefined
     : 'physical_condition_not_allowed';
+}
+
+/**
+ * [PROPOSITION de Guillaume du 07/12] P8 : l'état physique est un champ obligatoire de la
+ * décision, prérempli avec l'état déclaré au signalement, que la personne habilitée confirme ou
+ * corrige. [HYPOTHÈSE H148] Sans état déclaré (événement subi, autre, anomalie d'avant les
+ * natures), l'état actuel de l'équipement ; les cinq états sont permis.
+ */
+export function decisionConditionPrefill(
+  declared: PhysicalCondition | undefined,
+  current: PhysicalCondition,
+): PhysicalCondition {
+  return declared ?? current;
 }
 
 /**

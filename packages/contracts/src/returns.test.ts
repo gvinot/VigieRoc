@@ -9,6 +9,7 @@ import {
 
 const problem = (over: Record<string, unknown> = {}) => ({
   description: 'Fêlure sur la coque, côté gauche.',
+  nature: 'event',
   severity: 'major',
   immobilize: true,
   ...over,
@@ -63,6 +64,14 @@ describe('Retour (P6) : corps de POST /v1/returns', () => {
     [
       'une gravité hors de la grille',
       { lines: [{ code: 'CAS-00088', problem: problem({ severity: 'haute' }) }] },
+    ],
+    [
+      '[PROPOSITION du 07/12] un problème sans nature',
+      { lines: [{ code: 'CAS-00088', problem: problem({ nature: undefined }) }] },
+    ],
+    [
+      'une nature hors des trois',
+      { lines: [{ code: 'CAS-00088', problem: problem({ nature: 'usure' }) }] },
     ],
     [
       'un problème sans gravité : pas de valeur par défaut sur un point de sécurité',

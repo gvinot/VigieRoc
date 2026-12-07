@@ -11,10 +11,12 @@ import {
   Arret,
   Attente,
   CarteAnomalie,
+  ChampEtatPhysique,
   ChampMotif,
   DecisionEnregistree,
   TitreEquipement,
   useDecision,
+  useEtatDecision,
   useSortieSaisie,
 } from './commun';
 import { anomalieHref } from './texte';
@@ -33,9 +35,10 @@ export function RemiseScreen() {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string>();
   const decision = useDecision(id);
+  const etat = useEtatDecision(anomaly.data);
   const requiredId = useId();
   const { back, dialog } = useSortieSaisie(
-    reason.trim() !== '' && !decision.result,
+    (reason.trim() !== '' || etat.changed) && !decision.result,
     anomalieHref(id),
   );
 
@@ -71,7 +74,13 @@ export function RemiseScreen() {
       setError('Saisissez le motif de la remise en service.');
       return;
     }
-    void decision.submit({ decision: 'return_to_service', inspectionId: latest.id, reason: text });
+    if (!etat.condition) return;
+    void decision.submit({
+      decision: 'return_to_service',
+      inspectionId: latest.id,
+      reason: text,
+      physicalCondition: etat.condition,
+    });
   };
 
   return (
@@ -128,6 +137,13 @@ export function RemiseScreen() {
               >
                 {`${latest ? 'Refaire' : 'Faire'} le contrôle de ${target.code}`}
               </button>
+            )}
+            {compliant && (
+              <ChampEtatPhysique
+                detail={detail}
+                condition={etat.condition}
+                onChange={etat.setCondition}
+              />
             )}
             {compliant && (
               <ChampMotif

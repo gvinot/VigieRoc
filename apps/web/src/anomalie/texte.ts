@@ -11,7 +11,7 @@ import {
   type Permission,
 } from '@app/domain';
 import { formatDate } from '../format';
-import { SEVERITY_LABELS } from '../labels';
+import { ANOMALY_NATURE_LABELS, PHYSICAL_CONDITION_LABELS, SEVERITY_LABELS } from '../labels';
 
 /** Design system, Gravite : l'échelle des anomalies (Q39). */
 export const SEVERITY_CLASSES: Readonly<Record<AnomalySeverity, string>> = {
@@ -39,6 +39,32 @@ export function queueLine(item: AnomalySummary): string {
     item.immobilized ? 'immobilisé' : 'reste utilisable',
     ...(item.setCode ? [`dans ${item.setCode}`] : []),
   ].join(' · ');
+}
+
+/** Espace insécable avant les deux-points (design system, Rédaction). */
+const COLON = ' :';
+
+/**
+ * [PROPOSITION du 07/12] La nature, et l'état physique déclaré s'il y en a un : « Dégât constaté,
+ * état déclaré : Endommagé ». Rien pour une anomalie signalée avant les natures.
+ */
+export function natureLine(detail: AnomalyDetail): string | undefined {
+  if (!detail.nature) return undefined;
+  const nature = ANOMALY_NATURE_LABELS[detail.nature];
+  return detail.declaredCondition
+    ? `${nature}, état déclaré${COLON} ${PHYSICAL_CONDITION_LABELS[detail.declaredCondition.condition]}`
+    : nature;
+}
+
+/**
+ * P8 ([PROPOSITION du 07/12]) : d'où vient l'état physique proposé à la décision. « Déclaré
+ * Endommagé par A. Roux : confirmez ou corrigez. », sinon l'état actuel de l'équipement.
+ */
+export function decisionConditionHelp(detail: AnomalyDetail): string {
+  const declared = detail.declaredCondition;
+  return declared
+    ? `Déclaré ${PHYSICAL_CONDITION_LABELS[declared.condition]} par ${declared.declaredBy.displayName}${COLON} confirmez ou corrigez.`
+    : `L'état actuel de l'équipement${COLON} confirmez ou corrigez.`;
 }
 
 /** « Signalée par A. Roux le 29/11/2026, pendant un retour » (maquette AnomalieDecision). */

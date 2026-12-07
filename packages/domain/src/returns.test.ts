@@ -5,6 +5,7 @@ import {
   anomalyConditionRefusal,
   anomalyImmobilizes,
   anomalyPhysicalConditions,
+  decisionConditionPrefill,
   isPhysicalConditionRequired,
   isImmobilizationImposed,
   planReturn,
@@ -12,12 +13,7 @@ import {
   reportRefusal,
   safetyStatusAfterAnomaly,
 } from './returns';
-import {
-  AVAILABILITIES,
-  PHYSICAL_CONDITIONS,
-  SAFETY_STATUSES,
-  type SafetyStatus,
-} from './statuses';
+import { AVAILABILITIES, SAFETY_STATUSES, type SafetyStatus } from './statuses';
 
 describe('Q39 (validée le 03/12) : gravité d’une anomalie et immobilisation', () => {
   it.each([
@@ -216,45 +212,59 @@ describe('P6 : les scans rattachés à leurs emprunts, les manquants restent emp
   });
 });
 
-describe('[PROPOSITION du 07/12] état physique constaté au signalement', () => {
+describe('[PROPOSITION du 07/12] la nature d’une anomalie et l’état physique', () => {
   it.each([
-    // gravité, obligatoire, états permis
-    ['minor', false, ['new', 'good', 'worn', 'damaged', 'unusable']],
-    ['major', true, ['worn', 'damaged', 'unusable']],
-    ['critical', true, ['worn', 'damaged', 'unusable']],
-  ] as const)('%s : obligatoire %s, états %j', (severity, required, conditions) => {
-    expect(isPhysicalConditionRequired(severity)).toBe(required);
-    expect(anomalyPhysicalConditions(severity)).toEqual(conditions);
+    // nature, obligatoire, états permis
+    ['damage', true, ['worn', 'damaged', 'unusable']],
+    ['event', false, []],
+    ['other', false, []],
+  ] as const)('%s : obligatoire %s, états %j', (nature, required, conditions) => {
+    expect(isPhysicalConditionRequired(nature)).toBe(required);
+    expect(anomalyPhysicalConditions(nature)).toEqual(conditions);
   });
 
   it.each([
-    // gravité, état noté, refus
-    ['minor', undefined, undefined],
-    ['minor', 'new', undefined],
-    ['minor', 'good', undefined],
-    ['minor', 'worn', undefined],
-    ['minor', 'unusable', undefined],
-    ['major', undefined, 'physical_condition_required'],
-    ['major', 'new', 'physical_condition_not_allowed'],
-    ['major', 'good', 'physical_condition_not_allowed'],
-    ['major', 'worn', undefined],
-    ['major', 'damaged', undefined],
-    ['major', 'unusable', undefined],
-    ['critical', undefined, 'physical_condition_required'],
-    ['critical', 'new', 'physical_condition_not_allowed'],
-    ['critical', 'good', 'physical_condition_not_allowed'],
-    ['critical', 'damaged', undefined],
-    ['critical', 'unusable', undefined],
-  ] as const)('%s, état %s : refus %s', (severity, condition, refusal) => {
-    expect(anomalyConditionRefusal(severity, condition)).toBe(refusal);
+    // nature, état noté, refus
+    ['damage', undefined, 'physical_condition_required'],
+    ['damage', 'new', 'physical_condition_not_allowed'],
+    ['damage', 'good', 'physical_condition_not_allowed'],
+    ['damage', 'worn', undefined],
+    ['damage', 'damaged', undefined],
+    ['damage', 'unusable', undefined],
+    ['event', undefined, undefined],
+    ['event', 'good', 'physical_condition_unexpected'],
+    ['event', 'damaged', 'physical_condition_unexpected'],
+    ['other', undefined, undefined],
+    ['other', 'worn', 'physical_condition_unexpected'],
+  ] as const)('%s, état %s : refus %s', (nature, condition, refusal) => {
+    expect(anomalyConditionRefusal(nature, condition)).toBe(refusal);
   });
 
-  it('majeure ou critique : la règle du contrôle non conforme, hors mise en service', () => {
-    for (const severity of ['major', 'critical'] as const) {
-      expect(anomalyPhysicalConditions(severity)).toEqual(
-        allowedPhysicalConditions('non_compliant', 'periodic'),
-      );
-    }
-    expect(anomalyPhysicalConditions('minor')).toEqual([...PHYSICAL_CONDITIONS]);
+  it('dégât constaté : la règle du contrôle non conforme, hors mise en service', () => {
+    expect(anomalyPhysicalConditions('damage')).toEqual(
+      allowedPhysicalConditions('non_compliant', 'periodic'),
+    );
+  });
+
+  it.each([
+    ['damage', 'major', true],
+    ['event', 'major', true],
+    ['other', 'critical', true],
+    ['damage', 'minor', false],
+    ['event', 'minor', false],
+  ] as const)(
+    '%s, %s : l’immobilisation ne dépend que de la gravité (%s)',
+    (_n, severity, imposed) => {
+      expect(isImmobilizationImposed(severity)).toBe(imposed);
+    },
+  );
+
+  it.each([
+    // état déclaré, état actuel, prérempli à la décision
+    ['damaged', 'good', 'damaged'],
+    [undefined, 'worn', 'worn'],
+    [undefined, 'new', 'new'],
+  ] as const)('décision : déclaré %s, actuel %s → %s', (declared, current, prefill) => {
+    expect(decisionConditionPrefill(declared, current)).toBe(prefill);
   });
 });
