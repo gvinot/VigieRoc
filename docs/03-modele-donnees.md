@@ -153,7 +153,7 @@ Voici le dictionnaire des deux tables centrales. Le dictionnaire complet sera g�
 
 **Ajouts du 05/12, après la démonstration au club** (à créer avec les migrations de F2 ; noms de colonnes à fixer avec la première migration) :
 
-- `physical_condition` : un contrôle non conforme note usé, endommagé ou hors d'usage, jamais bon, et neuf seulement au contrôle de mise en service (produit défectueux à la sortie d'usine).
+- `physical_condition` : un contrôle non conforme note usé, endommagé ou hors d'usage, jamais bon, et neuf seulement au contrôle de mise en service (produit défectueux à la sortie d'usine). Modifié le 07/12 (Q69) : la règle suit la nature de l'anomalie ouverte ; un dégât constaté note usé, endommagé ou hors d'usage, jamais bon ; sinon, bon reste possible ; neuf reste permis au contrôle de mise en service, quelle que soit la nature (contrôle par l'API, pas par un CHECK).
 - Emprunts : un lieu de retour facultatif (site, puis emplacement de ce site), au prêt perso comme à la remise d'une sortie officielle ; la date de retour devient obligatoire au prêt perso (RM-20 modifiée).
 - Contrôles : la date du contrôle peut être antidatée, jamais future ni antérieure à la date de fabrication connue, le moment de la saisie restant dans l'événement (`recorded_at`) ; le contrôle garde la liste des points cochés d'un coup par « Tout conforme ».
 - Documents : une photo de contrôle peut désigner le point de la liste de contrôle qu'elle illustre, le rattachement restant au contrôle seul (D-23).

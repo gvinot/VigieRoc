@@ -3,20 +3,14 @@
  * Décision du 07/12 ([HYPOTHÈSE H139 à H142]) et [PROPOSITION du 07/12, H127] : la caméra
  * principale avec la mise au point continue, « Changer de caméra » et le choix gardé, le
  * BarcodeDetector du navigateur ou zxing, au moins 8 lectures par seconde, toucher pour la mise au
- * point, « ×2 » et le conseil après 3 s. Les caméras sont simulées : jsdom n'en a pas. Avec et sans
+ * point et « ×2 » (le conseil après 3 s est retiré le 07/12). Les caméras sont simulées : jsdom n'en a pas. Avec et sans
  * BarcodeDetector, une ou plusieurs caméras arrière, avec et sans mise au point continue ; rien ne
  * casse si le téléphone ne permet rien de tout cela. Le vrai comportement se vérifie sur téléphone.
  */
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetQrDecoder } from './decoder';
-import {
-  forgetSessionCamera,
-  SCAN_INTERVAL_MS,
-  SHARP_BOUNDS,
-  STALE_AFTER_MS,
-  useQrCamera,
-} from './useQrCamera';
+import { forgetSessionCamera, SCAN_INTERVAL_MS, SHARP_BOUNDS, useQrCamera } from './useQrCamera';
 
 const zxing = vi.hoisted(() => ({
   detect: vi.fn(() => Promise.resolve([] as { rawValue: string }[])),
@@ -353,7 +347,7 @@ describe('Toucher l’image pour la mise au point', () => {
   });
 });
 
-describe('« ×2 » et le conseil (H127)', () => {
+describe('« ×2 » (H127)', () => {
   it('« ×2 » zoome, puis revient', async () => {
     const phone = fakePhone({ cameras: [main] });
     const { result } = start();
@@ -375,15 +369,6 @@ describe('« ×2 » et le conseil (H127)', () => {
     phone.last().track.applyConstraints.mockImplementation(() => Promise.reject(new Error('zoom')));
     await act(() => result.current.toggleZoom());
     expect(result.current.zoomSupported).toBe(false);
-  });
-
-  it('après 3 s sans lecture, le conseil', async () => {
-    fakePhone({ cameras: [main] });
-    const { result } = start();
-    await running(result);
-    expect(result.current.stale).toBe(false);
-    await act(() => vi.advanceTimersByTimeAsync(STALE_AFTER_MS + 300));
-    expect(result.current.stale).toBe(true);
   });
 });
 

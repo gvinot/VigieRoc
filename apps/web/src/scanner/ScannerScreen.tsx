@@ -25,12 +25,14 @@ export function scanFailureText(error: unknown, typed: boolean): string {
 }
 
 /**
- * OPS-01 : scanner un QR du club, ou saisir le code, pour ouvrir la fiche rapide. En rafale, le
- * scanner enregistre un retour (P6).
+ * OPS-01 : scanner un QR du club, ou saisir le code, pour ouvrir la fiche rapide : le scan simple
+ * reste le geste pour ouvrir une fiche. En rafale, le scanner enregistre un retour (P6). Depuis le
+ * 07/12, l'application s'ouvre sur l'Accueil ; le scanner reste le bouton central de la barre du
+ * bas.
  */
 export function ScannerScreen() {
   const navigate = useNavigate();
-  // Demande du 06/12 (H99) : le scanner a Retour ; ouvert au démarrage, il mène à l'Accueil.
+  // Demande du 06/12 (H99) : le scanner a Retour ; ouvert directement, il mène à l'Accueil.
   const back = useRetour();
   const queryClient = useQueryClient();
 
@@ -54,7 +56,6 @@ export function ScannerScreen() {
       <VueScan
         onBack={back}
         resolve={resolve}
-        readyText="Visez l'étiquette QR de l'équipement. La fiche s'ouvre dès la lecture."
         pendingText="Ouverture de la fiche…"
         failureTitle="Fiche non ouverte"
         submitLabel="Ouvrir la fiche"

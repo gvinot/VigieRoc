@@ -95,7 +95,7 @@ export const SEVERITY_HELP: Readonly<Record<AnomalySeverity, string>> = {
 };
 
 /**
- * [PROPOSITION de Guillaume, 07/12, à valider] La nature d'une anomalie, au signalement : un dégât
+ * [VALIDÉ le 07/12] La nature d'une anomalie, au signalement : un dégât
  * constaté demande l'état physique ; un événement subi ou autre ne le change pas.
  */
 export const ANOMALY_NATURE_LABELS: Readonly<Record<AnomalyNature, string>> = {

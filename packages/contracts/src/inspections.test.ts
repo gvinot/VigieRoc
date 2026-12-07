@@ -78,7 +78,7 @@ describe('Contrôle (P7) : corps de POST /v1/inspections', () => {
     ],
     ['conforme avec une gravité : aucune anomalie à créer', body({ severity: 'major' })],
     [
-      '[PROPOSITION du 07/12] non conforme, une gravité sans nature',
+      '[VALIDÉ le 07/12] non conforme, une gravité sans nature',
       body({ answers: answers({ 1: 'non_compliant' }), severity: 'major' }),
     ],
     ['conforme avec une nature', body({ nature: 'other' })],
@@ -97,6 +97,17 @@ describe('Contrôle (P7) : résultat avant l’enregistrement, POST /v1/inspecti
     ['les réponses', { equipmentId: EQUIPMENT, templateId: TEMPLATE, answers: answers() }, true],
     ['aucune réponse', { equipmentId: EQUIPMENT, templateId: TEMPLATE, answers: [] }, false],
     ['sans modèle de contrôle', { equipmentId: EQUIPMENT, answers: answers() }, false],
+    // Q69, répondue le 07/12 : les états permis suivent la nature de l'anomalie à ouvrir.
+    [
+      'avec la nature de l’anomalie à ouvrir',
+      { equipmentId: EQUIPMENT, templateId: TEMPLATE, answers: answers(), nature: 'event' },
+      true,
+    ],
+    [
+      'une nature hors des trois',
+      { equipmentId: EQUIPMENT, templateId: TEMPLATE, answers: answers(), nature: 'chute' },
+      false,
+    ],
   ])('%s', (_, input, ok) => {
     expect(InspectionPreviewRequestSchema.safeParse(input).success).toBe(ok);
   });

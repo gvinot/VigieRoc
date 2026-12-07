@@ -42,7 +42,7 @@ pnpm --filter @app/web exec playwright install chromium   # une fois : le naviga
 pnpm run parcours   # parcours P1 à P8 et accessibilité, sur le site de démonstration (lent)
 ```
 
-Le prototype démarre sur le scanner. Sans caméra, « Saisir le code » ouvre une fiche, par exemple `BAU-00001` (fin de vie proche) ou `BAU-00011` (à contrôler) ; les scénarios sont dans [les données fictives](docs/donnees-fictives.md). Le navigateur ne donne la caméra qu'en HTTPS ou sur `localhost` : pour essayer sur un téléphone, servir le prototype en HTTPS.
+Le prototype s'ouvre sur l'Accueil ; le scanner est le bouton central de la barre du bas. Sans caméra, « Saisir le code » ouvre une fiche, par exemple `BAU-00001` (fin de vie proche) ou `BAU-00011` (à contrôler) ; les scénarios sont dans [les données fictives](docs/donnees-fictives.md). Le navigateur ne donne la caméra qu'en HTTPS ou sur `localhost` : pour essayer sur un téléphone, servir le prototype en HTTPS.
 
 ## Documentation
 

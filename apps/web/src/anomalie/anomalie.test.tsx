@@ -103,7 +103,7 @@ async function inspect(user: UserEvent, nonCompliant = false) {
   }
   await user.click(screen.getByRole('button', { name: 'Continuer' }));
   await screen.findByText('Étape 2 sur 2 · État et résultat');
-  // Non conforme : Usé, Endommagé ou Hors d'usage, jamais « Bon » (réponse du club du 05/12).
+  // Non conforme : un état parmi ceux que l'API permet (05/12 ; Q69, répondue le 07/12).
   const condition = nonCompliant ? 'Endommagé' : 'Bon';
   await user.click(await screen.findByRole('button', { name: condition }));
   // H43 : lié à l'anomalie, le contrôle n'en ouvre pas d'autre ; pas de gravité à choisir.
@@ -545,7 +545,7 @@ describe('Envoyer en maintenance, proposer le rebut : un motif obligatoire', () 
   );
 });
 
-describe('[PROPOSITION du 07/12] l’état physique de la décision, prérempli (H148)', () => {
+describe('[VALIDÉ le 07/12] l’état physique de la décision, prérempli (H148)', () => {
   it('une anomalie du jeu fictif : l’état actuel, confirmé ou corrigé', async () => {
     const user = userEvent.setup();
     const target = store.dataset.equipment.find((e) => e.id === anomalyOf(S5_SET).equipmentId);

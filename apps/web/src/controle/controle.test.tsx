@@ -9,7 +9,7 @@ import { ROUTES } from '@app/contracts';
 import { isoDate } from '@app/domain';
 import { HARNESS_POINTS, type InspectionTemplateRow } from '@app/fixtures';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -321,18 +321,29 @@ describe('Décisions du 05/12 : « Tout conforme », date du contrôle, état ph
     expect(store.dataset.inspections.at(-1)?.inspectedOn).toBe('2026-11-20');
   });
 
-  it('non conforme : l’état physique proposé est celui de l’API, sans « Bon » ni « Neuf »', async () => {
+  it('non conforme : l’état physique proposé est celui de l’API, et suit la nature (Q69, 07/12)', async () => {
     const user = userEvent.setup();
     await openFromQueue(user, S1);
     await answer(user, { [LOAD_STRAPS]: 'Non conforme' });
     await toResult(user);
     const group = screen.getByRole('group', { name: 'État physique' });
-    await within(group).findByRole('button', { name: 'Endommagé' });
-    expect(
+    const states = () =>
       within(group)
         .getAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual(['Usé', 'Endommagé', "Hors d'usage"]);
+        .map((b) => b.textContent);
+    // « Bon » reste possible tant que le contrôle n'ouvre pas un dégât constaté ; « Neuf », jamais
+    // hors mise en service.
+    await within(group).findByRole('button', { name: 'Bon' });
+    expect(states()).toEqual(['Bon', 'Usé', 'Endommagé', "Hors d'usage"]);
+    await user.click(within(group).getByRole('button', { name: 'Bon' }));
+    await user.click(screen.getByRole('button', { name: 'Dégât constaté' }));
+    await waitFor(() => {
+      expect(states()).toEqual(['Usé', 'Endommagé', "Hors d'usage"]);
+    });
+    // « Bon » n'est plus permis : l'état est à choisir de nouveau.
+    expect(within(group).queryByRole('button', { pressed: true })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Événement subi' }));
+    await within(group).findByRole('button', { name: 'Bon' });
   });
 
   it('« Ajouter une photo » sur un point non conforme : jointe au contrôle avec son point', async () => {
@@ -474,9 +485,9 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
     expect(screen.getByText('Choisissez la nature.')).toBeTruthy();
     expect(screen.getByText('Choisissez la gravité.')).toBeTruthy();
 
-    // [PROPOSITION du 07/12] La nature, sans valeur par défaut, avec la gravité.
+    // [VALIDÉ le 07/12] La nature, sans valeur par défaut, avec la gravité.
     const nature = screen.getByRole('group', { name: "Nature de l'anomalie" });
-    await user.click(within(nature).getByRole('button', { name: 'Événement subi' }));
+    await user.click(within(nature).getByRole('button', { name: 'Dégât constaté' }));
     // H23 : majeure ou critique, sans valeur par défaut.
     const severity = screen.getByRole('group', { name: "Gravité de l'anomalie" });
     expect(within(severity).queryByRole('button', { name: 'Mineure' })).toBeNull();
@@ -495,9 +506,11 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
         `Contrôle non conforme : « ${LOAD_STRAPS} ». Sangle de cuisse entaillée sur 1 cm.`,
       ),
     ).toBeTruthy();
-    expect(equipment(S1).safetyStatus).toBe('immobilized'); // [PROPOSITION du 07/12, H147] La nature choisie ; l'état du contrôle est l'état déclaré.
+    expect(equipment(S1).safetyStatus).toBe('immobilized');
+    // [VALIDÉ le 07/12, H147] La nature choisie ; pour un dégât constaté, l'état du contrôle est
+    // l'état déclaré.
     expect(store.dataset.anomalies.at(-1)).toMatchObject({
-      nature: 'event',
+      nature: 'damage',
       declaredCondition: 'damaged',
     });
   });

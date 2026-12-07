@@ -78,16 +78,17 @@ test('P7 : contrôle non conforme depuis le scan : l’équipement est immobilis
   await expect(annonce).toContainText(
     "À l'enregistrement, BAU-00013 passe Immobilisé et une anomalie est ouverte.",
   );
-  // Q39, H23 : jamais « Bon » pour un contrôle non conforme ; la gravité se choisit.
-  await expect(
-    page.getByRole('group', { name: 'État physique' }).getByRole('button', { name: 'Bon' }),
-  ).toHaveCount(0);
-  await page.getByRole('button', { name: 'Endommagé' }).click();
-  // [PROPOSITION du 07/12] La nature de l'anomalie, avec la gravité.
+  // Q69, répondue le 07/12 : « Bon » reste possible tant que le contrôle n'ouvre pas un dégât
+  // constaté ; la nature de l'anomalie se choisit avec la gravité (Q39, H23).
+  const etat = page.getByRole('group', { name: 'État physique' });
+  await expect(etat.getByRole('button', { name: 'Bon' })).toHaveCount(1);
   await page
     .getByRole('group', { name: "Nature de l'anomalie" })
     .getByRole('button', { name: 'Dégât constaté' })
     .click();
+  // Un dégât constaté, hors mise en service : Usé, Endommagé ou Hors d'usage, ni « Bon » ni « Neuf ».
+  await expect(etat.getByRole('button')).toHaveText(['Usé', 'Endommagé', "Hors d'usage"]);
+  await etat.getByRole('button', { name: 'Endommagé' }).click();
   await page
     .getByRole('group', { name: "Gravité de l'anomalie" })
     .getByRole('button', { name: 'Majeure' })

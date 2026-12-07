@@ -459,9 +459,9 @@ describe('Photos et clé d’idempotence', () => {
   });
 });
 
-// --- Nature d'une anomalie ([PROPOSITION du 07/12]) --------------------------------------------
+// --- Nature d'une anomalie ([VALIDÉ le 07/12]) --------------------------------------------
 
-describe('[PROPOSITION du 07/12] la nature d’une anomalie et l’état physique déclaré (H147)', () => {
+describe('[VALIDÉ le 07/12] la nature d’une anomalie et l’état physique déclaré (H147)', () => {
   it.each([
     // nature, état déclaré, réponse, code du refus
     ['damage', 'worn', 201, undefined],

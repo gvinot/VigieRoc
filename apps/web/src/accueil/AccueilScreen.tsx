@@ -373,7 +373,8 @@ function Tuiles({ s, scope }: { s: DashboardSummary; scope: DashboardScope }) {
               {[
                 `N-1${COLON} ${formatCount(s.obsolescence.n1)}`,
                 `N-2${COLON} ${formatCount(s.obsolescence.n2)}`,
-                `dépassée${COLON} ${formatCount(s.obsolescence.passed)}`,
+                // Demande du 07/12 (H152) : « obsolète », comme le filtre qu'ouvre la tuile.
+                `obsolète${COLON} ${formatCount(s.obsolescence.passed)}`,
               ].join(' · ')}
             </Precision>
           </Tuile>

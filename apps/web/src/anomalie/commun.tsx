@@ -104,7 +104,7 @@ export function Arret({
 }
 
 /**
- * P8 ([PROPOSITION de Guillaume, 07/12, à valider]) : l'état physique, champ obligatoire de la
+ * P8 ([VALIDÉ le 07/12]) : l'état physique, champ obligatoire de la
  * décision, prérempli avec l'état que l'API propose (l'état déclaré au signalement, sinon l'état
  * actuel) ; la personne habilitée le confirme ou le corrige. Les cinq états sont proposés
  * ([HYPOTHÈSE H148]).

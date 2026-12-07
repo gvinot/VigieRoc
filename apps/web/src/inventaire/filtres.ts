@@ -233,7 +233,8 @@ export function sortButtonLabel(sort: InventorySort | undefined): string {
  * [HYPOTHÈSE H93]). L'API donne le groupe de chaque ligne ; l'écran ne le calcule pas.
  */
 export const OBSOLESCENCE_GROUP_LABELS: Readonly<Record<ObsolescenceGroup, string>> = {
-  end_of_life_passed: 'Date limite dépassée',
+  // Demande du 07/12 : « Obsolète », plus « Date limite dépassée » (H152).
+  end_of_life_passed: 'Obsolète',
   obsolescence_n1: 'Obsolescence N-1',
   obsolescence_n2: 'Obsolescence N-2',
   other: 'Autres équipements',
@@ -292,7 +293,8 @@ export const DEADLINES = [
   { key: 'inspection_soon', label: 'Contrôle à venir' },
   { key: 'obsolescence_n1', label: 'Obsolescence N-1' },
   { key: 'obsolescence_n2', label: 'Obsolescence N-2' },
-  { key: 'end_of_life_passed', label: 'Date limite dépassée' },
+  // Demande du 07/12 (H152) : l'alerte « date limite dépassée » s'affiche « Obsolète ».
+  { key: 'end_of_life_passed', label: 'Obsolète' },
   { key: 'loan_overdue', label: 'Emprunt en retard' },
   { key: 'end_of_life_near', label: 'Fin de vie proche' },
 ] as const;

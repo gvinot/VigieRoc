@@ -34,8 +34,8 @@ export function anomalyImmobilizes(severity: AnomalySeverity, requested: boolean
 }
 
 /**
- * [PROPOSITION de Guillaume du 07/12, à valider ; remplace la règle de la PR #45] La nature d'une
- * anomalie, choisie au signalement (fiche, retour, contrôle non conforme) :
+ * [VALIDÉ le 07/12 ; remplace la règle de la PR #45] La nature d'une anomalie, choisie au
+ * signalement (fiche, retour, contrôle non conforme) :
  * - damage, « Dégât constaté » : l'état physique constaté est demandé ;
  * - event, « Événement subi » : chute importante, choc, produit chimique, chaleur ;
  * - other, « Autre » : manquant, marquage, notice.
@@ -77,9 +77,8 @@ export function anomalyConditionRefusal(
 }
 
 /**
- * [PROPOSITION de Guillaume du 07/12] P8 : l'état physique est un champ obligatoire de la
- * décision, prérempli avec l'état déclaré au signalement, que la personne habilitée confirme ou
- * corrige. [HYPOTHÈSE H148] Sans état déclaré (événement subi, autre, anomalie d'avant les
+ * [VALIDÉ le 07/12] P8 : l'état physique est un champ obligatoire de la décision, prérempli avec
+ * l'état déclaré au signalement, que la personne habilitée confirme ou corrige. [HYPOTHÈSE H148] Sans état déclaré (événement subi, autre, anomalie d'avant les
  * natures), l'état actuel de l'équipement ; les cinq états sont permis.
  */
 export function decisionConditionPrefill(

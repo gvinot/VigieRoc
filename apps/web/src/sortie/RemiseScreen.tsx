@@ -150,7 +150,6 @@ export function RemiseScreen() {
   }
 
   const progress = codes.length > 0 && preview.data ? preview.data.progress : o.progress;
-  const complement = o.handovers.length > 0;
 
   /** Ajoute un code scanné à la remise, ou rend la raison pour laquelle il ne l'est pas. */
   const addScanned = async (raw: string, typed: boolean): Promise<string | undefined> => {
@@ -274,11 +273,6 @@ export function RemiseScreen() {
           title={title}
           onBack={back}
           resolve={addScanned}
-          readyText={
-            complement
-              ? "Scannez le matériel qui manquait, dans n'importe quel ordre."
-              : "Scannez chaque équipement remis, dans n'importe quel ordre."
-          }
           pendingText="Verdict pour la sortie…"
           failureTitle="Équipement non ajouté"
           submitLabel="Ajouter à la remise"

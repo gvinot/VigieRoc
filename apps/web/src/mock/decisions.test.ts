@@ -123,7 +123,7 @@ async function get(path: string) {
 }
 
 /**
- * [PROPOSITION du 07/12] L'état physique est obligatoire dans une décision : sans état précisé, le
+ * [VALIDÉ le 07/12] L'état physique est obligatoire dans une décision : sans état précisé, le
  * test confirme l'état actuel de l'équipement. Les cas propres à l'état le donnent eux-mêmes.
  */
 const withCondition = (anomaly: AnomalyRow, body: unknown): unknown =>
@@ -184,7 +184,7 @@ async function inspectFor(
     anomalyId: anomaly.id,
     accessMode: 'search',
     answers: items.map((i) => ({ order: i.order, result: over[i.order] ?? 'compliant' })),
-    // Un contrôle non conforme note Usé, Endommagé ou Hors d'usage (réponse du 05/12).
+    // Non conforme, « Endommagé » vaut pour toute nature, dégât constaté compris (Q69, 07/12).
     physicalCondition: Object.values(over).includes('non_compliant') ? 'damaged' : 'good',
   });
   expect(res.status, JSON.stringify(res.json)).toBe(201);
@@ -903,9 +903,9 @@ describe('Clé d’idempotence : un envoi répété ne décide qu’une fois', (
   });
 });
 
-// --- L'état physique de la décision ([PROPOSITION du 07/12]) ------------------------------------
+// --- L'état physique de la décision ([VALIDÉ le 07/12]) ------------------------------------
 
-describe('[PROPOSITION du 07/12] l’état physique, champ obligatoire de la décision (H148)', () => {
+describe('[VALIDÉ le 07/12] l’état physique, champ obligatoire de la décision (H148)', () => {
   const nbsp = (s: string | undefined) => s?.replaceAll(' ', ' ');
 
   it('sans état physique : la décision est refusée (400), rien ne change', async () => {

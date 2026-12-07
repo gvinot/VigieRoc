@@ -66,7 +66,7 @@ describe('Retour (P6) : corps de POST /v1/returns', () => {
       { lines: [{ code: 'CAS-00088', problem: problem({ severity: 'haute' }) }] },
     ],
     [
-      '[PROPOSITION du 07/12] un problème sans nature',
+      '[VALIDÉ le 07/12] un problème sans nature',
       { lines: [{ code: 'CAS-00088', problem: problem({ nature: undefined }) }] },
     ],
     [

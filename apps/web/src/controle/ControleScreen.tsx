@@ -129,8 +129,20 @@ export function ControleScreen() {
     ...(anomaly ? { anomalyId: anomaly.id } : {}),
     ...(isIsoDate(inspectedOn) ? { inspectedOn } : {}),
   };
+  const previewKey = JSON.stringify(previewBody);
   const preview = useQuery({
-    ...inspectionPreviewQuery(previewBody),
+    // Q69, répondue le 07/12 : les états permis suivent la nature de l'anomalie à ouvrir.
+    ...inspectionPreviewQuery({ ...previewBody, ...(nature && !anomaly ? { nature } : {}) }),
+    // Changer de nature ne change que les états permis : le résultat reste affiché pendant ce
+    // temps, sans « Calcul du résultat… » qui ferait disparaître les puces sous le doigt.
+    placeholderData: (previous, previousQuery) => {
+      if (!previousQuery) return undefined;
+      // Le corps précédent, sans sa nature : le même contrôle, ou un autre ?
+      const before = JSON.stringify(previousQuery.queryKey[2], (key: string, value: unknown) =>
+        key === 'nature' ? undefined : value,
+      );
+      return before === previewKey ? previous : undefined;
+    },
     enabled: step === 'resultat' && items.length > 0 && answerList.length === items.length,
   });
   // L'état choisi ne vaut que s'il reste permis pour ce résultat (réponse du club du 05/12).
@@ -167,7 +179,7 @@ export function ControleScreen() {
 
   const submit = async () => {
     const outcome = preview.data;
-    if (!outcome) return;
+    if (!outcome || preview.isPlaceholderData) return;
     // Lié à une anomalie, un contrôle non conforme n'en ouvre pas d'autre (H43).
     const nonCompliant = outcome.result === 'non_compliant' && anomaly === undefined;
     const next: ErreursResultat = {

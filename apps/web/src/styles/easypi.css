@@ -325,7 +325,10 @@ body { margin: 0; font-family: var(--font-sans); background: var(--fond); color:
 .ep-feuille__poignee { align-self: center; width: 40px; height: 4px; border-radius: var(--rayon-pilule); background: var(--trait-fort); }
 
 /* Unités voisines : précédente, mode d'accès, suivante (OPS-02) */
-.ep-voisins { display: flex; align-items: center; justify-content: space-between; gap: var(--espace-2); min-height: var(--cible-min); padding: 0 var(--espace-3); background: var(--surface); border-bottom: 1px solid var(--trait); }
+/* Trois colonnes, les deux côtés de même largeur : le mode d'accès reste au centre de l'écran, quelle que soit la longueur des codes (07/12). */
+.ep-voisins { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--espace-2); min-height: var(--cible-min); padding: 0 var(--espace-3); background: var(--surface); border-bottom: 1px solid var(--trait); }
+.ep-voisins > :first-child { justify-self: start; }
+.ep-voisins > :last-child { justify-self: end; }
 .ep-voisins__lien { display: inline-flex; align-items: center; gap: 2px; min-height: var(--cible-min); padding: 0 var(--espace-2); border: none; background: transparent; color: var(--bleu-texte); font: 600 14px/18px var(--font-mono); white-space: nowrap; cursor: pointer; }
 .ep-voisins__lien:disabled { color: var(--encre-douce); cursor: default; }
 .ep-voisins__lien .ep-icone { width: 18px; height: 18px; }

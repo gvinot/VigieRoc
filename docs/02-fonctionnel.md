@@ -209,9 +209,9 @@ Règles : RM-03, RM-17, RM-19. Événement : emprunt, pour chaque équipement.
 
 ### P5. Prêter pour une sortie perso
 
-Acteur : responsable matériel. Écrans : OPS-01, OPS-03, OPS-13.
+Acteur : responsable matériel. Écrans : OPS-01 en rafale (modifié le 07/12 [VALIDÉ le 07/12]), OPS-03, OPS-13.
 
-1. Il scanne le matériel.
+1. Il scanne le matériel, en rafale : chaque scan répond aussitôt, comme à la remise (P4) et au retour (P6).
 2. Il choisit l'adhérent ou le crée (nom, prénom, email facultatif).
 3. Sans participation enregistrée pour l'exercice, l'emprunt reste possible avec une alerte ; il peut l'enregistrer sur place si l'adhérent vient de payer (modifié le 03/12, à la demande du club).
 4. Un matériel réservé aux sorties officielles est refusé.
@@ -236,7 +236,7 @@ Acteur : personne habilitée EPI. Écrans : OPS-11, OPS-07.
 
 1. Elle ouvre la file des contrôles à faire, ou scanne l'équipement.
 2. La checklist du type s'affiche (critères FFME dans le prototype, Q22). Chaque point vaut conforme, à surveiller ou non conforme. Modifiée le 05/12 [VALIDÉ le 05/12] : « Tout conforme » coche Conforme sur les points sans réponse seulement ; chaque point reste modifiable avant l'enregistrement, et le contrôle garde la trace des points cochés d'un coup (risque : validation sans examen ; un paramètre pourra le désactiver). Un point non conforme peut recevoir ses photos.
-3. Elle note la date du contrôle, l'état physique et ses observations, et ajoute des photos. Modifiée le 05/12 [VALIDÉ le 05/12] : la date est celle du jour par défaut, modifiable vers le passé, jamais dans le futur ni avant la date de fabrication connue, contrôle de mise en service compris ; le moment réel de la saisie reste au journal. Un contrôle non conforme note l'état Usé, Endommagé ou Hors d'usage, jamais Bon, et Neuf seulement au contrôle de mise en service (produit défectueux à la sortie d'usine).
+3. Elle note la date du contrôle, l'état physique et ses observations, et ajoute des photos. Modifiée le 05/12 [VALIDÉ le 05/12] : la date est celle du jour par défaut, modifiable vers le passé, jamais dans le futur ni avant la date de fabrication connue, contrôle de mise en service compris ; le moment réel de la saisie reste au journal. Un contrôle non conforme note l'état Usé, Endommagé ou Hors d'usage, jamais Bon, et Neuf seulement au contrôle de mise en service (produit défectueux à la sortie d'usine). Modifiée le 07/12 [VALIDÉ le 07/12, révision 123, Q69] : la règle suit la nature de l'anomalie que le contrôle ouvre ; un dégât constaté note Usé, Endommagé ou Hors d'usage, jamais Bon ; sinon, « Bon » reste possible. Neuf reste proposé au contrôle de mise en service, quelle que soit la nature.
 4. Conforme : l'équipement passe « autorisé » et la prochaine échéance est calculée depuis la date du contrôle. Non conforme : il passe « immobilisé » et une anomalie est créée, avec les photos du contrôle et de ses points.
 5. Pour une dégaine, la checklist couvre ses 3 composants.
 

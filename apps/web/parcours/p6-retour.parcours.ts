@@ -30,7 +30,7 @@ test('P6 : retour avec un manquant et un problème signalé', async ({ page }) =
   await page.getByRole('button', { name: 'Signaler un problème sur CAS-00026' }).click();
   const feuille = page.getByRole('dialog', { name: 'Problème sur CAS-00026' });
   await feuille.getByLabel('Ce qui ne va pas').fill('Fêlure sur la coque');
-  // [PROPOSITION du 07/12] La nature, puis, pour un dégât constaté, l'état physique constaté,
+  // [VALIDÉ le 07/12] La nature, puis, pour un dégât constaté, l'état physique constaté,
   // parmi Usé, Endommagé, Hors d'usage.
   await feuille.getByRole('button', { name: 'Dégât constaté' }).click();
   await feuille.getByRole('button', { name: 'Majeure' }).click();

@@ -57,7 +57,7 @@ export function App() {
     <>
       {isSimulatedApi() && <BandeauDemo />}
       <Routes>
-        <Route path="/" element={<Navigate to="/scanner" replace />} />
+        <Route path="/" element={<Navigate to="/accueil" replace />} />
         <Route path="/scanner" element={<ScannerScreen />} />
         <Route path="/accueil" element={<AccueilScreen />} />
         <Route path="/inventaire" element={<InventaireScreen />} />

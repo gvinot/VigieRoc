@@ -68,7 +68,7 @@ describe('Décider (P8) : corps de POST /v1/anomalies/{id}/decision', () => {
       { decision: 'return_to_service', inspectionId: INSPECTION, reason: '  ' },
     ],
     ['rebut sans motif', { decision: 'propose_disposal', physicalCondition: 'unusable' }],
-    // [PROPOSITION du 07/12] L'état physique est un champ obligatoire de la décision.
+    // [VALIDÉ le 07/12] L'état physique est un champ obligatoire de la décision.
     ['rebut sans état physique', { decision: 'propose_disposal', reason: 'Coque fêlée.' }],
     [
       'maintenance avec un état inconnu',

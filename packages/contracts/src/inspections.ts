@@ -115,6 +115,13 @@ export const InspectionPreviewRequestSchema = z.object({
    * jamais dans le futur (`inspectionDateRefusal`). La prochaine échéance en part (RM-30).
    */
   inspectedOn: IsoDateSchema.optional(),
+  /**
+   * [VALIDÉ le 07/12] La nature de l'anomalie qu'ouvrirait un contrôle non conforme : les états
+   * physiques permis la suivent (`allowedPhysicalConditions`, Q69). Un dégât constaté note Usé,
+   * Endommagé ou Hors d'usage, et Neuf à la mise en service ; sinon, « Bon » reste possible
+   * ([HYPOTHÈSE H154]).
+   */
+  nature: z.enum(ANOMALY_NATURES).optional(),
 });
 export type InspectionPreviewRequest = z.infer<typeof InspectionPreviewRequestSchema>;
 
@@ -143,9 +150,10 @@ export const InspectionCreateSchema = InspectionPreviewRequestSchema.extend({
    */
   severity: z.enum(ANOMALY_SEVERITIES).optional(),
   /**
-   * [PROPOSITION du 07/12] La nature de l'anomalie ouverte par un contrôle non conforme ; présente
+   * [VALIDÉ le 07/12] La nature de l'anomalie ouverte par un contrôle non conforme ; présente
    * avec la gravité, et seulement avec elle. L'état physique du contrôle reste demandé (réponse
-   * du club du 05/12) : il est l'état déclaré de l'anomalie ([HYPOTHÈSE H147], [QUESTION] Q69).
+   * du club du 05/12) ; pour un dégât constaté, il est l'état déclaré de l'anomalie (H147, Q69
+   * répondue le 07/12, [HYPOTHÈSE H154]).
    */
   nature: z.enum(ANOMALY_NATURES).optional(),
 })
@@ -205,9 +213,9 @@ export const InspectionPreviewSchema = z.object({
   /** La date du contrôle retenue : celle demandée, ou aujourd'hui. */
   inspectedOn: IsoDateSchema,
   /**
-   * Les états physiques que ce contrôle peut noter (réponse du club du 05/12) : non conforme,
-   * jamais « Bon », et « Neuf » seulement au contrôle de mise en service. L'écran ne propose
-   * qu'eux.
+   * Les états physiques que ce contrôle peut noter (05/12 ; Q69, répondue le 07/12) : non
+   * conforme, « Bon » seulement hors dégât constaté, et « Neuf » seulement au contrôle de mise en
+   * service, quelle que soit la nature. L'écran ne propose qu'eux.
    */
   physicalConditions: z.array(z.enum(PHYSICAL_CONDITIONS)).min(1),
   /** Q40 : « à surveiller » laisse le contrôle conforme. */

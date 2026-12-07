@@ -45,7 +45,6 @@ export function ScanControle() {
       <VueScan
         onBack={back}
         resolve={resolve}
-        readyText="Visez l'étiquette QR de l'équipement à contrôler."
         pendingText="Ouverture du contrôle…"
         failureTitle="Contrôle impossible"
         submitLabel="Contrôler"
