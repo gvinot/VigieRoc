@@ -670,6 +670,14 @@ describe('Remise complète et remise incomplète (P4, Q41)', () => {
       422,
       'place.location_not_in_site',
     ],
+    // Décision du club du 06/12 (H119) : l'API refuse elle-même, l'écran n'est pas la garde.
+    [
+      'H119 : un lieu de retour sur un site qui ne prête pas',
+      undefined,
+      { returnPlace: { siteId: site('Gonneville-la-Mallet') } },
+      422,
+      'loan.return_site_not_lending',
+    ],
   ])('refus : %s', async (_label, outing, over, status, code) => {
     if (code === 'outing.already_handed_over') {
       const all = [...cords(), ...quickdraws(24)];

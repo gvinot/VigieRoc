@@ -2063,6 +2063,27 @@ export class MockStore {
     };
   }
 
+  /**
+   * Le lieu de retour noté au prêt, facultatif (OPS-03, H90). Décision du club du 06/12 (H119) :
+   * seulement sur un site qui prête du matériel, au prêt perso comme à la remise d'une sortie
+   * officielle. L'API refuse elle-même : l'écran, qui ne propose que ces sites, n'est pas la garde.
+   */
+  private returnPlaceOf(
+    choice: { siteId: string; locationId?: string | undefined } | undefined,
+  ): Place | undefined {
+    if (!choice) return undefined;
+    const place = this.placeOf(choice);
+    const site = this.data.sites.find((x) => x.id === place.siteId);
+    if (site && !site.lendsEquipment) {
+      throw new RefusedError(
+        422,
+        'loan.return_site_not_lending',
+        `${site.name} ne prête pas de matériel\u00a0: choisissez un lieu de retour sur un site qui prête`,
+      );
+    }
+    return place;
+  }
+
   /** « Aplemont · Coffre », ou le site seul. */
   private placeText(place: Place): string {
     return place.locationName ? `${place.siteName} · ${place.locationName}` : place.siteName;
@@ -2288,7 +2309,7 @@ export class MockStore {
 
       // RM-20 modifiée le 05/12 : une date de retour, jamais dans le passé (H9).
       this.checkDueOn('personal', input.dueOn);
-      const returnPlace = input.returnPlace ? this.placeOf(input.returnPlace) : undefined;
+      const returnPlace = this.returnPlaceOf(input.returnPlace);
 
       const year = this.currentFiscalYear;
       if (input.participation) {
@@ -4482,7 +4503,7 @@ export class MockStore {
       const dueOn = input.dueOn ?? outing.endOn;
       this.checkDueOn('official_outing', dueOn);
       // OPS-03, 05/12 : le lieu de retour facultatif, comme au prêt perso (H90).
-      const returnPlace = input.returnPlace ? this.placeOf(input.returnPlace) : undefined;
+      const returnPlace = this.returnPlaceOf(input.returnPlace);
       const leader = this.borrowerById(outing.leaderBorrowerId);
       this.checkPhotos(input.photos);
 
