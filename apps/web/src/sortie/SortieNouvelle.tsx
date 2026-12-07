@@ -29,7 +29,9 @@ import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
 import { Champ, useEnvoi } from './commun';
 import {
+  APPROVAL_PENDING,
   FILE_SORTIES_HREF,
+  FROM_CREATION,
   availabilityText,
   elsewhereText,
   outingLine,
@@ -471,11 +473,14 @@ function EtapeMateriel({
   return (
     <>
       {sites.length > 1 && (
-        <div className="ep-selecteur" role="group" aria-label="Site">
+        // Une puce par site, son nom sur une ligne ; la rangée défile si elle ne tient pas
+        // (demande du club du 06/12 : « Gonneville-la-Mallet » passait sur trois lignes).
+        <div className="ep-puces ep-puces--defilement sortie-sites" role="group" aria-label="Site">
           {sites.map(([id, name]) => (
             <button
               key={id}
               type="button"
+              className="ep-puce"
               aria-pressed={id === siteId}
               onClick={() => {
                 onSite(id);
@@ -540,12 +545,14 @@ function EtapeMateriel({
 /** OPS-05 · Sortie créée, matériel réservé (maquette SortieReservee). */
 function SortieCreee({ result }: { result: ReservationCreated }) {
   const navigate = useNavigate();
-  const back = useRetour();
+  // La sortie existe : revenir mène à la file des sorties, comme « Terminer », jamais à une
+  // saisie vide ni à l'écran d'avant la saisie (défaut signalé le 06/12, H123).
+  const finish = () => void navigate(FILE_SORTIES_HREF, { replace: true });
   const { outing, email } = result;
   const createdAt = outing.createdAt;
   return (
     <div className="ecran">
-      <EnTete title="Sortie créée" onBack={back} />
+      <EnTete title="Sortie créée" onBack={finish} />
       <main className="ecran__contenu">
         <div className="pret-fait">
           <CircleCheckBig className="ep-icone pret-fait__icone" />
@@ -582,22 +589,20 @@ function SortieCreee({ result }: { result: ReservationCreated }) {
         <p className="legende texte-doux sans-marge">
           {outing.approval
             ? `Validée par ${outing.approval.approvedByName}, président, le ${formatDate(outing.approval.approvedOn)}`
-            : `Pas encore validée par le président${COLON} la remise du matériel attend sa validation.`}
+            : `${APPROVAL_PENDING}${COLON} la remise du matériel attend la validation du président.`}
         </p>
       </main>
       <footer className="ecran__pied">
         <button
           type="button"
           className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
-          onClick={() => void navigate(sortieHref(outing.id), { replace: true })}
+          onClick={() =>
+            void navigate(sortieHref(outing.id), { replace: true, state: FROM_CREATION })
+          }
         >
           Voir la sortie
         </button>
-        <button
-          type="button"
-          className="ep-bouton ep-bouton--pleine corps-fort"
-          onClick={() => void navigate(FILE_SORTIES_HREF, { replace: true })}
-        >
+        <button type="button" className="ep-bouton ep-bouton--pleine corps-fort" onClick={finish}>
           Terminer
         </button>
       </footer>

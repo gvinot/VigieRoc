@@ -1,0 +1,188 @@
+// @vitest-environment jsdom
+/**
+ * La fiche, demandes du club du 06/12 et du 07/12, sur l'API simulée : compléter une fiche
+ * « À compléter » depuis la trace du verdict (H124), la ligne Sécurité jamais plus permissive que
+ * le verdict ([PROPOSITION du 07/12], H125) et « Proposer le rebut » d'un équipement en Fin de
+ * vie ([PROPOSITION du 07/12], H126).
+ */
+import { isoDate } from '@app/domain';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { setupServer } from 'msw/node';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClient } from '../api/queries';
+import { createHandlers } from '../mock/handlers';
+import { MockStore } from '../mock/store';
+import { appRoutes } from '../routes';
+
+const today = isoDate('2026-12-07');
+const now = new Date('2026-12-07T10:15:00.000Z');
+const store = new MockStore(today, () => now);
+const server = setupServer(...createHandlers(store));
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' });
+  vi.useFakeTimers({ toFake: ['Date'], now });
+  Element.prototype.scrollIntoView = () => undefined;
+});
+beforeEach(() => {
+  store.reset(today);
+});
+afterEach(() => {
+  cleanup();
+});
+afterAll(() => {
+  vi.useRealTimers();
+  server.close();
+});
+
+function renderAt(entries: readonly string[]) {
+  const router = createMemoryRouter(appRoutes, {
+    initialEntries: [...entries],
+    initialIndex: entries.length - 1,
+  });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+function asUser(displayName: string) {
+  const user = store.dataset.users.find((u) => u.displayName === displayName);
+  if (!user) throw new Error(displayName);
+  store.setUser(user.id);
+}
+
+const verdict = () => screen.getByRole('region', { name: 'Verdict' });
+
+describe('Demande du club du 06/12 : compléter une fiche « À compléter » (H124)', () => {
+  it('avec equipment.write, la trace automatique ouvre la saisie ; le verdict vient de l’API', async () => {
+    const user = userEvent.setup();
+    const router = renderAt(['/inventaire', '/fiche/BAU-00003']);
+    const link = await within(await screen.findByRole('region', { name: 'Verdict' })).findByRole(
+      'link',
+      { name: /^Automatique · date de fabrication/ },
+    );
+    await user.click(link);
+    expect(router.state.location.pathname).toBe('/equipement/BAU-00003/completer');
+    expect(await screen.findByRole('heading', { name: 'Compléter la fiche' })).toBeTruthy();
+    const group = screen.getByRole('group', { name: 'Date de fabrication' });
+    // RM-32 : jour, mois ou année ; le mois d'abord.
+    const precision = within(group).getByRole('group', { name: 'Précision, Date de fabrication' });
+    expect(
+      within(precision)
+        .getAllByRole('button')
+        .map((b) => [b.textContent, b.getAttribute('aria-pressed')]),
+    ).toEqual([
+      ['Jour', 'false'],
+      ['Mois', 'true'],
+      ['Année', 'false'],
+    ]);
+
+    // Rien de saisi : rien ne part.
+    const events = store.dataset.events.length;
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(screen.getByText('Saisissez la date, à la précision choisie.')).toBeTruthy();
+    expect(store.dataset.events).toHaveLength(events);
+
+    fireEvent.change(within(group).getByLabelText('Le mois'), { target: { value: '2019-03' } });
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(await screen.findByRole('heading', { name: 'BAU-00003 est complété' })).toBeTruthy();
+    // Le verdict montré est celui que l'API renvoie : plus « À compléter ».
+    expect(within(verdict()).queryByText('À compléter')).toBeNull();
+    expect(store.dataset.events.at(-1)).toMatchObject({ eventType: 'updated' });
+    expect(store.dataset.equipment.find((e) => e.internalCode === 'BAU-00003')).toMatchObject({
+      manufacturedOn: '2019-03-01',
+      manufacturedOnPrecision: 'month',
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Voir la fiche' }));
+    expect(router.state.location.pathname).toBe('/fiche/BAU-00003');
+  });
+
+  it('à l’année près : le premier janvier, précision année', async () => {
+    const user = userEvent.setup();
+    renderAt(['/equipement/BAU-00003/completer']);
+    const group = await screen.findByRole('group', { name: 'Date de fabrication' });
+    await user.click(within(group).getByRole('button', { name: 'Année' }));
+    await user.type(within(group).getByLabelText("L'année"), '2018');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await screen.findByRole('heading', { name: 'BAU-00003 est complété' });
+    expect(store.dataset.equipment.find((e) => e.internalCode === 'BAU-00003')).toMatchObject({
+      manufacturedOn: '2018-01-01',
+      manufacturedOnPrecision: 'year',
+    });
+  });
+
+  it('une date future : le refus de l’API, rien n’est écrit', async () => {
+    const user = userEvent.setup();
+    renderAt(['/equipement/BAU-00003/completer']);
+    const group = await screen.findByRole('group', { name: 'Date de fabrication' });
+    await user.click(within(group).getByRole('button', { name: 'Année' }));
+    await user.type(within(group).getByLabelText("L'année"), '2030');
+    const events = store.dataset.events.length;
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(store.dataset.events).toHaveLength(events);
+  });
+
+  it('sans la permission, la trace reste du texte', async () => {
+    asUser('J. Durand');
+    renderAt(['/fiche/BAU-00003']);
+    const region = await screen.findByRole('region', { name: 'Verdict' });
+    expect(await within(region).findByText(/date de fabrication non renseignée/)).toBeTruthy();
+    expect(within(region).queryByRole('link', { name: /^Automatique/ })).toBeNull();
+  });
+});
+
+describe('[PROPOSITION du 07/12, H125] la ligne Sécurité, jamais plus permissive que le verdict', () => {
+  it.each([
+    // V7 : Fin de vie, statut enregistré Autorisé.
+    ['BAU-00002', 'Fin de vie · automatique', 'enregistré : Autorisé'],
+    // S11 : date de fabrication inconnue.
+    ['BAU-00003', 'À compléter · automatique', 'enregistré : Autorisé'],
+  ])('%s : « %s », puis « %s »', async (code, pill, recorded) => {
+    renderAt([`/fiche/${code}`]);
+    expect(await screen.findByText(pill)).toBeTruthy();
+    expect(screen.getByText(recorded)).toBeTruthy();
+    expect(screen.queryByText('Autorisé', { selector: '.ep-pastille' })).toBeNull();
+  });
+
+  it('BAU-00001, prêtable : le statut enregistré seul', async () => {
+    renderAt(['/fiche/BAU-00001']);
+    expect(await screen.findByText('Autorisé', { selector: '.ep-pastille' })).toBeTruthy();
+    expect(screen.queryByText(/automatique$/)).toBeNull();
+  });
+});
+
+describe('[PROPOSITION du 07/12, H126] « Proposer le rebut » d’un équipement en Fin de vie', () => {
+  it('avec disposal.propose : le motif, puis le rebut attend un administrateur', async () => {
+    const user = userEvent.setup();
+    const router = renderAt(['/fiche/BAU-00002']);
+    await user.click(await screen.findByRole('button', { name: 'Proposer le rebut' }));
+    expect(router.state.location.pathname).toBe('/equipement/BAU-00002/rebut');
+    const submit = await screen.findByRole('button', { name: 'Proposer le rebut de BAU-00002' });
+    await user.click(submit);
+    expect(screen.getByText('Saisissez le motif du rebut.')).toBeTruthy();
+    const before = store.dataset.disposals.length;
+    await user.type(screen.getByLabelText('Motif du rebut (obligatoire)'), 'Date limite dépassée');
+    await user.click(submit);
+    expect(await screen.findByRole('heading', { name: 'Rebut de BAU-00002 proposé' })).toBeTruthy();
+    expect(store.dataset.disposals).toHaveLength(before + 1);
+    expect(store.dataset.disposals.at(-1)).toMatchObject({ status: 'proposed' });
+  });
+
+  it.each([
+    ['un équipement qui n’est pas en fin de vie', 'A. Roux', 'BAU-00001'],
+    ['un profil sans disposal.propose', 'J. Durand', 'BAU-00002'],
+  ])('pas de bouton pour %s', async (_label, profile, code) => {
+    asUser(profile);
+    renderAt([`/fiche/${code}`]);
+    await screen.findByRole('region', { name: 'Verdict' });
+    expect(screen.queryByRole('button', { name: 'Proposer le rebut' })).toBeNull();
+  });
+});

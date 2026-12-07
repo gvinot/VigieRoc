@@ -202,6 +202,13 @@ describe('P3, étape 1 : créer une sortie, avec sa validation par le président
 
   it.each([
     ['fin avant le début', { endOn: '2026-12-05' }, 422, 'outing.end_before_start'],
+    // H123 : une sortie déjà finie se perdrait, la file ne montre que les sorties à venir.
+    [
+      'sortie déjà finie',
+      { startOn: '2026-11-30', endOn: '2026-12-01' },
+      422,
+      'outing.already_ended',
+    ],
     // H49 : la validation se note une fois donnée.
     [
       'validation datée de demain',
@@ -297,6 +304,11 @@ describe('Chevauchement de deux sorties : la disponibilité déduit les réserva
     expect(at('COR', 'Aplemont')).toMatchObject({ loanable: 8, reserved: 0, available: 8 });
   });
 
+  it('décision du club du 06/12 : seuls Aplemont et Louis Blanc, les sites qui prêtent (H119)', async () => {
+    const { items } = await availability('2026-12-06', '2026-12-07');
+    expect([...new Set(items.map((i) => i.siteName))]).toEqual(['Aplemont', 'Louis Blanc']);
+  });
+
   it('RM-17, RM-28 : seuls les types qu’une sortie officielle peut emprunter', async () => {
     const { items } = await availability('2026-12-06', '2026-12-07');
     const names = new Set(items.map((i) => i.typeName));
@@ -340,24 +352,14 @@ describe('Réservation avec manque : enregistrée, les manques signalés (P3, é
       'sur la période de la falaise : il manque 2 cordes',
       [line('COR', 'Aplemont', 4), line('BAU', 'Aplemont', 6)],
       [['Corde à simple', 'Aplemont', 4, 2, 2]],
-      // Ailleurs, dans l'ordre du registre ; la Malle ouverture de Descartes ne se prête pas (H95).
-      [
-        ['Louis Blanc', 1],
-        ['Gonneville-la-Mallet', 1],
-        ['Saint Jo', 1],
-        ['Simone Veil', 1],
-      ],
+      // Ailleurs, dans l'ordre du registre : depuis le 06/12, seuls les sites qui prêtent (H119).
+      [['Louis Blanc', 1]],
     ],
     [
       'toutes les dégaines sont réservées par la falaise',
       [line('DEG', 'Aplemont', 3)],
       [['Dégaine', 'Aplemont', 3, 0, 3]],
-      [
-        ['Louis Blanc', 2],
-        ['Gonneville-la-Mallet', 2],
-        ['Saint Jo', 2],
-        ['Simone Veil', 2],
-      ],
+      [['Louis Blanc', 2]],
     ],
     ['sans manque', [line('BAU', 'Aplemont', 6), line('CAS', 'Aplemont', 5)], [], []],
   ])('%s', async (_label, lines, expected, elsewhere) => {
@@ -424,6 +426,14 @@ describe('Réservation avec manque : enregistrée, les manques signalés (P3, é
       422,
       'reservation.type_not_loanable',
     ],
+    // Décision du club du 06/12 : un site qui ne prête pas ne se réserve pas (H119).
+    [
+      'un site qui ne prête pas',
+      undefined,
+      [line('BAU', 'Aplemont', 1), line('COR', 'Gonneville-la-Mallet', 1)],
+      422,
+      'reservation.site_not_lending',
+    ],
     [
       'une sortie inconnue',
       () => '01938aaa-0000-7000-8000-000000000000',
@@ -478,6 +488,23 @@ describe('Équipement refusé : le verdict pour une sortie officielle et le rest
       result.items.slice(0, -1).every((i) => i.verdict.loanable && i.remainingOnSite === undefined),
     ).toBe(true);
     expect(result.accepted).toBe(before);
+  });
+
+  it('décision du 06/12, confirmée le 07/12 : un équipement d’un site qui ne prête pas est refusé', async () => {
+    const eq = store.dataset.equipment.find(
+      (e) =>
+        e.siteId === site('Gonneville-la-Mallet') &&
+        store.verdictOf(e).usable &&
+        e.availability === 'available',
+    );
+    if (!eq) throw new Error('Gonneville-la-Mallet');
+    const result = await preview([eq.internalCode]);
+    expect(result.items[0]?.verdict).toMatchObject({
+      title: 'usable',
+      usable: true,
+      loanable: false,
+      loanBlockers: [{ kind: 'site_not_lending' }],
+    });
   });
 
   it('RM-17 : une sortie officielle emprunte aussi un type « sortie perso autorisée » (H4)', async () => {
@@ -642,6 +669,14 @@ describe('Remise complète et remise incomplète (P4, Q41)', () => {
       },
       422,
       'place.location_not_in_site',
+    ],
+    // Décision du club du 06/12 (H119) : l'API refuse elle-même, l'écran n'est pas la garde.
+    [
+      'H119 : un lieu de retour sur un site qui ne prête pas',
+      undefined,
+      { returnPlace: { siteId: site('Gonneville-la-Mallet') } },
+      422,
+      'loan.return_site_not_lending',
     ],
   ])('refus : %s', async (_label, outing, over, status, code) => {
     if (code === 'outing.already_handed_over') {
@@ -885,7 +920,7 @@ describe('Les quantités réservées derrière la tuile Réservés (demande du 0
     ] as const) {
       const { status } = await post(ROUTES.reservations, {
         outingId: o.id,
-        lines: [line('COR', 'Gonneville-la-Mallet', q)],
+        lines: [line('COR', 'Louis Blanc', q)],
       });
       expect(status).toBe(201);
     }

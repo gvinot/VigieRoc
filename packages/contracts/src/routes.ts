@@ -68,7 +68,10 @@ export const ROUTES = {
   anomaly: `${API_PREFIX}/anomalies/:id`,
   /** P8 : POST, l'une des quatre décisions (RM-05, RM-06, RM-15, section 4). */
   anomalyDecision: `${API_PREFIX}/anomalies/:id/decision`,
-  /** P8, OPS-11 : GET, les rebuts proposés. Ajoutée au contrat v0 pour la file de travail. */
+  /**
+   * P8, OPS-11 : GET, les rebuts proposés, ajoutée au contrat v0 pour la file de travail ; POST : proposer le rebut d'un équipement en Fin de vie, sans
+   * anomalie ([PROPOSITION du 07/12, H126]). Ajoutée au contrat v0.
+   */
   disposals: `${API_PREFIX}/disposals`,
   disposal: `${API_PREFIX}/disposals/:id`,
   /** P8 : POST, valider ou refuser un rebut (RM-06, administrateur). */
@@ -100,9 +103,17 @@ export const ROUTES = {
    */
   photoUploads: `${API_PREFIX}/photo-uploads`,
   sites: `${API_PREFIX}/sites`,
-  /** GET : le catalogue des modèles (INV-03). Créer un modèle viendra avec P9. */
+  /**
+   * GET : le catalogue des modèles (INV-03) ; POST : créer un modèle, sur téléphone depuis la
+   * décision du club du 06/12 (H116).
+   */
   models: `${API_PREFIX}/models`,
+  /** GET : les types ; POST : créer un type, sur téléphone (décision du club du 06/12, H117). */
   equipmentTypes: `${API_PREFIX}/equipment-types`,
+  /** GET : les catégories, pour un nouveau type. Ajoutée au contrat v0 (H117). */
+  categories: `${API_PREFIX}/categories`,
+  /** GET : les listes de contrôle existantes (phase D, P7), pour un nouveau type (H117). */
+  inspectionTemplates: `${API_PREFIX}/inspection-templates`,
   /** INV-07 : GET, le nom du club imprimé sur les étiquettes (Q58). Ajoutée au contrat v0. */
   club: `${API_PREFIX}/club`,
   me: `${API_PREFIX}/me`,

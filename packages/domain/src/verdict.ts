@@ -42,6 +42,16 @@ export interface EquipmentState {
   readonly parentCode?: string;
   /** Composants, pour un ensemble (un seul niveau, D-08). */
   readonly components?: readonly EquipmentState[];
+  /**
+   * Décision du club du 06/12 (RM-03 restreint) : le site de l'équipement prête-t-il du matériel ?
+   * Absent, il prête.
+   */
+  readonly siteLends?: boolean;
+  /**
+   * [PROPOSITION de Guillaume du 06/12] Le type est un EPI sans liste de contrôle
+   * (`ppeChecklistMissing`) : l'équipement est à compléter tant que le type n'en a pas.
+   */
+  readonly checklistMissing?: boolean;
 }
 
 /**
@@ -71,7 +81,9 @@ export type Restriction =
       readonly components: readonly { readonly code: string; readonly title: VerdictTitle }[];
     }
   | { readonly kind: 'to_inspect'; readonly cause: ToInspectCause; readonly dueOn?: IsoDate }
-  | { readonly kind: 'end_of_life_undetermined'; readonly missing: readonly MissingData[] };
+  | { readonly kind: 'end_of_life_undetermined'; readonly missing: readonly MissingData[] }
+  /** [PROPOSITION du 06/12, H118] Un type EPI sans liste de contrôle : rien ne peut le contrôler. */
+  | { readonly kind: 'checklist_missing' };
 
 const TITLE_OF_RESTRICTION: Readonly<Record<Restriction['kind'], VerdictTitle>> = {
   disposed: 'disposed',
@@ -80,6 +92,7 @@ const TITLE_OF_RESTRICTION: Readonly<Record<Restriction['kind'], VerdictTitle>> 
   component_not_usable: 'not_usable',
   to_inspect: 'to_inspect',
   end_of_life_undetermined: 'to_complete',
+  checklist_missing: 'to_complete',
 };
 
 /** Une condition de prêt qui manque à un équipement utilisable. */
@@ -87,7 +100,9 @@ export type LoanBlocker =
   | { readonly kind: 'availability'; readonly availability: Exclude<Availability, 'available'> }
   | { readonly kind: 'loan_disabled' }
   | { readonly kind: 'loan_mode'; readonly mode: LoanMode; readonly requested?: LoanKind }
-  | { readonly kind: 'attached_to_set'; readonly parentCode: string };
+  | { readonly kind: 'attached_to_set'; readonly parentCode: string }
+  /** Décision du club du 06/12 : « Ce site ne prête pas », pour tout prêt (H119). */
+  | { readonly kind: 'site_not_lending' };
 
 export interface Verdict {
   readonly title: VerdictTitle;
@@ -129,7 +144,10 @@ function restrictionsOf(
   const effective = effectiveStatus(eq.safety, today);
   if (effective.status === 'disposed') restrictions.push({ kind: 'disposed' });
   if (effective.status === 'immobilized') restrictions.push({ kind: 'immobilized' });
-  if (effective.status === 'to_inspect') {
+  // [PROPOSITION du 06/12, H118] Sans liste, aucun contrôle n'est possible : la raison à lever
+  // d'abord est la liste du type, qui remplace « à contrôler ». Le statut effectif ne change pas.
+  if (eq.checklistMissing === true) restrictions.push({ kind: 'checklist_missing' });
+  else if (effective.status === 'to_inspect') {
     restrictions.push(
       effective.dueOn === undefined
         ? { kind: 'to_inspect', cause: effective.cause }
@@ -174,6 +192,8 @@ function loanBlockersOf(eq: EquipmentState, loanKind: LoanKind | undefined): Loa
   // RM-29 : un composant ne s'emprunte pas seul tant qu'il est rattaché.
   if (eq.parentCode !== undefined)
     blockers.push({ kind: 'attached_to_set', parentCode: eq.parentCode });
+  // Décision du club du 06/12 (RM-03 restreint) : ni en perso, ni en sortie officielle (07/12).
+  if (eq.siteLends === false) blockers.push({ kind: 'site_not_lending' });
   return blockers;
 }
 
@@ -257,5 +277,62 @@ export function evaluateVerdict(
     loanBlockers,
     ...(endOfLifeNear ? { endOfLifeNear } : {}),
     ...(validUntil ? { validUntil } : {}),
+  };
+}
+
+/** Les raisons qu'un calcul pose, sans décision de personne (RM-04). */
+const AUTOMATIC_RESTRICTIONS: ReadonlySet<Restriction['kind']> = new Set([
+  'end_of_life_passed',
+  'component_not_usable',
+  'end_of_life_undetermined',
+  'checklist_missing',
+]);
+
+/** Le titre du verdict qui répond à un statut enregistré, pour comparer leur gravité. */
+const TITLE_OF_STATUS: Readonly<Record<SafetyStatus, VerdictTitle>> = {
+  disposed: 'disposed',
+  immobilized: 'immobilized',
+  to_inspect: 'to_inspect',
+  authorized: 'usable',
+};
+
+/** Ce que la ligne Sécurité de la fiche affiche. */
+export type SafetyDisplay =
+  /** Le statut enregistré : rien d'automatique ne le dépasse. */
+  | { readonly kind: 'recorded'; readonly status: SafetyStatus }
+  /**
+   * Une raison automatique restreint plus que le statut enregistré : sa pastille, « automatique »,
+   * puis le statut enregistré en petit.
+   */
+  | {
+      readonly kind: 'automatic';
+      readonly title: Extract<
+        VerdictTitle,
+        'end_of_life' | 'not_usable' | 'to_inspect' | 'to_complete'
+      >;
+      readonly recordedStatus: SafetyStatus;
+    };
+
+/**
+ * [PROPOSITION du 07/12, H125] La ligne Sécurité de la fiche n'affiche jamais plus permissif que
+ * le verdict (design system, Verdict). Quand la raison la plus grave du verdict est automatique
+ * (Fin de vie, Non utilisable par un composant, À contrôler par l'échéance, À compléter) et plus
+ * grave que le statut enregistré, la ligne montre cette raison ; sinon, le statut enregistré.
+ */
+export function safetyDisplay(recordedStatus: SafetyStatus, verdict: Verdict): SafetyDisplay {
+  const first = verdict.restrictions[0];
+  const automatic =
+    first !== undefined &&
+    (AUTOMATIC_RESTRICTIONS.has(first.kind) ||
+      (first.kind === 'to_inspect' && first.cause !== 'recorded'));
+  if (!first || !automatic) return { kind: 'recorded', status: recordedStatus };
+  const title = TITLE_OF_RESTRICTION[first.kind];
+  if (severity(title) >= severity(TITLE_OF_STATUS[recordedStatus])) {
+    return { kind: 'recorded', status: recordedStatus };
+  }
+  return {
+    kind: 'automatic',
+    title: title as Extract<SafetyDisplay, { kind: 'automatic' }>['title'],
+    recordedStatus,
   };
 }

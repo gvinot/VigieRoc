@@ -787,17 +787,40 @@ describe('Lieu d’emprunt et lieu de retour (OPS-03, décisions du 05/12)', () 
       loanBody({
         who: 'Léa Bernard',
         codes: [V2()],
-        returnPlace: { siteId: site('Descartes').id },
+        returnPlace: { siteId: site('Aplemont').id },
       }),
     );
     const created = LoanCreatedSchema.parse(json);
-    expect(created.loan.returnPlace).toEqual({
-      siteId: site('Descartes').id,
-      siteName: 'Descartes',
-      placeColor: 'moutarde',
+    expect(created.loan.returnPlace).toMatchObject({
+      siteId: site('Aplemont').id,
+      siteName: 'Aplemont',
     });
-    expect(created.email?.text).toContain('Lieu de retour : Descartes.');
+    expect(created.loan.returnPlace).not.toHaveProperty('locationId');
+    expect(created.email?.text).toContain('Lieu de retour : Aplemont.');
   });
+
+  // Décision du club du 06/12 (H119) : l'API refuse elle-même, l'écran n'est pas la garde.
+  it.each([
+    ['un site seul', () => ({ siteId: site('Gonneville-la-Mallet').id })],
+    [
+      'un site et un de ses emplacements',
+      () => ({ siteId: site('Descartes').id, locationId: location('Malle ouverture').id }),
+    ],
+  ])(
+    'H119 : un lieu de retour sur un site qui ne prête pas est refusé (%s), sans rien écrire',
+    async (_label, place) => {
+      const before = counts();
+      const { status, json } = await post(
+        ROUTES.loans,
+        loanBody({ who: 'Léa Bernard', codes: [V2()], returnPlace: place() }),
+      );
+      expect(status).toBe(422);
+      const problem = ProblemSchema.parse(json);
+      expect(problem.code).toBe('loan.return_site_not_lending');
+      expect(problem.detail).toMatch(/ne prête pas de matériel/);
+      expect(counts()).toEqual(before);
+    },
+  );
 
   it('un emplacement d’un autre site est refusé, sans rien écrire', async () => {
     const before = counts();
@@ -806,7 +829,7 @@ describe('Lieu d’emprunt et lieu de retour (OPS-03, décisions du 05/12)', () 
       loanBody({
         who: 'Léa Bernard',
         codes: [V2()],
-        returnPlace: { siteId: site('Descartes').id, locationId: location('Coffre').id },
+        returnPlace: { siteId: site('Louis Blanc').id, locationId: location('Coffre').id },
       }),
     );
     expect(status).toBe(422);

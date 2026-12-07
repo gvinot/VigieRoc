@@ -208,6 +208,11 @@ body { margin: 0; font-family: var(--font-sans); background: var(--fond); color:
 .ep-entete__bouton:focus-visible { outline: 2px solid var(--on-brun); outline-offset: 2px; }
 .ep-entete__titre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Logo : le symbole PeakMat, couleur héritée (currentColor), et le nom écrit en grand */
+.ep-logo { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--cible-min); height: var(--cible-min); color: inherit; }
+.ep-logo > svg { width: 24px; height: 24px; }
+.ep-marque { margin: 0; font-family: var(--font-condensee); font-size: 32px; font-weight: 700; line-height: 1; letter-spacing: 0.06em; text-transform: uppercase; color: var(--encre); }
+
 /* Liste d'informations */
 .ep-liste { margin: 0; background: var(--surface); border: 1px solid var(--trait); border-radius: var(--rayon-md); }
 .ep-liste__ligne { display: flex; justify-content: space-between; align-items: baseline; gap: var(--espace-4); padding: var(--espace-3) var(--espace-4); border-top: 1px solid var(--trait); }

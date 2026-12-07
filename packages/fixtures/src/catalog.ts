@@ -283,14 +283,21 @@ export function buildCatalog(id: () => string, today: IsoDate) {
   // Q48 (répondue le 03/12) : les six sites et les quatre emplacements du registre du club, dans
   // son ordre. Couleurs de la planche « Couleurs des lieux » (H39). H59 corrigée par le club le
   // 05/12 : le jaune de la ligne Aplemont est celui du Coffre seul ; le site prend l'indigo.
-  const site = (name: string, color: PlaceColor): SiteRow => ({ id: id(), name, color });
+  // Décision du club du 06/12 (RM-03 restreint) : Aplemont et Louis Blanc prêtent du matériel,
+  // les quatre autres sites non.
+  const site = (name: string, color: PlaceColor, lendsEquipment: boolean): SiteRow => ({
+    id: id(),
+    name,
+    color,
+    lendsEquipment,
+  });
   const sites = {
-    aplemont: site('Aplemont', 'indigo'),
-    louisBlanc: site('Louis Blanc', 'sarcelle'),
-    descartes: site('Descartes', 'moutarde'),
-    gonneville: site('Gonneville-la-Mallet', 'lavande'),
-    saintJo: site('Saint Jo', 'mousse'),
-    simoneVeil: site('Simone Veil', 'framboise'),
+    aplemont: site('Aplemont', 'indigo', true),
+    louisBlanc: site('Louis Blanc', 'sarcelle', true),
+    descartes: site('Descartes', 'moutarde', false),
+    gonneville: site('Gonneville-la-Mallet', 'lavande', false),
+    saintJo: site('Saint Jo', 'mousse', false),
+    simoneVeil: site('Simone Veil', 'framboise', false),
   } satisfies Record<string, SiteRow>;
   const location = (at: SiteRow, name: string, color: PlaceColor): LocationRow => ({
     id: id(),

@@ -1,10 +1,11 @@
 import { ChevronLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Logo } from './Logo';
 
 /**
  * À gauche : Retour sur tout écran qui n'est pas une racine de la barre du bas ; sur les racines
- * (Accueil, Inventaire, Opérations, Plus), la place du futur logo, vide d'ici là (06/12). L'écran
- * doit choisir l'un ou l'autre.
+ * (Accueil, Inventaire, Opérations, Plus), le logo de PeakMat (décision du club du 06/12).
+ * L'écran doit choisir l'un ou l'autre.
  */
 type Gauche =
   | { readonly onBack: () => void; readonly racine?: never }
@@ -35,8 +36,8 @@ export function EnTete({
           <ChevronLeft className="ep-icone" />
         </button>
       ) : (
-        // La place du logo de l'application, une fois son nom choisi (06/12) ; vide d'ici là.
-        <span className="entete__logo" aria-hidden="true" />
+        // Le symbole en on-brun (couleur de la barre), 24 px, nommé « PeakMat ».
+        <Logo />
       )}
       <h1 className={`ep-entete__titre ${isCode ? 'code' : 'titre-section'}`}>{title}</h1>
       {action}

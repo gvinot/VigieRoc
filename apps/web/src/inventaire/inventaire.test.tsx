@@ -119,10 +119,27 @@ describe('La liste resserrée', () => {
     const row = await ligneInventaire(loaned.code);
     // Réponse du club du 05/12 (H81) : la date de retour prévue sur chaque ligne empruntée, dite
     // « retour le » à la demande du club.
-    const due = loaned.loanDueOn.split('-').reverse().join('/');
+    // Demande du club du 06/12 (H121) : JJ/MM/AA, puis l'emprunteur « P. Nom ».
+    const [year = '', month, day] = loaned.loanDueOn.split('-');
+    const due = `${day ?? ''}/${month ?? ''}/${year.slice(-2)}`;
+    expect(loaned.loanBorrowerShortName).toMatch(/^[A-Z]\. /);
     expect(
-      within(row).getByText(new RegExp(`${loaned.siteName}.*· emprunté · retour le ${due}$`)),
+      within(row).getByText(
+        new RegExp(
+          `${loaned.siteName}.*· emprunté · retour le ${due} · ${loaned.loanBorrowerShortName ?? ''}$`,
+        ),
+      ),
     ).toBeTruthy();
+  });
+
+  it('sans la permission de l’annuaire (section 7), la ligne s’arrête à la date de retour', async () => {
+    asUser('J. Durand');
+    const loaned = list({ availability: ['on_loan'] }).items.find((i) => i.loanDueOn);
+    if (!loaned?.loanDueOn) throw new Error('aucun emprunt daté');
+    expect(loaned.loanBorrowerShortName).toBeUndefined();
+    renderAt(`/inventaire?q=${loaned.code}`);
+    const row = await ligneInventaire(loaned.code);
+    expect(within(row).getByText(/· emprunté · retour le \d\d\/\d\d\/\d\d$/)).toBeTruthy();
   });
 
   it('la recherche porte sur l’identifiant, le n° de série ou le nom', async () => {
@@ -183,6 +200,9 @@ describe('Le bouton Filtres (InventaireMobile, 03/12)', () => {
 async function choose(user: UserEvent, group: string, chip: string) {
   const sheet = screen.getByRole('dialog', { name: 'Filtres' });
   const set = within(sheet).getByRole('group', { name: group });
+  // Le groupe Type s'ouvre replié (demande du 06/12) : on l'ouvre d'abord.
+  const folded = within(set).queryByRole('button', { expanded: false });
+  if (folded) await user.click(folded);
   await user.click(within(set).getByRole('button', { name: chip }));
 }
 
@@ -522,6 +542,34 @@ describe('Le tri et le filtre Emprunteur (demandes du club du 05/12)', () => {
     const sheet = screen.getByRole('dialog', { name: 'Filtres' });
     expect(within(sheet).getByRole('group', { name: 'Type' })).toBeTruthy();
     expect(within(sheet).queryByRole('group', { name: 'Emprunteur' })).toBeNull();
+  });
+});
+
+describe('Le groupe Type, replié à l’ouverture (demande du club du 06/12, H122)', () => {
+  const typeToggle = () =>
+    within(screen.getByRole('group', { name: 'Type' })).getByRole('button', {
+      expanded: false,
+    });
+
+  it('fermé, il ne montre pas ses puces ; son titre l’ouvre', async () => {
+    const user = userEvent.setup();
+    renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: 'Filtres' }));
+    expect(typeToggle().textContent).toBe('Type');
+    expect(screen.queryByRole('button', { name: 'Baudrier' })).toBeNull();
+    await user.click(typeToggle());
+    expect(screen.getByRole('button', { name: 'Baudrier' })).toBeTruthy();
+  });
+
+  it('fermé, il dit combien de types sont cochés', async () => {
+    const user = userEvent.setup();
+    const types = (code: string) => store.dataset.types.find((t) => t.code === code)?.id ?? '';
+    renderAt(`/inventaire?typeId=${types('BAU')},${types('COR')}`);
+    await user.click(await screen.findByRole('button', { name: 'Filtres, 2 actifs' }));
+    expect(typeToggle().textContent).toBe('Type2 cochés');
+    await user.click(typeToggle());
+    const set = screen.getByRole('group', { name: 'Type' });
+    expect(within(set).getByRole('button', { expanded: true }).textContent).toBe('Type');
   });
 });
 

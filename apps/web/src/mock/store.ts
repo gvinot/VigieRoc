@@ -35,9 +35,17 @@ import type {
   DisposalDecided,
   DisposalDetail,
   Disposals,
+  EquipmentCompleted,
+  EquipmentCompletion,
   EquipmentCreate,
   EquipmentCreated,
   EquipmentDetail,
+  EquipmentType,
+  EquipmentTypeCreate,
+  EquipmentTypeCreated,
+  DisposalProposal,
+  ModelCreate,
+  ModelCreated,
   EquipmentListQuery,
   EquipmentSummary,
   EventDto,
@@ -132,8 +140,12 @@ import {
   statusAfterDisposalCancellation,
   firstUseOnCreation,
   initialSafetyStatus,
+  modelOutingMarginDays,
   nextInternalCode,
+  ppeChecklistMissing,
+  safetyDisplay,
   serialDuplicate,
+  typeCodeRefusal,
   effectiveLoanMode,
   effectivePermissions,
   effectiveStatus,
@@ -187,10 +199,13 @@ import {
   type DemoDataset,
   type DisposalRow,
   type EquipmentRow,
+  type EquipmentTypeRow,
   type EventRow,
   type InspectionRow,
   type InspectionTemplateRow,
   type LoanRow,
+  type ManufacturerRow,
+  type ModelRow,
   type OutingRow,
   type ParticipationRow,
   type PhysicalIdentifierRow,
@@ -256,7 +271,14 @@ type StoreData = Omit<
   | 'outings'
   | 'reservations'
   | 'physicalIdentifiers'
+  | 'types'
+  | 'models'
+  | 'manufacturers'
 > & {
+  /** Décision du club du 06/12 : un type et un modèle se créent aussi sur téléphone. */
+  types: EquipmentTypeRow[];
+  models: ModelRow[];
+  manufacturers: ManufacturerRow[];
   equipment: EquipmentRow[];
   physicalIdentifiers: PhysicalIdentifierRow[];
   borrowers: BorrowerRow[];
@@ -283,6 +305,9 @@ function storeData(today: IsoDate): StoreData {
     events: [...d.events],
     outings: [...d.outings],
     reservations: [...d.reservations],
+    types: [...d.types],
+    models: [...d.models],
+    manufacturers: [...d.manufacturers],
     equipment: [...d.equipment],
     physicalIdentifiers: d.physicalIdentifiers.map((p) => ({ ...p })),
   };
@@ -423,6 +448,9 @@ export class MockStore {
       data.outings,
       data.reservations,
       data.users,
+      data.types,
+      data.models,
+      data.manufacturers,
     ];
     if (!tables.every(Array.isArray) || typeof currentUserId !== 'string') {
       throw new Error('État de la démonstration illisible');
@@ -569,6 +597,7 @@ export class MockStore {
     const model = this.modelOf(eq);
     const parent = eq.parentEquipmentId ? this.equipmentById(eq.parentEquipmentId) : undefined;
     const components = this.componentsOf(eq);
+    const site = this.data.sites.find((x) => x.id === eq.siteId);
     return {
       code: eq.internalCode,
       safety: {
@@ -582,7 +611,25 @@ export class MockStore {
       loanMode: effectiveLoanMode(type.loanMode, model.loanModeOverride),
       ...(parent ? { parentCode: parent.internalCode } : {}),
       ...(components.length > 0 ? { components: components.map((c) => this.stateOf(c)) } : {}),
+      // Décision du club du 06/12 (RM-03 restreint, H119).
+      ...(site?.lendsEquipment === false ? { siteLends: false } : {}),
+      // [PROPOSITION du 06/12, H118] Un type EPI sans liste : à compléter.
+      ...(this.checklistMissingOf(type) ? { checklistMissing: true } : {}),
     };
+  }
+
+  /**
+   * [PROPOSITION du 06/12, H118] Le type est un EPI sans liste de contrôle, et aucune liste ne le
+   * vise comme composant d'un ensemble (le mousqueton et la sangle de la dégaine, H27).
+   */
+  private checklistMissingOf(type: EquipmentTypeRow): boolean {
+    return ppeChecklistMissing({
+      isPpe: type.isPpe,
+      hasChecklist: type.inspectionTemplateId !== undefined,
+      checkedWithSet: this.data.inspectionTemplates.some((t) =>
+        t.items.some((i) => i.componentTypeId === type.id),
+      ),
+    });
   }
 
   verdictOf(eq: EquipmentRow, loanKind?: LoanKind): Verdict {
@@ -741,7 +788,12 @@ export class MockStore {
     const type = this.typeOf(eq);
     const verdict = this.verdictOf(eq);
     const location = this.data.locations.find((l) => l.id === eq.locationId);
-    const loanDueOn = this.openLoanOf(eq)?.dueOn;
+    const loan = this.openLoanOf(eq);
+    const loanDueOn = loan?.dueOn;
+    // Demande du club du 06/12 : « P. Nom », avec borrower.read seulement (section 7, H121).
+    const borrower = this.can('borrower.read')
+      ? this.data.borrowers.find((b) => b.id === loan?.borrowerId)
+      : undefined;
     return {
       id: eq.id,
       code: eq.internalCode,
@@ -759,6 +811,9 @@ export class MockStore {
       ...(eq.endOfLife.kind === 'known' ? { endOfLifeOn: eq.endOfLife.date } : {}),
       ...(eq.nextInspectionDueOn ? { nextInspectionDueOn: eq.nextInspectionDueOn } : {}),
       ...(loanDueOn ? { loanDueOn } : {}),
+      ...(borrower
+        ? { loanBorrowerShortName: `${borrower.firstName.charAt(0)}. ${borrower.lastName}` }
+        : {}),
       alerts: this.alertsOf(eq, verdict),
       labelState: this.labelStateOf(eq),
     };
@@ -839,6 +894,9 @@ export class MockStore {
           };
         }),
       verdict,
+      // [PROPOSITION du 07/12, H125] Jamais plus permissive que le verdict d'aujourd'hui.
+      safetyDisplay: safetyDisplay(eq.safetyStatus, this.verdictOf(eq)),
+      ...this.completionOf(eq),
       trace: this.traceOf(eq, verdict),
       ...(eq.notes ? { notes: eq.notes } : {}),
       ...(eq.purchasePriceCents && this.can('finance.read')
@@ -846,6 +904,20 @@ export class MockStore {
         : {}),
       version: eq.version,
     };
+  }
+
+  /**
+   * Demande du club du 06/12 (H124) : les dates qui laissent la date limite indéterminée (RM-08)
+   * et qui se complètent sur la fiche, avec equipment.write. Une règle de durée de vie manquante
+   * se règle dans le catalogue, pas sur la fiche.
+   */
+  private completionOf(eq: EquipmentRow): Pick<EquipmentDetail, 'completion'> {
+    if (!this.can('equipment.write') || eq.safetyStatus === 'disposed') return {};
+    const missing = eq.endOfLife.kind === 'undetermined' ? eq.endOfLife.missing : [];
+    const fields = (['manufacture_date', 'first_use_date'] as const).filter((f) =>
+      missing.includes(f),
+    );
+    return fields.length > 0 ? { completion: { fields: [...fields] } } : {};
   }
 
   /**
@@ -977,6 +1049,10 @@ export class MockStore {
     // Demande du 06/12 (H104) : l'étiquette manque, avec equipment.write.
     if (this.labelStateOf(eq) !== 'unlabeled' && this.can('equipment.write')) {
       actions.push('declare_label_missing');
+    }
+    // [PROPOSITION du 07/12, H126] Fin de vie : proposer le rebut, avec disposal.propose (P8).
+    if (!this.disposalProposalRefusal(eq, verdict) && this.can('disposal.propose')) {
+      actions.push('propose_disposal');
     }
     return actions;
   }
@@ -1492,6 +1568,7 @@ export class MockStore {
       id: s.id,
       name: s.name,
       ...(s.color ? { color: s.color } : {}),
+      lendsEquipment: s.lendsEquipment,
       locations: this.data.locations
         .filter((l) => l.siteId === s.id)
         .map((l) => {
@@ -1501,8 +1578,12 @@ export class MockStore {
     }));
   }
 
-  equipmentTypes() {
-    return this.data.types.map((t) => ({
+  equipmentTypes(): EquipmentType[] {
+    return this.data.types.map((t) => this.typeDto(t));
+  }
+
+  private typeDto(t: EquipmentTypeRow): EquipmentType {
+    return {
       id: t.id,
       code: t.code,
       name: t.name,
@@ -1512,12 +1593,35 @@ export class MockStore {
       loanMode: t.loanMode,
       tracksLength: t.tracksLength,
       inspectionRequired: t.inspectionTemplateId !== undefined,
+      ...(t.inspectionTemplateId ? { inspectionTemplateId: t.inspectionTemplateId } : {}),
+      checklistMissing: this.checklistMissingOf(t),
+    };
+  }
+
+  /** Les catégories, dans leur ordre, pour un nouveau type (H117). */
+  categories() {
+    return this.data.categories
+      .toSorted((a, b) => a.order - b.order)
+      .map((c) => ({ id: c.id, name: c.name }));
+  }
+
+  /** Phase D, `/inspection-templates` : les listes de contrôle existantes (H117). */
+  inspectionTemplates() {
+    return this.data.inspectionTemplates.map((t) => ({
+      id: t.id,
+      name: t.name,
+      version: t.version,
+      itemCount: t.items.length,
     }));
   }
 
   /** INV-03 : le catalogue des modèles, avec leur fabricant et leur type. */
   models(): Model[] {
-    return this.data.models.map((m) => ({
+    return this.data.models.map((m) => this.modelDto(m));
+  }
+
+  private modelDto(m: ModelRow): Model {
+    return {
       id: m.id,
       name: m.name,
       reference: m.reference,
@@ -1526,7 +1630,247 @@ export class MockStore {
       typeId: m.typeId,
       typeName: this.data.types.find((t) => t.id === m.typeId)?.name ?? '',
       isSet: this.data.modelComponents.some((mc) => mc.setModelId === m.id),
-    }));
+      ...(m.outingMarginDays !== undefined ? { outingMarginDays: m.outingMarginDays } : {}),
+    };
+  }
+
+  // --- Écritures : INV-03, créer un modèle ou un type sur téléphone (décision du 06/12) ---------
+
+  /**
+   * POST /models : un modèle, à l'enregistrement d'un équipement. [HYPOTHÈSE H116] Le fabricant se
+   * nomme : celui du même nom (casse et espaces ignorés) est repris, sinon il est créé. Le même
+   * modèle (fabricant, référence) ne se crée pas deux fois. Ni règle de durée de vie, ni prix :
+   * le modèle prend celles de son type et de sa catégorie (RM-09).
+   */
+  createModel(input: ModelCreate, key: string): ModelCreated {
+    return this.idempotent(key, 'models', input, () => {
+      this.require('equipment.write');
+      const type = this.data.types.find((t) => t.id === input.typeId);
+      if (!type) throw new NotFoundError('type.not_found', 'Ce type n’existe pas');
+      const same = (a: string, b: string) =>
+        a.trim().toLocaleLowerCase('fr') === b.trim().toLocaleLowerCase('fr');
+      const known = this.data.manufacturers.find((m) => same(m.name, input.manufacturerName));
+      if (
+        known &&
+        this.data.models.some(
+          (m) => m.manufacturerId === known.id && same(m.reference, input.reference),
+        )
+      ) {
+        throw new RefusedError(
+          409,
+          'model.duplicate',
+          `${known.name} a déjà un modèle de référence ${input.reference.trim()}`,
+        );
+      }
+      const manufacturer: ManufacturerRow = known ?? {
+        id: this.newId(),
+        name: input.manufacturerName.trim(),
+        country: '',
+      };
+      if (!known) this.data.manufacturers.push(manufacturer);
+      const row: ModelRow = {
+        id: this.newId(),
+        manufacturerId: manufacturer.id,
+        typeId: type.id,
+        reference: input.reference.trim(),
+        name: input.name.trim(),
+        ...(input.outingMarginDays !== undefined
+          ? { outingMarginDays: input.outingMarginDays }
+          : {}),
+      };
+      this.data.models.push(row);
+      return { model: this.modelDto(row) };
+    });
+  }
+
+  /**
+   * POST /equipment-types : un type, quand il manque (décision du 06/12, H117). Le code de 3
+   * lettres est choisi : majuscules, unique (`typeCodeRefusal`) ; aucune route ne le change
+   * ensuite (D-24). Un EPI sans liste met ses équipements « à compléter » (H118).
+   */
+  createEquipmentType(input: EquipmentTypeCreate, key: string): EquipmentTypeCreated {
+    return this.idempotent(key, 'equipment-types', input, () => {
+      this.require('equipment.write');
+      if (!this.data.categories.some((c) => c.id === input.categoryId)) {
+        throw new NotFoundError('category.not_found', 'Cette catégorie n’existe pas');
+      }
+      const code = input.code.trim();
+      const refusal = typeCodeRefusal(
+        code,
+        this.data.types.map((t) => t.code),
+      );
+      if (refusal === 'invalid') {
+        throw new RefusedError(
+          422,
+          'type.code_invalid',
+          'Le code d’un type fait trois lettres majuscules, par exemple PIO',
+        );
+      }
+      if (refusal === 'duplicate') {
+        const holder = this.data.types.find((t) => t.code === code);
+        throw new RefusedError(
+          409,
+          'type.code_duplicate',
+          `Le code ${code} est déjà celui du type ${holder?.name ?? ''}`,
+        );
+      }
+      if (
+        input.inspectionTemplateId !== undefined &&
+        !this.data.inspectionTemplates.some((t) => t.id === input.inspectionTemplateId)
+      ) {
+        throw new NotFoundError('inspection_template.not_found', 'Cette liste n’existe pas');
+      }
+      const row: EquipmentTypeRow = {
+        id: this.newId(),
+        categoryId: input.categoryId,
+        code,
+        name: input.name.trim(),
+        isPpe: input.isPpe,
+        unit: 'piece',
+        loanMode: input.loanMode,
+        tracksLength: false,
+        ...(input.inspectionTemplateId ? { inspectionTemplateId: input.inspectionTemplateId } : {}),
+      };
+      this.data.types.push(row);
+      return { type: this.typeDto(row) };
+    });
+  }
+
+  // --- Écritures : compléter une fiche « À compléter » (demande du 06/12, H124) ---------------
+
+  /**
+   * PATCH /equipment/{id} : les dates qui manquent, chacune avec sa précision (RM-32), et la
+   * version lue (phase D). Seules les dates que la fiche demande (`completionOf`) se saisissent ;
+   * une date dans le futur est refusée (H31). La date limite est recalculée, celle de l'ensemble
+   * aussi (RM-10). Le journal reçoit une « modification », avec l'avant et l'après.
+   */
+  completeEquipment(id: string, input: EquipmentCompletion, key: string): EquipmentCompleted {
+    return this.idempotent(key, 'equipment-completion', { id, ...input }, () => {
+      this.require('equipment.write');
+      const eq = this.equipmentById(id);
+      if (input.version !== eq.version) {
+        throw new RefusedError(
+          409,
+          'equipment.version_conflict',
+          `${eq.internalCode} a été modifié entre-temps : rechargez la fiche`,
+        );
+      }
+      const fields = this.completionOf(eq).completion?.fields ?? [];
+      const asked = [
+        ...(input.manufacturedOn !== undefined ? (['manufacture_date'] as const) : []),
+        ...(input.firstUsedOn !== undefined ? (['first_use_date'] as const) : []),
+      ];
+      const notAsked = asked.find((f) => !fields.includes(f));
+      if (notAsked) {
+        throw new RefusedError(
+          422,
+          'equipment.not_to_complete',
+          notAsked === 'manufacture_date'
+            ? `La date de fabrication de ${eq.internalCode} ne manque pas`
+            : `La date de mise en service de ${eq.internalCode} ne manque pas`,
+        );
+      }
+      const refusal = creationDateRefusal(input, this.today);
+      if (refusal) {
+        const what = {
+          manufactured_in_future: 'La date de fabrication',
+          first_use_in_future: 'La date de mise en service',
+          purchased_in_future: 'La date d’achat',
+        }[refusal];
+        throw new RefusedError(
+          422,
+          `equipment.${refusal}`,
+          `${what} ne peut pas être dans le futur`,
+        );
+      }
+
+      const before = {
+        endOfLife: eq.endOfLife,
+        manufacturedOn: eq.manufacturedOn,
+        firstUsedOn: eq.firstUsedOn,
+      };
+      const changes: Record<string, unknown>[] = [];
+      let row: EquipmentRow = eq;
+      if (input.manufacturedOn !== undefined && input.manufacturedOnPrecision !== undefined) {
+        row = {
+          ...row,
+          manufacturedOn: input.manufacturedOn,
+          manufacturedOnPrecision: input.manufacturedOnPrecision,
+        };
+        changes.push({
+          field: 'manufacturedOn',
+          to: input.manufacturedOn,
+          precision: input.manufacturedOnPrecision,
+        });
+      }
+      if (input.firstUsedOn !== undefined && input.firstUsedOnPrecision !== undefined) {
+        row.firstUseStatus = 'in_service';
+        row.firstUsedOn = input.firstUsedOn;
+        row.firstUsedOnPrecision = input.firstUsedOnPrecision;
+        changes.push({
+          field: 'firstUsedOn',
+          to: input.firstUsedOn,
+          precision: input.firstUsedOnPrecision,
+        });
+      }
+      row.version = eq.version + 1;
+      row.endOfLife = this.endOfLifeOf(row);
+      this.data.equipment = this.data.equipment.map((e) => (e.id === eq.id ? row : e));
+      // RM-10 : la date limite d'un ensemble suit celle de ses composants.
+      if (row.parentEquipmentId) {
+        const set = this.equipmentById(row.parentEquipmentId);
+        set.endOfLife = this.endOfLifeOf(set);
+      }
+      const event = this.appendEvent(row, 'updated', {
+        reason: 'Fiche complétée',
+        payload: {
+          changes,
+          endOfLife: { from: before.endOfLife, to: row.endOfLife },
+        },
+      });
+      return { equipment: this.detailOf(row), events: [this.eventDto(event)] };
+    });
+  }
+
+  // --- Écritures : proposer le rebut d'un équipement en Fin de vie (07/12, H126) ---------------
+
+  /**
+   * [PROPOSITION du 07/12, H126] Un équipement en Fin de vie peut être proposé au rebut sans
+   * anomalie : un composant rattaché se remplace avec son ensemble (P8), un rebut en cours ne se
+   * propose pas deux fois.
+   */
+  private disposalProposalRefusal(eq: EquipmentRow, verdict: Verdict): string | undefined {
+    if (verdict.title !== 'end_of_life') return 'disposal.not_end_of_life';
+    if (eq.parentEquipmentId) return 'anomaly.attached_component';
+    if (this.openDisposalOf(eq)) return 'disposal.already_open';
+    return undefined;
+  }
+
+  /** POST /disposals : le rebut proposé attend un administrateur (RM-06), comme en P8. */
+  proposeDisposalAtEndOfLife(input: DisposalProposal, key: string): DisposalDecided {
+    return this.idempotent(key, 'disposals', input, () => {
+      this.require('disposal.propose');
+      const eq = this.equipmentById(input.equipmentId);
+      const refusal = this.disposalProposalRefusal(eq, this.verdictOf(eq));
+      if (refusal) {
+        const messages: Readonly<Record<string, string>> = {
+          'disposal.not_end_of_life': `${eq.internalCode} n'est pas en fin de vie : son rebut se propose depuis une anomalie`,
+          'anomaly.attached_component': `${eq.internalCode} est un composant : il se remplace avec son ensemble`,
+          'disposal.already_open': `${eq.internalCode} a déjà un rebut en cours`,
+        };
+        throw new RefusedError(
+          refusal === 'disposal.already_open' ? 409 : 422,
+          refusal,
+          messages[refusal] ?? 'Rebut impossible',
+        );
+      }
+      const { row, event } = this.writeDisposal(eq, input.reason.trim(), undefined);
+      return {
+        disposal: this.disposalDto(row),
+        equipment: this.detailOf(eq),
+        events: [this.eventDto(event)],
+      };
+    });
   }
 
   // --- Écritures : INV-03, créer un équipement ----------------------------------------------
@@ -1618,7 +1962,10 @@ export class MockStore {
         ...(input.locationId ? { locationId: input.locationId } : {}),
         // [HYPOTHÈSE H32] Un équipement saisi à sa création est neuf.
         physicalCondition: 'new',
-        safetyStatus: initialSafetyStatus(type.inspectionTemplateId !== undefined),
+        safetyStatus: initialSafetyStatus(
+          type.inspectionTemplateId !== undefined,
+          this.checklistMissingOf(type),
+        ),
         availability: 'available',
         isLoanable: true,
         endOfLife: { kind: 'undetermined', missing: [] },
@@ -1714,6 +2061,27 @@ export class MockStore {
       ...(location ? { locationId: location.id, locationName: location.name } : {}),
       ...this.placeColorOf(site.id, location?.id),
     };
+  }
+
+  /**
+   * Le lieu de retour noté au prêt, facultatif (OPS-03, H90). Décision du club du 06/12 (H119) :
+   * seulement sur un site qui prête du matériel, au prêt perso comme à la remise d'une sortie
+   * officielle. L'API refuse elle-même : l'écran, qui ne propose que ces sites, n'est pas la garde.
+   */
+  private returnPlaceOf(
+    choice: { siteId: string; locationId?: string | undefined } | undefined,
+  ): Place | undefined {
+    if (!choice) return undefined;
+    const place = this.placeOf(choice);
+    const site = this.data.sites.find((x) => x.id === place.siteId);
+    if (site && !site.lendsEquipment) {
+      throw new RefusedError(
+        422,
+        'loan.return_site_not_lending',
+        `${site.name} ne prête pas de matériel\u00a0: choisissez un lieu de retour sur un site qui prête`,
+      );
+    }
+    return place;
   }
 
   /** « Aplemont · Coffre », ou le site seul. */
@@ -1873,7 +2241,12 @@ export class MockStore {
       loanedOn: this.today,
       dueOn: input.dueOn,
       marginDays,
-      units: units.map((eq) => ({ siteId: eq.siteId, typeId: this.typeOf(eq).id })),
+      // Décision du 06/12 : la marge du modèle, sinon celle du club (H120).
+      units: units.map((eq) => ({
+        siteId: eq.siteId,
+        typeId: this.typeOf(eq).id,
+        marginDays: modelOutingMarginDays(this.modelOf(eq).outingMarginDays, marginDays),
+      })),
       loanable,
       claims: this.reservationClaims(),
     });
@@ -1936,7 +2309,7 @@ export class MockStore {
 
       // RM-20 modifiée le 05/12 : une date de retour, jamais dans le passé (H9).
       this.checkDueOn('personal', input.dueOn);
-      const returnPlace = input.returnPlace ? this.placeOf(input.returnPlace) : undefined;
+      const returnPlace = this.returnPlaceOf(input.returnPlace);
 
       const year = this.currentFiscalYear;
       if (input.participation) {
@@ -3462,11 +3835,11 @@ export class MockStore {
     return { equipment: eq, events: [event], note: reason };
   }
 
-  private writeDisposal(eq: EquipmentRow, reason: string, anomaly: AnomalyRow) {
+  private writeDisposal(eq: EquipmentRow, reason: string, anomaly: AnomalyRow | undefined) {
     const row: DisposalRow = {
       id: this.newId(),
       equipmentId: eq.id,
-      anomalyId: anomaly.id,
+      ...(anomaly ? { anomalyId: anomaly.id } : {}),
       proposedBy: this.user.id,
       proposedOn: this.today,
       reason,
@@ -3474,7 +3847,7 @@ export class MockStore {
     };
     this.data.disposals.push(row);
     const event = this.appendEvent(eq, 'disposal_proposed', {
-      anomalyId: anomaly.id,
+      ...(anomaly ? { anomalyId: anomaly.id } : {}),
       disposalId: row.id,
       reason,
       payload: {},
@@ -3792,6 +4165,7 @@ export class MockStore {
   private refuseOuting(refusal: OutingRefusal): never {
     const messages: Readonly<Record<OutingRefusal, string>> = {
       end_before_start: 'La fin de la sortie ne peut pas précéder son début',
+      already_ended: 'Cette sortie est déjà finie : vérifiez ses dates',
       approval_in_future: 'La validation par le président se note une fois donnée',
     };
     throw new RefusedError(422, `outing.${refusal}`, messages[refusal]);
@@ -3805,6 +4179,7 @@ export class MockStore {
         {
           period: { startOn: input.startOn, endOn: input.endOn },
           approvedOn: input.approval?.approvedOn,
+          isNew: true,
         },
         this.today,
       );
@@ -3889,7 +4264,8 @@ export class MockStore {
   private availabilityItems(period: Period, outingId: string | undefined): AvailabilityItem[] {
     const claims = this.reservationClaims();
     const items: AvailabilityItem[] = [];
-    for (const site of this.data.sites) {
+    // Décision du club du 06/12 : un site qui ne prête pas n'est pas proposé (H119).
+    for (const site of this.data.sites.filter((x) => x.lendsEquipment)) {
       for (const type of this.data.types) {
         const ofType = this.officialOutingUnits(site.id, type.id);
         if (ofType.length === 0) continue;
@@ -3910,8 +4286,12 @@ export class MockStore {
   }
 
   availability(query: AvailabilityQuery): Availability {
+    // Sans sortie, la disponibilité prépare une sortie nouvelle : elle n'est pas déjà finie (H123).
     const refusal = outingRefusal(
-      { period: { startOn: query.startOn, endOn: query.endOn } },
+      {
+        period: { startOn: query.startOn, endOn: query.endOn },
+        isNew: query.outingId === undefined,
+      },
       this.today,
     );
     if (refusal) this.refuseOuting(refusal);
@@ -3944,6 +4324,14 @@ export class MockStore {
       const items = this.availabilityItems(period, outing.id);
       const lines = input.lines.map((l) => {
         const item = items.find((i) => i.typeId === l.typeId && i.siteId === l.siteId);
+        const site = this.data.sites.find((x) => x.id === l.siteId);
+        if (site && !site.lendsEquipment) {
+          throw new RefusedError(
+            422,
+            'reservation.site_not_lending',
+            `${site.name} ne prête pas de matériel`,
+          );
+        }
         if (!item) {
           throw new RefusedError(
             422,
@@ -4115,7 +4503,7 @@ export class MockStore {
       const dueOn = input.dueOn ?? outing.endOn;
       this.checkDueOn('official_outing', dueOn);
       // OPS-03, 05/12 : le lieu de retour facultatif, comme au prêt perso (H90).
-      const returnPlace = input.returnPlace ? this.placeOf(input.returnPlace) : undefined;
+      const returnPlace = this.returnPlaceOf(input.returnPlace);
       const leader = this.borrowerById(outing.leaderBorrowerId);
       this.checkPhotos(input.photos);
 

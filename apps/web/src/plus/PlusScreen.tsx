@@ -99,7 +99,7 @@ function MonProfil() {
         </p>
       )}
       <p className="corps sans-marge">
-        Pour ouvrir VigieRoc comme une application, ajoutez-le à l&apos;écran d&apos;accueil. Sur
+        Pour ouvrir PeakMat comme une application, ajoutez-le à l&apos;écran d&apos;accueil. Sur
         iPhone : Partager, puis « Sur l&apos;écran d&apos;accueil ». Sur Android : le menu du
         navigateur, puis « Ajouter à l&apos;écran d&apos;accueil ».
       </p>

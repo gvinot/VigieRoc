@@ -97,7 +97,7 @@ describe('La saisie', () => {
     expect(screen.getByText('Au mois près ; vide : au premier prêt')).toBeTruthy();
   });
 
-  it('le catalogue, sans les ensembles ; un modèle absent renvoie vers l’ordinateur', async () => {
+  it('le catalogue, sans les ensembles ; un modèle absent se crée ici (décision du 06/12)', async () => {
     renderAt([...NEW]);
     const select = await screen.findByLabelText<HTMLSelectElement>('Modèle');
     await screen.findByRole('option', { name: HARNESS });
@@ -106,8 +106,10 @@ describe('La saisie', () => {
     expect(options.some((o) => o.startsWith('Dégaine'))).toBe(false);
     expect(screen.getByText(/Type, notice et durées de vie viennent du modèle\./)).toBeTruthy();
     expect(
-      screen.getByText(/Modèle absent du catalogue : il se crée depuis un ordinateur\./),
+      screen.getByText(/Modèle absent du catalogue : cherchez-le, puis créez-le\./),
     ).toBeTruthy();
+    // « Nouveau modèle » n'apparaît qu'une fois la recherche vide de résultat.
+    expect(screen.queryByRole('button', { name: 'Nouveau modèle' })).toBeNull();
   });
 
   it('la liste des modèles se filtre pendant la frappe ; sans résultat, l’écran le dit', async () => {
@@ -136,10 +138,9 @@ describe('La saisie', () => {
     expect(shown()).toEqual([HARNESS]);
     expect(select.value).not.toBe('');
     expect(
-      screen.getByText(
-        'Aucun modèle ne correspond à « zzz ». Un modèle absent du catalogue se crée depuis un ordinateur.',
-      ),
+      screen.getByText('Aucun modèle ne correspond à « zzz ». Créez-le ci-dessous.'),
     ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Nouveau modèle' })).toBeTruthy();
 
     await user.clear(search);
     expect(shown()).toEqual(all);
@@ -362,4 +363,132 @@ it('sans equipment.write, l’écran ne propose pas la saisie', async () => {
     await screen.findByText('Votre profil ne permet pas de créer un équipement.'),
   ).toBeTruthy();
   expect(screen.queryByLabelText('Modèle')).toBeNull();
+});
+
+describe('Décision du club du 06/12 : créer un modèle, et son type, sur téléphone (INV-03)', () => {
+  async function openNewModel(user: UserEvent, query: string) {
+    renderAt([...NEW]);
+    await screen.findByRole('option', { name: HARNESS });
+    await user.type(screen.getByLabelText('Chercher un modèle'), query);
+    await user.click(screen.getByRole('button', { name: 'Nouveau modèle' }));
+    return screen.getByRole('dialog', { name: 'Nouveau modèle' });
+  }
+
+  it('le modèle créé est choisi ; la marge vide reste celle du club', async () => {
+    const user = userEvent.setup();
+    const sheet = await openNewModel(user, 'Baudrier Alpin');
+    // La recherche devient le nom proposé.
+    expect(within(sheet).getByLabelText<HTMLInputElement>('Nom').value).toBe('Baudrier Alpin');
+    await user.type(within(sheet).getByLabelText('Fabricant'), 'Fabricant A');
+    await user.type(within(sheet).getByLabelText('Référence'), 'ALP-01');
+    await user.selectOptions(within(sheet).getByLabelText('Type'), 'Baudrier · BAU');
+    await user.click(within(sheet).getByRole('button', { name: 'Créer le modèle' }));
+
+    expect(
+      await screen.findByRole('option', { name: 'Baudrier Alpin · Fabricant A' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Nouveau modèle' })).toBeNull();
+    const select = screen.getByLabelText<HTMLSelectElement>('Modèle');
+    expect(select.selectedOptions[0]?.text).toBe('Baudrier Alpin · Fabricant A');
+    const created = store.dataset.models.at(-1);
+    expect(created).toMatchObject({ name: 'Baudrier Alpin', reference: 'ALP-01' });
+    expect(created?.outingMarginDays).toBeUndefined();
+  });
+
+  it('les champs manquent : rien ne part ; un doublon se dit sous la référence', async () => {
+    const user = userEvent.setup();
+    const sheet = await openNewModel(user, 'zzz');
+    const before = store.dataset.models.length;
+    await user.clear(within(sheet).getByLabelText('Nom'));
+    await user.click(within(sheet).getByRole('button', { name: 'Créer le modèle' }));
+    for (const text of [
+      'Saisissez le fabricant.',
+      'Saisissez la référence.',
+      'Saisissez le nom du modèle.',
+      'Choisissez le type, ou créez-le.',
+    ]) {
+      expect(within(sheet).getByText(text)).toBeTruthy();
+    }
+    expect(store.dataset.models).toHaveLength(before);
+
+    const existing = store.dataset.models[0];
+    const maker = store.dataset.manufacturers.find((m) => m.id === existing?.manufacturerId);
+    const type = store.dataset.types.find((t) => t.id === existing?.typeId);
+    await user.type(within(sheet).getByLabelText('Fabricant'), maker?.name ?? '');
+    await user.type(within(sheet).getByLabelText('Référence'), existing?.reference ?? '');
+    await user.type(within(sheet).getByLabelText('Nom'), 'Doublon');
+    await user.selectOptions(
+      within(sheet).getByLabelText('Type'),
+      `${type?.name ?? ''} · ${type?.code ?? ''}`,
+    );
+    await user.type(within(sheet).getByLabelText('Marge avant une sortie (jours)'), 'x');
+    await user.click(within(sheet).getByRole('button', { name: 'Créer le modèle' }));
+    expect(
+      within(sheet).getByText('Un nombre de jours, de 0 à 365, ou rien pour la marge du club.'),
+    ).toBeTruthy();
+    await user.clear(within(sheet).getByLabelText('Marge avant une sortie (jours)'));
+    await user.type(within(sheet).getByLabelText('Marge avant une sortie (jours)'), '2');
+    await user.click(within(sheet).getByRole('button', { name: 'Créer le modèle' }));
+    const reference = within(sheet).getByLabelText('Référence');
+    expect(await within(sheet).findByText(/a déjà un modèle de référence/)).toBeTruthy();
+    expect(reference.getAttribute('aria-invalid')).toBe('true');
+    expect(store.dataset.models).toHaveLength(before);
+  });
+
+  it('un type absent : « Nouveau type », puis le modèle ; un EPI sans liste sera « À compléter »', async () => {
+    const user = userEvent.setup();
+    const sheet = await openNewModel(user, 'Piolet Nord');
+    await user.click(within(sheet).getByRole('button', { name: 'Nouveau type' }));
+    const typeSheet = screen.getByRole('dialog', { name: 'Nouveau type' });
+    await user.click(within(typeSheet).getByRole('button', { name: 'Créer le type' }));
+    for (const text of [
+      'Saisissez le nom du type.',
+      'Choisissez la catégorie.',
+      'Saisissez le code de 3 lettres.',
+      'Dites si le type est un EPI.',
+      "Choisissez la modalité d'emprunt.",
+    ]) {
+      expect(within(typeSheet).getByText(text)).toBeTruthy();
+    }
+    await user.type(within(typeSheet).getByLabelText('Nom'), 'Piolet');
+    await user.selectOptions(within(typeSheet).getByLabelText('Catégorie'), 'Neige et avalanche');
+    // Le code s'écrit en capitales ; un code qui existe est refusé par l'API.
+    await user.type(within(typeSheet).getByLabelText('Code'), 'bau');
+    expect(within(typeSheet).getByLabelText<HTMLInputElement>('Code').value).toBe('BAU');
+    await user.click(within(typeSheet).getByRole('button', { name: 'Oui' }));
+    await user.selectOptions(
+      within(typeSheet).getByLabelText("Modalité d'emprunt"),
+      'Sortie perso autorisée',
+    );
+    expect(
+      within(typeSheet)
+        .getAllByRole('option')
+        .some((o) => o.textContent === 'Baudrier · 7 points'),
+    ).toBe(true);
+    await user.click(within(typeSheet).getByRole('button', { name: 'Créer le type' }));
+    expect(await within(typeSheet).findByText(/BAU/)).toBeTruthy();
+    expect(within(typeSheet).getByLabelText('Code').getAttribute('aria-invalid')).toBe('true');
+
+    await user.clear(within(typeSheet).getByLabelText('Code'));
+    await user.type(within(typeSheet).getByLabelText('Code'), 'PIO');
+    await user.click(within(typeSheet).getByRole('button', { name: 'Créer le type' }));
+
+    // Retour au modèle, le type créé choisi.
+    const back = await screen.findByRole('dialog', { name: 'Nouveau modèle' });
+    expect(within(back).getByLabelText<HTMLInputElement>('Nom').value).toBe('Piolet Nord');
+    const typeSelect = within(back).getByLabelText<HTMLSelectElement>('Type');
+    expect(typeSelect.selectedOptions[0]?.text).toBe('Piolet · PIO');
+    await user.type(within(back).getByLabelText('Fabricant'), 'Fabricant E');
+    await user.type(within(back).getByLabelText('Référence'), 'PN-1');
+    await user.click(within(back).getByRole('button', { name: 'Créer le modèle' }));
+
+    await screen.findByRole('option', { name: 'Piolet Nord · Fabricant E' });
+    // [PROPOSITION H118] Comme l'API le marque : la note dit « À compléter ».
+    expect(
+      screen.getByText(
+        "L'équipement sera « À compléter » : son type, un EPI, n'a pas de liste de contrôle.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/sera « À contrôler »/)).toBeNull();
+  });
 });

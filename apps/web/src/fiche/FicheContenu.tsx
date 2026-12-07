@@ -1,5 +1,5 @@
-import type { ActionCode, ScanResponse } from '@app/contracts';
-import type { AccessMode, SafetyStatus } from '@app/domain';
+import type { ActionCode, SafetyDisplayDto, ScanResponse } from '@app/contracts';
+import type { AccessMode, SafetyStatus, VerdictTitle } from '@app/domain';
 import {
   ArchiveX,
   Check,
@@ -18,11 +18,18 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { newIdempotencyKey } from '../api/client';
 import { declareLabelMissing, scanQuery } from '../api/queries';
+import { COLON } from '../controle/texte';
 import { placeLabel } from '../format';
-import { AVAILABILITY_LABELS, PHYSICAL_CONDITION_LABELS, SAFETY_STATUS_LABELS } from '../labels';
+import {
+  AVAILABILITY_LABELS,
+  PHYSICAL_CONDITION_LABELS,
+  SAFETY_STATUS_LABELS,
+  VERDICT_LABELS,
+} from '../labels';
 import { Feuille } from '../ui/Feuille';
 import { Lieu } from '../ui/Lieu';
-import { Verdict } from './Verdict';
+import { FAMILY_ICON, Verdict } from './Verdict';
+import { VERDICT_FAMILIES, type VerdictFamily } from './verdictText';
 
 export const SAFETY_PASTILLE: Readonly<
   Record<SafetyStatus, { className: string; Icon: LucideIcon }>
@@ -32,6 +39,45 @@ export const SAFETY_PASTILLE: Readonly<
   immobilized: { className: 'ep-pastille--immobilise', Icon: OctagonX },
   disposed: { className: 'ep-pastille--rebute', Icon: ArchiveX },
 };
+
+/** La pastille d'un titre de verdict restrictif, par sa gravité (composant Icones). */
+const FAMILY_PASTILLE: Readonly<Partial<Record<VerdictFamily, string>>> = {
+  attente: 'ep-pastille--controle',
+  stop: 'ep-pastille--immobilise',
+  rebute: 'ep-pastille--rebute',
+};
+
+/**
+ * La ligne Sécurité ([PROPOSITION du 07/12], [HYPOTHÈSE H125]) : jamais plus permissive que le
+ * verdict. Quand une raison automatique restreint (Fin de vie, À contrôler par échéance, À
+ * compléter), sa pastille, « automatique », et le statut enregistré en petit. L'API dit lequel
+ * montrer (`safetyDisplay`).
+ */
+function LigneSecurite({ display }: { display: SafetyDisplayDto }) {
+  if (display.kind === 'recorded') {
+    const safety = SAFETY_PASTILLE[display.status];
+    return (
+      <span className={`ep-pastille ${safety.className} etiquette`}>
+        <safety.Icon className="ep-icone" />
+        {SAFETY_STATUS_LABELS[display.status]}
+      </span>
+    );
+  }
+  const title: VerdictTitle = display.title;
+  const family = VERDICT_FAMILIES[title];
+  const Icon = FAMILY_ICON[family];
+  return (
+    <span className="securite-auto">
+      <span className={`ep-pastille ${FAMILY_PASTILLE[family] ?? ''} etiquette`}>
+        <Icon className="ep-icone" />
+        {`${VERDICT_LABELS[title]} · automatique`}
+      </span>
+      <span className="legende texte-doux">
+        {`enregistré${COLON} ${SAFETY_STATUS_LABELS[display.recordedStatus]}`}
+      </span>
+    </span>
+  );
+}
 
 interface PrimaryAction {
   readonly code: ActionCode;
@@ -45,7 +91,7 @@ interface PrimaryAction {
  * Enregistrer le retour si Emprunté, Contrôler si À contrôler ; Traiter l'anomalie pour un
  * équipement immobilisé (phase B, fiche équipement) ; Retour de maintenance pour un équipement en
  * maintenance (section 4). Seules les actions que l'API permet
- * apparaissent. « Compléter la fiche » (À compléter) viendra avec INV-03.
+ * apparaissent. « À compléter » se complète depuis la trace du verdict (demande du 06/12, H124).
  */
 function primaryAction({ equipment, actions }: ScanResponse): PrimaryAction | undefined {
   const { verdict } = equipment;
@@ -189,7 +235,6 @@ export function FicheContenu({
   const navigate = useNavigate();
   const { equipment, actions } = data;
   const [labelNoted, setLabelNoted] = useState(false);
-  const safety = SAFETY_PASTILLE[equipment.safetyStatus];
   const primary = primaryAction(data);
   const base = `/equipement/${equipment.code}`;
   const place = [equipment.siteName, equipment.locationName].filter(Boolean).join(' · ');
@@ -213,10 +258,7 @@ export function FicheContenu({
       </div>
       <Verdict equipment={equipment} afterScan={afterScan} historyHref={`${base}/historique`} />
       <div className="ep-rangee">
-        <span className={`ep-pastille ${safety.className} etiquette`}>
-          <safety.Icon className="ep-icone" />
-          {SAFETY_STATUS_LABELS[equipment.safetyStatus]}
-        </span>
+        <LigneSecurite display={equipment.safetyDisplay} />
         <span
           className={`ep-pastille etiquette${equipment.availability === 'reserved' ? ' ep-pastille--info' : ''}`}
         >
@@ -253,6 +295,17 @@ export function FicheContenu({
           >
             <MessageSquareWarning className="ep-icone" />
             Signaler une anomalie
+          </button>
+        )}
+        {actions.includes('propose_disposal') && (
+          // [PROPOSITION du 07/12, H126] En Fin de vie, avec disposal.propose (P8).
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--pleine ep-bouton--danger corps-fort"
+            onClick={() => void navigate(`${base}/rebut`)}
+          >
+            <ArchiveX className="ep-icone" />
+            Proposer le rebut
           </button>
         )}
         {actions.includes('declare_label_missing') && (

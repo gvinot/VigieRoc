@@ -36,11 +36,6 @@ body,
 }
 /* Sur les écrans racines, la place du logo, vide jusqu'au choix du nom (EnTete, 06/12) : le
  * titre garde la même position que sur les écrans qui ont Retour. */
-.entete__logo {
-  flex: none;
-  width: var(--cible-min);
-  height: var(--cible-min);
-}
 .ecran > .ep-nav {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -302,6 +297,30 @@ body,
   flex-direction: column;
   gap: var(--espace-3);
 }
+.feuille__section > [hidden] {
+  display: none;
+}
+/* Le groupe Type de la feuille Filtres, replié à l'ouverture (demande du club du 06/12) : son
+ * titre l'ouvre, avec le nombre de types cochés quand il est fermé. */
+.groupe-repliable {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  min-height: var(--cible-min);
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--encre);
+}
+.groupe-repliable__nombre {
+  font-weight: 700;
+}
+.groupe-repliable > .ep-icone {
+  margin-left: auto;
+}
+.groupe-repliable[aria-expanded='true'] > .ep-icone {
+  transform: rotate(90deg);
+}
 .feuille__section .ep-interrupteur + .ep-interrupteur {
   border-top: 1px solid var(--trait);
 }
@@ -387,6 +406,12 @@ body,
   background: color-mix(in srgb, var(--verdict-stop) 70%, transparent);
   color: var(--on-brun);
   text-align: center;
+}
+
+/* « ×2 » ([PROPOSITION du 07/12]) : une puce, au-dessus de l'image de la caméra. */
+.viseur__zoom {
+  min-width: var(--cible-min);
+  justify-content: center;
 }
 
 /* Un identifiant ne se coupe jamais (design system, Rédaction). */
@@ -486,6 +511,11 @@ body,
  * onglet ne passe jamais à la ligne ; s'ils ne tiennent pas, la rangée défile (composant Onglets,
  * `overflow-x: auto`). */
 .onglets-files button {
+  white-space: nowrap;
+}
+/* P3 : le choix du site, une puce par site, jamais coupée (demande du club du 06/12). */
+.sortie-sites .ep-puce {
+  flex: none;
   white-space: nowrap;
 }
 .onglet__nombre {
@@ -853,6 +883,45 @@ a.tuile,
 .feuille__tete > h2 {
   flex: 1;
 }
+/* La ligne de la trace qui ouvre « Compléter la fiche » (demande du club du 06/12) : un lien
+ * souligné, dans la couleur des liens. */
+.ep-verdict__trace-lien {
+  color: var(--bleu-texte);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ep-verdict__trace-lien strong {
+  color: inherit;
+}
+.ep-verdict__trace-lien:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* La ligne Sécurité d'une raison automatique ([PROPOSITION du 07/12]) : la pastille, puis le
+ * statut enregistré en petit, dessous. */
+.securite-auto {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+/* Deux boutons au pied d'une feuille, l'un au-dessus de l'autre (Nouveau type, 06/12). */
+.feuille__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+}
+/* Un groupe de boutons comme champ (EPI oui ou non, Nouveau type, 06/12). */
+.champ-groupe {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.champ-groupe > legend {
+  padding: 0;
+  margin-bottom: var(--espace-1);
+}
 .feuille__fermer {
   display: inline-flex;
   align-items: center;
@@ -1065,6 +1134,19 @@ a.tuile,
   display: flex;
   flex-direction: column;
   gap: var(--espace-2);
+}
+
+/* « À propos de la démonstration » : le nom écrit en grand, avec le symbole en encre (06/12). */
+.a-propos__marque {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-3);
+  color: var(--encre);
+}
+.a-propos__symbole {
+  flex: none;
+  width: 40px;
+  height: 40px;
 }
 
 /* « À propos de la démonstration » : le tableau de la section 9, une carte par groupe. */

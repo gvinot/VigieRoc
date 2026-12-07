@@ -5,7 +5,9 @@ import {
   initialSafetyStatus,
   monthDate,
   nextInternalCode,
+  ppeChecklistMissing,
   serialDuplicate,
+  typeCodeRefusal,
   type SerialHolder,
 } from './creation';
 import { isoDate } from './dates';
@@ -47,11 +49,49 @@ describe('RM-11 : n° de série unique par fabricant', () => {
 
 describe('RM-26 : le statut d’un équipement créé', () => {
   it.each([
-    [true, 'to_inspect'],
+    [true, false, 'to_inspect'],
     // H6 : un type sans modèle de contrôle n'a pas de contrôle de mise en service.
-    [false, 'authorized'],
-  ] as const)('contrôle exigé : %s → %s', (required, status) => {
-    expect(initialSafetyStatus(required)).toBe(status);
+    [false, false, 'authorized'],
+    // [PROPOSITION du 06/12, H118] Un type EPI sans liste ne démarre jamais autorisé.
+    [false, true, 'to_inspect'],
+  ] as const)('contrôle exigé : %s, liste EPI manquante : %s → %s', (required, missing, status) => {
+    expect(initialSafetyStatus(required, missing)).toBe(status);
+  });
+});
+
+describe('[PROPOSITION de Guillaume du 06/12, H118] un type EPI sans liste de contrôle', () => {
+  it.each([
+    // EPI, liste, contrôlé avec un ensemble → liste manquante
+    [true, false, false, true],
+    [true, true, false, false],
+    // Le mousqueton et la sangle de la dégaine se contrôlent avec elle (P7, H27).
+    [true, false, true, false],
+    // H6 ne change pas : un type non EPI sans modèle de contrôle démarre autorisé.
+    [false, false, false, false],
+    [false, true, false, false],
+  ] as const)(
+    'EPI %s, liste %s, contrôlé avec un ensemble %s → à compléter %s',
+    (isPpe, hasChecklist, checkedWithSet, missing) => {
+      expect(ppeChecklistMissing({ isPpe, hasChecklist, checkedWithSet })).toBe(missing);
+    },
+  );
+});
+
+describe('Décision du 06/12 : le code d’un nouveau type (D-24)', () => {
+  const existants = ['BAU', 'CAS', 'COR'];
+  it.each([
+    ['PIO', undefined],
+    // Trois lettres majuscules, rien d'autre.
+    ['pio', 'invalid'],
+    ['PI', 'invalid'],
+    ['PIOL', 'invalid'],
+    ['P1O', 'invalid'],
+    ['PÏO', 'invalid'],
+    ['', 'invalid'],
+    // Unique : refusé s'il existe.
+    ['BAU', 'duplicate'],
+  ] as const)('« %s » → %s', (code, refusal) => {
+    expect(typeCodeRefusal(code, existants)).toBe(refusal);
   });
 });
 

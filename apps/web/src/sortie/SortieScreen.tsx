@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Check, ScanLine, Stamp } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { outingQuery, useMe } from '../api/queries';
 import { failureText } from '../anomalie/commun';
 import { countEquipment, formatDate, formatDateTime } from '../format';
@@ -9,7 +9,15 @@ import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
 import { Avancement } from './commun';
 import { NoterValidation } from './NoterValidation';
-import { outingLine, pickupText, remiseHref, shortagesText } from './texte';
+import {
+  APPROVAL_PENDING,
+  FILE_SORTIES_HREF,
+  isFromCreation,
+  outingLine,
+  pickupText,
+  remiseHref,
+  shortagesText,
+} from './texte';
 
 /** Une ligne de la liste d'informations (design system, ListeInfos). */
 function Info({ label, children }: { label: string; children: string }) {
@@ -26,7 +34,8 @@ function Info({ label, children }: { label: string; children: string }) {
  * compléter, puis « Remettre le matériel ». Une sortie non validée ne reçoit pas de matériel
  * (RM-19) ; une sortie remise montre ses remises et ses manques (Q41). Tant que du matériel
  * manque, « Compléter la remise » en ajoute ([PROPOSITION] H52). L'avancement vient de l'API.
- * Une sortie créée sans validation la reçoit ici, par « Noter la validation ».
+ * Une sortie créée sans validation est « En attente de validation » ; elle la reçoit ici, par
+ * « Noter la validation » (demande du 06/12).
  */
 export function SortieScreen() {
   const { id = '' } = useParams();
@@ -34,7 +43,10 @@ export function SortieScreen() {
   const outing = useQuery(outingQuery(id));
   const me = useMe().data;
   const [approving, setApproving] = useState(false);
-  const back = useRetour();
+  const retour = useRetour();
+  // Ouverte par « Voir la sortie » : Retour remplace l'écran par la file, où elle se retrouve.
+  const fromCreation = isFromCreation(useLocation().state);
+  const back = fromCreation ? () => void navigate(FILE_SORTIES_HREF, { replace: true }) : retour;
   const header = <EnTete title="Sortie" onBack={back} />;
   const o = outing.data;
   if (!o) {
@@ -87,7 +99,7 @@ export function SortieScreen() {
               Validée
             </span>
           ) : (
-            <span className="ep-pastille ep-pastille--controle">À valider</span>
+            <span className="ep-pastille ep-pastille--controle">{APPROVAL_PENDING}</span>
           )}
           {first ? (
             <span className="ep-pastille ep-pastille--info">

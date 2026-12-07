@@ -84,6 +84,12 @@ export interface ModelRow {
   readonly loanModeOverride?: LoanMode;
   readonly lengthM?: number;
   readonly replacementPriceCents?: number;
+  /**
+   * Décision du club du 06/12 : « Marge avant une sortie (jours) » du modèle, vide par défaut.
+   * Vide, c'est le paramètre du club (`outingMarginDays`). Phase C, à ajouter :
+   * `models.outing_margin_days`.
+   */
+  readonly outingMarginDays?: number;
 }
 
 export interface ModelComponentRow {
@@ -119,6 +125,11 @@ export interface SiteRow {
   readonly id: string;
   readonly name: string;
   readonly color?: PlaceColor;
+  /**
+   * Décision du club du 06/12 (RM-03 restreint) : « Prête du matériel ». Un site qui ne prête pas
+   * garde son matériel Utilisable, jamais Prêtable. Phase C, à ajouter : `sites.lends_equipment`.
+   */
+  readonly lendsEquipment: boolean;
 }
 
 /** Phase C, `locations` : sans couleur, l'emplacement prend celle de son site (composant Lieu). */

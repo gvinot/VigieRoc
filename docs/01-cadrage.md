@@ -95,11 +95,11 @@ La forme est retenue : un abonnement annuel par club. Le reste est à vérifier 
 
 ### Nouvelles questions
 
-| N°  | Question                                                                               | Pourquoi                                                                                                                                                                                  |
-| --- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q31 | Le club pilote peut-il démarrer la V1 sans réservations (P3, OPS-06) ?                 | Réponse du 26/11 : les réservations restent dans le prototype ; le club pilote dira s'il est possible de les retirer                                                                      |
-| Q32 | Quel nom pour le produit ?                                                             | Il fixe le domaine et les adresses par club. Utile avant la mise en production, pas pour le prototype. Réponse du 26/11 : EasyPI, provisoire ; marque et domaine à vérifier               |
-| Q33 | Comment vérifier que d'autres clubs ont le même problème sans leur présenter l'outil ? | Réponse du 26/11 : [recherche documentaire](https://claude.ai/artifact/Ezw52w5559TE6BXLaxkA2p) faite ; questionnaire sur les pratiques relayé par le club pilote, sans mention de l'outil |
+| N°  | Question                                                                               | Pourquoi                                                                                                                                                                                                         |
+| --- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q31 | Le club pilote peut-il démarrer la V1 sans réservations (P3, OPS-06) ?                 | Réponse du 26/11 : les réservations restent dans le prototype ; le club pilote dira s'il est possible de les retirer                                                                                             |
+| Q32 | Quel nom pour le produit ?                                                             | Il fixe le domaine et les adresses par club. Utile avant la mise en production, pas pour le prototype. Réponse du 26/11 : EasyPI, provisoire ; marque et domaine à vérifier. Décision du club du 06/12 : PeakMat |
+| Q33 | Comment vérifier que d'autres clubs ont le même problème sans leur présenter l'outil ? | Réponse du 26/11 : [recherche documentaire](https://claude.ai/artifact/Ezw52w5559TE6BXLaxkA2p) faite ; questionnaire sur les pratiques relayé par le club pilote, sans mention de l'outil                        |
 
 ## Mise à jour v1 : ce que changent les réponses du club
 

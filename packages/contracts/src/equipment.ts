@@ -31,7 +31,13 @@ import {
   pageSchema,
 } from './common';
 import { PlaceColorSchema, PlaceSchema } from './reference';
-import { EndOfLifeSchema, TraceDecisionSchema, VerdictBriefSchema, VerdictSchema } from './verdict';
+import {
+  EndOfLifeSchema,
+  SafetyDisplaySchema,
+  TraceDecisionSchema,
+  VerdictBriefSchema,
+  VerdictSchema,
+} from './verdict';
 
 export const AlertTypeSchema = z.enum(ALERT_TYPES);
 
@@ -63,6 +69,12 @@ export const EquipmentSummarySchema = z.object({
    * toute ligne d'équipement emprunté depuis le 05/12).
    */
   loanDueOn: IsoDateSchema.optional(),
+  /**
+   * Demande du club du 06/12 : l'emprunteur de l'emprunt en cours, en « P. Nom », sur la ligne de
+   * l'inventaire. Avec borrower.read seulement (section 7, minimisation de la phase D) ; pour une
+   * sortie officielle, le responsable de sortie ([HYPOTHÈSE H121]).
+   */
+  loanBorrowerShortName: z.string().optional(),
   alerts: z.array(AlertTypeSchema),
   /**
    * L'étiquette QR (demande du 06/12, H102) : sans étiquette, imprimée, ou confirmée par un scan
@@ -186,6 +198,18 @@ export const EquipmentDetailSchema = EquipmentSummarySchema.omit({ verdict: true
   currentLoan: CurrentLoanSchema.optional(),
   openAnomalies: z.array(OpenAnomalySchema),
   verdict: VerdictSchema,
+  /**
+   * [PROPOSITION du 07/12, H125] La ligne Sécurité : jamais plus permissive que le verdict. L'API
+   * la calcule (`safetyDisplay`), l'écran l'affiche.
+   */
+  safetyDisplay: SafetyDisplaySchema,
+  /**
+   * Demande du club du 06/12 (H124) : les dates qui manquent à une fiche « À compléter » et qui se
+   * saisissent sur la fiche, avec equipment.write seulement. Absent sinon.
+   */
+  completion: z
+    .object({ fields: z.array(z.enum(['manufacture_date', 'first_use_date'])).min(1) })
+    .optional(),
   /** Une à trois décisions humaines qui expliquent le verdict, la plus récente d'abord. */
   trace: z.array(TraceDecisionSchema).max(3),
   notes: z.string().optional(),
@@ -208,6 +232,8 @@ export const ACTION_CODES = [
   'return_from_maintenance',
   /** Demande du 06/12 (H104) : « Étiquette manquante », avec equipment.write. */
   'declare_label_missing',
+  /** [PROPOSITION du 07/12, H126] « Proposer le rebut » d'un équipement en Fin de vie (P8). */
+  'propose_disposal',
 ] as const;
 export const ActionCodeSchema = z.enum(ACTION_CODES);
 export type ActionCode = z.infer<typeof ActionCodeSchema>;
@@ -270,3 +296,30 @@ export const NeighborsResponseSchema = z.object({
     .optional(),
 });
 export type NeighborsResponse = z.infer<typeof NeighborsResponseSchema>;
+
+/**
+ * PATCH /equipment/{id} (phase D : « modifier les données descriptives ») : compléter une fiche
+ * « À compléter » (demande du club du 06/12, H124). Les dates manquantes, chacune avec sa
+ * précision (RM-32), et la version lue (phase D, concurrence).
+ */
+export const EquipmentCompletionSchema = z
+  .object({
+    version: z.number().int().positive(),
+    manufacturedOn: IsoDateSchema.optional(),
+    manufacturedOnPrecision: z.enum(DATE_PRECISIONS).optional(),
+    firstUsedOn: IsoDateSchema.optional(),
+    firstUsedOnPrecision: z.enum(DATE_PRECISIONS).optional(),
+  })
+  .refine((b) => b.manufacturedOn !== undefined || b.firstUsedOn !== undefined, {
+    error: 'Au moins une date à compléter',
+    path: ['manufacturedOn'],
+  })
+  .refine((b) => (b.manufacturedOn === undefined) === (b.manufacturedOnPrecision === undefined), {
+    error: 'Une date de fabrication va avec sa précision',
+    path: ['manufacturedOnPrecision'],
+  })
+  .refine((b) => (b.firstUsedOn === undefined) === (b.firstUsedOnPrecision === undefined), {
+    error: 'Une date de mise en service va avec sa précision',
+    path: ['firstUsedOnPrecision'],
+  });
+export type EquipmentCompletion = z.infer<typeof EquipmentCompletionSchema>;

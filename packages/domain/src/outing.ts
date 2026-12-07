@@ -12,19 +12,27 @@ export interface Period {
 }
 
 /** Ce qui empêche d'enregistrer une sortie (phase C, table outings). */
-export type OutingRefusal = 'end_before_start' | 'approval_in_future';
+export type OutingRefusal = 'end_before_start' | 'already_ended' | 'approval_in_future';
 
 /**
  * Phase C : la fin ne précède pas le début (une sortie d'un jour finit le jour où elle commence) ;
  * une sortie validée porte la date de sa validation.
  * [HYPOTHÈSE H49] La validation par le président se note une fois donnée : sa date ne dépasse pas
  * le jour de la saisie.
+ * [HYPOTHÈSE H123] Une sortie nouvelle n'est pas déjà finie : sa fin n'est pas avant le jour de
+ * la saisie. La file ne montre que les sorties à venir ; une sortie finie s'y perdrait (défaut
+ * signalé le 06/12). Une sortie qui existe se valide encore après sa fin.
  */
 export function outingRefusal(
-  input: { readonly period: Period; readonly approvedOn?: IsoDate | undefined },
+  input: {
+    readonly period: Period;
+    readonly approvedOn?: IsoDate | undefined;
+    readonly isNew?: boolean | undefined;
+  },
   today: IsoDate,
 ): OutingRefusal | undefined {
   if (compareDates(input.period.endOn, input.period.startOn) < 0) return 'end_before_start';
+  if (input.isNew === true && compareDates(input.period.endOn, today) < 0) return 'already_ended';
   if (input.approvedOn !== undefined && compareDates(input.approvedOn, today) > 0) {
     return 'approval_in_future';
   }

@@ -7,7 +7,7 @@ import {
   VERDICT_FILTERS,
   type PlaceColor,
 } from '@app/domain';
-import { X } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react';
 import { NavigationType, useBlocker } from 'react-router';
 import {
@@ -42,26 +42,54 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 
 /**
  * Un groupe de puces. Un appui coche la puce, un second la décoche ; le groupe décide si une puce
- * cochée remplace les autres.
+ * cochée remplace les autres. Un groupe `repliable` s'ouvre fermé (le Type, demande du club du
+ * 06/12, [HYPOTHÈSE H122]) : son titre l'ouvre, et dit combien de puces sont cochées.
  */
 function Groupe<T extends string>({
   label,
   options,
   selected,
   onToggle,
+  repliable = false,
 }: {
   label: string;
   options: readonly { value: T; label: ReactNode }[];
   selected: readonly T[];
   onToggle: (value: T) => void;
+  repliable?: boolean;
 }) {
   const id = useId();
+  const listId = useId();
+  const [open, setOpen] = useState(!repliable);
+  const checked = options.filter((o) => selected.includes(o.value)).length;
   return (
     <div className="feuille__section" role="group" aria-labelledby={id}>
-      <p id={id} className="legende texte-doux sans-marge">
-        {label}
-      </p>
-      <div className="ep-puces">
+      {repliable ? (
+        <button
+          type="button"
+          className="ligne-bouton groupe-repliable"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => {
+            setOpen(!open);
+          }}
+        >
+          <span id={id} className="legende texte-doux">
+            {label}
+          </span>
+          {!open && checked > 0 && (
+            <span className="legende groupe-repliable__nombre">
+              {checked === 1 ? '1 coché' : `${String(checked)} cochés`}
+            </span>
+          )}
+          <ChevronRight className="ep-icone" aria-hidden="true" />
+        </button>
+      ) : (
+        <p id={id} className="legende texte-doux sans-marge">
+          {label}
+        </p>
+      )}
+      <div className="ep-puces" id={listId} hidden={!open}>
         {options.map((o) => (
           <button
             key={o.value}
@@ -205,6 +233,7 @@ export function FiltresInventaire({
       <div className="feuille__defilement">
         <Groupe
           label="Type"
+          repliable
           options={types.map((t) => ({ value: t.id, label: t.name }))}
           {...multiple('typeId')}
         />

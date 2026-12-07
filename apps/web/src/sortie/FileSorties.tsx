@@ -6,7 +6,13 @@ import { outingsQuery, useMe } from '../api/queries';
 import { OngletsFiles, PanneauFile } from '../anomalie/OngletsFiles';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
-import { NOUVELLE_SORTIE_HREF, outingLine, reservationPeriodsText, sortieHref } from './texte';
+import {
+  APPROVAL_PENDING,
+  NOUVELLE_SORTIE_HREF,
+  outingLine,
+  reservationPeriodsText,
+  sortieHref,
+} from './texte';
 
 /**
  * OPS-05 · Les sorties officielles à venir, la plus proche d'abord ([HYPOTHÈSE H53] : une file de
@@ -63,7 +69,7 @@ export function FileSorties() {
                         {reserved && <span className="legende texte-doux">{reserved}</span>}
                         <span className="legende texte-doux">
                           {[
-                            o.approval ? 'Validée' : 'À valider',
+                            o.approval ? 'Validée' : APPROVAL_PENDING,
                             o.handovers.length > 0
                               ? o.shortages.length > 0
                                 ? 'Remise incomplète'

@@ -255,14 +255,12 @@ describe('Le bouton Retour de l’en-tête (demande du 06/12, H99)', () => {
     ['/operations', 'Files de travail'],
     ['/plus', 'Plus'],
   ])(
-    '%s, une racine de la barre du bas : pas de Retour, la place du logo reste vide',
+    '%s, une racine de la barre du bas : pas de Retour, le logo PeakMat (décision du 06/12)',
     async (path, title) => {
       renderAt(path);
       expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
       expect(within(header()).queryByRole('button', { name: 'Retour' })).toBeNull();
-      const slot = header().querySelector('.entete__logo');
-      expect(slot?.getAttribute('aria-hidden')).toBe('true');
-      expect(slot?.textContent).toBe('');
+      expect(within(header()).getByRole('img', { name: 'PeakMat' })).toBeTruthy();
     },
   );
 

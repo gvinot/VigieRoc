@@ -12,6 +12,9 @@ import type { EventRow, InspectionRow } from '@app/fixtures';
 import { formatDate, formatDateTime, formatFiscalYear, sentence } from '../format';
 import { EVENT_TYPE_LABELS, INSPECTION_KIND_LABELS, SAFETY_STATUS_LABELS } from '../labels';
 
+/** Espace insécable avant les deux-points (design system, Rédaction). */
+const COLON = ' :';
+
 /** Ce que la phrase lit autour de l'événement : l'API simulée le fournit. */
 export interface JournalContext {
   /** L'emprunt lié : sa nature, sa sortie, sa date de retour et, avec borrower.read, l'emprunteur. */
@@ -93,6 +96,40 @@ function inspectionText(e: EventRow, ctx: JournalContext): string | undefined {
   if (row?.bulkCompliant && row.bulkCompliant.length > 0) {
     parts.push(`${plural(row.bulkCompliant.length, 'point coché')} d’un coup, « Tout conforme ».`);
   }
+  return parts.length > 0 ? parts.join(' ') : undefined;
+}
+
+const FIELD_TEXT: Readonly<Record<string, string>> = {
+  manufacturedOn: 'Date de fabrication',
+  firstUsedOn: 'Date de mise en service',
+};
+
+/** Une date telle qu'elle a été saisie, à sa précision (RM-32) : 03/2019, ou l'année seule. */
+function dateAtPrecision(date: string, precision: unknown): string {
+  const shown = formatDate(date);
+  if (precision === 'year') return shown.slice(6);
+  if (precision === 'month') return shown.slice(3);
+  return shown;
+}
+
+/**
+ * Demande du 06/12 (H124) : une fiche complétée dit ce qui a été saisi, puis la date limite
+ * avant → après. Une autre modification garde le libellé du type seul.
+ */
+function completionText(p: EventRow['payload']): string | undefined {
+  const changes = p['changes'];
+  if (!Array.isArray(changes) || changes.length === 0) return undefined;
+  const parts = changes.flatMap((c: unknown) => {
+    if (typeof c !== 'object' || c === null) return [];
+    const change = c as { field?: unknown; to?: unknown; precision?: unknown };
+    const label = typeof change.field === 'string' ? FIELD_TEXT[change.field] : undefined;
+    const to = text(change.to);
+    return label && to ? [`${label}${COLON} ${dateAtPrecision(to, change.precision)}.`] : [];
+  });
+  const eol = p['endOfLife'] as { from?: unknown; to?: unknown } | undefined;
+  const from = endOfLifeText(eol?.from);
+  const to = endOfLifeText(eol?.to);
+  if (from && to && from !== to) parts.push(`Date limite${COLON} ${from} → ${to}.`);
   return parts.length > 0 ? parts.join(' ') : undefined;
 }
 
@@ -231,6 +268,7 @@ export function eventSummary(e: EventRow, ctx: JournalContext): string | undefin
         : "L'équipement revient dans « À étiqueter ».";
     }
     case 'updated':
+      return completionText(p);
     case 'sent_to_maintenance':
     case 'declared_missing':
     case 'found':

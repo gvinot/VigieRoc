@@ -32,7 +32,7 @@ async function premierElement(page: Page, file: string, prefixe: string): Promis
   return new URL(page.url()).pathname;
 }
 
-test('Retour : les racines de la barre du bas n’en ont pas, la place du logo reste vide', async ({
+test('Retour : les racines de la barre du bas n’en ont pas, le logo PeakMat y est', async ({
   page,
 }) => {
   await demarrer(page, 'A. Roux', '/accueil');
@@ -41,7 +41,10 @@ test('Retour : les racines de la barre du bas n’en ont pas, la place du logo r
     await ouvrir(page, racine);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(retour(page), racine).toHaveCount(0);
-    await expect(enTete(page).locator('.entete__logo'), racine).toHaveCount(1);
+    const logo = enTete(page).getByRole('img', { name: 'PeakMat' });
+    await expect(logo, racine).toBeVisible();
+    // Le symbole en 24 px (décision du 06/12).
+    expect(await logo.boundingBox(), racine).toMatchObject({ width: 24, height: 24 });
   }
   await ouvrir(page, '/operations/sorties');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
