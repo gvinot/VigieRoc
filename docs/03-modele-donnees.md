@@ -1,6 +1,6 @@
 # Phase C — Modèle de données
 
-> Copie du document de référence « Phase C, modèle de données », révision 38, exportée le 6 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase C, modèle de données », révision 41, exportée le 7 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -268,6 +268,8 @@ Une vue SQL, `equipment_effective_status`, sert les listes et le tableau de bord
 
 [RISQUE] Ces verdicts existent donc deux fois : dans la vue SQL et dans le module TypeScript, qui sert la fiche d'un équipement. Un test automatique compare les deux sur tout le jeu fictif à chaque modification, pour qu'ils ne divergent jamais (R2 du cadrage).
 
+[VALIDÉ le 07/12] Statut de sécurité affiché et RM-34 (phase B, section 4) : la vue `equipment_effective_status` (et le module TypeScript) donne une valeur calculée de plus, « non autorisé » (`not_authorized`), avec sa raison (`end_of_life`, `end_of_life_unknown`, `component_unusable`), entre « immobilisé » et « à contrôler ». Elle n'est jamais écrite dans `equipment.safety_status`, dont le CHECK garde ses quatre valeurs. RM-34 : le service qui enregistre une modification de date recalcule la date limite ; si une fin de vie disparaît, il écrit dans la même transaction `safety_status = 'to_inspect'` et un événement avec le motif « fin de vie levée par une modification de date ». Le test de concordance couvre la nouvelle valeur et ses raisons.
+
 [VALIDÉ le 27/11] Un équipement en maintenance ou introuvable reste « Utilisable » : seule la disponibilité bloque le prêt. L'affichage de ces verdicts (huit cas, du plus favorable au plus grave) est décrit dans le composant Verdict du [design system](design-system/README.md).
 
 [VALIDÉ le 29/11] Deux demandes du club pilote, décrites en phase B (RM-33 et OPS-02) :
@@ -388,3 +390,22 @@ Cinq décisions de modélisation, une règle de calcul et une question RGPD sont
 | #   | Question                                                                                                                                                                                                                                                                                                                                                                                                                        | À qui |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | Q28 | Combien de temps garder les données d'un emprunteur après son dernier emprunt, avant anonymisation ? Réponse du 26/11 : durée paramétrable par le club (PAR-09), par défaut 3 ans après le dernier emprunt [VALIDÉ le 03/12, annoncé dans la mention d'information]. La fiche de gestion EPI (annexe III-27) ne mentionne pas les emprunteurs : sa conservation 3 ans après le rebut n'impose donc pas de garder leur identité. | Club  |
+
+## Comptes adhérents et réservation perso (07/12)
+
+[PROPOSITION] Traduction de la section 11 de la phase B. Ces changements sont à intégrer au schéma avant la première migration de F2.
+
+| Table                                | Changement                                                                                                                                                                                                                                                                             |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `borrowers`                          | `user_id` (compte lié) devient le lien d'un adhérent à son compte ; ajout de `adult_confirmed_at` (confirmation de majorité, vide si non confirmée). Pas de date de naissance.                                                                                                         |
+| `users`                              | Invitation : `invited_at`, `invited_by`, `activated_at`.                                                                                                                                                                                                                               |
+| `roles`, `permissions`               | Rôle « Adhérent » ; permissions `reservation.request` (adhérent), `reservation.approve` (responsable du matériel), `membership.write` (trésorier, administrateur).                                                                                                                     |
+| `licences` (nouvelle)                | Emprunteur, exercice, date de paiement, saisie par ; une par emprunteur et par exercice. La cotisation emprunt reste dans `participations`.                                                                                                                                            |
+| `qualification_types` (nouvelle)     | Liste des diplômes paramétrée par le club : nom, ordre, archivage.                                                                                                                                                                                                                     |
+| `borrower_qualifications` (nouvelle) | Emprunteur, diplôme, déclaré le ; déclaratif, facultatif.                                                                                                                                                                                                                              |
+| `reservations`                       | Une réservation perso porte sur un emprunteur sans sortie (déjà permis) ; ajout de `kind` (sortie officielle, sortie perso), `outing_place` (lieu de la sortie perso), statuts `requested`, `approved`, `refused` en plus des existants, `decided_by`, `decided_at`, `refusal_reason`. |
+| `sites`                              | `lends_equipment` (booléen, 06/12) : seul un site qui prête rend ses équipements prêtables ; la vue `equipment_effective_status` en tient compte.                                                                                                                                      |
+| `models`                             | `outing_margin_days` (entier, vide = paramètre du club ; 06/12).                                                                                                                                                                                                                       |
+| `events`                             | Types « réservation demandée », « réservation acceptée », « réservation refusée ».                                                                                                                                                                                                     |
+
+Questions ouvertes : Q65, Q67 et Q68 de la phase B (Q66 répondue le 07/12 : des quantités par type).
