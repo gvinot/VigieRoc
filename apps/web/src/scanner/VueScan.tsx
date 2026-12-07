@@ -1,4 +1,4 @@
-import { Flashlight, Keyboard, OctagonX } from 'lucide-react';
+import { Flashlight, Keyboard, OctagonX, SwitchCamera } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
 import { confirmLabelScan } from '../api/queries';
@@ -19,6 +19,9 @@ const SAME_CODE_PAUSE_MS = 3000;
  *
  * [PROPOSITION du 07/12, H127] Lire de près : « ×2 » si la caméra zoome jusque-là, et un conseil
  * après 3 s sans lecture. Sur un téléphone qui ne permet ni l'un ni l'autre, rien ne change.
+ * Décision du 07/12 ([HYPOTHÈSE H139 à H142]) : l'image est lue autour du cadre de visée ; la
+ * toucher fait la mise au point si le téléphone le permet ; « Changer de caméra » s'il en a
+ * plusieurs à l'arrière.
  */
 export function VueScan({
   title = 'Scanner',
@@ -54,6 +57,7 @@ export function VueScan({
   };
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const aimRef = useRef<HTMLDivElement>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -69,6 +73,7 @@ export function VueScan({
 
   const queryClient = useQueryClient();
   const camera = useQrCamera(videoRef, {
+    aimRef,
     paused: manualOpen || pending,
     onCode: (value) => {
       const last = lastRefused.current;
@@ -120,8 +125,19 @@ export function VueScan({
             {burst.counter}
           </p>
         )}
-        <video ref={videoRef} className="viseur__video" playsInline muted aria-hidden />
-        <div className="viseur__cadre" aria-hidden="true">
+        {/* Toucher l'image fait la mise au point à cet endroit, si le téléphone le permet. */}
+        <video
+          ref={videoRef}
+          className="viseur__video"
+          playsInline
+          muted
+          aria-hidden
+          onClick={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            void camera.focusAt(e.clientX - box.left, e.clientY - box.top);
+          }}
+        />
+        <div ref={aimRef} className="viseur__cadre" aria-hidden="true">
           <span />
           <span />
           <span />
@@ -147,16 +163,26 @@ export function VueScan({
               </>
             )}
           </p>
-          {camera.zoomSupported && (
-            <button
-              type="button"
-              className="ep-puce viseur__zoom"
-              aria-label="Zoom ×2"
-              aria-pressed={camera.zoomOn}
-              onClick={() => void camera.toggleZoom()}
-            >
-              ×2
-            </button>
+          {(camera.zoomSupported || camera.canSwitchCamera) && (
+            <div className="viseur__reglages">
+              {camera.zoomSupported && (
+                <button
+                  type="button"
+                  className="ep-puce viseur__zoom"
+                  aria-label="Zoom ×2"
+                  aria-pressed={camera.zoomOn}
+                  onClick={() => void camera.toggleZoom()}
+                >
+                  ×2
+                </button>
+              )}
+              {camera.canSwitchCamera && (
+                <button type="button" className="ep-puce" onClick={camera.switchCamera}>
+                  <SwitchCamera className="ep-icone" aria-hidden="true" />
+                  Changer de caméra
+                </button>
+              )}
+            </div>
           )}
           <button
             type="button"

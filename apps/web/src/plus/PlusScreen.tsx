@@ -5,6 +5,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { chooseDemoProfile, resetDemo, useDemoProfiles, useMe } from '../api/queries';
 import { A_PROPOS_HREF } from '../demo/BandeauDemo';
+import { DIAGNOSTIC_CAMERA_HREF } from './DiagnosticCamera';
 import { chooseTheme, readThemeChoice, type ThemeChoice } from '../theme';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
@@ -48,6 +49,7 @@ export function PlusScreen() {
         <ProfilDemonstration />
         <Reinitialisation />
         <Theme />
+        <Diagnostic />
       </main>
       <BarreNavigation current="plus" />
     </div>
@@ -242,6 +244,25 @@ function Reinitialisation() {
           Toutes les saisies de la démonstration seront effacées.
         </QuitterSaisie>
       )}
+    </Section>
+  );
+}
+
+/**
+ * Décision du 07/12 ([HYPOTHÈSE H142]) : ce que la caméra a obtenu, pour comprendre un scan qui
+ * ne lit pas sur un téléphone donné.
+ */
+function Diagnostic() {
+  return (
+    <Section title="Diagnostic de la caméra">
+      <p className="corps texte-doux sans-marge">
+        La caméra choisie, sa résolution, sa mise au point et le temps d&apos;une lecture, à copier
+        et envoyer si le scan lit mal.
+      </p>
+      <Link className="lien-action corps-fort" to={DIAGNOSTIC_CAMERA_HREF}>
+        Diagnostic de la caméra
+        <ChevronRight className="ep-icone" aria-hidden="true" />
+      </Link>
     </Section>
   );
 }

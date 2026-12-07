@@ -101,6 +101,7 @@ describe('L’espace « Plus »', () => {
       'Profil de démonstration',
       'Réinitialiser la démonstration',
       'Thème',
+      'Diagnostic de la caméra',
     ]);
     expect(screen.queryByText(/Finance/)).toBeNull();
     expect(screen.queryByText(/Paramètres/)).toBeNull();

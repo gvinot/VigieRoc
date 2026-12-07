@@ -23,6 +23,7 @@ import { CompleterScreen } from './fiche/CompleterScreen';
 import { RebutFinDeVie } from './anomalie/RebutFinDeVie';
 import { EquipementNouveau } from './inventaire/EquipementNouveau';
 import { InventaireScreen } from './inventaire/InventaireScreen';
+import { DiagnosticCamera, DIAGNOSTIC_CAMERA_HREF } from './plus/DiagnosticCamera';
 import { PlusScreen } from './plus/PlusScreen';
 import { PretScreen } from './pret/PretScreen';
 import { RetourScreen } from './retour/RetourScreen';
@@ -89,6 +90,7 @@ export function App() {
         <Route path="/sorties/:id" element={<SortieScreen />} />
         <Route path="/sorties/:id/remise" element={<RemiseSortie />} />
         <Route path="/plus" element={<PlusScreen />} />
+        <Route path={DIAGNOSTIC_CAMERA_HREF} element={<DiagnosticCamera />} />
         <Route path={A_PROPOS_HREF} element={<AProposScreen />} />
         <Route path={ETIQUETTES_HREF} element={<EtiquettesScreen />} />
         <Route path="*" element={<AVenir />} />
