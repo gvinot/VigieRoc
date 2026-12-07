@@ -38,12 +38,13 @@ import { formatDate, sentence } from '../format';
  * Les familles d'événements, une puce chacune (demande du 06/12, [VALIDÉ le 06/12] ; regroupement
  * [HYPOTHÈSE H110]) : chacun des 24 types du journal est dans une seule famille. L'historique
  * propose « Tous », puis les familles présentes dans le journal de l'équipement, dans cet ordre.
+ * [VALIDÉ le 07/12] « Dates » devient « Fiches », « Anomalies et décisions » devient « Anomalies ».
  */
 export const FAMILLES_EVENEMENTS = [
   { id: 'controles', label: 'Contrôles', types: ['inspected'] },
   {
     id: 'anomalies',
-    label: 'Anomalies et décisions',
+    label: 'Anomalies',
     types: [
       'anomaly_reported',
       'immobilized',
@@ -65,7 +66,7 @@ export const FAMILLES_EVENEMENTS = [
   { id: 'etiquettes', label: 'Étiquettes', types: ['label_missing'] },
   {
     id: 'fiche',
-    label: 'Dates',
+    label: 'Fiches',
     types: ['created', 'updated', 'put_into_service', 'length_changed', 'end_of_life_recalculated'],
   },
   { id: 'corrections', label: 'Corrections', types: ['corrected'] },

@@ -164,7 +164,7 @@ describe('Historique d’un équipement (OPS-12, H106)', () => {
       expect(li.textContent).not.toMatch(/points? conformes?/);
     }
 
-    await user.click(screen.getByRole('button', { name: 'Anomalies et décisions' }));
+    await user.click(screen.getByRole('button', { name: 'Anomalies' }));
     for (const li of await lignes()) expect(li.textContent).not.toMatch(/Contrôle ·/);
     await user.click(tous);
     expect(tous.getAttribute('aria-pressed')).toBe('true');

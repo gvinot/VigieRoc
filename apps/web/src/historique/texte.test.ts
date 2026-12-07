@@ -116,16 +116,16 @@ describe('familles d’événements : une puce par famille présente (demande du
 
   it.each<[string, readonly (typeof EVENT_TYPES)[number][], readonly string[]]>([
     ['un journal vide', [], []],
-    ['une création seule', ['created'], ['Dates']],
+    ['une création seule', ['created'], ['Fiches']],
     [
       'dans l’ordre des familles, pas dans celui du journal',
       ['corrected', 'moved', 'inspected', 'created'],
-      ['Contrôles', 'Mouvements', 'Dates', 'Corrections'],
+      ['Contrôles', 'Mouvements', 'Fiches', 'Corrections'],
     ],
     [
       'une famille de plusieurs types ne compte qu’une fois',
       ['disposal_proposed', 'immobilized', 'anomaly_reported'],
-      ['Anomalies et décisions'],
+      ['Anomalies'],
     ],
     [
       'retrouvé et introuvable sont des mouvements, l’étiquette a sa famille',

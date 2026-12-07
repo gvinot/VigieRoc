@@ -87,7 +87,7 @@ test.describe('Sur un petit téléphone, 390 × 560', () => {
       'Tous',
       'Contrôles',
       'Mouvements',
-      'Dates',
+      'Fiches',
       'Corrections',
     ]);
 
