@@ -197,12 +197,24 @@ export const EquipmentDetailSchema = EquipmentSummarySchema.omit({ verdict: true
   lengthM: z.number().positive().optional(),
   physicalCondition: z.enum(PHYSICAL_CONDITIONS),
   loanEnabled: z.boolean(),
+  /** La modalité effective : celle de l'équipement, sinon du modèle, sinon du type (RM-28). */
   loanMode: z.enum(LOAN_MODES),
+  /** [PROPOSITION du 07/12, à valider] La modalité choisie pour l'équipement ; absente, comme le modèle. */
+  loanModeOverride: z.enum(LOAN_MODES).optional(),
+  /** Ce que donne « comme le modèle » : la modalité du modèle, sinon du type. */
+  modelLoanMode: z.enum(LOAN_MODES),
   endOfLife: EndOfLifeSchema,
   parent: z.object({ id: IdSchema, code: InternalCodeSchema }).optional(),
   components: z.array(ComponentSchema),
   currentLoan: CurrentLoanSchema.optional(),
   openAnomalies: z.array(OpenAnomalySchema),
+  /**
+   * Demande du 07/12 : le rebut proposé qui attend un administrateur (RM-06). La fiche dit « Rebut
+   * en attente » ; aucune décision sur l'anomalie ne passe d'ici là (H69).
+   */
+  pendingDisposal: z
+    .object({ id: IdSchema, proposedOn: IsoDateSchema, proposedBy: PersonRefSchema })
+    .optional(),
   verdict: VerdictSchema,
   /**
    * Demande du club du 06/12 (H124) : les dates qui manquent à une fiche « À compléter » et qui se
@@ -235,6 +247,11 @@ export const ACTION_CODES = [
   'declare_label_missing',
   /** [PROPOSITION du 07/12, H126] « Proposer le rebut » d'un équipement en Fin de vie (P8). */
   'propose_disposal',
+  /**
+   * Demande du 07/12 : son type, un EPI, n'a pas de liste de contrôle ; avec equipment.write, en
+   * choisir une parmi les existantes.
+   */
+  'choose_checklist',
 ] as const;
 export const ActionCodeSchema = z.enum(ACTION_CODES);
 export type ActionCode = z.infer<typeof ActionCodeSchema>;
@@ -301,7 +318,8 @@ export type NeighborsResponse = z.infer<typeof NeighborsResponseSchema>;
 /**
  * PATCH /equipment/{id} (phase D : « modifier les données descriptives ») : compléter une fiche
  * « À compléter » (demande du club du 06/12, H124). Les dates manquantes, chacune avec sa
- * précision (RM-32), et la version lue (phase D, concurrence).
+ * précision (RM-32), et la version lue (phase D, concurrence). [PROPOSITION du 07/12, à valider]
+ * Et la modalité d'emprunt de l'équipement : une modalité, ou `null` pour « comme le modèle ».
  */
 export const EquipmentCompletionSchema = z
   .object({
@@ -310,11 +328,13 @@ export const EquipmentCompletionSchema = z
     manufacturedOnPrecision: z.enum(DATE_PRECISIONS).optional(),
     firstUsedOn: IsoDateSchema.optional(),
     firstUsedOnPrecision: z.enum(DATE_PRECISIONS).optional(),
+    loanMode: z.enum(LOAN_MODES).nullable().optional(),
   })
-  .refine((b) => b.manufacturedOn !== undefined || b.firstUsedOn !== undefined, {
-    error: 'Au moins une date à compléter',
-    path: ['manufacturedOn'],
-  })
+  .refine(
+    (b) =>
+      b.manufacturedOn !== undefined || b.firstUsedOn !== undefined || b.loanMode !== undefined,
+    { error: 'Au moins une date ou la modalité à compléter', path: ['manufacturedOn'] },
+  )
   .refine((b) => (b.manufacturedOn === undefined) === (b.manufacturedOnPrecision === undefined), {
     error: 'Une date de fabrication va avec sa précision',
     path: ['manufacturedOnPrecision'],

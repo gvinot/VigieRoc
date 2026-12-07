@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, isoDate as d, type IsoDate } from './dates';
 import type { EndOfLife } from './lifespan';
-import { AVAILABILITIES, LOAN_KINDS, LOAN_MODES, SAFETY_STATUSES, type LoanKind } from './statuses';
+import {
+  AVAILABILITIES,
+  DEFAULT_LOAN_MODE,
+  LOAN_KINDS,
+  LOAN_MODES,
+  SAFETY_STATUSES,
+  effectiveLoanMode,
+  type LoanKind,
+} from './statuses';
 import {
   VERDICT_TITLES,
   effectiveSafetyStatus,
@@ -250,6 +258,54 @@ describe('RM-03 : conditions de prêt d’un équipement utilisable', () => {
       const options: VerdictOptions = loanKind === undefined ? {} : { loanKind };
       expect(verdict(equipment({ loanMode }), options).loanable).toBe(loanable);
     });
+
+    it.each([
+      // type, modèle, équipement → modalité effective
+      ['personal_allowed', undefined, undefined, 'personal_allowed'],
+      ['personal_allowed', 'official_outing', undefined, 'official_outing'],
+      ['personal_allowed', undefined, 'not_loanable', 'not_loanable'],
+      ['personal_allowed', 'official_outing', 'not_loanable', 'not_loanable'],
+      ['not_loanable', 'personal_allowed', undefined, 'personal_allowed'],
+      ['not_loanable', undefined, 'official_outing', 'official_outing'],
+      ['not_loanable', 'official_outing', 'personal_allowed', 'personal_allowed'],
+      ['official_outing', 'not_loanable', 'personal_allowed', 'personal_allowed'],
+      // La modalité du type est facultative : la valeur par défaut des niveaux suivants.
+      [undefined, 'official_outing', undefined, 'official_outing'],
+      [undefined, undefined, 'personal_allowed', 'personal_allowed'],
+      [undefined, 'not_loanable', 'official_outing', 'official_outing'],
+      // [HYPOTHÈSE] Aucun niveau : non empruntable.
+      [undefined, undefined, undefined, 'not_loanable'],
+    ] as const)(
+      '[PROPOSITION du 07/12] type %s, modèle %s, équipement %s → %s',
+      (typeMode, modelMode, equipmentMode, expected) => {
+        expect(effectiveLoanMode(typeMode, modelMode, equipmentMode)).toBe(expected);
+      },
+    );
+
+    it('[PROPOSITION du 07/12] chaque niveau, sur toutes ses combinaisons : le plus précis l’emporte', () => {
+      const levels = [undefined, ...LOAN_MODES];
+      for (const t of levels)
+        for (const m of levels)
+          for (const e of levels) {
+            expect(effectiveLoanMode(t, m, e)).toBe(e ?? m ?? t ?? DEFAULT_LOAN_MODE);
+          }
+    });
+
+    it.each([
+      // type, modèle, équipement, nature du prêt → prêtable
+      ['personal_allowed', undefined, 'not_loanable', 'official_outing', false],
+      ['personal_allowed', undefined, 'official_outing', 'personal', false],
+      ['personal_allowed', undefined, 'official_outing', 'official_outing', true],
+      ['not_loanable', 'official_outing', 'personal_allowed', 'personal', true],
+      ['official_outing', undefined, undefined, 'personal', false],
+      [undefined, undefined, undefined, 'official_outing', false],
+    ] as const)(
+      '[PROPOSITION du 07/12] evaluateVerdict suit la modalité effective : type %s, modèle %s, équipement %s, prêt %s → prêtable %s',
+      (typeMode, modelMode, equipmentMode, loanKind, loanable) => {
+        const loanMode = effectiveLoanMode(typeMode, modelMode, equipmentMode);
+        expect(verdict(equipment({ loanMode }), { loanKind }).loanable).toBe(loanable);
+      },
+    );
 
     it('S10 : un baudrier réservé aux sorties officielles est refusé en prêt perso', () => {
       expect(

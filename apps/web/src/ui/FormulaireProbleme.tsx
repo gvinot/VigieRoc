@@ -2,10 +2,14 @@ import type { ReturnProblem } from '@app/contracts';
 import {
   ANOMALY_SEVERITIES,
   anomalyImmobilizes,
+  anomalyPhysicalConditions,
   isImmobilizationImposed,
+  isPhysicalConditionRequired,
   type AnomalySeverity,
+  type PhysicalCondition,
 } from '@app/domain';
 import { useEffect, useId, useState, type ReactNode, type SubmitEvent } from 'react';
+import { PHYSICAL_CONDITION_CHOICES } from '../controle/texte';
 import { SEVERITY_HELP, SEVERITY_LABELS } from '../labels';
 import { Interrupteur } from './Interrupteur';
 import { PrisePhotos, usePhotos, type PhotoPrise } from './Photos';
@@ -18,6 +22,8 @@ const COLON = ' :';
  * gravité (Q39, validée le 03/12), l'immobilisation et les photos (maquette RetourProbleme). La
  * gravité n'a pas de valeur par défaut : c'est un point de sécurité (design system, Selecteur).
  * Majeure ou critique, l'immobilisation est imposée. `children` suit le bouton d'enregistrement.
+ * [PROPOSITION du 07/12] Une fois la gravité choisie, l'état physique constaté : demandé pour une
+ * anomalie majeure ou critique, parmi Usé, Endommagé et Hors d'usage ; facultatif pour une mineure.
  */
 export function FormulaireProbleme({
   initial,
@@ -56,18 +62,31 @@ export function FormulaireProbleme({
   const [immobilizeMinor, setImmobilizeMinor] = useState(
     initial?.severity === 'minor' && initial.immobilize,
   );
-  const [errors, setErrors] = useState<{ description?: string; severity?: string }>({});
+  const [condition, setCondition] = useState<PhysicalCondition | undefined>(
+    initial?.physicalCondition,
+  );
+  const [errors, setErrors] = useState<{
+    description?: string;
+    severity?: string;
+    condition?: string;
+  }>({});
   const photos = usePhotos(initialPhotos);
   const descriptionId = useId();
   const descriptionHelpId = useId();
   const severityLabelId = useId();
   const severityHelpId = useId();
+  const conditionLabelId = useId();
+  const conditionHelpId = useId();
 
   const imposed = severity !== undefined && isImmobilizationImposed(severity);
   const immobilize =
     severity !== undefined && anomalyImmobilizes(severity, canRestrict && immobilizeMinor);
   // Mineure, sans l'action « Immobiliser » : le choix n'est pas proposé.
   const toggle = canRestrict || severity !== 'minor';
+  const conditions = severity ? anomalyPhysicalConditions(severity) : [];
+  const conditionRequired = severity !== undefined && isPhysicalConditionRequired(severity);
+  // Un état choisi pour une mineure (« Bon ») ne vaut plus pour une majeure : il est à rechoisir.
+  const chosenCondition = condition && conditions.includes(condition) ? condition : undefined;
 
   const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -75,14 +94,19 @@ export function FormulaireProbleme({
     const next = {
       ...(text ? {} : { description: 'Décrivez ce qui ne va pas.' }),
       ...(severity ? {} : { severity: 'Choisissez la gravité.' }),
+      ...(conditionRequired && !chosenCondition
+        ? { condition: "Choisissez l'état physique constaté." }
+        : {}),
     };
     setErrors(next);
-    if (!text || !severity || photos.sending || pending) return;
+    if (!text || !severity || (conditionRequired && !chosenCondition)) return;
+    if (photos.sending || pending) return;
     onSave(
       {
         description: text,
         severity,
         immobilize,
+        ...(chosenCondition ? { physicalCondition: chosenCondition } : {}),
         ...(photos.attached.length > 0 ? { photos: photos.attached } : {}),
       },
       photos.photos.filter((p) => p.state === 'sent'),
@@ -150,6 +174,44 @@ export function FormulaireProbleme({
               : `Mineure, majeure ou critique${COLON} à choisir.`)}
         </p>
       </div>
+
+      {severity && (
+        <div className={`ep-champ${errors.condition ? ' ep-champ--erreur' : ''}`}>
+          <p id={conditionLabelId} className="ep-champ__libelle legende sans-marge">
+            {conditionRequired ? 'État physique constaté' : 'État physique constaté (facultatif)'}
+          </p>
+          <div
+            className="ep-puces"
+            role="group"
+            aria-labelledby={conditionLabelId}
+            {...(errors.condition ? { 'aria-describedby': conditionHelpId } : {})}
+          >
+            {conditions.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className="ep-puce corps-fort"
+                aria-pressed={chosenCondition === c}
+                onClick={() => {
+                  // Facultatif pour une mineure : un second appui retire l'état choisi.
+                  setCondition(!conditionRequired && chosenCondition === c ? undefined : c);
+                  setErrors({
+                    ...(errors.description ? { description: errors.description } : {}),
+                    ...(errors.severity ? { severity: errors.severity } : {}),
+                  });
+                }}
+              >
+                {PHYSICAL_CONDITION_CHOICES[c]}
+              </button>
+            ))}
+          </div>
+          {errors.condition && (
+            <p id={conditionHelpId} className="ep-champ__aide legende sans-marge">
+              {errors.condition}
+            </p>
+          )}
+        </div>
+      )}
 
       {toggle && (
         <Interrupteur

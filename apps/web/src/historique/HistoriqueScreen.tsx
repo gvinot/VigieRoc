@@ -7,6 +7,7 @@ import { equipmentEventsQuery, useMe, useScan } from '../api/queries';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
+import { revealInRow } from '../ui/rangee';
 import { LigneEvenement } from './LigneEvenement';
 import {
   FAMILLES_EVENEMENTS,
@@ -120,8 +121,9 @@ export function HistoriqueScreen() {
                   type="button"
                   className="ep-puce corps-fort"
                   aria-pressed={filtre === f.id}
-                  onClick={() => {
+                  onClick={(e) => {
                     setFiltre(f.id);
+                    revealInRow(e.currentTarget);
                   }}
                 >
                   {f.label}

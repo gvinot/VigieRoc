@@ -110,6 +110,11 @@ export const ROUTES = {
   models: `${API_PREFIX}/models`,
   /** GET : les types ; POST : créer un type, sur téléphone (décision du club du 06/12, H117). */
   equipmentTypes: `${API_PREFIX}/equipment-types`,
+  /**
+   * Demande du 07/12 : PATCH, donner une liste de contrôle existante à un type EPI qui n'en a pas,
+   * sur téléphone. Ajoutée au contrat v0.
+   */
+  equipmentType: `${API_PREFIX}/equipment-types/:id`,
   /** GET : les catégories, pour un nouveau type. Ajoutée au contrat v0 (H117). */
   categories: `${API_PREFIX}/categories`,
   /** GET : les listes de contrôle existantes (phase D, P7), pour un nouveau type (H117). */

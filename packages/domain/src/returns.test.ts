@@ -1,14 +1,23 @@
 import { describe, expect, it } from 'vitest';
+import { allowedPhysicalConditions } from './inspection';
 import {
   ANOMALY_SEVERITIES,
+  anomalyConditionRefusal,
   anomalyImmobilizes,
+  anomalyPhysicalConditions,
+  isPhysicalConditionRequired,
   isImmobilizationImposed,
   planReturn,
   reportPermissions,
   reportRefusal,
   safetyStatusAfterAnomaly,
 } from './returns';
-import { AVAILABILITIES, SAFETY_STATUSES, type SafetyStatus } from './statuses';
+import {
+  AVAILABILITIES,
+  PHYSICAL_CONDITIONS,
+  SAFETY_STATUSES,
+  type SafetyStatus,
+} from './statuses';
 
 describe('Q39 (validée le 03/12) : gravité d’une anomalie et immobilisation', () => {
   it.each([
@@ -204,5 +213,48 @@ describe('P6 : les scans rattachés à leurs emprunts, les manquants restent emp
     const plan = planReturn(c.scanned, OPEN);
     expect(plan.loans).toEqual(c.loans);
     expect(plan.notOnLoan).toEqual(c.notOnLoan ?? []);
+  });
+});
+
+describe('[PROPOSITION du 07/12] état physique constaté au signalement', () => {
+  it.each([
+    // gravité, obligatoire, états permis
+    ['minor', false, ['new', 'good', 'worn', 'damaged', 'unusable']],
+    ['major', true, ['worn', 'damaged', 'unusable']],
+    ['critical', true, ['worn', 'damaged', 'unusable']],
+  ] as const)('%s : obligatoire %s, états %j', (severity, required, conditions) => {
+    expect(isPhysicalConditionRequired(severity)).toBe(required);
+    expect(anomalyPhysicalConditions(severity)).toEqual(conditions);
+  });
+
+  it.each([
+    // gravité, état noté, refus
+    ['minor', undefined, undefined],
+    ['minor', 'new', undefined],
+    ['minor', 'good', undefined],
+    ['minor', 'worn', undefined],
+    ['minor', 'unusable', undefined],
+    ['major', undefined, 'physical_condition_required'],
+    ['major', 'new', 'physical_condition_not_allowed'],
+    ['major', 'good', 'physical_condition_not_allowed'],
+    ['major', 'worn', undefined],
+    ['major', 'damaged', undefined],
+    ['major', 'unusable', undefined],
+    ['critical', undefined, 'physical_condition_required'],
+    ['critical', 'new', 'physical_condition_not_allowed'],
+    ['critical', 'good', 'physical_condition_not_allowed'],
+    ['critical', 'damaged', undefined],
+    ['critical', 'unusable', undefined],
+  ] as const)('%s, état %s : refus %s', (severity, condition, refusal) => {
+    expect(anomalyConditionRefusal(severity, condition)).toBe(refusal);
+  });
+
+  it('majeure ou critique : la règle du contrôle non conforme, hors mise en service', () => {
+    for (const severity of ['major', 'critical'] as const) {
+      expect(anomalyPhysicalConditions(severity)).toEqual(
+        allowedPhysicalConditions('non_compliant', 'periodic'),
+      );
+    }
+    expect(anomalyPhysicalConditions('minor')).toEqual([...PHYSICAL_CONDITIONS]);
   });
 });

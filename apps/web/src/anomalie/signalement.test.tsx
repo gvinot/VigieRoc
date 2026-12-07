@@ -140,6 +140,12 @@ describe('OPS-08 depuis la fiche : le formulaire du retour, le verdict de l’AP
 
     await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Sangle entaillée');
     await user.click(screen.getByRole('button', { name: severity }));
+    // [PROPOSITION du 07/12] Majeure ou critique : l'état physique constaté est demandé.
+    if (severity !== 'Mineure') {
+      await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
+      expect(screen.getByText("Choisissez l'état physique constaté.")).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Endommagé' }));
+    }
     if (minorImmobilize) {
       await user.click(screen.getByRole('switch', { name: 'Immobiliser maintenant' }));
     }
@@ -195,6 +201,7 @@ describe('Les refus ([HYPOTHÈSE H55])', () => {
     await openReport(user, S12);
     await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Jugulaire déchirée');
     await user.click(screen.getByRole('button', { name: 'Majeure' }));
+    await user.click(screen.getByRole('button', { name: 'Endommagé' }));
     await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
     expect(
       await screen.findByRole('heading', { name: `Anomalie signalée sur ${S12}` }),
@@ -208,6 +215,7 @@ describe('Les refus ([HYPOTHÈSE H55])', () => {
     equipment(V2).availability = 'in_maintenance';
     await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Sangle entaillée');
     await user.click(screen.getByRole('button', { name: 'Majeure' }));
+    await user.click(screen.getByRole('button', { name: 'Endommagé' }));
     await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(/BAU-00001 est en maintenance/)).toBeTruthy();
@@ -260,5 +268,67 @@ describe('Quitter une saisie (validé le 02/12)', () => {
     });
     expect(screen.queryByText('Quitter la saisie ?')).toBeNull();
     expect(router.state.location.pathname).toBe(`/fiche/${V2}`);
+  });
+});
+
+describe('[PROPOSITION du 07/12] l’état physique constaté au signalement', () => {
+  it.each([
+    // gravité, libellé du champ, états proposés
+    [
+      'Mineure',
+      'État physique constaté (facultatif)',
+      ['Neuf', 'Bon', 'Usé', 'Endommagé', "Hors d'usage"],
+    ],
+    ['Majeure', 'État physique constaté', ['Usé', 'Endommagé', "Hors d'usage"]],
+    ['Critique', 'État physique constaté', ['Usé', 'Endommagé', "Hors d'usage"]],
+  ] as const)('%s : « %s », %j', async (severity, label, choices) => {
+    const user = userEvent.setup();
+    await openReport(user, V2);
+    // Le champ vient avec la gravité.
+    expect(screen.queryByRole('group', { name: /État physique/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: severity }));
+    const group = screen.getByRole('group', { name: label });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(choices);
+  });
+
+  it('« Bon » choisi pour une mineure ne passe pas à une majeure : l’état est à rechoisir', async () => {
+    const user = userEvent.setup();
+    await openReport(user, V2);
+    await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Sangle entaillée');
+    await user.click(screen.getByRole('button', { name: 'Mineure' }));
+    await user.click(screen.getByRole('button', { name: 'Bon' }));
+    await user.click(screen.getByRole('button', { name: 'Majeure' }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
+    expect(screen.getByText("Choisissez l'état physique constaté.")).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: "Hors d'usage" }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
+    expect(
+      await screen.findByRole('heading', { name: `Anomalie signalée sur ${V2}` }),
+    ).toBeTruthy();
+    // L'état constaté devient celui de l'équipement ; le journal garde l'avant et l'après.
+    expect(equipment(V2).physicalCondition).toBe('unusable');
+    const event = store.dataset.events.find(
+      (e) => e.anomalyId === store.dataset.anomalies.at(-1)?.id,
+    );
+    expect(event?.payload).toMatchObject({
+      physicalCondition: { from: 'good', to: 'unusable' },
+    });
+  });
+
+  it('mineure : sans état, l’état de l’équipement ne change pas', async () => {
+    const user = userEvent.setup();
+    const before = equipment(V2).physicalCondition;
+    await openReport(user, V2);
+    await user.type(screen.getByLabelText('Ce qui ne va pas'), 'Étiquette décollée');
+    await user.click(screen.getByRole('button', { name: 'Mineure' }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le signalement' }));
+    expect(
+      await screen.findByRole('heading', { name: `Anomalie signalée sur ${V2}` }),
+    ).toBeTruthy();
+    expect(equipment(V2).physicalCondition).toBe(before);
   });
 });

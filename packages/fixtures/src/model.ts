@@ -63,7 +63,11 @@ export interface EquipmentTypeRow {
   readonly name: string;
   readonly isPpe: boolean;
   readonly unit: 'piece' | 'pair';
-  readonly loanMode: LoanMode;
+  /**
+   * RM-17 ; [PROPOSITION du 07/12, à valider] facultative : la valeur par défaut de ses modèles et
+   * de ses équipements (`effectiveLoanMode`).
+   */
+  readonly loanMode?: LoanMode;
   readonly tracksLength: boolean;
   readonly inspectionTemplateId?: string;
 }
@@ -322,6 +326,11 @@ export interface EquipmentRow {
   safetyStatus: SafetyStatus;
   availability: Availability;
   isLoanable: boolean;
+  /**
+   * [PROPOSITION du 07/12, à valider] La modalité choisie pour cet équipement ; absente, « comme
+   * le modèle ». Phase C, à ajouter : `equipment.loan_mode`.
+   */
+  loanModeOverride?: LoanMode;
   /** Cache de la date limite (D-22), avec son état (Q42). */
   endOfLife: EndOfLife;
   nextInspectionDueOn?: IsoDate;

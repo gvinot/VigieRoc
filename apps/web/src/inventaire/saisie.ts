@@ -4,7 +4,13 @@
  * vérifié ici ; les règles (D-24, RM-11, RM-26, dates dans le futur) restent à l'API.
  */
 import type { EquipmentCreate } from '@app/contracts';
-import { creationDateRefusal, isIsoDate, monthDate, type IsoDate } from '@app/domain';
+import {
+  creationDateRefusal,
+  isIsoDate,
+  monthDate,
+  type IsoDate,
+  type LoanMode,
+} from '@app/domain';
 import { NBSP } from '../controle/texte';
 
 /** Les champs, en texte, tels que l'écran les garde. */
@@ -24,6 +30,8 @@ export interface Draft {
   readonly purchasedOn: string;
   /** En euros, « 69,90 ». */
   readonly price: string;
+  /** [PROPOSITION du 07/12, à valider] Vide : comme le modèle. */
+  readonly loanMode: LoanMode | '';
 }
 
 export const EMPTY_DRAFT: Draft = {
@@ -36,6 +44,7 @@ export const EMPTY_DRAFT: Draft = {
   locationId: '',
   purchasedOn: '',
   price: '',
+  loanMode: '',
 };
 
 export type DraftField = keyof Draft;
@@ -196,6 +205,7 @@ export function toCreateBody(
     ...(draft.locationId ? { locationId: draft.locationId } : {}),
     ...(purchasedOn ? { purchasedOn } : {}),
     ...(price !== undefined ? { purchasePriceCents: price } : {}),
+    ...(draft.loanMode ? { loanMode: draft.loanMode } : {}),
   };
   return { body };
 }

@@ -897,30 +897,43 @@ a.tuile,
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-/* Les trois dimensions de la fiche (demande du club du 07/12) : une pastille par ligne, toutes
- * dans la même colonne. La pastille ne passe jamais à la ligne ; la raison de « Non autorisé »,
- * si la place manque, passe dessous, sans décaler les autres lignes. */
+/* Les trois dimensions de la fiche (demande du club du 07/12, design system, Verdict) : côte à
+ * côte sur une ligne, alignées par le haut. Si elles ne tiennent pas, une pastille passe à la ligne
+ * en entier, jamais coupée. La raison de « Non autorisé » s'écrit en légende sous la pastille de
+ * sécurité : sa largeur ne compte pas dans celle de la cellule, pour ne pas décaler les deux autres
+ * pastilles, et la hauteur de la ligne la contient, pour qu'une pastille passée à la ligne ne la
+ * chevauche pas. */
 .fiche__dimensions {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--espace-2);
 }
 .fiche__dimension {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--espace-2);
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
   row-gap: 2px;
   max-width: 100%;
-  min-width: 0;
 }
-.fiche__dimension > .ep-pastille {
-  flex: none;
+.fiche__dimensions .fiche__raison {
+  width: 0;
+  white-space: nowrap;
 }
-/* Sur l'écran « Équipement créé », centré. */
+/* Sur l'écran « Équipement créé », seule la pastille de sécurité, centrée avec sa raison. */
 .pret-fait .fiche__dimension {
-  justify-content: center;
+  align-items: center;
+}
+/* Un libellé de champ suivi du bouton i du composant Verdict (marge avant une sortie, 07/12). */
+.champ__tete {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-1);
+}
+.champ__info {
+  margin: -10px 0;
+  color: var(--encre-douce);
 }
 /* Deux boutons au pied d'une feuille, l'un au-dessus de l'autre (Nouveau type, 06/12). */
 .feuille__actions {
@@ -1311,16 +1324,24 @@ a.tuile,
    puis le type, son auteur et ce qui s'est passé. Sur téléphone, la date passe au-dessus du texte,
    pour laisser la largeur à la phrase. Un événement annulé reste, adouci et marqué (RM-07). */
 /* Demande du 06/12 (H110) : le titre et les puces restent figés en haut du contenu qui défile ;
-   les lignes passent dessous. */
+   les lignes passent dessous. Demande du 07/12 : le bloc se colle sous l'en-tête, sans laisser
+   voir les lignes par la marge du contenu (top et margin négatifs de cette marge, rendue par le
+   padding sur le fond de l'écran), et prend moins de hauteur. */
 .historique__tete {
   position: sticky;
-  top: 0;
+  top: calc(-1 * var(--espace-4));
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--espace-3);
-  padding-bottom: var(--espace-1);
+  gap: var(--espace-2);
+  margin-top: calc(-1 * var(--espace-4));
+  padding: var(--espace-3) 0 var(--espace-1);
   background: var(--fond);
+}
+/* Les puces gardent la taille du design system : la rangée défile, une puce ne se tasse pas. */
+.historique__tete .ep-puces--defilement > .ep-puce {
+  flex: none;
+  white-space: nowrap;
 }
 .historique__titre {
   display: flex;
@@ -1339,15 +1360,16 @@ a.tuile,
   list-style: none;
   border-top: 1px solid var(--trait);
 }
+/* Demande du 07/12 : lignes plus serrées, chaque espacement réduit d'un cran. */
 .historique__ligne {
   display: grid;
   grid-template-columns: 24px 1fr;
   grid-template-areas:
     'icone date'
     'icone texte';
-  column-gap: var(--espace-3);
-  row-gap: var(--espace-1);
-  padding: var(--espace-3) 0;
+  column-gap: var(--espace-2);
+  row-gap: 2px;
+  padding: var(--espace-2) 0;
   border-bottom: 1px solid var(--trait);
 }
 .historique__date {
@@ -1363,7 +1385,7 @@ a.tuile,
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--espace-1);
+  gap: 2px;
 }
 .historique__ligne--annulee .historique__texte > p {
   color: var(--encre-douce);

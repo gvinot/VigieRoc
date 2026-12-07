@@ -130,7 +130,13 @@ const problem = (
   severity: AnomalySeverity,
   immobilize = severity !== 'minor',
   description = 'Fêlure sur la coque, côté gauche.',
-): ReturnProblem => ({ description, severity, immobilize });
+): ReturnProblem => ({
+  description,
+  severity,
+  immobilize,
+  // [PROPOSITION du 07/12] Majeure ou critique : l'état physique constaté.
+  ...(severity === 'minor' ? {} : { physicalCondition: 'damaged' as const }),
+});
 
 // --- Aperçu ------------------------------------------------------------------------------------
 

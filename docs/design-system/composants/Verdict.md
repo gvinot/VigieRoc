@@ -61,9 +61,9 @@ Fin de vie proche n'enlève rien : l'équipement reste utilisable et prêtable. 
 [VALIDÉ le 07/12, phase B section 4] Sous la carte, la ligne Sécurité montre le statut de sécurité effectif, jamais plus permissif que le verdict, en une seule pastille, alignée avec celles de l'état physique et de la disponibilité :
 
 - Autorisé, À contrôler, Immobilisé, Rebuté ;
-- ou « Non autorisé », calculé, avec la couleur et l'icône de la famille du verdict, suivi de sa raison et de « automatique » en `legende` dans la même cellule (« Fin de vie · automatique », « Date limite inconnue · automatique », « Composant non utilisable · automatique »).
+- ou « Non autorisé », calculé, avec la couleur et l'icône de la famille du verdict, suivi de sa raison et de « automatique » en `legende` dans la même cellule (« Fin de vie · automatique », « Date limite inconnue · automatique », « Composant non utilisable · automatique », « Liste de contrôle manquante · automatique » pour un type EPI créé sans liste).
 
-Le statut enregistré ne s'affiche plus sur la ligne : il est dans l'historique. La pastille ne passe jamais à la ligne ; la raison peut le faire, sous la pastille, sans décaler les autres lignes. L'API dit quoi montrer ; l'écran ne le calcule pas.
+Le statut enregistré ne s'affiche plus sur la ligne : il est dans l'historique. Les trois pastilles (sécurité, état physique, disponibilité) restent côte à côte sur une ligne, alignées par le haut ; la raison s'écrit en légende sous la pastille de sécurité, sans décaler les deux autres. L'API dit quoi montrer ; l'écran ne le calcule pas.
 
 ## Ce que fournit l'écran
 

@@ -73,7 +73,7 @@ test('P2 : ouvrir une fiche, voir l’historique, filtrer sur Contrôles, ouvrir
 test.describe('Sur un petit téléphone, 390 × 560', () => {
   test.use({ viewport: { width: 390, height: 560 } });
 
-  test('H110 : « Tous » et les puces des familles présentes ; le titre et les puces restent figés au défilement', async ({
+  test('H110 : « Tous » et les puces des familles présentes ; le titre et les puces restent figés au défilement, collés sous l’en-tête', async ({
     page,
   }) => {
     await demarrer(page, 'J. Durand', '/equipement/BAU-00012/historique');
@@ -87,7 +87,7 @@ test.describe('Sur un petit téléphone, 390 × 560', () => {
       'Tous',
       'Contrôles',
       'Mouvements',
-      'Fiche et dates',
+      'Dates',
       'Corrections',
     ]);
 
@@ -106,6 +106,13 @@ test.describe('Sur un petit téléphone, 390 × 560', () => {
     const apres = (await titre.boundingBox())?.y ?? 0;
     expect(apres).toBeGreaterThanOrEqual(haut);
     expect(apres).toBeLessThanOrEqual(avant);
+    // Demande du 07/12 : le bloc figé se colle sous l'en-tête, sans espace où les lignes se voient.
+    const tete = await page.locator('.historique__tete').boundingBox();
+    expect(Math.abs((tete?.y ?? -1) - haut)).toBeLessThan(1);
+    // Les puces gardent leur taille (une ligne, 40 px) : la rangée défile au lieu de les tasser.
+    for (const b of await puces.getByRole('button').all()) {
+      expect((await b.boundingBox())?.height).toBeLessThan(48);
+    }
     // La première ligne, elle, est passée sous l'en-tête figé.
     const premiere = (await journal.getByRole('listitem').first().boundingBox())?.y ?? 0;
     expect(premiere).toBeLessThan(apres);

@@ -10,6 +10,7 @@ import { controleHref } from '../controle/FileControles';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
+import { ChoixModalite } from '../ui/ChoixModalite';
 import { CarreLieu } from '../ui/Lieu';
 import { useGardeSaisie } from '../ui/useGardeSaisie';
 import { EquipementCree } from './EquipementCree';
@@ -434,6 +435,15 @@ export function EquipementNouveau() {
                 </div>
               </Champ>
             </div>
+
+            <ChoixModalite
+              id={field('loanMode')}
+              value={draft.loanMode}
+              modelMode={model?.loanMode}
+              onChange={(mode) => {
+                set('loanMode', mode);
+              }}
+            />
 
             <details
               className="achat"

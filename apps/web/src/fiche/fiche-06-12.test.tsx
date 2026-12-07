@@ -104,6 +104,29 @@ describe('Demande du club du 06/12 : compléter une fiche « À compléter » (H
     expect(router.state.location.pathname).toBe('/fiche/BAU-00003');
   });
 
+  it('[PROPOSITION du 07/12] la modalité d’emprunt de l’équipement, ou « comme le modèle »', async () => {
+    const user = userEvent.setup();
+    renderAt(['/equipement/BAU-00003/completer']);
+    const group = await screen.findByRole('group', { name: 'Date de fabrication' });
+    const select = screen.getByLabelText<HTMLSelectElement>("Modalité d'emprunt");
+    // Ce que donne « comme le modèle » vient de l'API : la modalité du baudrier.
+    expect(select.selectedOptions[0]?.text).toBe('Comme le modèle (Sortie perso autorisée)');
+    expect([...select.options].map((o) => o.text)).toEqual([
+      'Comme le modèle (Sortie perso autorisée)',
+      'Non empruntable',
+      'Sorties officielles seulement',
+      'Sortie perso autorisée',
+    ]);
+    await user.selectOptions(select, 'Sorties officielles seulement');
+    fireEvent.change(within(group).getByLabelText('Le mois'), { target: { value: '2019-03' } });
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await screen.findByRole('heading', { name: 'BAU-00003 est complété' });
+    expect(store.dataset.equipment.find((e) => e.internalCode === 'BAU-00003')).toMatchObject({
+      manufacturedOn: '2019-03-01',
+      loanModeOverride: 'official_outing',
+    });
+  });
+
   it('à l’année près : le premier janvier, précision année', async () => {
     const user = userEvent.setup();
     renderAt(['/equipement/BAU-00003/completer']);
@@ -243,5 +266,109 @@ describe('[PROPOSITION du 07/12, H126] « Proposer le rebut » d’un équipemen
     renderAt([`/fiche/${code}`]);
     await screen.findByRole('region', { name: 'Verdict' });
     expect(screen.queryByRole('button', { name: 'Proposer le rebut' })).toBeNull();
+  });
+});
+
+describe('Demande du 07/12 : une liste de contrôle existante pour un type EPI, sur téléphone', () => {
+  /** Un piolet créé sur téléphone, d'un type EPI sans liste (décision du 07/12, H128). */
+  function pioletSansListe() {
+    const category = store.dataset.categories.find((c) => c.name === 'Neige et avalanche');
+    const site = store.dataset.sites.find((x) => x.name === 'Aplemont');
+    if (!category || !site) throw new Error('référentiel');
+    const { type } = store.createEquipmentType(
+      { name: 'Piolet', categoryId: category.id, code: 'PIO', isPpe: true },
+      '01938ccc-0000-7000-8000-000000000011',
+    );
+    const { model } = store.createModel(
+      {
+        manufacturerName: 'Fabricant A',
+        reference: 'PIO-01',
+        name: 'Piolet classique',
+        typeId: type.id,
+      },
+      '01938ccc-0000-7000-8000-000000000012',
+    );
+    const { equipment } = store.createEquipment(
+      {
+        modelId: model.id,
+        serialMissingReason: 'not_provided',
+        manufacturedOn: isoDate('2026-03-01'),
+        manufacturedOnPrecision: 'month',
+        siteId: site.id,
+      },
+      '01938ccc-0000-7000-8000-000000000013',
+    );
+    return { type, equipment };
+  }
+
+  it('avec equipment.write : la feuille des listes existantes, puis la raison suivante', async () => {
+    const { type, equipment } = pioletSansListe();
+    const user = userEvent.setup();
+    renderAt([`/fiche/${equipment.code}`]);
+    await screen.findByText('Liste de contrôle manquante · automatique');
+    await user.click(screen.getByRole('button', { name: 'Choisir la liste de contrôle' }));
+    const sheet = screen.getByRole('dialog', { name: 'Liste de contrôle du type Piolet' });
+    expect(
+      within(sheet).getByText(/Écrire les points d'une nouvelle liste.*sur ordinateur/),
+    ).toBeTruthy();
+    // Rien de choisi : rien ne part.
+    await user.click(within(sheet).getByRole('button', { name: 'Enregistrer la liste' }));
+    expect(within(sheet).getByText('Choisissez une liste.')).toBeTruthy();
+    await user.selectOptions(
+      within(sheet).getByLabelText('Liste de contrôle'),
+      'Baudrier · 7 points',
+    );
+    await user.click(within(sheet).getByRole('button', { name: 'Enregistrer la liste' }));
+    // Le type a sa liste. Le piolet reste non autorisé pour une autre raison : un type créé sur
+    // téléphone n'a pas de règle de durée de vie (H117), sa date limite est inconnue.
+    expect(await screen.findByText('Date limite inconnue · automatique')).toBeTruthy();
+    expect(screen.queryByText('Liste de contrôle manquante · automatique')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Choisir la liste de contrôle' })).toBeNull();
+    expect(store.dataset.types.find((t) => t.id === type.id)?.inspectionTemplateId).toBe(
+      store.dataset.inspectionTemplates.find((t) => t.name === 'Baudrier')?.id,
+    );
+  });
+
+  it('sans equipment.write, ni sur un type qui a sa liste : pas de bouton', async () => {
+    const { equipment } = pioletSansListe();
+    asUser('J. Durand');
+    renderAt([`/fiche/${equipment.code}`]);
+    await screen.findByText('Liste de contrôle manquante · automatique');
+    expect(screen.queryByRole('button', { name: 'Choisir la liste de contrôle' })).toBeNull();
+    cleanup();
+    asUser('A. Roux');
+    renderAt(['/fiche/BAU-00001']);
+    await screen.findByText('Autorisé', { selector: '.ep-pastille' });
+    expect(screen.queryByRole('button', { name: 'Choisir la liste de contrôle' })).toBeNull();
+  });
+
+  it('l’API garde la liste d’un type qui en a une, et refuse une liste inconnue', () => {
+    const { type } = pioletSansListe();
+    const baudrier = store.dataset.types.find((t) => t.code === 'BAU');
+    const template = store.dataset.inspectionTemplates.find((t) => t.name === 'Baudrier');
+    if (!baudrier || !template) throw new Error('référentiel');
+    expect(() =>
+      store.chooseTypeChecklist(
+        baudrier.id,
+        { inspectionTemplateId: template.id },
+        '01938ccc-0000-7000-8000-000000000021',
+      ),
+    ).toThrow(/a déjà sa liste de contrôle/);
+    expect(() =>
+      store.chooseTypeChecklist(
+        type.id,
+        { inspectionTemplateId: '01938aaa-0000-7000-8000-000000000000' },
+        '01938ccc-0000-7000-8000-000000000022',
+      ),
+    ).toThrow(/n’existe pas/);
+    asUser('J. Durand');
+    expect(() =>
+      store.chooseTypeChecklist(
+        type.id,
+        { inspectionTemplateId: template.id },
+        '01938ccc-0000-7000-8000-000000000023',
+      ),
+    ).toThrow();
+    expect(store.dataset.types.find((t) => t.id === type.id)?.inspectionTemplateId).toBeUndefined();
   });
 });

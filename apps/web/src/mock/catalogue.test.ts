@@ -4,7 +4,7 @@
  * qui prêtent (RM-03 restreint, H119), la marge avant une sortie par modèle (H120), l'emprunteur
  * sur la ligne de l'inventaire (H121), la fiche complétée (H124), le statut de sécurité effectif
  * et RM-34 ([VALIDÉ le 07/12], H128 à H131) et le rebut proposé d'un équipement en Fin de vie
- * (H126). Tests par tables de cas.
+ * (H126), la modalité d'emprunt par équipement ([PROPOSITION du 07/12]). Tests par tables de cas.
  */
 import {
   CategoryListSchema,
@@ -587,5 +587,105 @@ describe('[PROPOSITION du 07/12, H126] proposer le rebut d’un équipement en F
     expect(got).toBe(status);
     expect(ProblemSchema.parse(json).code).toBe(problem);
     expect(written()).toEqual(before);
+  });
+});
+
+describe('[PROPOSITION du 07/12] la modalité d’emprunt : type, modèle, puis équipement', () => {
+  const scan = async (code: string, loanKind?: 'personal' | 'official_outing') =>
+    ScanResponseSchema.parse(
+      (await get(`${route(ROUTES.scan, { code })}${loanKind ? `?loanKind=${loanKind}` : ''}`)).json,
+    ).equipment;
+  const patch = async (code: string, loanMode: string | null) => {
+    const eq = await scan(code);
+    const { status, json } = await send('PATCH', route(ROUTES.equipment, { id: eq.id }), {
+      version: eq.version,
+      loanMode,
+    });
+    expect(status, JSON.stringify(json)).toBe(200);
+    return EquipmentCompletedSchema.parse(json).equipment;
+  };
+
+  it('un type sans modalité : ses modèles et ses équipements sont non empruntables', async () => {
+    const type = await createType({ loanMode: undefined, isPpe: false });
+    expect(type.loanMode).toBeUndefined();
+    const model = await createModel({ typeId: type.id });
+    expect(model.loanMode).toBe('not_loanable');
+    const unit = await createUnit(model.id);
+    expect(unit).toMatchObject({ loanMode: 'not_loanable', modelLoanMode: 'not_loanable' });
+    expect(unit.loanModeOverride).toBeUndefined();
+    expect(unit.verdict.loanable).toBe(false);
+  });
+
+  it.each([
+    // modalité choisie à la création, prêt demandé, prêtable
+    [undefined, 'personal', true],
+    ['official_outing', 'personal', false],
+    ['official_outing', 'official_outing', true],
+    ['not_loanable', 'official_outing', false],
+    ['personal_allowed', 'personal', true],
+  ] as const)('création avec %s : prêt %s → prêtable %s', async (loanMode, loanKind, loanable) => {
+    // Un baudrier : sortie perso autorisée par son type.
+    const model = store.dataset.models.find(
+      (m) =>
+        m.typeId === store.dataset.types.find((t) => t.code === 'BAU')?.id && !m.loanModeOverride,
+    );
+    if (!model) throw new Error('modèle de baudrier');
+    const { status, json } = await send('POST', ROUTES.equipmentList, {
+      modelId: model.id,
+      serialMissingReason: 'not_provided',
+      manufacturedOn: '2026-03-01',
+      manufacturedOnPrecision: 'month',
+      siteId: site('Aplemont').id,
+      ...(loanMode ? { loanMode } : {}),
+    });
+    expect(status).toBe(201);
+    const created = EquipmentCreatedSchema.parse(json).equipment;
+    expect(created.modelLoanMode).toBe('personal_allowed');
+    expect(created.loanMode).toBe(loanMode ?? 'personal_allowed');
+    expect(created.loanModeOverride).toBe(loanMode);
+    // Un baudrier neuf est à contrôler : on le dit autorisé pour lire la seule modalité.
+    byCode(created.code).safetyStatus = 'authorized';
+    byCode(created.code).nextInspectionDueOn = addDays(today, 100);
+    expect((await scan(created.code, loanKind)).verdict.loanable).toBe(loanable);
+  });
+
+  it('« Compléter la fiche » : la modalité de l’équipement, puis « comme le modèle »', async () => {
+    // S11 : BAU-00003, baudrier, sortie perso autorisée par son type.
+    const before = await scan('BAU-00003');
+    expect(before).toMatchObject({
+      loanMode: 'personal_allowed',
+      modelLoanMode: 'personal_allowed',
+    });
+    const changed = await patch('BAU-00003', 'not_loanable');
+    expect(changed).toMatchObject({ loanMode: 'not_loanable', loanModeOverride: 'not_loanable' });
+    // La date manque toujours : la fiche reste à compléter.
+    expect(changed.completion).toEqual({ fields: ['manufacture_date'] });
+    const back = await patch('BAU-00003', null);
+    expect(back.loanMode).toBe('personal_allowed');
+    expect(back.loanModeOverride).toBeUndefined();
+    const page = EventPageSchema.parse(
+      (await get(route(ROUTES.equipmentEvents, { id: before.id }))).json,
+    );
+    // L'espace avant les deux-points est insécable (design system, Rédaction).
+    expect(page.items.slice(0, 2).map((e) => e.summary?.replace(/\s/gu, ' '))).toEqual([
+      "Modalité d'emprunt : Non empruntable → Sortie perso autorisée, comme le modèle.",
+      "Modalité d'emprunt : Sortie perso autorisée → Non empruntable.",
+    ]);
+  });
+
+  it('la disponibilité des sorties suit la modalité de l’équipement', async () => {
+    const v2 = byCode('BAU-00001');
+    const query = { startOn: addDays(today, 20), endOn: addDays(today, 21) };
+    const loanable = () =>
+      store
+        .availability(query)
+        .items.find((i) => i.siteId === v2.siteId && i.typeName === 'Baudrier')?.loanable ?? 0;
+    const before = loanable();
+    expect((await scan('BAU-00001', 'official_outing')).verdict.loanable).toBe(true);
+    await patch('BAU-00001', 'not_loanable');
+    expect(loanable()).toBe(before - 1);
+    expect((await scan('BAU-00001', 'official_outing')).verdict.loanable).toBe(false);
+    await patch('BAU-00001', null);
+    expect(loanable()).toBe(before);
   });
 });

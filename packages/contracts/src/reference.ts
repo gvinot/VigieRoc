@@ -51,7 +51,11 @@ export const EquipmentTypeSchema = z.object({
   categoryId: IdSchema,
   categoryName: z.string(),
   isPpe: z.boolean(),
-  loanMode: z.enum(LOAN_MODES),
+  /**
+   * RM-17 ; [PROPOSITION du 07/12, à valider] facultative : la valeur par défaut de ses modèles et
+   * de ses équipements.
+   */
+  loanMode: z.enum(LOAN_MODES).optional(),
   tracksLength: z.boolean(),
   inspectionRequired: z.boolean(),
   /** La liste de contrôle du type, s'il en a une (phase C, `inspection_template_id`). */

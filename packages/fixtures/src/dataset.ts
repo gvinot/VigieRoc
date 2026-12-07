@@ -1002,7 +1002,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
       endOfLife: eq.endOfLife,
       availability: eq.availability,
       loanEnabled: eq.isLoanable,
-      loanMode: effectiveLoanMode(type.loanMode, model.loanModeOverride),
+      loanMode: effectiveLoanMode(type.loanMode, model.loanModeOverride, eq.loanModeOverride),
     };
     return evaluateVerdict(state, today, { loanKind: 'official_outing' }).loanable;
   };

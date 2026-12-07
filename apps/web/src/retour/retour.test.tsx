@@ -284,6 +284,11 @@ describe('OPS-04 : ce qui revient, ce qui manque', () => {
     await user.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     expect(within(sheet).getByText('Imposé pour une gravité majeure ou critique.')).toBeTruthy();
+    // [PROPOSITION du 07/12] Majeure : l'état physique constaté, sans « Bon » ni « Neuf ».
+    await user.click(within(sheet).getByRole('button', { name: 'Enregistrer le signalement' }));
+    expect(within(sheet).getByText("Choisissez l'état physique constaté.")).toBeTruthy();
+    expect(within(sheet).queryByRole('button', { name: 'Bon' })).toBeNull();
+    await user.click(within(sheet).getByRole('button', { name: 'Endommagé' }));
     await user.click(within(sheet).getByRole('button', { name: 'Enregistrer le signalement' }));
 
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -352,6 +357,7 @@ describe('La photo du problème signalé (maquette RetourProbleme, [HYPOTHÈSE H
     let sheet = await screen.findByRole('dialog', { name: `Problème sur ${casque}` });
     await user.type(within(sheet).getByLabelText('Ce qui ne va pas'), 'Fêlure sur la coque');
     await user.click(within(sheet).getByRole('button', { name: 'Majeure' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Endommagé' }));
     for (const name of photos) {
       const type = name.endsWith('.png') ? 'image/png' : 'image/jpeg';
       await user.upload(
