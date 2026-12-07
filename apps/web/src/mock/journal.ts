@@ -252,7 +252,13 @@ export function eventSummary(e: EventRow, ctx: JournalContext): string | undefin
     case 'end_of_life_recalculated': {
       const from = endOfLifeText(p['from']);
       const to = endOfLifeText(p['to']);
-      return from && to ? `Date limite : ${from} → ${to}.` : undefined;
+      const dates = from && to ? `Date limite : ${from} → ${to}.` : undefined;
+      // RM-34 (validé le 07/12) : la fin de vie levée fait passer le statut « à contrôler ».
+      const safety = p['safetyStatus'] as { from?: unknown; to?: unknown } | undefined;
+      const before = status(safety?.from);
+      const after = status(safety?.to);
+      const change = before && after ? `${before} → ${after}.` : undefined;
+      return [dates, change].filter(Boolean).join(' ') || undefined;
     }
     case 'corrected': {
       const target = e.correctsEventId ? ctx.event(e.correctsEventId) : undefined;

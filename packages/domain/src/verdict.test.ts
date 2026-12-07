@@ -4,10 +4,11 @@ import type { EndOfLife } from './lifespan';
 import { AVAILABILITIES, LOAN_KINDS, LOAN_MODES, SAFETY_STATUSES, type LoanKind } from './statuses';
 import {
   VERDICT_TITLES,
+  effectiveSafetyStatus,
   evaluateVerdict,
-  safetyDisplay,
   type EquipmentState,
   type VerdictOptions,
+  type VerdictTitle,
 } from './verdict';
 
 // Date du jour des exemples du design system (composant Verdict).
@@ -40,7 +41,6 @@ describe('Les neuf cas du design system', () => {
       title: 'loanable',
       usable: true,
       loanable: true,
-      effectiveStatus: 'authorized',
       restrictions: [],
       loanBlockers: [],
       validUntil: { date: '2027-10-12', by: 'inspection' },
@@ -77,7 +77,6 @@ describe('Les neuf cas du design system', () => {
       title: 'to_inspect',
       usable: false,
       loanable: false,
-      effectiveStatus: 'to_inspect',
       restrictions: [{ kind: 'to_inspect', cause: 'inspection_overdue', dueOn: '2026-10-12' }],
     });
   });
@@ -344,70 +343,174 @@ describe('[PROPOSITION du 06/12, H118] type EPI sans liste de contrôle : À com
   });
 });
 
-describe('[PROPOSITION du 07/12, H125] la ligne Sécurité n’est jamais plus permissive que le verdict', () => {
+describe('[VALIDÉ le 07/12] statut de sécurité effectif (phase B, section 4)', () => {
   const overdue = {
     recordedStatus: 'authorized',
     inspectionRequired: true,
     nextInspectionDueOn: d('2026-10-12'),
   } as const;
+  const unknown: EndOfLife = { kind: 'undetermined', missing: ['manufacture_date'] };
+  const recorded = (recordedStatus: (typeof SAFETY_STATUSES)[number]) =>
+    ({ recordedStatus, inspectionRequired: true, nextInspectionDueOn: d('2027-10-12') }) as const;
+  // Un mousqueton immobilisé (V8) et un mousqueton en règle.
+  const brokenComponent = equipment({ code: 'MOU-00064', safety: recorded('immobilized') });
+  const goodComponent = equipment({ code: 'MOU-00065' });
+
   it.each([
-    ['Prêtable : le statut enregistré', equipment(), { kind: 'recorded', status: 'authorized' }],
+    ['Prêtable : autorisé', equipment(), { status: 'authorized' }],
     [
-      'Fin de vie, Autorisé enregistré',
-      equipment({ endOfLife: eol('2026-01-01') }),
-      { kind: 'automatic', title: 'end_of_life', recordedStatus: 'authorized' },
-    ],
-    [
-      'échéance de contrôle dépassée',
-      equipment({ safety: overdue }),
-      { kind: 'automatic', title: 'to_inspect', recordedStatus: 'authorized' },
-    ],
-    [
-      'À compléter, date de fabrication inconnue',
-      equipment({ endOfLife: { kind: 'undetermined', missing: ['manufacture_date'] } }),
-      { kind: 'automatic', title: 'to_complete', recordedStatus: 'authorized' },
-    ],
-    [
-      'Fin de vie d’un équipement « à contrôler » enregistré : Fin de vie est plus grave',
-      equipment({
-        safety: { recordedStatus: 'to_inspect', inspectionRequired: true },
-        endOfLife: eol('2026-01-01'),
-      }),
-      { kind: 'automatic', title: 'end_of_life', recordedStatus: 'to_inspect' },
-    ],
-    [
-      'À compléter d’un équipement « à contrôler » enregistré : À contrôler reste',
-      equipment({
-        safety: { recordedStatus: 'to_inspect', inspectionRequired: true },
-        endOfLife: { kind: 'undetermined', missing: ['manufacture_date'] },
-      }),
-      { kind: 'recorded', status: 'to_inspect' },
-    ],
-    [
-      'à contrôler par décision : le statut enregistré',
-      equipment({ safety: { recordedStatus: 'to_inspect', inspectionRequired: true } }),
-      { kind: 'recorded', status: 'to_inspect' },
-    ],
-    [
-      'immobilisé et en fin de vie : le statut enregistré, plus grave',
-      equipment({
-        safety: { recordedStatus: 'immobilized', inspectionRequired: true },
-        endOfLife: eol('2026-01-01'),
-      }),
-      { kind: 'recorded', status: 'immobilized' },
-    ],
-    [
-      'rebuté',
-      equipment({ safety: { recordedStatus: 'disposed', inspectionRequired: true } }),
-      { kind: 'recorded', status: 'disposed' },
-    ],
-    [
-      'utilisable mais pas prêtable : le statut enregistré',
+      'utilisable mais pas prêtable : autorisé',
       equipment({ availability: 'on_loan', siteLends: false }),
-      { kind: 'recorded', status: 'authorized' },
+      { status: 'authorized' },
+    ],
+    [
+      'Fin de vie, Autorisé enregistré : non autorisé, fin de vie',
+      equipment({ endOfLife: eol('2026-01-01') }),
+      { status: 'not_authorized', reason: 'end_of_life' },
+    ],
+    [
+      'date limite le jour même : autorisé (H1)',
+      equipment({ endOfLife: eol('2026-11-28') }),
+      { status: 'authorized' },
+    ],
+    [
+      'date limite la veille : non autorisé, fin de vie (H1)',
+      equipment({ endOfLife: eol('2026-11-27') }),
+      { status: 'not_authorized', reason: 'end_of_life' },
+    ],
+    [
+      'date de fabrication inconnue : non autorisé, date limite inconnue',
+      equipment({ endOfLife: unknown }),
+      { status: 'not_authorized', reason: 'end_of_life_unknown' },
+    ],
+    [
+      'un composant immobilisé : non autorisé, composant non utilisable (RM-10)',
+      equipment({ code: 'DEG-00063', components: [brokenComponent, goodComponent] }),
+      { status: 'not_authorized', reason: 'component_unusable' },
+    ],
+    [
+      'des composants en règle : autorisé',
+      equipment({ code: 'DEG-00063', components: [goodComponent] }),
+      { status: 'authorized' },
+    ],
+    [
+      'échéance de contrôle dépassée : à contrôler',
+      equipment({ safety: overdue }),
+      { status: 'to_inspect' },
+    ],
+    [
+      'échéance vide : à contrôler',
+      equipment({ safety: { recordedStatus: 'authorized', inspectionRequired: true } }),
+      { status: 'to_inspect' },
+    ],
+    [
+      'sans contrôle exigé ni échéance : autorisé',
+      equipment({ safety: { recordedStatus: 'authorized', inspectionRequired: false } }),
+      { status: 'authorized' },
+    ],
+    [
+      'à contrôler enregistré : à contrôler',
+      equipment({ safety: recorded('to_inspect') }),
+      {
+        status: 'to_inspect',
+      },
+    ],
+    [
+      'à contrôler enregistré et en fin de vie : non autorisé, fin de vie',
+      equipment({ safety: recorded('to_inspect'), endOfLife: eol('2026-01-01') }),
+      { status: 'not_authorized', reason: 'end_of_life' },
+    ],
+    [
+      'à contrôler enregistré, date limite inconnue : non autorisé, date limite inconnue',
+      equipment({ safety: recorded('to_inspect'), endOfLife: unknown }),
+      { status: 'not_authorized', reason: 'end_of_life_unknown' },
+    ],
+    [
+      'échéance dépassée et fin de vie : non autorisé, fin de vie',
+      equipment({ safety: overdue, endOfLife: eol('2026-01-01') }),
+      { status: 'not_authorized', reason: 'end_of_life' },
+    ],
+    [
+      'fin de vie et composant : la fin de vie, plus grave (27/11)',
+      equipment({ endOfLife: eol('2026-01-01'), components: [brokenComponent] }),
+      { status: 'not_authorized', reason: 'end_of_life' },
+    ],
+    [
+      'composant et date limite inconnue : le composant, plus grave (27/11)',
+      equipment({ endOfLife: unknown, components: [brokenComponent] }),
+      { status: 'not_authorized', reason: 'component_unusable' },
+    ],
+    [
+      'immobilisé et en fin de vie : immobilisé, décidé par une personne',
+      equipment({ safety: recorded('immobilized'), endOfLife: eol('2026-01-01') }),
+      { status: 'immobilized' },
+    ],
+    [
+      'immobilisé, un composant immobilisé : immobilisé',
+      equipment({ safety: recorded('immobilized'), components: [brokenComponent] }),
+      { status: 'immobilized' },
+    ],
+    [
+      'rebuté, date limite inconnue : rebuté',
+      equipment({ safety: recorded('disposed'), endOfLife: unknown }),
+      { status: 'disposed' },
+    ],
+    [
+      '[HYPOTHÈSE H128] type EPI sans liste, autorisé enregistré : à contrôler',
+      equipment({ checklistMissing: true }),
+      { status: 'to_inspect' },
+    ],
+    [
+      'type EPI sans liste et fin de vie : non autorisé, fin de vie',
+      equipment({ checklistMissing: true, endOfLife: eol('2026-01-01') }),
+      { status: 'not_authorized', reason: 'end_of_life' },
     ],
   ] as const)('%s', (_label, eq, expected) => {
-    expect(safetyDisplay(eq.safety.recordedStatus, verdict(eq))).toEqual(expected);
+    expect(effectiveSafetyStatus(eq, today)).toEqual(expected);
+  });
+
+  // Le statut effectif répond au verdict : même gravité, jamais plus permissif.
+  const EXPECTED_FOR_TITLE: Readonly<Record<VerdictTitle, readonly string[]>> = {
+    disposed: ['disposed'],
+    immobilized: ['immobilized'],
+    end_of_life: ['not_authorized:end_of_life'],
+    not_usable: ['not_authorized:component_unusable'],
+    // À contrôler enregistré l'emporte sur À compléter dans le titre, pas dans le statut.
+    to_inspect: ['to_inspect', 'not_authorized:end_of_life_unknown'],
+    to_complete: ['not_authorized:end_of_life_unknown', 'to_inspect'],
+    usable: ['authorized'],
+    end_of_life_near: ['authorized'],
+    loanable: ['authorized'],
+  };
+  const code = (s: ReturnType<typeof effectiveSafetyStatus>) =>
+    s.status === 'not_authorized' ? `${s.status}:${s.reason}` : s.status;
+
+  it('concorde avec evaluateVerdict, composants compris', () => {
+    const endsOfLife: EndOfLife[] = [eol('2026-11-27'), eol('2030-01-01'), unknown];
+    const components = [[], [goodComponent], [brokenComponent], [goodComponent, brokenComponent]];
+    let count = 0;
+    for (const recordedStatus of SAFETY_STATUSES)
+      for (const due of [undefined, d('2026-11-27'), d('2027-10-12')])
+        for (const endOfLife of endsOfLife)
+          for (const parts of components)
+            for (const checklistMissing of [false, true]) {
+              const eq = equipment({
+                safety:
+                  due === undefined
+                    ? { recordedStatus, inspectionRequired: true }
+                    : { recordedStatus, inspectionRequired: true, nextInspectionDueOn: due },
+                endOfLife,
+                components: parts,
+                checklistMissing,
+              });
+              const v = verdict(eq);
+              const status = effectiveSafetyStatus(eq, today);
+              expect(EXPECTED_FOR_TITLE[v.title]).toContain(code(status));
+              // « Autorisé » si et seulement si l'équipement est utilisable.
+              expect(status.status === 'authorized').toBe(v.usable);
+              count += 1;
+            }
+    expect(count).toBe(4 * 3 * 3 * 4 * 2);
   });
 });
 
@@ -562,9 +665,8 @@ describe('RM-04 : l’automatisme ne peut que restreindre (toutes les combinaiso
       // Un site qui ne prête pas ne prête rien ; un type EPI sans liste n'est jamais utilisable.
       if (eq.siteLends === false) expect(v.loanable).toBe(false);
       if (eq.checklistMissing === true) expect(v.usable).toBe(false);
-      // La ligne Sécurité ne dit jamais « Autorisé » d'un équipement non utilisable (H125).
-      const line = safetyDisplay(eq.safety.recordedStatus, v);
-      if (!v.usable) expect(line).not.toEqual({ kind: 'recorded', status: 'authorized' });
+      // Le statut effectif n'est jamais plus permissif que le verdict (validé le 07/12).
+      expect(effectiveSafetyStatus(eq, today).status === 'authorized').toBe(v.usable);
     }
   });
 });

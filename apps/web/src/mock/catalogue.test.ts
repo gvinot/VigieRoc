@@ -2,9 +2,9 @@
  * Décisions du club du 06/12, sur l'API simulée : créer un modèle ou un type sur téléphone
  * (INV-03), un type EPI sans liste de contrôle « à compléter » ([PROPOSITION] H118), les sites
  * qui prêtent (RM-03 restreint, H119), la marge avant une sortie par modèle (H120), l'emprunteur
- * sur la ligne de l'inventaire (H121), la fiche complétée (H124), la ligne Sécurité
- * ([PROPOSITION du 07/12] H125) et le rebut proposé d'un équipement en Fin de vie (H126).
- * Tests par tables de cas.
+ * sur la ligne de l'inventaire (H121), la fiche complétée (H124), le statut de sécurité effectif
+ * et RM-34 ([VALIDÉ le 07/12], H128 à H131) et le rebut proposé d'un équipement en Fin de vie
+ * (H126). Tests par tables de cas.
  */
 import {
   CategoryListSchema,
@@ -232,11 +232,10 @@ describe('Décision du 06/12 : créer un modèle sur téléphone (INV-03, H116)'
   it('puis un équipement de ce modèle se crée, comme avec le catalogue', async () => {
     const model = await createModel({ typeId: harness() });
     const eq = await createUnit(model.id);
-    expect(eq).toMatchObject({
-      typeCode: 'BAU',
-      modelName: 'Nouveau modèle',
-      safetyStatus: 'to_inspect',
-    });
+    expect(eq).toMatchObject({ typeCode: 'BAU', modelName: 'Nouveau modèle' });
+    // RM-26 : à contrôler, enregistré et effectif.
+    expect(byCode(eq.code).safetyStatus).toBe('to_inspect');
+    expect(eq.safetyStatus).toEqual({ status: 'to_inspect' });
   });
 });
 
@@ -247,7 +246,9 @@ describe('[PROPOSITION de Guillaume du 06/12, H118] un type EPI sans liste de co
     const model = await createModel({ manufacturerName: 'Fabricant E', typeId: type.id });
     const eq = await createUnit(model.id);
     expect(eq.code).toMatch(/^PIO-\d{5}$/);
-    expect(eq.safetyStatus).toBe('to_inspect');
+    expect(byCode(eq.code).safetyStatus).toBe('to_inspect');
+    // Validé le 07/12 : la date limite inconnue en fait un « Non autorisé ».
+    expect(eq.safetyStatus).toEqual({ status: 'not_authorized', reason: 'end_of_life_unknown' });
     // Le type créé sur téléphone n'a pas non plus de règle de durée de vie (H117) : la date
     // limite reste indéterminée, deuxième raison, après la liste manquante.
     expect(eq.verdict).toMatchObject({
@@ -265,7 +266,7 @@ describe('[PROPOSITION de Guillaume du 06/12, H118] un type EPI sans liste de co
     expect(type.checklistMissing).toBe(false);
     const model = await createModel({ typeId: type.id });
     const eq = await createUnit(model.id);
-    expect(eq.safetyStatus).toBe('authorized');
+    expect(eq.safetyStatus).toEqual({ status: 'authorized' });
     expect(eq.verdict.usable).toBe(true);
   });
 
@@ -429,21 +430,115 @@ describe('Demande du club du 06/12 : compléter une fiche « À compléter » (H
   });
 });
 
-describe('[PROPOSITION du 07/12, H125] la ligne Sécurité, jamais plus permissive que le verdict', () => {
+describe('[VALIDÉ le 07/12] RM-34 : une fin de vie levée par une modification de date', () => {
+  const row = (code: string) => {
+    const eq = store.dataset.equipment.find((e) => e.internalCode === code);
+    if (!eq) throw new Error(code);
+    return eq;
+  };
+  const complete = async (code: string, manufacturedOn: string) => {
+    const eq = row(code);
+    return send('PATCH', route(ROUTES.equipment, { id: eq.id }), {
+      version: eq.version,
+      manufacturedOn,
+      manufacturedOnPrecision: 'month',
+    });
+  };
+
+  it('compléter une fiche « À compléter » n’est pas concerné : le statut enregistré reste', async () => {
+    // S11 : BAU-00003, date limite inconnue, jamais une fin de vie.
+    const recorded = row('BAU-00003').safetyStatus;
+    const { status, json } = await complete('BAU-00003', '2019-03-01');
+    expect(status).toBe(200);
+    const { events } = EquipmentCompletedSchema.parse(json);
+    expect(events.map((e) => e.eventType)).toEqual(['updated']);
+    expect(row('BAU-00003').safetyStatus).toBe(recorded);
+  });
+
+  it('une fin de vie levée : « à contrôler » et son motif, dans la même opération', async () => {
+    // S4 : la dégaine DEG-00047, autorisée. Sa date limite gardée en cache est une fin de vie,
+    // comme après une règle de durée de vie modifiée depuis ; un de ses composants est à compléter.
+    const set = row('DEG-00047');
+    expect(set.safetyStatus).toBe('authorized');
+    const component = store.dataset.equipment.find((e) => e.parentEquipmentId === set.id);
+    if (!component) throw new Error('composant');
+    Reflect.deleteProperty(component, 'manufacturedOn');
+    component.endOfLife = { kind: 'undetermined', missing: ['manufacture_date'] };
+    set.endOfLife = { kind: 'known', date: isoDate('2026-01-01'), boundBy: 'component' };
+    const before = written();
+
+    const { status, json } = await complete(component.internalCode, '2025-06-01');
+    expect(status).toBe(200);
+    const { events } = EquipmentCompletedSchema.parse(json);
+    // La « Modification » du composant, puis RM-34 sur l'ensemble.
+    expect(events.map((e) => [e.eventType, e.reason])).toEqual([
+      ['updated', 'Fiche complétée'],
+      ['end_of_life_recalculated', 'Fin de vie levée par une modification de date'],
+    ]);
+    expect(written().events).toBe(before.events + 2);
+    // Jamais « autorisé » directement : le statut enregistré est « à contrôler ».
+    expect(set.safetyStatus).toBe('to_inspect');
+    const fiche = ScanResponseSchema.parse(
+      (await get(route(ROUTES.scan, { code: 'DEG-00047' }))).json,
+    ).equipment;
+    // La date limite recalculée n'est plus dépassée.
+    expect(fiche.endOfLife.kind === 'known' && fiche.endOfLife.date > today).toBe(true);
+    expect(fiche.safetyStatus).toEqual({ status: 'to_inspect' });
+    expect(fiche.verdict.title).toBe('to_inspect');
+    // L'historique de l'ensemble le dit, avec la date limite et le statut, avant et après.
+    const page = EventPageSchema.parse(
+      (await get(route(ROUTES.equipmentEvents, { id: set.id }))).json,
+    );
+    expect(page.items[0]).toMatchObject({
+      eventType: 'end_of_life_recalculated',
+      reason: 'Fin de vie levée par une modification de date',
+    });
+    expect(page.items[0]?.summary).toMatch(
+      /^Date limite : 01\/01\/2026 → .+\. Autorisé → À contrôler\.$/,
+    );
+  });
+});
+
+describe('[VALIDÉ le 07/12] le statut de sécurité effectif, jamais plus permissif que le verdict', () => {
   it.each([
     // V7 : Fin de vie, statut enregistré Autorisé.
-    ['BAU-00002', { kind: 'automatic', title: 'end_of_life', recordedStatus: 'authorized' }],
-    // S1 : échéance de contrôle dépassée.
-    ['BAU-00011', { kind: 'automatic', title: 'to_inspect', recordedStatus: 'authorized' }],
+    ['BAU-00002', { status: 'not_authorized', reason: 'end_of_life' }],
     // S11 : date de fabrication inconnue.
-    ['BAU-00003', { kind: 'automatic', title: 'to_complete', recordedStatus: 'authorized' }],
+    ['BAU-00003', { status: 'not_authorized', reason: 'end_of_life_unknown' }],
+    // V8 : un mousqueton de la dégaine est immobilisé.
+    ['DEG-00063', { status: 'not_authorized', reason: 'component_unusable' }],
+    // S1 : échéance de contrôle dépassée.
+    ['BAU-00011', { status: 'to_inspect' }],
     // V2 : Prêtable.
-    ['BAU-00001', { kind: 'recorded', status: 'authorized' }],
+    ['BAU-00001', { status: 'authorized' }],
     // S5 : immobilisé par une personne.
-    ['DEG-00059', { kind: 'recorded', status: 'immobilized' }],
-  ])('%s', async (code, expected) => {
+    ['DEG-00059', { status: 'immobilized' }],
+  ])('%s, sur la fiche et sur la ligne de l’inventaire', async (code, expected) => {
     const { json } = await get(route(ROUTES.scan, { code }));
-    expect(ScanResponseSchema.parse(json).equipment.safetyDisplay).toEqual(expected);
+    expect(ScanResponseSchema.parse(json).equipment.safetyStatus).toEqual(expected);
+    const page = EquipmentPageSchema.parse((await get(`${ROUTES.equipmentList}?q=${code}`)).json);
+    expect(page.items.find((i) => i.code === code)?.safetyStatus).toEqual(expected);
+  });
+
+  it('le filtre Statut suit le statut effectif, « Non autorisé » compris', async () => {
+    const codes = async (query: string) =>
+      EquipmentPageSchema.parse(
+        (await get(`${ROUTES.equipmentList}?${query}&limit=200`)).json,
+      ).items.map((i) => i.code);
+    const notAuthorized = await codes('safetyStatus=not_authorized');
+    expect(notAuthorized).toEqual(expect.arrayContaining(['BAU-00002', 'BAU-00003', 'DEG-00063']));
+    // Le statut enregistré Autorisé ne suffit plus : un équipement en fin de vie n'y est pas.
+    const authorized = await codes('safetyStatus=authorized');
+    expect(authorized).toContain('BAU-00001');
+    expect(authorized).not.toContain('BAU-00002');
+    expect(authorized).not.toContain('BAU-00011');
+    // Chaque ligne a le statut qu'on a demandé.
+    const page = EquipmentPageSchema.parse(
+      (await get(`${ROUTES.equipmentList}?safetyStatus=not_authorized,to_inspect&limit=200`)).json,
+    );
+    for (const item of page.items) {
+      expect(['not_authorized', 'to_inspect'], item.code).toContain(item.safetyStatus.status);
+    }
   });
 });
 
@@ -473,7 +568,9 @@ describe('[PROPOSITION du 07/12, H126] proposer le rebut d’un équipement en F
     });
     expect(disposal.anomaly).toBeUndefined();
     expect(events.map((e) => e.eventType)).toEqual(['disposal_proposed']);
-    expect(equipment.safetyStatus).toBe('authorized');
+    // Le statut enregistré ne change pas jusqu'à la validation ; l'effectif reste « Non autorisé ».
+    expect(byCode('BAU-00002').safetyStatus).toBe('authorized');
+    expect(equipment.safetyStatus).toEqual({ status: 'not_authorized', reason: 'end_of_life' });
     expect((await scan('BAU-00002')).actions).not.toContain('propose_disposal');
   });
 

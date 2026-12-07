@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
  * La fiche, demandes du club du 06/12 et du 07/12, sur l'API simulée : compléter une fiche
- * « À compléter » depuis la trace du verdict (H124), la ligne Sécurité jamais plus permissive que
- * le verdict ([PROPOSITION du 07/12], H125) et « Proposer le rebut » d'un équipement en Fin de
- * vie ([PROPOSITION du 07/12], H126).
+ * « À compléter » depuis la trace du verdict (H124), la ligne Sécurité, qui montre le statut de
+ * sécurité effectif ([VALIDÉ le 07/12]), et « Proposer le rebut » d'un équipement en Fin de vie
+ * ([PROPOSITION du 07/12], H126).
  */
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -139,23 +139,37 @@ describe('Demande du club du 06/12 : compléter une fiche « À compléter » (H
   });
 });
 
-describe('[PROPOSITION du 07/12, H125] la ligne Sécurité, jamais plus permissive que le verdict', () => {
+describe('[VALIDÉ le 07/12] la ligne Sécurité : le statut de sécurité effectif', () => {
   it.each([
     // V7 : Fin de vie, statut enregistré Autorisé.
-    ['BAU-00002', 'Fin de vie · automatique', 'enregistré : Autorisé'],
+    ['BAU-00002', 'Fin de vie · automatique', 'ep-pastille--immobilise'],
     // S11 : date de fabrication inconnue.
-    ['BAU-00003', 'À compléter · automatique', 'enregistré : Autorisé'],
-  ])('%s : « %s », puis « %s »', async (code, pill, recorded) => {
+    ['BAU-00003', 'Date limite inconnue · automatique', 'ep-pastille--controle'],
+    // V8 : un mousqueton de la dégaine est immobilisé.
+    ['DEG-00063', 'Composant non utilisable · automatique', 'ep-pastille--immobilise'],
+  ])('%s : « Non autorisé », puis « %s »', async (code, reason, family) => {
     renderAt([`/fiche/${code}`]);
-    expect(await screen.findByText(pill)).toBeTruthy();
-    expect(screen.getByText(recorded)).toBeTruthy();
+    const pill = await screen.findByText('Non autorisé', { selector: '.ep-pastille' });
+    // La couleur de la famille du verdict ; la raison dans la même cellule que la pastille.
+    expect(pill.classList.contains(family)).toBe(true);
+    expect(within(pill.parentElement ?? document.body).getByText(reason)).toBeTruthy();
+    // Le statut enregistré ne s'affiche plus sur la ligne : il est dans l'historique.
+    expect(screen.queryByText(/^enregistré/)).toBeNull();
     expect(screen.queryByText('Autorisé', { selector: '.ep-pastille' })).toBeNull();
   });
 
-  it('BAU-00001, prêtable : le statut enregistré seul', async () => {
-    renderAt(['/fiche/BAU-00001']);
-    expect(await screen.findByText('Autorisé', { selector: '.ep-pastille' })).toBeTruthy();
+  it.each([
+    // V2 : prêtable.
+    ['BAU-00001', 'Autorisé'],
+    // S1 : échéance de contrôle dépassée.
+    ['BAU-00011', 'À contrôler'],
+    // S5 : immobilisé par une personne.
+    ['DEG-00059', 'Immobilisé'],
+  ])('%s : « %s », seule', async (code, status) => {
+    renderAt([`/fiche/${code}`]);
+    expect(await screen.findByText(status, { selector: '.ep-pastille' })).toBeTruthy();
     expect(screen.queryByText(/automatique$/)).toBeNull();
+    expect(screen.queryByText('Non autorisé')).toBeNull();
   });
 });
 

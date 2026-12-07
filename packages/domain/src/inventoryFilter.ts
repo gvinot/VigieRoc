@@ -17,7 +17,7 @@
  */
 import type { AlertType } from './alerts';
 import type { LabelState } from './labels';
-import type { Availability, SafetyStatus } from './statuses';
+import type { Availability, EffectiveSafetyStatusCode } from './statuses';
 import type { Verdict } from './verdict';
 import { matchesVerdictFilter, type VerdictFilter } from './verdictFilter';
 
@@ -30,7 +30,8 @@ export interface FilterableEquipment {
   readonly categoryId: string;
   readonly siteId: string;
   readonly locationId?: string | undefined;
-  readonly safetyStatus: SafetyStatus;
+  /** Le statut de sécurité effectif, « non autorisé » compris (validé le 07/12). */
+  readonly safetyStatus: EffectiveSafetyStatusCode;
   readonly availability: Availability;
   /** L'emprunteur de l'emprunt en cours, s'il y en a un. */
   readonly borrowerId?: string | undefined;
@@ -47,7 +48,7 @@ export interface InventoryFilter {
   readonly siteIds?: readonly string[];
   /** Des emplacements, et NO_LOCATION pour « Sans emplacement ». */
   readonly locationIds?: readonly string[];
-  readonly safetyStatuses?: readonly SafetyStatus[];
+  readonly safetyStatuses?: readonly EffectiveSafetyStatusCode[];
   readonly availabilities?: readonly Availability[];
   readonly borrowerIds?: readonly string[];
   readonly labelStates?: readonly LabelState[];

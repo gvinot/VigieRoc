@@ -12,7 +12,7 @@ import {
   INVENTORY_SORTS,
   LABEL_STATES,
   NO_LOCATION,
-  SAFETY_STATUSES,
+  EFFECTIVE_SAFETY_STATUSES,
   VERDICT_FILTERS,
   VERDICT_TITLES,
   type AlertType,
@@ -21,14 +21,14 @@ import {
   type LabelState,
   type ObsolescenceGroup,
   type VerdictFilter,
-  type SafetyStatus,
+  type EffectiveSafetyStatusCode,
   type VerdictTitle,
 } from '@app/domain';
 import { alertLabel, formatCount } from '../accueil/texte';
 import type { EquipmentListParams } from '../api/queries';
 import { NBSP } from '../controle/texte';
 import { formatDate, formatShortDate } from '../format';
-import { AVAILABILITY_LABELS, SAFETY_STATUS_LABELS, VERDICT_LABELS } from '../labels';
+import { AVAILABILITY_LABELS, EFFECTIVE_SAFETY_STATUS_LABELS, VERDICT_LABELS } from '../labels';
 
 export interface InventoryFilters {
   readonly q?: string;
@@ -44,7 +44,8 @@ export interface InventoryFilters {
   readonly verdict?: VerdictTitle;
   /** [HYPOTHÈSE H33] Prêtable, Utilisable ou Non utilisable, calculé par l'API ; un seul choix. */
   readonly verdictFilter?: VerdictFilter;
-  readonly safetyStatus?: readonly SafetyStatus[];
+  /** Le statut effectif, « Non autorisé » compris (validé le 07/12). */
+  readonly safetyStatus?: readonly EffectiveSafetyStatusCode[];
   readonly availability?: readonly Availability[];
   /** Demande du club du 05/12 : des emprunteurs qui ont un emprunt en cours (borrower.read). */
   readonly borrowerId?: readonly string[];
@@ -96,7 +97,7 @@ export function readFilters(params: URLSearchParams): InventoryFilters {
     siteId: listOf(params, 'siteId'),
     locationId: listOf(params, 'locationId'),
     alert: listOf(params, 'alert', ALERT_TYPES),
-    safetyStatus: listOf(params, 'safetyStatus', SAFETY_STATUSES),
+    safetyStatus: listOf(params, 'safetyStatus', EFFECTIVE_SAFETY_STATUSES),
     availability: listOf(params, 'availability', AVAILABILITIES),
     borrowerId: listOf(params, 'borrowerId'),
     label: listOf(params, 'label', LABEL_STATES),
@@ -417,7 +418,11 @@ export function activeFilters(filters: InventoryFilters, names: ReferenceNames):
       without: withoutFilter(filters, 'verdict'),
     });
   }
-  list('safetyStatus', 'safetyStatus', (v) => SAFETY_STATUS_LABELS[v as SafetyStatus]);
+  list(
+    'safetyStatus',
+    'safetyStatus',
+    (v) => EFFECTIVE_SAFETY_STATUS_LABELS[v as EffectiveSafetyStatusCode],
+  );
   list('availability', 'availability', (v) => AVAILABILITY_LABELS[v as Availability]);
   list('borrowerId', 'borrowerId', (v) => names.borrowers?.get(v) ?? 'Emprunteur');
   list('label', 'label', (v) => LABEL_CHIP_LABELS[v as LabelState]);

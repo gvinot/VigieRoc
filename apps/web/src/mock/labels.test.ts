@@ -187,7 +187,7 @@ describe('« Étiquette manquante » (POST /equipment/{id}/label-missing, H104)'
       const done = LabelMissingDeclaredSchema.parse(json);
       expect(done.equipment.labelState).toBe('unlabeled');
       expect(done.equipment.verdict).toEqual(before.equipment.verdict);
-      expect(done.equipment.safetyStatus).toBe(before.equipment.safetyStatus);
+      expect(done.equipment.safetyStatus).toEqual(before.equipment.safetyStatus);
       // Phase C, révision 38 : son propre type d'événement, plus une « modification ».
       expect(done.events.map((e) => [e.eventType, e.payload])).toEqual([
         ['label_missing', { from: state, to: 'unlabeled' }],

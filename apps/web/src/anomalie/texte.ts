@@ -114,7 +114,7 @@ export function decisionChoices(
         if (target.code !== code) {
           return `${target.code} part avec ses composants, sans être prêtable jusqu'à son retour.`;
         }
-        return equipment.safetyStatus === 'immobilized'
+        return equipment.safetyStatus.status === 'immobilized'
           ? `${code} reste immobilisé jusqu'à son retour.`
           : `${code} n'est pas prêtable jusqu'à son retour.`;
       case 'propose_disposal':

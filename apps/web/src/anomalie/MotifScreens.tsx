@@ -5,7 +5,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { anomalyQuery, useMe } from '../api/queries';
 import { Verdict } from '../fiche/Verdict';
-import { SAFETY_STATUS_LABELS } from '../labels';
+import { EFFECTIVE_SAFETY_STATUS_LABELS } from '../labels';
 import { EnTete } from '../ui/EnTete';
 import {
   Arret,
@@ -142,7 +142,7 @@ const MAINTENANCE: MotifSpec = {
   before: (d) => <CarteAnomalie detail={d} />,
   next: (d) =>
     d.target.code === d.equipment.code
-      ? `${d.target.code} n'est plus prêtable jusqu'à son retour de maintenance. Son statut ne change pas : ${SAFETY_STATUS_LABELS[d.equipment.safetyStatus].toLowerCase()}.`
+      ? `${d.target.code} n'est plus prêtable jusqu'à son retour de maintenance. Son statut ne change pas : ${EFFECTIVE_SAFETY_STATUS_LABELS[d.equipment.safetyStatus.status].toLowerCase()}.`
       : `${d.equipment.code} est un composant de ${d.target.code} : l'ensemble part avec ses composants et n'est plus prêtable jusqu'à son retour.`,
 };
 
@@ -168,7 +168,7 @@ const REBUT: MotifSpec = {
   ),
   // RM-14 : la fiche reste consultable au moins 3 ans après le rebut.
   next: (d) =>
-    `Le rebut devient effectif quand un administrateur le valide. Jusque-là, ${d.equipment.code} reste ${SAFETY_STATUS_LABELS[d.equipment.safetyStatus].toLowerCase()}. Sa fiche reste consultable au moins 3 ans après le rebut.`,
+    `Le rebut devient effectif quand un administrateur le valide. Jusque-là, ${d.equipment.code} reste ${EFFECTIVE_SAFETY_STATUS_LABELS[d.equipment.safetyStatus.status].toLowerCase()}. Sa fiche reste consultable au moins 3 ans après le rebut.`,
 };
 
 export const MaintenanceScreen = () => <MotifScreen spec={MAINTENANCE} />;

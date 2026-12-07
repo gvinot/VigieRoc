@@ -104,7 +104,10 @@ describe('La liste resserrée', () => {
     // Une ligne par verdict présent dans le parc : l'icône seule, son libellé lu en aria-label.
     [
       ...new Map(list({ includeDisposed: true }).items.map((i) => [i.verdict.title, i])).values(),
-    ].map((i) => [VERDICT_LABELS[i.verdict.title], i.code, i.safetyStatus === 'disposed'] as const),
+    ].map(
+      (i) =>
+        [VERDICT_LABELS[i.verdict.title], i.code, i.safetyStatus.status === 'disposed'] as const,
+    ),
   )('%s : l’icône du verdict de %s', async (label, code, disposed) => {
     renderAt(disposed ? '/inventaire?safetyStatus=disposed' : `/inventaire?q=${code}`);
     const row = await ligneInventaire(code);

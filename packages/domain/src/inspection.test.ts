@@ -7,7 +7,7 @@ import {
   appliedChecklist,
   checklistGaps,
   componentStatusAfterInspection,
-  effectiveStatus,
+  inspectionDueStatus,
   inspectionDateRefusal,
   inspectionKind,
   inspectionRefusal,
@@ -32,7 +32,7 @@ describe('RM-30 : prochaine échéance de contrôle', () => {
   });
 });
 
-describe('Statut effectif (phase C)', () => {
+describe('Statut enregistré lu avec l’échéance de contrôle (phase C)', () => {
   const today = d('2026-12-02');
   const authorized = (extra: Partial<SafetyState> = {}): SafetyState => ({
     recordedStatus: 'authorized',
@@ -80,7 +80,7 @@ describe('Statut effectif (phase C)', () => {
     ],
     ['rebuté', { ...authorized(), recordedStatus: 'disposed' }, { status: 'disposed' }],
   ] as const)('%s', (_label, state, expected) => {
-    expect(effectiveStatus(state as SafetyState, today)).toEqual(expected);
+    expect(inspectionDueStatus(state as SafetyState, today)).toEqual(expected);
   });
 });
 

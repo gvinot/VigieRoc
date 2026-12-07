@@ -6,6 +6,7 @@ import {
   ANOMALY_SEVERITIES,
   AVAILABILITIES,
   DATE_PRECISIONS,
+  EFFECTIVE_SAFETY_STATUSES,
   FIRST_USE_STATUSES,
   INVENTORY_SORTS,
   LABEL_STATES,
@@ -14,7 +15,6 @@ import {
   NO_LOCATION,
   OBSOLESCENCE_GROUPS,
   PHYSICAL_CONDITIONS,
-  SAFETY_STATUSES,
   VERDICT_FILTERS,
   VERDICT_TITLES,
 } from '@app/domain';
@@ -32,8 +32,8 @@ import {
 } from './common';
 import { PlaceColorSchema, PlaceSchema } from './reference';
 import {
+  EffectiveSafetyStatusSchema,
   EndOfLifeSchema,
-  SafetyDisplaySchema,
   TraceDecisionSchema,
   VerdictBriefSchema,
   VerdictSchema,
@@ -59,7 +59,12 @@ export const EquipmentSummarySchema = z.object({
   locationName: z.string().optional(),
   /** La couleur que l'équipement reçoit de son lieu (H39). */
   placeColor: PlaceColorSchema.optional(),
-  safetyStatus: z.enum(SAFETY_STATUSES),
+  /**
+   * [VALIDÉ le 07/12] Le statut de sécurité effectif, jamais plus permissif que le verdict : la
+   * ligne Sécurité de la fiche et le filtre Statut le suivent. Le statut enregistré reste dans
+   * l'historique.
+   */
+  safetyStatus: EffectiveSafetyStatusSchema,
   availability: z.enum(AVAILABILITIES),
   verdict: VerdictBriefSchema,
   endOfLifeOn: IsoDateSchema.optional(),
@@ -107,7 +112,8 @@ export const EquipmentListQuerySchema = PageQuerySchema.extend({
    * avec le site : les deux filtres se cumulent.
    */
   locationId: listOf(z.union([IdSchema, z.literal(NO_LOCATION)])),
-  safetyStatus: listOf(z.enum(SAFETY_STATUSES)),
+  /** Le statut effectif, « Non autorisé » compris (validé le 07/12). */
+  safetyStatus: listOf(z.enum(EFFECTIVE_SAFETY_STATUSES)),
   availability: listOf(z.enum(AVAILABILITIES)),
   /**
    * Un titre du verdict ; avec « alert », il forme le filtre Échéances, dont les valeurs
@@ -198,11 +204,6 @@ export const EquipmentDetailSchema = EquipmentSummarySchema.omit({ verdict: true
   currentLoan: CurrentLoanSchema.optional(),
   openAnomalies: z.array(OpenAnomalySchema),
   verdict: VerdictSchema,
-  /**
-   * [PROPOSITION du 07/12, H125] La ligne Sécurité : jamais plus permissive que le verdict. L'API
-   * la calcule (`safetyDisplay`), l'écran l'affiche.
-   */
-  safetyDisplay: SafetyDisplaySchema,
   /**
    * Demande du club du 06/12 (H124) : les dates qui manquent à une fiche « À compléter » et qui se
    * saisissent sur la fiche, avec equipment.write seulement. Absent sinon.

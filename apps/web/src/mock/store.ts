@@ -143,12 +143,14 @@ import {
   modelOutingMarginDays,
   nextInternalCode,
   ppeChecklistMissing,
-  safetyDisplay,
+  effectiveSafetyStatus,
+  END_OF_LIFE_LIFTED_REASON,
+  safetyStatusAfterDateChange,
   serialDuplicate,
   typeCodeRefusal,
   effectiveLoanMode,
   effectivePermissions,
-  effectiveStatus,
+  inspectionDueStatus,
   equipmentAlerts,
   evaluateVerdict,
   findNeighbors,
@@ -189,6 +191,7 @@ import {
   type Period,
   type Permission,
   type ReservationClaim,
+  type EffectiveSafetyStatus,
   type Verdict,
 } from '@app/domain';
 import {
@@ -639,6 +642,16 @@ export class MockStore {
     });
   }
 
+  /**
+   * [VALIDÉ le 07/12] Le statut de sécurité effectif, jamais plus permissif que le verdict : celui
+   * que montrent la fiche, l'inventaire et son filtre Statut. Il n'est jamais enregistré.
+   */
+  safetyStatusOf(eq: EquipmentRow): EffectiveSafetyStatus {
+    return effectiveSafetyStatus(this.stateOf(eq), this.today, {
+      settings: { nearEndOfLifeDays: this.data.settings.nearEndOfLifeDays },
+    });
+  }
+
   private hasOpenAnomaly(eq: EquipmentRow): boolean {
     const ids = new Set([eq.id, ...this.componentsOf(eq).map((c) => c.id)]);
     return this.data.anomalies.some((a) => a.status === 'open' && ids.has(a.equipmentId));
@@ -805,7 +818,7 @@ export class MockStore {
       siteName: this.siteName(eq.siteId),
       ...(location ? { locationId: location.id, locationName: location.name } : {}),
       ...this.placeColorOf(eq.siteId, eq.locationId),
-      safetyStatus: eq.safetyStatus,
+      safetyStatus: this.safetyStatusOf(eq),
       availability: eq.availability,
       verdict: { title: verdict.title, usable: verdict.usable, loanable: verdict.loanable },
       ...(eq.endOfLife.kind === 'known' ? { endOfLifeOn: eq.endOfLife.date } : {}),
@@ -894,8 +907,6 @@ export class MockStore {
           };
         }),
       verdict,
-      // [PROPOSITION du 07/12, H125] Jamais plus permissive que le verdict d'aujourd'hui.
-      safetyDisplay: safetyDisplay(eq.safetyStatus, this.verdictOf(eq)),
       ...this.completionOf(eq),
       trace: this.traceOf(eq, verdict),
       ...(eq.notes ? { notes: eq.notes } : {}),
@@ -958,7 +969,8 @@ export class MockStore {
           verdict.restrictions[0]?.kind === 'to_inspect' &&
             verdict.restrictions[0].cause === 'recorded'
             ? // H46 : un EPI revenu de maintenance attend son contrôle.
-              (latest('back_from_maintenance', (e) => e.payload['to'] === 'to_inspect') ??
+              (latest('end_of_life_recalculated', (e) => e.reason === END_OF_LIFE_LIFTED_REASON) ??
+                latest('back_from_maintenance', (e) => e.payload['to'] === 'to_inspect') ??
                 latest('created'))
             : latest('inspected', compliant),
         );
@@ -1131,6 +1143,7 @@ export class MockStore {
         matchesInventoryFilter(
           {
             ...summary,
+            safetyStatus: summary.safetyStatus.status,
             categoryId: this.typeOf(eq).categoryId,
             borrowerId: this.openLoanOf(eq)?.borrowerId,
           },
@@ -1742,7 +1755,8 @@ export class MockStore {
    * PATCH /equipment/{id} : les dates qui manquent, chacune avec sa précision (RM-32), et la
    * version lue (phase D). Seules les dates que la fiche demande (`completionOf`) se saisissent ;
    * une date dans le futur est refusée (H31). La date limite est recalculée, celle de l'ensemble
-   * aussi (RM-10). Le journal reçoit une « modification », avec l'avant et l'après.
+   * aussi (RM-10). Le journal reçoit une « modification », avec l'avant et l'après. RM-34 suit,
+   * dans la même opération, pour l'équipement et son ensemble (`liftedEndOfLife`).
    */
   completeEquipment(id: string, input: EquipmentCompletion, key: string): EquipmentCompleted {
     return this.idempotent(key, 'equipment-completion', { id, ...input }, () => {
@@ -1816,19 +1830,46 @@ export class MockStore {
       row.version = eq.version + 1;
       row.endOfLife = this.endOfLifeOf(row);
       this.data.equipment = this.data.equipment.map((e) => (e.id === eq.id ? row : e));
+      const events = [
+        this.appendEvent(row, 'updated', {
+          reason: 'Fiche complétée',
+          payload: {
+            changes,
+            endOfLife: { from: before.endOfLife, to: row.endOfLife },
+          },
+        }),
+      ];
+      const lifted = this.liftedEndOfLife(row, before.endOfLife);
+      if (lifted) events.push(lifted);
       // RM-10 : la date limite d'un ensemble suit celle de ses composants.
       if (row.parentEquipmentId) {
         const set = this.equipmentById(row.parentEquipmentId);
+        const setBefore = set.endOfLife;
         set.endOfLife = this.endOfLifeOf(set);
+        const setLifted = this.liftedEndOfLife(set, setBefore);
+        if (setLifted) {
+          set.version += 1;
+          events.push(setLifted);
+        }
       }
-      const event = this.appendEvent(row, 'updated', {
-        reason: 'Fiche complétée',
-        payload: {
-          changes,
-          endOfLife: { from: before.endOfLife, to: row.endOfLife },
-        },
-      });
-      return { equipment: this.detailOf(row), events: [this.eventDto(event)] };
+      return { equipment: this.detailOf(row), events: events.map((e) => this.eventDto(e)) };
+    });
+  }
+
+  /**
+   * [VALIDÉ le 07/12] RM-34, après une modification de date, dans la même opération : si une fin
+   * de vie disparaît, un équipement autorisé passe « à contrôler », avec son motif au journal
+   * (`safetyStatusAfterDateChange`). Jamais « autorisé » directement. [HYPOTHÈSE H129] L'événement
+   * est une « date limite recalculée », qui garde la date limite et le statut, avant et après.
+   */
+  private liftedEndOfLife(eq: EquipmentRow, before: EndOfLife): EventRow | undefined {
+    const from = eq.safetyStatus;
+    const to = safetyStatusAfterDateChange(from, before, eq.endOfLife, this.today);
+    if (to === from) return undefined;
+    eq.safetyStatus = to;
+    return this.appendEvent(eq, 'end_of_life_recalculated', {
+      reason: END_OF_LIFE_LIFTED_REASON,
+      payload: { from: before, to: eq.endOfLife, safetyStatus: { from, to } },
     });
   }
 
@@ -3276,7 +3317,7 @@ export class MockStore {
         disposalProposed: this.openDisposalOf(eq)?.status === 'proposed',
       });
       if (this.awaitsRepairInspection(eq)) return [item('after_repair')];
-      const status = effectiveStatus(this.stateOf(eq).safety, this.today);
+      const status = inspectionDueStatus(this.stateOf(eq).safety, this.today);
       if (status.status !== 'to_inspect') return [];
       // [HYPOTHÈSE H22] Jamais contrôlé conforme : le contrôle de mise en service.
       const cause =

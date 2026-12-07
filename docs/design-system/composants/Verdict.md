@@ -58,7 +58,12 @@ Fin de vie proche n'enlève rien : l'équipement reste utilisable et prêtable. 
 
 ## La ligne Sécurité de la fiche
 
-[PROPOSITION du 07/12] Sous la carte, la pastille Sécurité n'est jamais plus permissive que le verdict. Quand une raison automatique restreint (Fin de vie, À contrôler par échéance, À compléter, Non utilisable par un composant), la pastille prend le titre et la famille du verdict, suivis de « automatique » (« Fin de vie · automatique »), et le statut enregistré s'écrit dessous en `legende` (« enregistré : Autorisé »). Sinon, la pastille du statut enregistré, seule. L'API dit laquelle montrer ; l'écran ne la calcule pas.
+[VALIDÉ le 07/12, phase B section 4] Sous la carte, la ligne Sécurité montre le statut de sécurité effectif, jamais plus permissif que le verdict, en une seule pastille, alignée avec celles de l'état physique et de la disponibilité :
+
+- Autorisé, À contrôler, Immobilisé, Rebuté ;
+- ou « Non autorisé », calculé, avec la couleur et l'icône de la famille du verdict, suivi de sa raison et de « automatique » en `legende` dans la même cellule (« Fin de vie · automatique », « Date limite inconnue · automatique », « Composant non utilisable · automatique »).
+
+Le statut enregistré ne s'affiche plus sur la ligne : il est dans l'historique. La pastille ne passe jamais à la ligne ; la raison peut le faire, sous la pastille, sans décaler les autres lignes. L'API dit quoi montrer ; l'écran ne le calcule pas.
 
 ## Ce que fournit l'écran
 
