@@ -11,14 +11,17 @@ import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 
+/** Les six rôles par défaut (phase B section 7, révision 119, validé le 07/12). */
 const ROLE_LABELS: Readonly<Record<Role, string>> = {
-  reader: 'Lecteur',
-  editor: 'Éditeur',
-  treasurer: 'Trésorier',
   administrator: 'Administrateur',
+  president: 'Président',
+  equipment_manager: 'Responsable du matériel',
+  instructor: 'Encadrant',
+  treasurer: 'Trésorier',
+  member: 'Adhérent',
 };
 
-/** « Trésorier et éditeur » : les rôles cumulés (phase B section 7). */
+/** « Trésorier et encadrant » : les rôles cumulés (phase B section 7). */
 export function rolesText(roles: readonly Role[]): string {
   const [first, ...others] = roles.map((r) => ROLE_LABELS[r]);
   if (first === undefined) return 'Aucun rôle';

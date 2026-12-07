@@ -51,20 +51,20 @@ function fileOf(file: FileTravail) {
  * OPS-11 · Files de travail : un onglet par file, avec son nombre (demande du club du 05/12,
  * [HYPOTHÈSE H94]), comme les onglets de l'Accueil (composant Onglets). Chaque onglet ouvre
  * l'adresse de sa file ; les flèches gauche et droite passent d'un onglet à l'autre.
- * [HYPOTHÈSE H48] « Rebuts » n'apparaît qu'avec `disposal.approve` : seul un administrateur
- * valide un rebut (RM-06).
+ * « Rebuts » n'apparaît que pour l'administrateur et le responsable du matériel (validé le 07/12,
+ * [HYPOTHÈSE H144], remplace H48) : l'API le dit (`disposalQueue`).
  */
 export function OngletsFiles({ current }: { current: FileTravail }) {
   const navigate = useNavigate();
   const focusTab = (useLocation().state as TabFocusState | null)?.focusTab === true;
-  const canApprove = useMe().data?.permissions.includes('disposal.approve') ?? false;
+  const seesDisposals = useMe().data?.disposalQueue ?? false;
   const counts: Readonly<Record<FileTravail, number | undefined>> = {
     controles: useQuery(inspectionsDueQuery()).data?.items.length,
     anomalies: useQuery(anomaliesQuery()).data?.items.length,
-    rebuts: useQuery({ ...disposalsQuery(), enabled: canApprove }).data?.items.length,
+    rebuts: useQuery({ ...disposalsQuery(), enabled: seesDisposals }).data?.items.length,
     sorties: useQuery(outingsQuery()).data?.items.length,
   };
-  const shown = FILES.filter((f) => f.file !== 'rebuts' || canApprove);
+  const shown = FILES.filter((f) => f.file !== 'rebuts' || seesDisposals);
 
   // Quatre onglets ne tiennent pas sur 390 px : la rangée défile (composant Onglets), et l'onglet
   // de la file ouverte s'y montre en entier.

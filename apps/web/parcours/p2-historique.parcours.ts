@@ -120,6 +120,6 @@ test.describe('Sur un petit téléphone, 390 × 560', () => {
     // Une puce reste utilisable une fois défilé.
     await puces.getByRole('button', { name: 'Corrections' }).click();
     await expect(journal.getByRole('listitem')).toHaveCount(1);
-    await expect(journal.getByRole('listitem')).toContainText('Correction · L. Petit');
+    await expect(journal.getByRole('listitem')).toContainText('Correction · C. Martin');
   });
 });

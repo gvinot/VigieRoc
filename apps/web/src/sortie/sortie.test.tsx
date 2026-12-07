@@ -251,7 +251,9 @@ describe('P4 : remettre le matériel de la sortie', () => {
     expect(await screen.findByRole('heading', { name: 'Sortie falaise' })).toBeTruthy();
     expect(screen.getByText('Validée')).toBeTruthy();
     expect(screen.getByText('Matériel réservé')).toBeTruthy();
-    expect(screen.getByText(/^M\. Garnier, le /)).toBeTruthy();
+    // Validée par le président lui-même (07/12, H145).
+    expect(screen.getByText(/^le président, M\. Garnier, le /)).toBeTruthy();
+    expect(screen.queryByText('Validation notée par')).toBeNull();
     // Aucune source ne fixe de date de retrait (Q54) : seulement le site.
     expect(screen.getByText('Aplemont')).toBeTruthy();
     expect(screen.queryByText(/avant le/)).toBeNull();
@@ -570,13 +572,46 @@ describe('Noter la validation par le président (RM-19, [HYPOTHÈSE H53])', () =
     });
     expect(await screen.findByText('Validée')).toBeTruthy();
     expect(screen.getByText('M. Garnier, le 01/12/2026')).toBeTruthy();
+    // Validé le 07/12 (H145) : le journal de la sortie dit qui a noté la validation.
+    expect(screen.getByText('Validation notée par').nextElementSibling?.textContent).toMatch(
+      /^A\. Roux, le 02\/12\/2026/,
+    );
     expect(screen.getByRole('button', { name: 'Remettre le matériel' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Noter la validation' })).toBeNull();
   });
 
+  it('validé le 07/12 : le président valide lui-même la sortie en attente (H145)', async () => {
+    const id = unapprovedOuting();
+    asUser('M. Garnier');
+    const user = userEvent.setup();
+    renderAt([`/sorties/${id}`]);
+    await screen.findByRole('heading', { name: 'Sortie bloc' });
+    expect(screen.queryByRole('button', { name: 'Noter la validation' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Valider la sortie' }));
+    const sheet = screen.getByRole('dialog', { name: 'Valider la sortie' });
+    expect(within(sheet).getByText(/en tant que président/)).toBeTruthy();
+    await user.click(within(sheet).getByRole('button', { name: 'Valider la sortie' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(await screen.findByText('le président, M. Garnier, le 02/12/2026')).toBeTruthy();
+    expect(screen.queryByText('Validation notée par')).toBeNull();
+    // Le président consulte : il ne remet pas le matériel.
+    expect(screen.queryByRole('button', { name: 'Remettre le matériel' })).toBeNull();
+    expect(store.dataset.outings.find((o) => o.id === id)?.approvalKind).toBe('president');
+  });
+
+  it('C. Martin, encadrant : il note la validation, il ne valide pas', async () => {
+    const id = unapprovedOuting();
+    asUser('C. Martin');
+    renderAt([`/sorties/${id}`]);
+    expect(await screen.findByRole('button', { name: 'Noter la validation' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Valider la sortie' })).toBeNull();
+  });
+
   it.each([
     ['une sortie déjà validée', 'A. Roux', true],
-    ['un lecteur', 'J. Durand', false],
+    ['un adhérent', 'J. Durand', false],
   ])('%s : pas de « Noter la validation »', async (_label, name, approved) => {
     const id = approved ? falaiseId() : unapprovedOuting();
     asUser(name);

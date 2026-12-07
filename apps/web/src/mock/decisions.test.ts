@@ -824,7 +824,8 @@ describe('Droits : chaque décision demande sa permission', () => {
     await decided(minorAnomaly(), { decision: 'propose_disposal', reason: 'Usé.' });
   });
 
-  it.each([['A. Roux'], ['J. Durand'], ['B. Morel']])(
+  // Validé le 07/12 : le responsable du matériel voit la file des rebuts, sans valider (RM-06).
+  it.each([['A. Roux'], ['C. Martin'], ['M. Garnier'], ['J. Durand'], ['B. Morel']])(
     '%s ne valide pas un rebut (disposal.approve)',
     async (name) => {
       asUser(name);

@@ -127,24 +127,25 @@ describe('Un écran rendu avec chaque profil montre les bonnes actions', () => {
     // profil, rôles, habilitation, fiche de V2 (prêtable), fiche de S1 (contrôle échu)
     [
       'A. Roux',
-      'Éditeur',
+      'Responsable du matériel',
       'Habilité',
       ['Prêter', 'Signaler une anomalie'],
       ['Contrôler', 'Signaler une anomalie'],
     ],
     [
       'C. Martin',
-      'Éditeur',
+      'Encadrant',
       'Habilité',
       ['Prêter', 'Signaler une anomalie'],
       ['Contrôler', 'Signaler une anomalie'],
     ],
+    // Le président consulte tout, et signale comme chacun (validé le 07/12).
     [
-      'L. Petit',
-      'Éditeur',
-      'Habilité',
-      ['Prêter', 'Signaler une anomalie'],
-      ['Contrôler', 'Signaler une anomalie'],
+      'M. Garnier',
+      'Président',
+      'Non habilité',
+      ['Signaler une anomalie'],
+      ['Signaler une anomalie'],
     ],
     // Sans habilitation EPI, pas de contrôle (D-11).
     [
@@ -154,12 +155,12 @@ describe('Un écran rendu avec chaque profil montre les bonnes actions', () => {
       ['Prêter', 'Signaler une anomalie'],
       ['Signaler une anomalie'],
     ],
-    // Le lecteur signale seulement (phase B section 7).
-    ['J. Durand', 'Lecteur', 'Non habilité', ['Signaler une anomalie'], ['Signaler une anomalie']],
+    // L'adhérent signale seulement (phase B section 7).
+    ['J. Durand', 'Adhérent', 'Non habilité', ['Signaler une anomalie'], ['Signaler une anomalie']],
     // S15 : prête, ne contrôle pas.
     [
       'B. Morel',
-      'Trésorier et éditeur',
+      'Trésorier et encadrant',
       'Non habilité',
       ['Prêter', 'Signaler une anomalie'],
       ['Signaler une anomalie'],
@@ -177,9 +178,11 @@ describe('Un écran rendu avec chaque profil montre les bonnes actions', () => {
   });
 
   it('les rôles cumulés se lisent en une phrase', () => {
-    expect(rolesText(['reader'])).toBe('Lecteur');
-    expect(rolesText(['treasurer', 'editor'])).toBe('Trésorier et éditeur');
-    expect(rolesText(['reader', 'treasurer', 'editor'])).toBe('Lecteur, trésorier et éditeur');
+    expect(rolesText(['member'])).toBe('Adhérent');
+    expect(rolesText(['treasurer', 'instructor'])).toBe('Trésorier et encadrant');
+    expect(rolesText(['president', 'treasurer', 'equipment_manager'])).toBe(
+      'Président, trésorier et responsable du matériel',
+    );
     expect(rolesText([])).toBe('Aucun rôle');
   });
 });

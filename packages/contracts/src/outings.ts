@@ -23,12 +23,30 @@ const Count = z.number().int().nonnegative();
 
 // --- La sortie (P3, étape 1) ------------------------------------------------------------------
 
-/** La validation par le président : qui, quand (RM-19). */
+/**
+ * La validation par le président, notée par un encadrant, un responsable du matériel ou un
+ * administrateur : qui l'a donnée, quand (RM-19, « Noter la validation »).
+ */
 export const OutingApprovalSchema = z.object({
   approvedByName: z.string().trim().min(1),
   approvedOn: IsoDateSchema,
 });
 export type OutingApproval = z.infer<typeof OutingApprovalSchema>;
+
+/**
+ * La validation d'une sortie, telle que l'API la donne (validé le 07/12, [HYPOTHÈSE H145]) :
+ * - `president` : le président l'a validée lui-même dans l'application (`outing.approve`), le
+ *   jour de son enregistrement ; `approvedBy` est son compte ;
+ * - `noted` : quelqu'un a noté la validation donnée par le président (`outing.write`), avec son
+ *   nom et sa date ; `notedBy` est la personne qui l'a notée, `notedAt` le moment de la saisie.
+ */
+export const OutingApprovalRecordSchema = OutingApprovalSchema.extend({
+  kind: z.enum(['president', 'noted']),
+  approvedBy: PersonRefSchema.optional(),
+  notedBy: PersonRefSchema.optional(),
+  notedAt: DateTimeSchema.optional(),
+});
+export type OutingApprovalRecord = z.infer<typeof OutingApprovalRecordSchema>;
 
 /** POST /outings : la sortie, validée ou non. La fin ne précède pas le début (phase C). */
 export const OutingCreateSchema = z.object({
@@ -107,7 +125,7 @@ export const OutingSchema = z.object({
     /** Le récapitulatif ne part que si l'email est connu (phase B, section 8). */
     hasEmail: z.boolean(),
   }),
-  approval: OutingApprovalSchema.optional(),
+  approval: OutingApprovalRecordSchema.optional(),
   /** planned : pas encore validée ; approved : validée ; done : passée. */
   status: z.enum(['planned', 'approved', 'done']),
   createdBy: PersonRefSchema.optional(),
@@ -125,7 +143,10 @@ export const OutingSchema = z.object({
 });
 export type Outing = z.infer<typeof OutingSchema>;
 
-/** POST /outings → 201 et POST /outings/{id}/approval → 200 : la sortie enregistrée. */
+/**
+ * POST /outings → 201, POST /outings/{id}/approval et POST /outings/{id}/president-approval
+ * (corps vide, `outing.approve`) → 200 : la sortie enregistrée.
+ */
 export const OutingCreatedSchema = z.object({ outing: OutingSchema });
 export type OutingCreated = z.infer<typeof OutingCreatedSchema>;
 

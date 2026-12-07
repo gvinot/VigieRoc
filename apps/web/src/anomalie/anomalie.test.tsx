@@ -127,10 +127,13 @@ describe('OPS-11 : la file des anomalies', () => {
   });
 
   it.each([
-    // H53 : les sorties officielles ont leur file.
-    ['A. Roux', ['Contrôles', 'Anomalies', 'Sorties']],
-    // RM-06 : la file des rebuts n'est que pour l'administrateur (H48).
+    // Validé le 07/12 (H144) : l'onglet Rebuts, pour l'administrateur et le responsable du
+    // matériel ; les sorties officielles ont leur file (H53).
+    ['A. Roux', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties']],
     ['A. Leroy', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties']],
+    ['C. Martin', ['Contrôles', 'Anomalies', 'Sorties']],
+    ['M. Garnier', ['Contrôles', 'Anomalies', 'Sorties']],
+    ['J. Durand', ['Contrôles', 'Anomalies', 'Sorties']],
   ])('%s : les files en onglets %o, avec leur nombre ([HYPOTHÈSE H94])', async (name, files) => {
     asUser(name);
     renderAt(['/operations/anomalies']);
@@ -191,7 +194,18 @@ describe('OPS-11 : la file des anomalies', () => {
     expect(await screen.findByText('Le rebut est définitif')).toBeTruthy();
   });
 
-  it('un lecteur voit la file, sans pouvoir ouvrir une anomalie', async () => {
+  it('A. Roux, responsable du matériel : la file des rebuts, sans « Valider » ni « Refuser »', async () => {
+    asUser('A. Roux');
+    const user = userEvent.setup();
+    renderAt(['/operations/anomalies']);
+    await user.click(await screen.findByRole('tab', { name: /^Rebuts/ }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(S12) }));
+    expect(await screen.findByText('Validation impossible')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Valider le rebut/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Refuser/ })).toBeNull();
+  });
+
+  it('un adhérent voit la file, sans pouvoir ouvrir une anomalie', async () => {
     asUser('J. Durand');
     renderAt(['/operations/anomalies']);
     await screen.findByText('Étiquette presque illisible');

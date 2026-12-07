@@ -87,6 +87,11 @@ export const MeSchema = z.object({
   roles: z.array(z.enum(ROLES)),
   permissions: z.array(z.enum(PERMISSIONS)),
   ppeQualified: z.boolean(),
+  /**
+   * L'onglet « Rebuts » d'Opérations (validé le 07/12, [HYPOTHÈSE H144]) : l'administrateur et le
+   * responsable du matériel. Calculé par l'API (`seesDisposalQueue`).
+   */
+  disposalQueue: z.boolean(),
 });
 export type Me = z.infer<typeof MeSchema>;
 

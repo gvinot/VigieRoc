@@ -183,6 +183,14 @@ export interface OutingRow {
   /** Validation par le président (qui, quand). */
   readonly approvedByName?: string;
   readonly approvedOn?: IsoDate;
+  /**
+   * Validé le 07/12 ([HYPOTHÈSE H145]) : validée par le président lui-même (`president`, son
+   * compte dans `approvedBy`), ou notée par quelqu'un (`noted`, `notedBy` et `notedAt`).
+   */
+  readonly approvalKind?: 'president' | 'noted';
+  readonly approvedBy?: string;
+  readonly notedBy?: string;
+  readonly notedAt?: string;
   readonly status: 'planned' | 'approved' | 'done';
   /** Qui a créé la sortie, et quand : le journal est celui des équipements ([HYPOTHÈSE H51]). */
   readonly createdBy?: string;

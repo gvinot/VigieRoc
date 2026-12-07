@@ -186,11 +186,11 @@ describe('Historique d’un équipement (OPS-12, H106)', () => {
   it('RM-07 : la correction dit ce qu’elle annule ; le mouvement annulé reste, marqué, « Non scannée » (S1)', async () => {
     renderAt([`/equipement/${code('S1', 1)}/historique`]);
     const items = await lignes();
-    const correction = items.find((li) => li.textContent.includes('Correction · L. Petit'));
+    const correction = items.find((li) => li.textContent.includes('Correction · C. Martin'));
     expect(correction?.textContent).toMatch(
       /Annule « Mouvement » du \d\d\/\d\d\/\d{4}\. Motif : Saisi sur le mauvais équipement/,
     );
-    const mouvement = items.find((li) => li.textContent.includes('Mouvement · L. Petit'));
+    const mouvement = items.find((li) => li.textContent.includes('Mouvement · C. Martin'));
     expect(mouvement?.textContent).toContain('Annulé');
     expect(mouvement?.textContent).toContain(
       'Aplemont · Local matériel → Aplemont · Coffre. Non scannée.',

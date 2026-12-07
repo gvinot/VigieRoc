@@ -9,7 +9,7 @@ import type {
   OutingReservationLine,
 } from '@app/contracts';
 import { loanRefusalReason, verdictTrace } from '../fiche/verdictText';
-import { formatDate } from '../format';
+import { formatDate, formatDateTime } from '../format';
 import { VERDICT_LABELS } from '../labels';
 
 /** Espace insécable avant les deux-points (design system, Rédaction). */
@@ -25,6 +25,31 @@ export const remiseHref = (id: string) => `/sorties/${id}/remise`;
  * [HYPOTHÈSE H123]) : elle se réserve, sa remise attend la validation (RM-19).
  */
 export const APPROVAL_PENDING = 'En attente de validation';
+
+/**
+ * La validation, telle que l'API l'a enregistrée (validé le 07/12, [HYPOTHÈSE H145]) : validée
+ * par le président lui-même (« le président, M. Garnier, le 05/12/2026 »), ou notée par
+ * quelqu'un (« M. Garnier, le 05/12/2026 », puis qui l'a notée, et quand).
+ */
+export function approvalTexts(approval: NonNullable<Outing['approval']>): {
+  approved: string;
+  noted?: string;
+} {
+  const on = formatDate(approval.approvedOn);
+  if (approval.kind === 'president') {
+    return { approved: `le président, ${approval.approvedByName}, le ${on}` };
+  }
+  return {
+    approved: `${approval.approvedByName}, le ${on}`,
+    ...(approval.notedBy
+      ? {
+          noted: approval.notedAt
+            ? `${approval.notedBy.displayName}, le ${formatDateTime(approval.notedAt)}`
+            : approval.notedBy.displayName,
+        }
+      : {}),
+  };
+}
 
 /**
  * L'état de navigation de « Voir la sortie », juste après la création : le Retour de la sortie

@@ -107,13 +107,14 @@ export function FileAnomalies() {
 
 /**
  * OPS-11 · Files de travail : les rebuts proposés, en attente d'un administrateur (RM-06), les
- * plus anciens d'abord. La file n'apparaît qu'avec `disposal.approve` ([HYPOTHÈSE H48]).
+ * plus anciens d'abord. La file est celle de l'administrateur et du responsable du matériel
+ * (validé le 07/12, [HYPOTHÈSE H144]) ; seul `disposal.approve` valide ou refuse, sur le rebut.
  */
 export function FileRebuts() {
   const navigate = useNavigate();
   const me = useMe().data;
-  const canApprove = me?.permissions.includes('disposal.approve') ?? false;
-  const disposals = useQuery({ ...disposalsQuery(), enabled: canApprove });
+  const seesDisposals = me?.disposalQueue ?? false;
+  const disposals = useQuery({ ...disposalsQuery(), enabled: seesDisposals });
   const titleId = useId();
   const items = disposals.data?.items;
 
@@ -123,7 +124,7 @@ export function FileRebuts() {
       <OngletsFiles current="rebuts" />
       <main className="ecran__contenu">
         <PanneauFile file="rebuts" titleId={titleId}>
-          {me && !canApprove ? (
+          {me && !seesDisposals ? (
             <p className="corps sans-marge" role="status">
               Seul un administrateur valide un rebut.
             </p>

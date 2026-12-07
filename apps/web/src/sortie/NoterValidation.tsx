@@ -1,8 +1,9 @@
 import type { OutingApproval } from '@app/contracts';
 import { CalendarDays } from 'lucide-react';
 import { useId, useState } from 'react';
-import { approveOuting } from '../api/queries';
+import { approveOuting, approveOutingAsPresident } from '../api/queries';
 import { COLON } from '../controle/texte';
+import { formatDate } from '../format';
 import { localToday } from '../today';
 import { Feuille } from '../ui/Feuille';
 import { Champ, useEnvoi } from './commun';
@@ -95,6 +96,55 @@ export function NoterValidation({
           onClick={() => void send()}
         >
           Enregistrer la validation
+        </button>
+      </div>
+    </Feuille>
+  );
+}
+
+/**
+ * Validé le 07/12 ([HYPOTHÈSE H145]) : le président valide lui-même une sortie en attente, ce
+ * jour-là, sous son nom (`outing.approve`). Une feuille le confirme avant l'envoi ; la sortie dit
+ * ensuite « Validée par le président ».
+ */
+export function ValiderSortie({
+  outingId,
+  title,
+  onClose,
+}: {
+  outingId: string;
+  title: string;
+  onClose: () => void;
+}) {
+  const envoi = useEnvoi(
+    (_body: Record<string, never>, key: string) => approveOutingAsPresident(outingId, key),
+    "La validation n'a pas pu être enregistrée. Vérifiez la connexion, puis validez de nouveau.",
+  );
+  const send = async () => {
+    if (await envoi.submit({})) onClose();
+  };
+  return (
+    <Feuille label="Valider la sortie" onClose={onClose}>
+      <h2 className="titre-section sans-marge">Valider la sortie</h2>
+      <div className="feuille__section">
+        <p className="corps sans-marge">
+          {`Vous validez « ${title} » en tant que président, le ${formatDate(localToday())}. Elle pourra recevoir son matériel.`}
+        </p>
+        {envoi.failure && (
+          <div className="ep-message ep-message--stop" role="alert">
+            <p className="corps sans-marge">{envoi.failure}</p>
+          </div>
+        )}
+        <button
+          type="button"
+          className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+          disabled={envoi.pending}
+          onClick={() => void send()}
+        >
+          Valider la sortie
+        </button>
+        <button type="button" className="ep-bouton ep-bouton--pleine corps-fort" onClick={onClose}>
+          Annuler
         </button>
       </div>
     </Feuille>

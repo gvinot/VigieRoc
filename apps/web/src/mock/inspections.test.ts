@@ -240,13 +240,13 @@ describe('D-11 : seule une personne habilitée EPI contrôle (isQualifiedOn)', (
     // profil, statut, code du refus
     ['A. Roux', 201, undefined],
     ['C. Martin', 201, undefined],
-    ['L. Petit', 201, undefined],
-    // S15 : éditeur sans habilitation.
+    // S15 : trésorier et encadrant, sans habilitation.
     ['B. Morel', 403, 'inspection.not_qualified'],
     // L'administrateur n'est pas habilité dans le jeu fictif.
     ['A. Leroy', 403, 'inspection.not_qualified'],
-    // Un lecteur n'a pas la permission, habilitation ou non.
+    // Un adhérent ou le président n'a pas la permission, habilitation ou non.
     ['J. Durand', 403, 'auth.forbidden'],
+    ['M. Garnier', 403, 'auth.forbidden'],
   ] as const)('%s : %i %s', async (who, expected, problemCode) => {
     asUser(who);
     const before = counts();

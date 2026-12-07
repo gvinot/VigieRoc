@@ -197,6 +197,7 @@ import {
   type ReservationClaim,
   type EffectiveSafetyStatus,
   type Verdict,
+  seesDisposalQueue,
 } from '@app/domain';
 import {
   buildDemoDataset,
@@ -521,6 +522,7 @@ export class MockStore {
       roles: [...u.roles],
       permissions: [...this.permissions()],
       ppeQualified: isQualifiedOn(u.qualifications, this.today),
+      disposalQueue: seesDisposalQueue(this.permissions()),
     };
   }
 
@@ -4225,6 +4227,20 @@ export class MockStore {
       );
   }
 
+  /** La validation d'une sortie : par le président lui-même, ou notée (07/12, H145). */
+  private approvalDto(o: OutingRow): NonNullable<Outing['approval']> {
+    const approvedBy = this.person(o.approvedBy);
+    const notedBy = this.person(o.notedBy);
+    return {
+      approvedByName: o.approvedByName ?? '',
+      approvedOn: o.approvedOn ?? this.today,
+      kind: o.approvalKind ?? 'noted',
+      ...(approvedBy ? { approvedBy } : {}),
+      ...(notedBy ? { notedBy } : {}),
+      ...(o.notedAt ? { notedAt: o.notedAt } : {}),
+    };
+  }
+
   private outingDto(o: OutingRow): Outing {
     const leader = this.borrowerById(o.leaderBorrowerId);
     const reservations = this.reservationsOf(o);
@@ -4244,9 +4260,7 @@ export class MockStore {
         displayName: `${leader.firstName.charAt(0)}. ${leader.lastName}`,
         hasEmail: leader.email !== undefined,
       },
-      ...(o.approvedByName && o.approvedOn
-        ? { approval: { approvedByName: o.approvedByName, approvedOn: o.approvedOn } }
-        : {}),
+      ...(o.approvedByName && o.approvedOn ? { approval: this.approvalDto(o) } : {}),
       status: o.status,
       ...(createdBy ? { createdBy } : {}),
       ...(o.createdAt ? { createdAt: o.createdAt } : {}),
@@ -4362,6 +4376,9 @@ export class MockStore {
           ? {
               approvedByName: input.approval.approvedByName,
               approvedOn: input.approval.approvedOn,
+              approvalKind: 'noted' as const,
+              notedBy: this.user.id,
+              notedAt: this.clock().toISOString(),
             }
           : {}),
         status: input.approval ? 'approved' : 'planned',
@@ -4373,18 +4390,44 @@ export class MockStore {
     });
   }
 
+  /** Une sortie déjà validée ne l'est pas deux fois. */
+  private refuseIfApproved(outing: OutingRow): void {
+    if (outing.approvedOn) {
+      throw new RefusedError(
+        409,
+        'outing.already_approved',
+        `${outing.title} est déjà validée, par ${outing.approvedByName ?? ''}`,
+      );
+    }
+  }
+
+  /**
+   * Validé le 07/12 : le président valide lui-même une sortie en attente (`outing.approve`), ce
+   * jour-là, sous son nom ([HYPOTHÈSE H145]).
+   */
+  approveOutingAsPresident(id: string, key: string): { outing: Outing } {
+    return this.idempotent(key, 'outingPresidentApproval', { id }, () => {
+      this.require('outing.approve');
+      const outing = this.outingById(id);
+      this.refuseIfApproved(outing);
+      const row = this.replaceOuting({
+        ...outing,
+        approvedByName: this.user.displayName,
+        approvedOn: this.today,
+        approvalKind: 'president',
+        approvedBy: this.user.id,
+        status: 'approved',
+      });
+      return { outing: this.outingDto(row) };
+    });
+  }
+
   /** Phase D, /outings/{id}/approval : noter la validation par le président (RM-19). */
   approveOuting(id: string, input: OutingApproval, key: string): { outing: Outing } {
     return this.idempotent(key, 'outingApproval', { id, ...input }, () => {
       this.require('outing.write');
       const outing = this.outingById(id);
-      if (outing.approvedOn) {
-        throw new RefusedError(
-          409,
-          'outing.already_approved',
-          `${outing.title} est déjà validée, par ${outing.approvedByName ?? ''}`,
-        );
-      }
+      this.refuseIfApproved(outing);
       const refusal = outingRefusal(
         { period: { startOn: outing.startOn, endOn: outing.endOn }, approvedOn: input.approvedOn },
         this.today,
@@ -4394,6 +4437,9 @@ export class MockStore {
         ...outing,
         approvedByName: input.approvedByName,
         approvedOn: input.approvedOn,
+        approvalKind: 'noted',
+        notedBy: this.user.id,
+        notedAt: this.clock().toISOString(),
         status: 'approved',
       });
       return { outing: this.outingDto(row) };

@@ -198,7 +198,8 @@ describe('Le nom du club sur l’étiquette (Q58)', () => {
 
 describe('Depuis la sélection de l’inventaire', () => {
   it('« Imprimer les étiquettes » ouvre la planche des équipements cochés, dans l’ordre', async () => {
-    asUser('B. Morel');
+    // L'administrateur, sans habilitation EPI : « Imprimer les étiquettes » seul.
+    asUser('A. Leroy');
     const user = userEvent.setup();
     const router = renderAt('/inventaire');
     await user.click(await screen.findByRole('button', { name: 'Sélectionner' }));

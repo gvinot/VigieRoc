@@ -444,6 +444,14 @@ export function createHandlers(store: MockStore) {
       });
     }),
 
+    // Validé le 07/12 : le président valide lui-même la sortie (H145).
+    http.post(anyOrigin(ROUTES.outingPresidentApproval), ({ params, request }) =>
+      guarded(store, 'outing.approve', () => {
+        const key = idempotencyKey(request);
+        return ok(OutingCreatedSchema, store.approveOutingAsPresident(param(params['id']), key));
+      }),
+    ),
+
     // P3 : la disponibilité par type, site et période (RM-16, RM-27).
     // Demande du 06/12 (H111) : le bloc « Quantités réservées », comme la tuile du tableau de bord.
     http.get(anyOrigin(ROUTES.reservedQuantities), ({ request }) =>
