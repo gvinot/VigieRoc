@@ -489,7 +489,7 @@ describe('Contrôle : POST /v1/inspections (P7)', () => {
     expect(recorded.inspection.points).toHaveLength(7);
     expect(recorded.events.map((e) => e.eventType)).toEqual(c.events);
     // Le verdict de la fiche est celui d'evaluateVerdict, après le contrôle.
-    expect(recorded.equipment.safetyStatus).toBe(c.after);
+    expect(recorded.equipment.safetyStatus).toEqual({ status: c.after });
     expect(recorded.equipment.verdict.title).toBe(c.verdict);
 
     // L'état courant et le journal.

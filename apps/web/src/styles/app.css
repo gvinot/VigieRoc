@@ -897,13 +897,30 @@ a.tuile,
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-/* La ligne Sécurité d'une raison automatique ([PROPOSITION du 07/12]) : la pastille, puis le
- * statut enregistré en petit, dessous. */
-.securite-auto {
-  display: inline-flex;
+/* Les trois dimensions de la fiche (demande du club du 07/12) : une pastille par ligne, toutes
+ * dans la même colonne. La pastille ne passe jamais à la ligne ; la raison de « Non autorisé »,
+ * si la place manque, passe dessous, sans décaler les autres lignes. */
+.fiche__dimensions {
+  display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: var(--espace-2);
+}
+.fiche__dimension {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--espace-2);
+  row-gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+}
+.fiche__dimension > .ep-pastille {
+  flex: none;
+}
+/* Sur l'écran « Équipement créé », centré. */
+.pret-fait .fiche__dimension {
+  justify-content: center;
 }
 /* Deux boutons au pied d'une feuille, l'un au-dessus de l'autre (Nouveau type, 06/12). */
 .feuille__actions {

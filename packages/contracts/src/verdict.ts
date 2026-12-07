@@ -7,10 +7,11 @@ import {
   EVENT_TYPES,
   LOAN_KINDS,
   LOAN_MODES,
+  NOT_AUTHORIZED_REASONS,
   SAFETY_STATUSES,
   VERDICT_TITLES,
+  type EffectiveSafetyStatus,
   type EndOfLife,
-  type SafetyDisplay,
   type Verdict,
 } from '@app/domain';
 import { z } from 'zod';
@@ -82,7 +83,6 @@ export const VerdictSchema = z.object({
   title: VerdictTitleSchema,
   usable: z.boolean(),
   loanable: z.boolean(),
-  effectiveStatus: z.enum(SAFETY_STATUSES),
   restrictions: z.array(RestrictionSchema).readonly(),
   loanBlockers: z.array(LoanBlockerSchema).readonly(),
   endOfLifeNear: z.object({ date: IsoDateSchema, daysLeft: z.number().int() }).optional(),
@@ -97,18 +97,15 @@ export const VerdictSchema = z.object({
 export type VerdictDto = z.infer<typeof VerdictSchema>;
 
 /**
- * [PROPOSITION du 07/12, H125] Ce que montre la ligne Sécurité de la fiche (`safetyDisplay`) : le
- * statut enregistré, ou la raison automatique plus grave que lui, avec le statut enregistré.
+ * [VALIDÉ le 07/12] Le statut de sécurité effectif (`effectiveSafetyStatus`) : un des quatre
+ * statuts enregistrés, ou « non autorisé », calculé, avec sa raison. L'API le donne ; l'écran
+ * l'affiche sans le déduire.
  */
-export const SafetyDisplaySchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('recorded'), status: z.enum(SAFETY_STATUSES) }),
-  z.object({
-    kind: z.literal('automatic'),
-    title: z.enum(['end_of_life', 'not_usable', 'to_inspect', 'to_complete']),
-    recordedStatus: z.enum(SAFETY_STATUSES),
-  }),
+export const EffectiveSafetyStatusSchema = z.union([
+  z.object({ status: z.enum(SAFETY_STATUSES) }),
+  z.object({ status: z.literal('not_authorized'), reason: z.enum(NOT_AUTHORIZED_REASONS) }),
 ]);
-export type SafetyDisplayDto = z.infer<typeof SafetyDisplaySchema>;
+export type EffectiveSafetyStatusDto = z.infer<typeof EffectiveSafetyStatusSchema>;
 
 /** Le verdict réduit d'une ligne de liste : une Pastille, pas une carte. */
 export const VerdictBriefSchema = VerdictSchema.pick({ title: true, usable: true, loanable: true });
@@ -135,9 +132,11 @@ export const TraceDecisionSchema = z.object({
 export type DomainVerdictFitsContract = Verdict extends VerdictDto ? true : never;
 export type DomainEndOfLifeFitsContract =
   EndOfLife extends z.infer<typeof EndOfLifeSchema> ? true : never;
-export type DomainSafetyDisplayFitsContract = SafetyDisplay extends SafetyDisplayDto ? true : never;
+export type DomainSafetyStatusFitsContract = EffectiveSafetyStatus extends EffectiveSafetyStatusDto
+  ? true
+  : never;
 export const DOMAIN_FITS_CONTRACT: [
   DomainVerdictFitsContract,
   DomainEndOfLifeFitsContract,
-  DomainSafetyDisplayFitsContract,
+  DomainSafetyStatusFitsContract,
 ] = [true, true, true];

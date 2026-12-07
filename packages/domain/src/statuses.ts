@@ -9,6 +9,33 @@
 export const SAFETY_STATUSES = ['authorized', 'to_inspect', 'immobilized', 'disposed'] as const;
 export type SafetyStatus = (typeof SAFETY_STATUSES)[number];
 
+/**
+ * [VALIDÉ le 07/12] Statut de sécurité effectif, celui qu'affiche l'application (phase B,
+ * section 4 ; phase C, vue equipment_effective_status) : les quatre statuts enregistrés et
+ * « non autorisé », calculé à chaque lecture, jamais enregistré. Dans l'ordre du filtre Statut.
+ */
+export const EFFECTIVE_SAFETY_STATUSES = [
+  'authorized',
+  'to_inspect',
+  'not_authorized',
+  'immobilized',
+  'disposed',
+] as const;
+export type EffectiveSafetyStatusCode = (typeof EFFECTIVE_SAFETY_STATUSES)[number];
+
+/**
+ * Les raisons automatiques de « non autorisé » : fin de vie, date limite inconnue, composant non
+ * utilisable ; et, décision du 07/12 (phase B section 4 révision 117, phase C révision 42), liste
+ * de contrôle manquante pour un type EPI.
+ */
+export const NOT_AUTHORIZED_REASONS = [
+  'end_of_life',
+  'end_of_life_unknown',
+  'component_unusable',
+  'checklist_missing',
+] as const;
+export type NotAuthorizedReason = (typeof NOT_AUTHORIZED_REASONS)[number];
+
 /** Disponibilité : disponible, réservé, emprunté, en maintenance, introuvable. */
 export const AVAILABILITIES = [
   'available',

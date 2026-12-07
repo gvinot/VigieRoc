@@ -1,8 +1,7 @@
 import type { EquipmentCreated } from '@app/contracts';
 import { CircleCheckBig, ClipboardCheck } from 'lucide-react';
 import { Link } from 'react-router';
-import { SAFETY_PASTILLE } from '../fiche/FicheContenu';
-import { SAFETY_STATUS_LABELS } from '../labels';
+import { PastilleSecurite } from '../fiche/FicheContenu';
 
 /**
  * INV-03 · Équipement créé, d'après EquipementCreeMobile : l'identifiant attribué par l'API
@@ -22,8 +21,8 @@ export function EquipementCree({
   onAnother: () => void;
 }) {
   const { equipment } = result;
-  const safety = SAFETY_PASTILLE[equipment.safetyStatus];
-  const toInspect = equipment.safetyStatus === 'to_inspect';
+  // Le statut effectif (validé le 07/12) : « Non autorisé » si la date limite est inconnue.
+  const toInspect = equipment.safetyStatus.status === 'to_inspect';
   const place = [equipment.siteName, equipment.locationName].filter(Boolean).join(' · ');
 
   return (
@@ -33,10 +32,12 @@ export function EquipementCree({
           <CircleCheckBig className="ep-icone pret-fait__icone" />
           <h2 className="titre-ecran sans-marge">Équipement créé</h2>
           <p className="code titre-section sans-marge">{equipment.code}</p>
-          <span className={`ep-pastille ${safety.className} etiquette`}>
-            <safety.Icon className="ep-icone" />
-            {SAFETY_STATUS_LABELS[equipment.safetyStatus]}
-          </span>
+          <div className="fiche__dimension">
+            <PastilleSecurite
+              safety={equipment.safetyStatus}
+              verdictTitle={equipment.verdict.title}
+            />
+          </div>
           {toInspect && (
             <p className="corps texte-doux sans-marge">
               Contrôle de mise en service à faire avant toute utilisation.

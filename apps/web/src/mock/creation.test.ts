@@ -127,7 +127,7 @@ describe('Création : POST /v1/equipment', () => {
     ['DVA', 'authorized', 'loanable'],
   ] as const)('RM-26 : un %s démarre %s, verdict %s', async (typeCode, status, verdict) => {
     const { equipment } = await create(body({ modelId: modelOf(typeCode).id }));
-    expect(equipment.safetyStatus).toBe(status);
+    expect(equipment.safetyStatus).toEqual({ status });
     expect(equipment.verdict.title).toBe(verdict);
     expect(equipment.availability).toBe('available');
   });

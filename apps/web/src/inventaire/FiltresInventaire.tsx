@@ -3,7 +3,7 @@ import {
   AVAILABILITIES,
   LABEL_STATES,
   NO_LOCATION,
-  SAFETY_STATUSES,
+  EFFECTIVE_SAFETY_STATUSES,
   VERDICT_FILTERS,
   type PlaceColor,
 } from '@app/domain';
@@ -18,7 +18,7 @@ import {
   useSites,
 } from '../api/queries';
 import { formatCount } from '../accueil/texte';
-import { AVAILABILITY_LABELS, SAFETY_STATUS_LABELS } from '../labels';
+import { AVAILABILITY_LABELS, EFFECTIVE_SAFETY_STATUS_LABELS } from '../labels';
 import { Feuille } from '../ui/Feuille';
 import { Lieu } from '../ui/Lieu';
 import {
@@ -272,7 +272,11 @@ export function FiltresInventaire({
         />
         <Groupe
           label="Statut de sécurité"
-          options={SAFETY_STATUSES.map((s) => ({ value: s, label: SAFETY_STATUS_LABELS[s] }))}
+          // Le statut effectif (validé le 07/12) : « Non autorisé », calculé, entre les autres.
+          options={EFFECTIVE_SAFETY_STATUSES.map((s) => ({
+            value: s,
+            label: EFFECTIVE_SAFETY_STATUS_LABELS[s],
+          }))}
           {...multiple('safetyStatus')}
         />
         <Groupe

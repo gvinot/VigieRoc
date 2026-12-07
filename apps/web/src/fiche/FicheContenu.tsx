@@ -1,4 +1,4 @@
-import type { ActionCode, SafetyDisplayDto, ScanResponse } from '@app/contracts';
+import type { ActionCode, EffectiveSafetyStatusDto, ScanResponse } from '@app/contracts';
 import type { AccessMode, SafetyStatus, VerdictTitle } from '@app/domain';
 import {
   ArchiveX,
@@ -18,13 +18,13 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { newIdempotencyKey } from '../api/client';
 import { declareLabelMissing, scanQuery } from '../api/queries';
-import { COLON } from '../controle/texte';
 import { placeLabel } from '../format';
 import {
   AVAILABILITY_LABELS,
+  EFFECTIVE_SAFETY_STATUS_LABELS,
+  NOT_AUTHORIZED_REASON_LABELS,
   PHYSICAL_CONDITION_LABELS,
   SAFETY_STATUS_LABELS,
-  VERDICT_LABELS,
 } from '../labels';
 import { Feuille } from '../ui/Feuille';
 import { Lieu } from '../ui/Lieu';
@@ -40,7 +40,7 @@ export const SAFETY_PASTILLE: Readonly<
   disposed: { className: 'ep-pastille--rebute', Icon: ArchiveX },
 };
 
-/** La pastille d'un titre de verdict restrictif, par sa gravité (composant Icones). */
+/** La pastille de « Non autorisé », par la gravité du verdict (composant Icones). */
 const FAMILY_PASTILLE: Readonly<Partial<Record<VerdictFamily, string>>> = {
   attente: 'ep-pastille--controle',
   stop: 'ep-pastille--immobilise',
@@ -48,34 +48,39 @@ const FAMILY_PASTILLE: Readonly<Partial<Record<VerdictFamily, string>>> = {
 };
 
 /**
- * La ligne Sécurité ([PROPOSITION du 07/12], [HYPOTHÈSE H125]) : jamais plus permissive que le
- * verdict. Quand une raison automatique restreint (Fin de vie, À contrôler par échéance, À
- * compléter), sa pastille, « automatique », et le statut enregistré en petit. L'API dit lequel
- * montrer (`safetyDisplay`).
+ * La pastille du statut de sécurité effectif ([VALIDÉ le 07/12], design system, Verdict) : celle
+ * d'un statut enregistré, ou « Non autorisé », avec la couleur et l'icône de la famille du
+ * verdict, suivi de sa raison et de « automatique » en légende. L'API donne le statut ; l'écran ne
+ * le déduit pas. Le statut enregistré n'y figure pas : il est dans l'historique.
  */
-function LigneSecurite({ display }: { display: SafetyDisplayDto }) {
-  if (display.kind === 'recorded') {
-    const safety = SAFETY_PASTILLE[display.status];
+export function PastilleSecurite({
+  safety,
+  verdictTitle,
+}: {
+  safety: EffectiveSafetyStatusDto;
+  verdictTitle: VerdictTitle;
+}) {
+  if (safety.status !== 'not_authorized') {
+    const pastille = SAFETY_PASTILLE[safety.status];
     return (
-      <span className={`ep-pastille ${safety.className} etiquette`}>
-        <safety.Icon className="ep-icone" />
-        {SAFETY_STATUS_LABELS[display.status]}
+      <span className={`ep-pastille ${pastille.className} etiquette`}>
+        <pastille.Icon className="ep-icone" />
+        {SAFETY_STATUS_LABELS[safety.status]}
       </span>
     );
   }
-  const title: VerdictTitle = display.title;
-  const family = VERDICT_FAMILIES[title];
+  const family = VERDICT_FAMILIES[verdictTitle];
   const Icon = FAMILY_ICON[family];
   return (
-    <span className="securite-auto">
+    <>
       <span className={`ep-pastille ${FAMILY_PASTILLE[family] ?? ''} etiquette`}>
         <Icon className="ep-icone" />
-        {`${VERDICT_LABELS[title]} · automatique`}
+        {EFFECTIVE_SAFETY_STATUS_LABELS.not_authorized}
       </span>
       <span className="legende texte-doux">
-        {`enregistré${COLON} ${SAFETY_STATUS_LABELS[display.recordedStatus]}`}
+        {`${NOT_AUTHORIZED_REASON_LABELS[safety.reason]} · automatique`}
       </span>
-    </span>
+    </>
   );
 }
 
@@ -257,16 +262,27 @@ export function FicheContenu({
         )}
       </div>
       <Verdict equipment={equipment} afterScan={afterScan} historyHref={`${base}/historique`} />
-      <div className="ep-rangee">
-        <LigneSecurite display={equipment.safetyDisplay} />
-        <span
-          className={`ep-pastille etiquette${equipment.availability === 'reserved' ? ' ep-pastille--info' : ''}`}
-        >
-          {AVAILABILITY_LABELS[equipment.availability]}
-        </span>
-        <span className="ep-pastille etiquette">
-          {PHYSICAL_CONDITION_LABELS[equipment.physicalCondition]}
-        </span>
+      {/* Demande du club du 07/12 : une pastille par ligne, dans la même colonne ; seule la raison
+          de « Non autorisé » passe sous sa pastille, sans décaler les autres lignes. */}
+      <div className="fiche__dimensions">
+        <div className="fiche__dimension">
+          <PastilleSecurite
+            safety={equipment.safetyStatus}
+            verdictTitle={equipment.verdict.title}
+          />
+        </div>
+        <div className="fiche__dimension">
+          <span
+            className={`ep-pastille etiquette${equipment.availability === 'reserved' ? ' ep-pastille--info' : ''}`}
+          >
+            {AVAILABILITY_LABELS[equipment.availability]}
+          </span>
+        </div>
+        <div className="fiche__dimension">
+          <span className="ep-pastille etiquette">
+            {PHYSICAL_CONDITION_LABELS[equipment.physicalCondition]}
+          </span>
+        </div>
       </div>
       <div className="fiche__actions">
         {primary && (

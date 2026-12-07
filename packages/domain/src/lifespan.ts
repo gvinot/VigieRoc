@@ -1,5 +1,5 @@
 /**
- * Date limite d'un équipement : RM-08, RM-09, RM-10 et RM-32.
+ * Date limite d'un équipement : RM-08, RM-09, RM-10, RM-32 et RM-34.
  *
  * La date limite est la date au-delà de laquelle l'équipement ne doit plus servir : il reste
  * utilisable ce jour-là, et ne l'est plus le lendemain (H1, VALIDÉ le 02/12). Elle est calculée
@@ -12,7 +12,7 @@ import {
   type DatePrecision,
   type IsoDate,
 } from './dates';
-import type { FirstUseStatus } from './statuses';
+import type { FirstUseStatus, SafetyStatus } from './statuses';
 
 /** Portée d'une règle de durée de vie, de la plus spécifique à la plus générale (RM-09). */
 export type LifespanScope =
@@ -335,4 +335,40 @@ export function combineEndOfLife(
     componentCode: best.code,
     ...(earliestAssumed ? { earliestAssumed } : {}),
   };
+}
+
+/** Une fin de vie : une date limite connue et dépassée à la date du jour. */
+export function isEndOfLifePassed(endOfLife: EndOfLife, today: IsoDate): boolean {
+  return endOfLife.kind === 'known' && compareDates(today, endOfLife.date) > 0;
+}
+
+/** RM-34 : le motif écrit au journal quand une fin de vie est levée. */
+export const END_OF_LIFE_LIFTED_REASON = 'Fin de vie levée par une modification de date';
+
+/**
+ * [VALIDÉ le 07/12] RM-34 : une modification de date (une date de l'équipement, de son modèle ou
+ * d'une règle de durée de vie) fait-elle disparaître une fin de vie ? Avant, la date limite était
+ * dépassée ; après, elle ne l'est plus. [HYPOTHÈSE H129] Une date limite devenue indéterminée ou
+ * « sans date limite » lève aussi la fin de vie. Compléter une fiche « à compléter » part d'une
+ * date limite indéterminée : ce n'est jamais une fin de vie levée.
+ */
+export function endOfLifeLifted(before: EndOfLife, after: EndOfLife, today: IsoDate): boolean {
+  return isEndOfLifePassed(before, today) && !isEndOfLifePassed(after, today);
+}
+
+/**
+ * [VALIDÉ le 07/12] RM-34 : le statut enregistré après une modification de date. Si une fin de
+ * vie disparaît, un équipement autorisé passe « à contrôler » ; il ne redevient jamais autorisé
+ * sans une personne (RM-04). [HYPOTHÈSE H129] À contrôler, immobilisé ou rebuté, il le reste : ces
+ * statuts restreignent déjà autant ou plus.
+ */
+export function safetyStatusAfterDateChange(
+  recorded: SafetyStatus,
+  before: EndOfLife,
+  after: EndOfLife,
+  today: IsoDate,
+): SafetyStatus {
+  return recorded === 'authorized' && endOfLifeLifted(before, after, today)
+    ? 'to_inspect'
+    : recorded;
 }

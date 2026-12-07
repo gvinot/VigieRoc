@@ -570,7 +570,7 @@ describe('Retour de maintenance (section 4, H46)', () => {
     const result = MaintenanceReturnedSchema.parse((await back('RAQ-00214')).json);
     expect(result.equipment).toMatchObject({
       availability: 'available',
-      safetyStatus: 'authorized',
+      safetyStatus: { status: 'authorized' },
     });
     expect(result.equipment.verdict.loanable).toBe(true);
     expect(result.reopenedAnomalyId).toBeUndefined();

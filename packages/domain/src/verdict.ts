@@ -8,13 +8,14 @@
  * L'écran n'en calcule aucun : il affiche celui que donne cette fonction (design system, Verdict).
  */
 import { compareDates, daysBetween, type IsoDate } from './dates';
-import { effectiveStatus, type SafetyState, type ToInspectCause } from './inspection';
+import { inspectionDueStatus, type SafetyState, type ToInspectCause } from './inspection';
 import type { EndOfLife, MissingData } from './lifespan';
 import {
   isLoanModeCompatible,
   type Availability,
   type LoanKind,
   type LoanMode,
+  type NotAuthorizedReason,
   type SafetyStatus,
 } from './statuses';
 
@@ -108,7 +109,6 @@ export interface Verdict {
   readonly title: VerdictTitle;
   readonly usable: boolean;
   readonly loanable: boolean;
-  readonly effectiveStatus: SafetyStatus;
   /** Raisons de non-utilisation, la plus grave en premier ; vide si utilisable. */
   readonly restrictions: readonly Restriction[];
   /** Conditions de prêt manquantes ; seulement pour un équipement utilisable. */
@@ -141,7 +141,7 @@ function restrictionsOf(
 ): { restrictions: Restriction[]; status: SafetyStatus } {
   const restrictions: Restriction[] = [];
 
-  const effective = effectiveStatus(eq.safety, today);
+  const effective = inspectionDueStatus(eq.safety, today);
   if (effective.status === 'disposed') restrictions.push({ kind: 'disposed' });
   if (effective.status === 'immobilized') restrictions.push({ kind: 'immobilized' });
   // [PROPOSITION du 06/12, H118] Sans liste, aucun contrôle n'est possible : la raison à lever
@@ -237,14 +237,13 @@ export function evaluateVerdict(
     );
   }
 
-  const { restrictions, status } = restrictionsOf(eq, today, settings);
+  const { restrictions } = restrictionsOf(eq, today, settings);
   const first = restrictions[0];
   if (first) {
     return {
       title: TITLE_OF_RESTRICTION[first.kind],
       usable: false,
       loanable: false,
-      effectiveStatus: status,
       restrictions,
       loanBlockers: [],
     };
@@ -272,7 +271,6 @@ export function evaluateVerdict(
     title,
     usable: true,
     loanable,
-    effectiveStatus: status,
     restrictions,
     loanBlockers,
     ...(endOfLifeNear ? { endOfLifeNear } : {}),
@@ -280,59 +278,56 @@ export function evaluateVerdict(
   };
 }
 
-/** Les raisons qu'un calcul pose, sans décision de personne (RM-04). */
-const AUTOMATIC_RESTRICTIONS: ReadonlySet<Restriction['kind']> = new Set([
-  'end_of_life_passed',
-  'component_not_usable',
-  'end_of_life_undetermined',
-  'checklist_missing',
-]);
+/**
+ * [VALIDÉ le 07/12] Le statut de sécurité effectif : celui qu'affichent la fiche, l'inventaire et
+ * ses filtres. « Non autorisé » n'est jamais enregistré ; il porte sa raison.
+ */
+export type EffectiveSafetyStatus =
+  | { readonly status: SafetyStatus }
+  | { readonly status: 'not_authorized'; readonly reason: NotAuthorizedReason };
 
-/** Le titre du verdict qui répond à un statut enregistré, pour comparer leur gravité. */
-const TITLE_OF_STATUS: Readonly<Record<SafetyStatus, VerdictTitle>> = {
-  disposed: 'disposed',
-  immobilized: 'immobilized',
-  to_inspect: 'to_inspect',
-  authorized: 'usable',
+/** Les raisons automatiques qui rendent un équipement « non autorisé ». */
+const NOT_AUTHORIZED_REASON_OF: Readonly<
+  Partial<Record<Restriction['kind'], NotAuthorizedReason>>
+> = {
+  end_of_life_passed: 'end_of_life',
+  component_not_usable: 'component_unusable',
+  end_of_life_undetermined: 'end_of_life_unknown',
+  checklist_missing: 'checklist_missing',
 };
 
-/** Ce que la ligne Sécurité de la fiche affiche. */
-export type SafetyDisplay =
-  /** Le statut enregistré : rien d'automatique ne le dépasse. */
-  | { readonly kind: 'recorded'; readonly status: SafetyStatus }
-  /**
-   * Une raison automatique restreint plus que le statut enregistré : sa pastille, « automatique »,
-   * puis le statut enregistré en petit.
-   */
-  | {
-      readonly kind: 'automatic';
-      readonly title: Extract<
-        VerdictTitle,
-        'end_of_life' | 'not_usable' | 'to_inspect' | 'to_complete'
-      >;
-      readonly recordedStatus: SafetyStatus;
-    };
-
 /**
- * [PROPOSITION du 07/12, H125] La ligne Sécurité de la fiche n'affiche jamais plus permissif que
- * le verdict (design system, Verdict). Quand la raison la plus grave du verdict est automatique
- * (Fin de vie, Non utilisable par un composant, À contrôler par l'échéance, À compléter) et plus
- * grave que le statut enregistré, la ligne montre cette raison ; sinon, le statut enregistré.
+ * [VALIDÉ le 07/12, phase B section 4 ; phase C, vue equipment_effective_status] Le statut de
+ * sécurité effectif, calculé à chaque lecture, à la date du jour passée en paramètre :
+ *
+ * 1. rebuté ou immobilisé, s'il est enregistré ;
+ * 2. sinon « non autorisé », avec sa raison, quand une raison automatique interdit l'usage : fin
+ *    de vie, composant non utilisable, liste de contrôle manquante, date limite inconnue, la plus
+ *    grave d'abord (validé le 27/11 ; la liste manquante d'abord, H118) ;
+ * 3. sinon à contrôler, si l'échéance de contrôle est vide ou dépassée, ou si le statut enregistré
+ *    l'est ;
+ * 4. sinon le statut enregistré.
+ *
+ * Il n'est jamais plus permissif que le verdict : « autorisé » si et seulement si l'équipement
+ * est utilisable (`evaluateVerdict`). Décision du 07/12 (remplace H128) : un type EPI sans liste
+ * de contrôle (H118) rend l'équipement « non autorisé », raison `checklist_missing`, et non « à
+ * contrôler », qui mènerait à un contrôle refusé.
  */
-export function safetyDisplay(recordedStatus: SafetyStatus, verdict: Verdict): SafetyDisplay {
-  const first = verdict.restrictions[0];
-  const automatic =
-    first !== undefined &&
-    (AUTOMATIC_RESTRICTIONS.has(first.kind) ||
-      (first.kind === 'to_inspect' && first.cause !== 'recorded'));
-  if (!first || !automatic) return { kind: 'recorded', status: recordedStatus };
-  const title = TITLE_OF_RESTRICTION[first.kind];
-  if (severity(title) >= severity(TITLE_OF_STATUS[recordedStatus])) {
-    return { kind: 'recorded', status: recordedStatus };
+export function effectiveSafetyStatus(
+  eq: EquipmentState,
+  today: IsoDate,
+  options: Pick<VerdictOptions, 'settings'> = {},
+): EffectiveSafetyStatus {
+  const { restrictions, status } = restrictionsOf(
+    eq,
+    today,
+    options.settings ?? DEFAULT_CLUB_SETTINGS,
+  );
+  if (status === 'disposed' || status === 'immobilized') return { status };
+  // Les restrictions sont triées, la plus grave d'abord.
+  for (const r of restrictions) {
+    const reason = NOT_AUTHORIZED_REASON_OF[r.kind];
+    if (reason) return { status: 'not_authorized', reason };
   }
-  return {
-    kind: 'automatic',
-    title: title as Extract<SafetyDisplay, { kind: 'automatic' }>['title'],
-    recordedStatus,
-  };
+  return { status };
 }

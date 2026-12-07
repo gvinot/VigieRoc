@@ -37,19 +37,20 @@ export interface SafetyState {
 /** Pourquoi le statut effectif est « à contrôler ». */
 export type ToInspectCause = 'recorded' | 'inspection_missing' | 'inspection_overdue';
 
-export type EffectiveStatus =
+export type InspectionDueStatus =
   | { readonly status: 'authorized' }
   | { readonly status: 'to_inspect'; readonly cause: ToInspectCause; readonly dueOn?: IsoDate }
   | { readonly status: 'immobilized' }
   | { readonly status: 'disposed' };
 
 /**
- * Statut effectif (phase C, vue equipment_effective_status) : le statut enregistré s'il est
- * immobilisé ou rebuté ; sinon « à contrôler » si le type exige un contrôle et que l'échéance est
- * vide ou dépassée ; sinon le statut enregistré. Aucune transition n'est écrite : l'échéance
- * dépassée se lit, elle ne se décide pas (RM-04).
+ * Le statut enregistré lu avec l'échéance de contrôle : le statut enregistré s'il est immobilisé
+ * ou rebuté ; sinon « à contrôler » si le type exige un contrôle et que l'échéance est vide ou
+ * dépassée ; sinon le statut enregistré. Aucune transition n'est écrite : l'échéance dépassée se
+ * lit, elle ne se décide pas (RM-04). C'est une étape du statut de sécurité effectif, que seul
+ * `effectiveSafetyStatus` donne (validé le 07/12) : il y ajoute « non autorisé ».
  */
-export function effectiveStatus(state: SafetyState, today: IsoDate): EffectiveStatus {
+export function inspectionDueStatus(state: SafetyState, today: IsoDate): InspectionDueStatus {
   const { recordedStatus, inspectionRequired, nextInspectionDueOn } = state;
   if (recordedStatus === 'immobilized' || recordedStatus === 'disposed') {
     return { status: recordedStatus };

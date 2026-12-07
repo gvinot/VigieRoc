@@ -66,6 +66,8 @@ describe('Conventions', () => {
     ['typeId', `${A},${B}`, [A, B]],
     ['locationId', `${A},none`, [A, 'none']],
     ['safetyStatus', 'to_inspect,immobilized', ['to_inspect', 'immobilized']],
+    // Validé le 07/12 : « Non autorisé », calculé, se filtre comme les statuts enregistrés.
+    ['safetyStatus', 'not_authorized,authorized', ['not_authorized', 'authorized']],
     ['availability', 'on_loan,missing', ['on_loan', 'missing']],
     ['borrowerId', `${A},${B}`, [A, B]],
     ['label', 'unlabeled,printed', ['unlabeled', 'printed']],

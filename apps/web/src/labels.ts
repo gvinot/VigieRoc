@@ -5,8 +5,10 @@
 import type {
   AnomalySeverity,
   Availability,
+  EffectiveSafetyStatusCode,
   EventType,
   InspectionKind,
+  NotAuthorizedReason,
   PhysicalCondition,
   SafetyStatus,
   VerdictTitle,
@@ -17,6 +19,24 @@ export const SAFETY_STATUS_LABELS: Readonly<Record<SafetyStatus, string>> = {
   to_inspect: 'À contrôler',
   immobilized: 'Immobilisé',
   disposed: 'Rebuté',
+};
+
+/**
+ * [VALIDÉ le 07/12] Le statut de sécurité effectif, celui qu'affichent la fiche, l'inventaire et
+ * ses filtres : les quatre statuts enregistrés et « Non autorisé », calculé.
+ */
+export const EFFECTIVE_SAFETY_STATUS_LABELS: Readonly<Record<EffectiveSafetyStatusCode, string>> = {
+  ...SAFETY_STATUS_LABELS,
+  not_authorized: 'Non autorisé',
+};
+
+/** La raison de « Non autorisé », suivie de « automatique » sur la fiche (design system, Verdict). */
+export const NOT_AUTHORIZED_REASON_LABELS: Readonly<Record<NotAuthorizedReason, string>> = {
+  end_of_life: 'Fin de vie',
+  end_of_life_unknown: 'Date limite inconnue',
+  component_unusable: 'Composant non utilisable',
+  // Décision du 07/12 : un type EPI sans liste de contrôle (H118).
+  checklist_missing: 'Liste de contrôle manquante',
 };
 
 export const AVAILABILITY_LABELS: Readonly<Record<Availability, string>> = {

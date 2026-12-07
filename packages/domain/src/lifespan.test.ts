@@ -3,6 +3,8 @@ import { isoDate as d } from './dates';
 import {
   combineEndOfLife,
   computeEndOfLife,
+  endOfLifeLifted,
+  safetyStatusAfterDateChange,
   selectLifespanRules,
   type EndOfLife,
   type LifespanDates,
@@ -406,5 +408,109 @@ describe('RM-10 : date limite d’un ensemble', () => {
       kind: 'undetermined',
       missing: ['lifespan_rule'],
     });
+  });
+});
+
+describe('[VALIDÉ le 07/12] RM-34 : une fin de vie levée par une modification de date', () => {
+  const today = d('2026-12-07');
+  const known = (date: string): EndOfLife => ({
+    kind: 'known',
+    date: d(date),
+    boundBy: 'manufacture',
+  });
+  const unknown: EndOfLife = { kind: 'undetermined', missing: ['manufacture_date'] };
+  const none: EndOfLife = { kind: 'none', reason: 'unlimited' };
+
+  it.each([
+    // avant, après, fin de vie levée
+    ['dépassée → dans le futur', known('2026-01-01'), known('2029-03-01'), true],
+    [
+      'dépassée → aujourd’hui : utilisable ce jour-là (H1)',
+      known('2026-01-01'),
+      known('2026-12-07'),
+      true,
+    ],
+    ['dépassée → encore dépassée', known('2026-01-01'), known('2026-06-01'), false],
+    ['[HYPOTHÈSE H129] dépassée → indéterminée', known('2026-01-01'), unknown, true],
+    ['[HYPOTHÈSE H129] dépassée → sans date limite', known('2026-01-01'), none, true],
+    [
+      'dans le futur → plus loin : pas de fin de vie avant',
+      known('2028-01-01'),
+      known('2030-01-01'),
+      false,
+    ],
+    [
+      'aujourd’hui → plus loin : pas encore une fin de vie (H1)',
+      known('2026-12-07'),
+      known('2030-01-01'),
+      false,
+    ],
+    ['compléter une fiche : indéterminée → dans le futur', unknown, known('2029-03-01'), false],
+    ['compléter une fiche : indéterminée → dépassée', unknown, known('2026-01-01'), false],
+    ['sans date limite → dans le futur', none, known('2029-03-01'), false],
+  ] as const)('%s', (_label, before, after, lifted) => {
+    expect(endOfLifeLifted(before, after, today)).toBe(lifted);
+  });
+
+  it.each([
+    // statut enregistré, avant, après, statut enregistré ensuite
+    [
+      'autorisé, fin de vie levée : à contrôler, jamais autorisé',
+      'authorized',
+      known('2026-01-01'),
+      known('2029-03-01'),
+      'to_inspect',
+    ],
+    [
+      'autorisé, fin de vie levée vers une date inconnue : à contrôler',
+      'authorized',
+      known('2026-01-01'),
+      unknown,
+      'to_inspect',
+    ],
+    [
+      'autorisé, fin de vie toujours là : autorisé',
+      'authorized',
+      known('2026-01-01'),
+      known('2026-06-01'),
+      'authorized',
+    ],
+    [
+      'autorisé, date limite repoussée sans fin de vie : autorisé',
+      'authorized',
+      known('2028-01-01'),
+      known('2030-01-01'),
+      'authorized',
+    ],
+    [
+      'autorisé, fiche complétée : autorisé (pas concerné)',
+      'authorized',
+      unknown,
+      known('2029-03-01'),
+      'authorized',
+    ],
+    [
+      '[HYPOTHÈSE H129] à contrôler, fin de vie levée : à contrôler',
+      'to_inspect',
+      known('2026-01-01'),
+      known('2029-03-01'),
+      'to_inspect',
+    ],
+    [
+      '[HYPOTHÈSE H129] immobilisé, fin de vie levée : immobilisé (RM-04)',
+      'immobilized',
+      known('2026-01-01'),
+      known('2029-03-01'),
+      'immobilized',
+    ],
+    [
+      '[HYPOTHÈSE H129] rebuté, fin de vie levée : rebuté (RM-04)',
+      'disposed',
+      known('2026-01-01'),
+      known('2029-03-01'),
+      'disposed',
+    ],
+  ] as const)('%s', (_label, recorded, before, after, expected) => {
+    expect(safetyStatusAfterDateChange(recorded, before, after, today)).toBe(expected);
   });
 });

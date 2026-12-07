@@ -37,6 +37,8 @@ describe('readFilters et writeFilters : l’adresse garde les filtres', () => {
     ['?label=unlabeled,printed,perdue', { label: ['unlabeled', 'printed'] }],
     ['?borrowerId=b1,b2', { borrowerId: ['b1', 'b2'] }],
     ['?safetyStatus=to_inspect,immobilized', { safetyStatus: ['to_inspect', 'immobilized'] }],
+    // Validé le 07/12 : « Non autorisé », le statut effectif calculé, se filtre aussi.
+    ['?safetyStatus=not_authorized,authorized', { safetyStatus: ['not_authorized', 'authorized'] }],
     // Plusieurs alertes, séparées par des virgules ; une valeur inconnue ou répétée est ignorée.
     [
       '?alert=obsolescence_n1,obsolescence_n2,end_of_life_passed',
@@ -180,6 +182,7 @@ describe('activeFilters : les puces retirables, comme dans InventaireSelectionMo
     [{ verdictFilter: 'usable', siteId: ['s1'] }, ['Aplemont', 'Utilisable']],
     [{ verdictFilter: 'not_usable' }, ['Non utilisable']],
     [{ safetyStatus: ['to_inspect'], availability: ['on_loan'] }, ['À contrôler', 'Emprunté']],
+    [{ safetyStatus: ['not_authorized'] }, ['Non autorisé']],
     // Un identifiant que les référentiels ne connaissent pas encore reste retirable.
     [{ typeId: ['inconnu'] }, ['Type']],
     // Demande du 06/12 : une puce par valeur (H101), l'emplacement avec son site (H100),
@@ -245,7 +248,7 @@ const item = (over: Partial<EquipmentSummary>): EquipmentSummary => ({
   siteId: 's1',
   siteName: 'Aplemont',
   locationName: 'Armoire 2',
-  safetyStatus: 'authorized',
+  safetyStatus: { status: 'authorized' },
   availability: 'available',
   verdict: { title: 'loanable', usable: true, loanable: true },
   alerts: [],

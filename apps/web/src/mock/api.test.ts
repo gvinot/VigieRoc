@@ -516,7 +516,7 @@ describe('Inventaire (INV-01)', () => {
     // 119 de la phase C, les 11 des types ajoutés le 03/12, les 2 mousquetons libres (P8) et les
     // 12 équipements des quatre autres sites (H95).
     expect(page.total).toBe(144);
-    expect(page.items.every((i) => i.safetyStatus !== 'disposed')).toBe(true);
+    expect(page.items.every((i) => i.safetyStatus.status !== 'disposed')).toBe(true);
     const all = await get(EquipmentPageSchema, ROUTES.equipmentList, {
       includeDisposed: 'true',
       limit: '1',

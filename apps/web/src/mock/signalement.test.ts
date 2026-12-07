@@ -198,7 +198,7 @@ describe('OPS-08 depuis la fiche : les règles du retour (Q39, section 4)', () =
     expect(eq.safetyStatus).toBe(status satisfies SafetyStatus);
     expect(eq.availability).toBe(availability);
     // L'API renvoie le nouveau verdict : l'écran n'a rien à calculer.
-    expect(result.equipment.safetyStatus).toBe(status);
+    expect(result.equipment.safetyStatus).toEqual({ status });
     expect(result.equipment.verdict.usable).toBe(status !== 'immobilized');
     expect(result.events.map((e) => e.eventType)).toEqual(events);
     expect(result.events.every((e) => e.accessMode === 'scan')).toBe(true);
