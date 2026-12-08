@@ -92,6 +92,14 @@ export const MeSchema = z.object({
    * responsable du matériel. Calculé par l'API (`seesDisposalQueue`).
    */
   disposalQueue: z.boolean(),
+  /**
+   * Section 11 (validée le 07/12, [HYPOTHÈSE H156]) : un adhérent sans autre rôle a la barre du bas
+   * à quatre entrées, Inventaire, Réserver, Scanner et Mon compte. Calculé par l'API
+   * (`hasMemberInterface`).
+   */
+  memberInterface: z.boolean(),
+  /** La fiche d'emprunteur reliée au compte (phase C, « compte lié »), s'il en a une. */
+  borrowerId: IdSchema.optional(),
 });
 export type Me = z.infer<typeof MeSchema>;
 

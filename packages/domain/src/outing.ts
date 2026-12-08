@@ -47,6 +47,8 @@ export function periodsOverlap(a: Period, b: Period): boolean {
 /** Une réservation active : une quantité d'un type, sur un site, pour une période (RM-27). */
 export interface ReservationClaim {
   readonly outingId?: string | undefined;
+  /** La réservation : une réservation perso n'a pas de sortie (section 11). */
+  readonly reservationId?: string | undefined;
   readonly siteId: string;
   readonly typeId: string;
   readonly quantity: number;

@@ -6,6 +6,7 @@ import { outingsQuery, useMe } from '../api/queries';
 import { OngletsFiles, PanneauFile } from '../anomalie/OngletsFiles';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
+import { RESERVER_HREF } from '../reservation/texte';
 import {
   APPROVAL_PENDING,
   NOUVELLE_SORTIE_HREF,
@@ -98,6 +99,14 @@ export function FileSorties() {
           >
             <CalendarPlus className="ep-icone" />
             Nouvelle sortie
+          </button>
+          {/* Section 11 [VALIDÉ le 07/12] : qui peut réserver réserve aussi pour une sortie perso. */}
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--pleine corps-fort"
+            onClick={() => void navigate(RESERVER_HREF)}
+          >
+            Réserver pour une sortie perso
           </button>
         </footer>
       )}

@@ -175,7 +175,8 @@ describe('Droits (phase B section 7)', () => {
 
   it('change de profil par la route de démonstration', async () => {
     const profiles = await get(DemoProfileListSchema, ROUTES.demoProfiles);
-    expect(profiles).toHaveLength(6);
+    // Les six profils de la section 9, puis les quatre adhérents de la section 11 (H158).
+    expect(profiles).toHaveLength(10);
     const reader = profiles.find((p) => p.roles.includes('member'));
     const response = await fetch(`${BASE}${ROUTES.demoProfile}`, {
       method: 'PUT',

@@ -30,13 +30,15 @@ export function reservationWarningText(w: LoanReservationWarning): string {
 export function ReservationsPendantPret({
   equipmentIds,
   dueOn,
+  reservationId,
 }: {
   equipmentIds: readonly string[];
   dueOn: string;
+  reservationId?: string | undefined;
 }) {
   const titleId = useId();
   const preview = useQuery({
-    ...loanPreviewQuery(equipmentIds, dueOn),
+    ...loanPreviewQuery(equipmentIds, dueOn, reservationId),
     enabled: equipmentIds.length > 0 && isIsoDate(dueOn),
   });
   const warnings = isIsoDate(dueOn) ? (preview.data?.reservationWarnings ?? []) : [];

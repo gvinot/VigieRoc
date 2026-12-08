@@ -25,6 +25,7 @@ import { CARABINER_POINTS, DEMO_SETTINGS, buildCatalog, type DemoCatalog } from 
 import type {
   DemoDataset,
   EquipmentRow,
+  LicenceRow,
   LocationRow,
   ModelRow,
   OutingRow,
@@ -1049,6 +1050,34 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
 
   b.sortJournal();
 
+  // --- Licences et cotisations des adhérents (phase B section 11, [HYPOTHÈSE H158]) ----------
+  // Écrites en dernier : rien d'avant ne change. Tout emprunteur du jeu a sa licence de
+  // l'exercice ; parmi les comptes adhérents, P. Dumas n'en a pas, et S. Vidal n'a pas payé sa
+  // cotisation (la participation de RM-18).
+  const mb = c.memberBorrowers;
+  const licences: LicenceRow[] = [];
+  const licencePaidOn = yearStart(currentYear);
+  for (const borrower of [...Object.values(br), mb.girard, mb.vidal, mb.henry]) {
+    licences.push({
+      id: b.id(licencePaidOn),
+      borrowerId: borrower.id,
+      fiscalYear: currentYear,
+      paidOn: licencePaidOn,
+      recordedBy: u.morel.id,
+    });
+  }
+  for (const borrower of [mb.girard, mb.dumas, mb.henry]) {
+    const paidOn = addDays(licencePaidOn, 14);
+    participations.push({
+      id: b.id(paidOn),
+      borrowerId: borrower.id,
+      fiscalYear: currentYear,
+      paidOn: compareDates(paidOn, today) > 0 ? today : paidOn,
+      amountCents: DEMO_SETTINGS.participationAmountCents,
+      recordedBy: u.morel.id,
+    });
+  }
+
   return {
     today,
     settings: DEMO_SETTINGS,
@@ -1062,8 +1091,10 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     sites: Object.values(c.sites),
     locations: Object.values(c.locations),
     users: Object.values(c.users),
-    borrowers: Object.values(c.borrowers),
+    borrowers: [...Object.values(c.borrowers), ...Object.values(c.memberBorrowers)],
     participations,
+    licences,
+    qualificationTypes: c.qualificationTypes,
     outings: [o1, o3, o2, o4],
     reservations,
     loans: b.loans,

@@ -115,7 +115,11 @@ export function EtapeValidation({
         </div>
         <DateLimiteAvantRetour warnings={warnings} closing="L'emprunt reste possible." />
         {/* [PROPOSITION] H112 : une sortie réservée pendant le prêt, sans blocage. */}
-        <ReservationsPendantPret equipmentIds={equipment.map((eq) => eq.id)} dueOn={dueOn} />
+        <ReservationsPendantPret
+          equipmentIds={equipment.map((eq) => eq.id)}
+          dueOn={dueOn}
+          reservationId={borrower.reservationId}
+        />
         <LieuRetour value={returnPlace} onChange={onReturnPlaceChange} />
         <PrisePhotos label="Photographier le matériel remis" photos={photos} />
         {failure && (

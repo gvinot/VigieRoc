@@ -121,7 +121,8 @@ describe('Réponse d’un emprunt : avertissement et aperçu d’email', () => {
   it.each([
     ['aperçu complet', preview, true],
     ['sans adresse valide', { ...preview, to: 'lea' }, false],
-    ['sans matériel', { ...preview, items: [] }, false],
+    // Section 11 : l'invitation et les emails d'une réservation perso n'ont pas de matériel.
+    ['sans matériel', { ...preview, items: [] }, true],
     ['code mal formé', { ...preview, items: [{ code: 'BAU1', designation: 'Baudrier' }] }, false],
   ])('%s', (_, email, valid) => {
     expect(EmailPreviewSchema.safeParse(email).success).toBe(valid);

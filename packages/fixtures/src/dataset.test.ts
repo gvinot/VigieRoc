@@ -9,6 +9,7 @@ import {
   effectivePermissions,
   equipmentAlerts,
   evaluateVerdict,
+  fiscalYearOf,
   isoDate,
   labelStateOf,
   loanAlerts,
@@ -210,11 +211,61 @@ describe('Volumes de la phase C', () => {
       expect(data.sites.find((s) => s.id === c.siteId)?.name).toBe('Aplemont');
     }
   });
-  it('25 emprunteurs, 4 sorties (la sortie initiation depuis le 06/12, H114), deux ans d’historique', () => {
-    expect(data.borrowers).toHaveLength(25);
+  it('29 emprunteurs (25, plus les 4 comptes adhérents de H158), 4 sorties (la sortie initiation depuis le 06/12, H114), deux ans d’historique', () => {
+    expect(data.borrowers).toHaveLength(29);
     expect(data.outings).toHaveLength(4);
     const oldest = data.events[0]?.recordedAt.slice(0, 10) ?? today;
     expect(oldest).toBe(addMonths(today, -24));
+  });
+});
+
+describe('Comptes adhérents (phase B section 11, H158)', () => {
+  const year = fiscalYearOf(today, data.settings.fiscalYearStartMonth);
+  const accountOf = (description: string) => {
+    const user = data.users.find((u) => u.demoDescription.startsWith(description));
+    const borrower = data.borrowers.find((b) => b.userId === user?.id);
+    if (!user || !borrower) throw new Error(description);
+    return {
+      user,
+      borrower,
+      licence: data.licences.some((l) => l.borrowerId === borrower.id && l.fiscalYear === year),
+      contribution: data.participations.some(
+        (p) => p.borrowerId === borrower.id && p.fiscalYear === year,
+      ),
+    };
+  };
+
+  it.each([
+    ['Adhérent à jour', true, true, true],
+    ['Adhérent sans cotisation', true, true, false],
+    ['Adhérent sans licence', true, false, true],
+    ['Adhérent non majeur', false, true, true],
+  ] as const)(
+    '%s : majeur %s, licence %s, cotisation %s',
+    (label, adult, licence, contribution) => {
+      const a = accountOf(label);
+      expect(a.user.roles).toEqual(['member']);
+      expect(a.borrower.adultConfirmedOn !== undefined).toBe(adult);
+      expect(a.licence).toBe(licence);
+      expect(a.contribution).toBe(contribution);
+      expect(a.borrower.email).toBe(a.user.email);
+    },
+  );
+
+  it('les emprunteurs sans compte sont majeurs et ont leur licence de l’exercice', () => {
+    for (const b of data.borrowers.filter((x) => x.userId === undefined)) {
+      expect(b.adultConfirmedOn).toBeDefined();
+      expect(data.licences.some((l) => l.borrowerId === b.id && l.fiscalYear === year)).toBe(true);
+    }
+  });
+
+  it('une licence au plus par emprunteur et par exercice', () => {
+    const keys = data.licences.map((l) => `${l.borrowerId}|${String(l.fiscalYear)}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('une liste courte de diplômes, dans l’ordre', () => {
+    expect(data.qualificationTypes.map((q) => q.order)).toEqual([0, 1, 2, 3]);
   });
 });
 

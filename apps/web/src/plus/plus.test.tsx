@@ -107,12 +107,13 @@ describe('L’espace « Plus »', () => {
     expect(screen.queryByText(/Paramètres/)).toBeNull();
   });
 
-  it('les six profils, chacun avec une ligne sur ce que son rôle permet', async () => {
+  it('les dix profils, chacun avec une ligne sur ce que son rôle permet', async () => {
     renderAt('/plus');
     const group = await screen.findByRole('radiogroup', { name: 'Profil de démonstration' });
     await within(group).findByText('A. Roux');
     const radios = within(group).getAllByRole('radio');
-    expect(radios).toHaveLength(6);
+    // Les six profils de la section 9 et les quatre adhérents de la section 11 (H158).
+    expect(radios).toHaveLength(10);
     for (const u of store.dataset.users) {
       const label = within(group).getByText(u.displayName).closest('label');
       expect(label?.textContent).toBe(`${u.displayName}${u.demoDescription}`);

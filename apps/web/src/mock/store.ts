@@ -104,6 +104,28 @@ import type {
   LabelPrintRequest,
   LabelScanned,
   LabelScanRequest,
+  BorrowerSummary,
+  Invitation,
+  InvitationAccepted,
+  InvitationAcceptance,
+  InvitationCreate,
+  InvitationCreated,
+  Member,
+  Members,
+  Membership,
+  MembershipPaymentCreate,
+  MembershipPaymentRecorded,
+  MyAccount,
+  PersonalAvailability,
+  PersonalAvailabilityQuery,
+  PersonalReservation,
+  PersonalReservationCreate,
+  PersonalReservationCreated,
+  QualificationType,
+  ReservationDecided,
+  ReservationDecision,
+  ReservationRequest,
+  ReservationRequests,
 } from '@app/contracts';
 import {
   ALERT_SEVERITY,
@@ -199,6 +221,16 @@ import {
   type EffectiveSafetyStatus,
   type Verdict,
   seesDisposalQueue,
+  hasMemberInterface,
+  isRequestExpired,
+  personalOccupiedPeriod,
+  personalRequestRefusal,
+  requestExpiresOn,
+  reservableVerdictDate,
+  reservationEligibility,
+  typeMarginDays,
+  type ReservationEventType,
+  type ReservationRefusal,
 } from '@app/domain';
 import {
   buildDemoDataset,
@@ -212,7 +244,9 @@ import {
   type EventRow,
   type InspectionRow,
   type InspectionTemplateRow,
+  type LicenceRow,
   type LoanRow,
+  type ReservationEventRow,
   type ManufacturerRow,
   type ModelRow,
   type OutingRow,
@@ -283,7 +317,16 @@ type StoreData = Omit<
   | 'types'
   | 'models'
   | 'manufacturers'
+  | 'users'
+  | 'licences'
 > & {
+  /** Section 11 : un compte se crée sur invitation ; une licence se saisit. */
+  users: UserRow[];
+  licences: LicenceRow[];
+  /** [HYPOTHÈSE H165] Le journal des réservations, sans équipement. */
+  reservationEvents: ReservationEventRow[];
+  /** Section 11 : les invitations (phase C, `users.invited_at`, `invited_by`, `activated_at`). */
+  invitations: InvitationRow[];
   /** Décision du club du 06/12 : un type et un modèle se créent aussi sur téléphone. */
   types: EquipmentTypeRow[];
   models: ModelRow[];
@@ -319,7 +362,27 @@ function storeData(today: IsoDate): StoreData {
     manufacturers: [...d.manufacturers],
     equipment: [...d.equipment],
     physicalIdentifiers: d.physicalIdentifiers.map((p) => ({ ...p })),
+    users: [...d.users],
+    licences: [...d.licences],
+    reservationEvents: [],
+    invitations: [],
   };
+}
+
+/**
+ * Une invitation à créer son compte (section 11). Phase C : `users.invited_at`, `invited_by` et
+ * `activated_at` ; le prototype la garde à part tant que le compte n'existe pas (H159).
+ */
+interface InvitationRow {
+  readonly id: string;
+  /** Le jeton du lien d'inscription. */
+  readonly token: string;
+  readonly email: string;
+  readonly borrowerId?: string;
+  readonly invitedBy: string;
+  readonly invitedAt: string;
+  readonly acceptedAt?: string;
+  readonly userId?: string;
 }
 
 /**
@@ -331,6 +394,8 @@ export interface OutboxMessage extends EmailPreview {
   readonly queuedAt: string;
   /** Les emprunts dont parle le message : un au prêt, un ou plusieurs au retour. */
   readonly loanIds: readonly string[];
+  /** La réservation perso dont parle le message (section 11). */
+  readonly reservationId?: string;
 }
 
 /** Phase C, table `documents`, nature photo : rattachée à un emprunt ou à une anomalie (D-23). */
@@ -460,6 +525,9 @@ export class MockStore {
       data.types,
       data.models,
       data.manufacturers,
+      data.licences,
+      data.reservationEvents,
+      data.invitations,
     ];
     if (!tables.every(Array.isArray) || typeof currentUserId !== 'string') {
       throw new Error('État de la démonstration illisible');
@@ -524,7 +592,14 @@ export class MockStore {
       permissions: [...this.permissions()],
       ppeQualified: isQualifiedOn(u.qualifications, this.today),
       disposalQueue: seesDisposalQueue(this.permissions()),
+      memberInterface: hasMemberInterface(u.roles),
+      ...this.linkedBorrowerOf(u),
     };
+  }
+
+  private linkedBorrowerOf(u: UserRow): { borrowerId?: string } {
+    const b = this.borrowerOfUser(u.id);
+    return b ? { borrowerId: b.id } : {};
   }
 
   profiles() {
@@ -611,9 +686,17 @@ export class MockStore {
     );
   }
 
+  /**
+   * Une personne, telle qu'une trace la montre. Section 11 ([HYPOTHÈSE H157]) : sans
+   * `borrower.read`, un adhérent ne voit aucune donnée d'un autre adhérent ; l'auteur qui n'a que
+   * le rôle Adhérent s'affiche « Adhérent ». Les bénévoles gardent leur nom, comme avant.
+   */
   private person(userId: string | undefined) {
     const u = this.data.users.find((x) => x.id === userId);
-    return u ? { id: u.id, displayName: u.displayName } : undefined;
+    if (!u) return undefined;
+    const hidden =
+      u.id !== this.currentUserId && hasMemberInterface(u.roles) && !this.can('borrower.read');
+    return { id: u.id, displayName: hidden ? 'Adhérent' : u.displayName };
   }
 
   // --- Verdicts et alertes ---------------------------------------------------------------
@@ -1552,7 +1635,8 @@ export class MockStore {
   ): ReservedQuantityLine[] {
     const lines = new Map<string, ReservedQuantityLine>();
     for (const r of this.data.reservations) {
-      if (r.status !== 'active') continue;
+      // Section 11 : une réservation perso acceptée compte aussi (RM-27).
+      if (r.status !== 'active' && r.status !== 'approved') continue;
       if (scope.siteId && !scope.siteId.includes(r.siteId)) continue;
       if (!periodsOverlap({ startOn: r.startOn, endOn: r.endOn }, period)) continue;
       const outing = this.data.outings.find((o) => o.id === r.outingId);
@@ -1564,7 +1648,8 @@ export class MockStore {
         const previous = lines.get(key);
         lines.set(key, {
           ...(outing ? { outingId: outing.id } : {}),
-          title: outing?.title ?? 'Réservation',
+          // Section 11 : une sortie perso ne nomme pas son adhérent (minimisation).
+          title: outing?.title ?? (r.kind === 'personal' ? 'Sortie perso' : 'Réservation'),
           startOn: r.startOn,
           endOn: r.endOn,
           typeId: type.id,
@@ -2333,6 +2418,7 @@ export class MockStore {
         lastName: b.lastName,
         kind: b.kind,
         participationRecorded: this.hasParticipation(b.id, year),
+        acceptedReservations: this.acceptedReservationsOf(b.id),
       }));
     return {
       fiscalYear: year,
@@ -2388,7 +2474,10 @@ export class MockStore {
         marginDays: modelOutingMarginDays(this.modelOf(eq).outingMarginDays, marginDays),
       })),
       loanable,
-      claims: this.reservationClaims(),
+      // P11, étape 6 : la réservation que ce prêt retire ne s'avertit pas d'elle-même (H166).
+      claims: this.reservationClaims().filter(
+        (c) => input.reservationId === undefined || c.reservationId !== input.reservationId,
+      ),
     });
     return {
       marginDays,
@@ -2403,7 +2492,12 @@ export class MockStore {
           const outing = this.data.outings.find((o) => o.id === c.outingId);
           return {
             ...(outing ? { outingId: outing.id } : {}),
-            title: outing?.title ?? 'Réservation',
+            title:
+              outing?.title ??
+              (c.reservationId &&
+              this.data.reservations.find((r) => r.id === c.reservationId)?.kind === 'personal'
+                ? 'Sortie perso'
+                : 'Réservation'),
             startOn: c.period.startOn,
             endOn: c.period.endOn,
           };
@@ -2450,6 +2544,8 @@ export class MockStore {
       // RM-20 modifiée le 05/12 : une date de retour, jamais dans le passé (H9).
       this.checkDueOn('personal', input.dueOn);
       const returnPlace = this.returnPlaceOf(input.returnPlace);
+      // P11, étape 6 : la réservation acceptée que ce retrait solde (H166).
+      const reservation = this.attachableReservation(input.reservationId, existing?.id);
 
       const year = this.currentFiscalYear;
       if (input.participation) {
@@ -2474,6 +2570,7 @@ export class MockStore {
         id: this.newId(),
         kind: 'personal',
         borrowerId: borrower.id,
+        ...(reservation ? { reservationId: reservation.id } : {}),
         handedOverBy: this.user.id,
         loanedOn: this.today,
         dueOn: input.dueOn,
@@ -2491,6 +2588,8 @@ export class MockStore {
       // OPS-03, 05/12 : le lieu d'emprunt est celui de chaque équipement au moment du prêt.
       const loanPlaces = [...new Set(lines.map((l) => this.placeText(this.placeOf(l.eq))))];
       this.data.loans.push(loan);
+      if (reservation)
+        this.replaceReservation({ ...reservation, status: 'fulfilled', loanId: loan.id });
       const photos = this.attachPhotos(input.photos, { loanId: loan.id });
       const events = lines.flatMap((l) =>
         this.lend(l.eq, loan, l.accessMode, participationMissing ? year : undefined),
@@ -2522,6 +2621,7 @@ export class MockStore {
           id: loan.id,
           kind: 'personal',
           borrowerId: borrower.id,
+          ...(reservation ? { reservationId: reservation.id } : {}),
           handedOverBy,
           loanedOn: loan.loanedOn,
           dueOn: input.dueOn,
@@ -4274,17 +4374,28 @@ export class MockStore {
     );
   }
 
-  /** RM-27 : les réservations actives, comme le domaine les compte. */
+  /**
+   * RM-27 : les réservations actives, comme le domaine les compte. Section 11 : une réservation
+   * perso acceptée compte comme les autres (P11, étape 6), sur la période qu'elle occupe, marge
+   * comprise (H162) ; une demande ne compte pas encore.
+   */
   private reservationClaims(): ReservationClaim[] {
     return this.data.reservations
-      .filter((r) => r.status === 'active')
+      .filter((r) => r.status === 'active' || r.status === 'approved')
       .flatMap((r) =>
         r.lines.map((l) => ({
           outingId: r.outingId,
+          reservationId: r.id,
           siteId: r.siteId,
           typeId: l.typeId,
           quantity: l.quantity,
-          period: { startOn: r.startOn, endOn: r.endOn },
+          period:
+            r.kind === 'personal'
+              ? personalOccupiedPeriod(
+                  { startOn: r.startOn, endOn: r.endOn },
+                  this.typeMargin(r.siteId, l.typeId),
+                )
+              : { startOn: r.startOn, endOn: r.endOn },
         })),
       );
   }
@@ -4951,6 +5062,819 @@ export class MockStore {
     };
   }
 
+  // --- Comptes adhérents et réservation perso (phase B, section 11, validée le 07/12) ---------
+
+  /** La fiche d'emprunteur reliée à un compte (phase C, « compte lié »). */
+  private borrowerOfUser(userId: string): BorrowerRow | undefined {
+    return this.data.borrowers.find((b) => b.userId === userId);
+  }
+
+  /** Les lignes de la phase C sont figées : un emprunteur modifié remplace l'ancien. */
+  private replaceBorrower(row: BorrowerRow): BorrowerRow {
+    this.data.borrowers = this.data.borrowers.map((b) => (b.id === row.id ? row : b));
+    return row;
+  }
+
+  private replaceReservation(row: ReservationRow): ReservationRow {
+    this.data.reservations = this.data.reservations.map((r) => (r.id === row.id ? row : r));
+    return row;
+  }
+
+  /** La situation d'un emprunteur pour l'exercice en cours (section 11). */
+  private membershipOf(b: BorrowerRow): Membership {
+    const year = this.currentFiscalYear;
+    const licence = this.data.licences.find((l) => l.borrowerId === b.id && l.fiscalYear === year);
+    const contribution = this.data.participations.find(
+      (p) => p.borrowerId === b.id && p.fiscalYear === year,
+    );
+    return {
+      fiscalYear: year,
+      ...(licence ? { licencePaidOn: licence.paidOn } : {}),
+      ...(contribution ? { contributionPaidOn: contribution.paidOn } : {}),
+      adultConfirmed: b.adultConfirmedOn !== undefined,
+    };
+  }
+
+  private accountStateOf(b: BorrowerRow): Member['account'] {
+    if (b.userId !== undefined) return 'active';
+    return this.data.invitations.some((i) => i.borrowerId === b.id && i.acceptedAt === undefined)
+      ? 'invited'
+      : 'none';
+  }
+
+  private memberDto(b: BorrowerRow): Member {
+    return {
+      borrowerId: b.id,
+      firstName: b.firstName,
+      lastName: b.lastName,
+      kind: b.kind,
+      ...(b.email ? { email: b.email } : {}),
+      account: this.accountStateOf(b),
+      membership: this.membershipOf(b),
+    };
+  }
+
+  /**
+   * GET /members : les emprunteurs et leur situation pour l'exercice, triés par nom. Pour le
+   * trésorier (`membership.write`) et pour inviter (`users.manage`) ; l'annuaire reste à
+   * `borrower.read` (section 7).
+   */
+  members(): Members {
+    if (!this.can('membership.write') && !this.can('users.manage')) {
+      throw new ForbiddenError('membership.write');
+    }
+    return {
+      fiscalYear: this.currentFiscalYear,
+      items: this.data.borrowers
+        .toSorted(
+          (a, b) =>
+            a.lastName.localeCompare(b.lastName, 'fr') ||
+            a.firstName.localeCompare(b.firstName, 'fr'),
+        )
+        .map((b) => this.memberDto(b)),
+    };
+  }
+
+  /**
+   * POST /borrowers/{id}/membership-payments (section 11) : la licence ou la cotisation emprunt
+   * de l'exercice en cours, payée tel jour, saisie à la main par le trésorier. [HYPOTHÈSE H160]
+   * Une par exercice, et jamais dans le futur, comme la participation (H9, H10) ; la cotisation
+   * est la participation de RM-18, la même ligne que celle notée au prêt.
+   */
+  recordMembershipPayment(
+    borrowerId: string,
+    input: MembershipPaymentCreate,
+    key: string,
+  ): MembershipPaymentRecorded {
+    return this.idempotent(key, `membership-payments:${borrowerId}`, input, () => {
+      this.require('membership.write');
+      const b = this.borrowerById(borrowerId);
+      const year = this.currentFiscalYear;
+      const name = `${b.firstName} ${b.lastName}`;
+      if (input.kind === 'contribution') {
+        this.checkParticipation({ id: b.id, name }, { paidOn: input.paidOn });
+        this.writeParticipation(b.id, { paidOn: input.paidOn });
+      } else {
+        if (this.data.licences.some((l) => l.borrowerId === b.id && l.fiscalYear === year)) {
+          throw new RefusedError(
+            409,
+            'licence.already_recorded',
+            `${name} a déjà une licence enregistrée pour l'exercice ${fiscalYearLabel(year)}`,
+          );
+        }
+        if (compareDates(input.paidOn, this.today) > 0) {
+          throw new RefusedError(
+            422,
+            'licence.paid_in_future',
+            'La date de paiement déclarée ne peut pas être dans le futur',
+          );
+        }
+        this.data.licences.push({
+          id: this.newId(),
+          borrowerId: b.id,
+          fiscalYear: year,
+          paidOn: input.paidOn,
+          recordedBy: this.user.id,
+        });
+      }
+      const recordedBy = this.person(this.user.id);
+      if (!recordedBy) throw new Error('Auteur inconnu');
+      return { member: this.memberDto(this.borrowerById(b.id)), recordedBy };
+    });
+  }
+
+  /** GET /qualification-types : la liste des diplômes du club, dans son ordre. */
+  qualificationTypes(): QualificationType[] {
+    return this.data.qualificationTypes
+      .toSorted((a, b) => a.order - b.order)
+      .map((q) => ({ id: q.id, name: q.name }));
+  }
+
+  private invitationByToken(token: string): InvitationRow {
+    const invitation = this.data.invitations.find((i) => i.token === token);
+    if (!invitation) {
+      throw new NotFoundError('invitation.not_found', 'Cette invitation n’existe pas ou plus');
+    }
+    return invitation;
+  }
+
+  private invitationDto(i: InvitationRow): Invitation {
+    const invitedBy = this.person(i.invitedBy);
+    if (!invitedBy) throw new Error(`Auteur inconnu : ${i.id}`);
+    const borrower = i.borrowerId ? this.borrowerById(i.borrowerId) : undefined;
+    return {
+      token: i.token,
+      email: i.email,
+      ...(borrower
+        ? {
+            borrower: {
+              id: borrower.id,
+              firstName: borrower.firstName,
+              lastName: borrower.lastName,
+            },
+          }
+        : {}),
+      invitedBy,
+      invitedAt: i.invitedAt,
+      status: i.acceptedAt === undefined ? 'pending' : 'accepted',
+    };
+  }
+
+  /**
+   * POST /invitations (section 11, « phase de test ») : un administrateur saisit l'email de
+   * l'adhérent ; l'adhérent choisira son mot de passe. [HYPOTHÈSE H159] Inviter demande
+   * `users.manage` (comptes, section 7). Depuis la fiche d'un emprunteur, son compte lui sera
+   * relié ; une adresse déjà prise par un compte, ou une fiche déjà reliée, est refusée.
+   */
+  createInvitation(input: InvitationCreate, key: string): InvitationCreated {
+    return this.idempotent(key, 'invitations', input, () => {
+      this.require('users.manage');
+      const email = input.email.trim().toLowerCase();
+      const borrower = input.borrowerId ? this.borrowerById(input.borrowerId) : undefined;
+      if (borrower?.userId !== undefined) {
+        throw new RefusedError(
+          409,
+          'invitation.already_linked',
+          `${borrower.firstName} ${borrower.lastName} a déjà un compte`,
+        );
+      }
+      if (this.data.users.some((u) => u.email.toLowerCase() === email)) {
+        throw new RefusedError(409, 'invitation.email_taken', `${email} a déjà un compte`);
+      }
+      const row: InvitationRow = {
+        id: this.newId(),
+        token: this.newId(),
+        email,
+        ...(borrower ? { borrowerId: borrower.id } : {}),
+        invitedBy: this.user.id,
+        invitedAt: this.clock().toISOString(),
+      };
+      this.data.invitations.push(row);
+      const link = `/inscription/${row.token}`;
+      const club = this.data.settings.clubName;
+      const preview = this.queueEmail([], {
+        to: email,
+        subject: `${club} : créez votre compte PeakMat`,
+        greeting: borrower ? `Bonjour ${borrower.firstName},` : 'Bonjour,',
+        intro: `${club} vous invite à créer votre compte PeakMat, pour voir l'inventaire et réserver du matériel pour vos sorties perso.`,
+        items: [],
+        outro: `Pour créer votre compte et choisir votre mot de passe, ouvrez ce lien : ${link}`,
+      });
+      return { invitation: this.invitationDto(row), link, email: preview };
+    });
+  }
+
+  /** GET /invitations/{token} : l'invitation ouverte par son lien, sans compte. */
+  invitation(token: string): Invitation {
+    return this.invitationDto(this.invitationByToken(token));
+  }
+
+  /**
+   * POST /invitations/{token}/acceptance : l'inscription (section 11). Le compte reçoit le seul
+   * rôle Adhérent et est relié à sa fiche d'emprunteur : celle de l'invitation, dont les emprunts
+   * restent les siens, ou une fiche nouvelle. [HYPOTHÈSE H159] Le nom et le prénom saisis
+   * remplacent ceux de la fiche ; « Je suis majeur » se note du jour, ou s'efface s'il n'est pas
+   * coché ; l'adresse de l'invitation devient celle de la fiche si elle n'en avait pas.
+   */
+  acceptInvitation(token: string, input: InvitationAcceptance, key: string): InvitationAccepted {
+    return this.idempotent(key, `invitation:${token}`, input, () => {
+      const invitation = this.invitationByToken(token);
+      if (invitation.acceptedAt !== undefined) {
+        throw new RefusedError(
+          409,
+          'invitation.already_accepted',
+          'Ce compte est déjà créé : connectez-vous',
+        );
+      }
+      const known = new Set(this.data.qualificationTypes.map((q) => q.id));
+      if (input.qualificationIds.some((id) => !known.has(id))) {
+        throw new RefusedError(
+          422,
+          'invitation.unknown_qualification',
+          'Ce diplôme n’est pas dans la liste du club',
+        );
+      }
+      const firstName = input.firstName.trim();
+      const lastName = input.lastName.trim();
+      const user: UserRow = {
+        id: this.newId(),
+        displayName: `${firstName.charAt(0)}. ${lastName}`,
+        email: invitation.email,
+        roles: ['member'],
+        qualifications: [],
+        demoDescription: 'Adhérent inscrit pendant la démonstration.',
+      };
+      const previous = invitation.borrowerId ? this.borrowerById(invitation.borrowerId) : undefined;
+      const borrower: BorrowerRow = {
+        id: previous?.id ?? this.newId(),
+        firstName,
+        lastName,
+        kind: previous?.kind ?? 'member',
+        ...(previous?.email
+          ? {
+              email: previous.email,
+              ...(previous.emailInformedOn ? { emailInformedOn: previous.emailInformedOn } : {}),
+            }
+          : { email: invitation.email, emailInformedOn: this.today }),
+        userId: user.id,
+        ...(input.adultConfirmed ? { adultConfirmedOn: this.today } : {}),
+        qualificationIds: [...new Set(input.qualificationIds)],
+      };
+      this.data.users.push(user);
+      if (previous) this.replaceBorrower(borrower);
+      else this.data.borrowers.push(borrower);
+      this.data.invitations = this.data.invitations.map((i) =>
+        i.id === invitation.id
+          ? { ...i, acceptedAt: this.clock().toISOString(), userId: user.id }
+          : i,
+      );
+      return { userId: user.id, displayName: user.displayName, borrowerId: borrower.id };
+    });
+  }
+
+  /** Les unités d'un type, sur un site, que la modalité laisse prêter en perso (RM-17, RM-28). */
+  private personalUnits(siteId: string, typeId: string): EquipmentRow[] {
+    return this.browsable(false).filter(
+      (eq) =>
+        eq.siteId === siteId &&
+        this.typeOf(eq).id === typeId &&
+        isLoanModeCompatible(this.loanModeOf(eq), 'personal'),
+    );
+  }
+
+  /**
+   * P11, étape 3 : prêtable pour une sortie perso sur toute la période ; le verdict est celui
+   * d'evaluateVerdict, lu au dernier jour de la période (H162).
+   */
+  private personallyLoanableOver(eq: EquipmentRow, period: Period): boolean {
+    return evaluateVerdict(this.stateOf(eq), reservableVerdictDate(period, this.today), {
+      settings: { nearEndOfLifeDays: this.data.settings.nearEndOfLifeDays },
+      loanKind: 'personal',
+    }).loanable;
+  }
+
+  /** La marge avant une sortie d'un type, sur un site (décision du 06/12, H120, H162). */
+  private typeMargin(siteId: string, typeId: string): number {
+    return typeMarginDays(
+      this.browsable(false)
+        .filter((eq) => eq.siteId === siteId && this.typeOf(eq).id === typeId)
+        .map((eq) => this.modelOf(eq).outingMarginDays),
+      this.data.settings.outingMarginDays,
+    );
+  }
+
+  /**
+   * RM-27 : ce qu'une sortie perso peut réserver d'un type, sur un site, pour une période : les
+   * unités prêtables sur toute la période, moins les réservations qui chevauchent la période
+   * occupée, marge comprise (H162). Undefined si le site n'a aucune unité réservable de ce type.
+   */
+  private personalAvailableOf(
+    siteId: string,
+    typeId: string,
+    period: Period,
+    claims: readonly ReservationClaim[] = this.reservationClaims(),
+  ): number | undefined {
+    const loanable = this.personalUnits(siteId, typeId).filter((eq) =>
+      this.personallyLoanableOver(eq, period),
+    );
+    if (loanable.length === 0) return undefined;
+    const occupied = personalOccupiedPeriod(period, this.typeMargin(siteId, typeId));
+    return availableQuantity(loanable.length, claims, { siteId, typeId, period: occupied });
+  }
+
+  private lendingSite(siteId: string, code: string) {
+    const site = this.data.sites.find((x) => x.id === siteId);
+    if (!site) throw new NotFoundError('site.not_found', 'Ce site n’existe pas');
+    if (!site.lendsEquipment) {
+      throw new RefusedError(422, code, `${site.name} ne prête pas de matériel`);
+    }
+    return site;
+  }
+
+  private checkPersonalPeriod(period: Period): void {
+    const refusal = personalRequestRefusal(period, this.today);
+    if (refusal === 'end_before_start') {
+      throw new RefusedError(
+        422,
+        'reservation.end_before_start',
+        'Le dernier jour de la sortie ne peut pas précéder le premier',
+      );
+    }
+    if (refusal === 'start_in_past') {
+      throw new RefusedError(
+        422,
+        'reservation.start_in_past',
+        'Cette sortie a déjà commencé : choisissez des dates à venir',
+      );
+    }
+  }
+
+  /** GET /personal-reservations/availability (P11, étape 3). */
+  personalAvailability(query: PersonalAvailabilityQuery): PersonalAvailability {
+    this.require('reservation.request');
+    const period = { startOn: query.startOn, endOn: query.endOn };
+    this.checkPersonalPeriod(period);
+    const site = this.lendingSite(query.siteId, 'reservation.site_not_lending');
+    const claims = this.reservationClaims();
+    const items = this.data.types.flatMap((type) => {
+      const available = this.personalAvailableOf(site.id, type.id, period, claims);
+      return available === undefined ? [] : [{ typeId: type.id, typeName: type.name, available }];
+    });
+    return { ...period, siteId: site.id, siteName: site.name, items };
+  }
+
+  /**
+   * Q67 (validée le 07/12) : une demande sans réponse expire. [HYPOTHÈSE H164] L'API le constate
+   * à chaque lecture ou écriture qui touche aux réservations perso, comme le fera une tâche du
+   * serveur : la réservation passe « expirée », son journal le note, sans auteur (le système), et
+   * l'adhérent en est prévenu par email.
+   */
+  private expireRequests(): void {
+    for (const r of this.data.reservations) {
+      if (r.kind !== 'personal' || r.status !== 'requested' || r.expiresOn === undefined) continue;
+      if (!isRequestExpired(r.expiresOn, this.today)) continue;
+      const row = this.replaceReservation({ ...r, status: 'expired' });
+      this.appendReservationEvent(row, 'reservation_expired', { system: true, payload: {} });
+      const borrower = row.borrowerId ? this.borrowerById(row.borrowerId) : undefined;
+      if (borrower?.email) {
+        this.queueReservationEmail(row, borrower, {
+          subject: 'demande de réservation expirée',
+          intro: `Votre demande de réservation pour votre sortie perso ${this.reservationPeriodText(row)} n'a pas reçu de réponse à temps : elle a expiré.`,
+          outro: 'Vous pouvez faire une nouvelle demande dans PeakMat.',
+        });
+      }
+    }
+  }
+
+  private appendReservationEvent(
+    r: ReservationRow,
+    eventType: ReservationEventType,
+    extra: { system?: boolean; reason?: string; payload: Record<string, unknown> },
+  ): void {
+    const at = this.clock().toISOString();
+    this.data.reservationEvents.push({
+      id: this.newId(),
+      reservationId: r.id,
+      eventType,
+      occurredAt: at,
+      recordedAt: at,
+      ...(extra.system ? {} : { actorUserId: this.user.id }),
+      ...(extra.reason ? { reason: extra.reason } : {}),
+      payload: extra.payload,
+    });
+  }
+
+  /** « du 12/12/2026 au 14/12/2026, aux Calanques ». */
+  private reservationPeriodText(r: ReservationRow): string {
+    const dates =
+      r.startOn === r.endOn
+        ? `du ${formatDate(r.startOn)}`
+        : `du ${formatDate(r.startOn)} au ${formatDate(r.endOn)}`;
+    return r.outingPlace ? `${dates} (${r.outingPlace})` : dates;
+  }
+
+  /** Un email à l'adhérent sur sa réservation (Q67, Q68), rangé avec elle. */
+  private queueReservationEmail(
+    r: ReservationRow,
+    borrower: BorrowerRow,
+    message: { subject: string; intro: string; outro?: string },
+  ): EmailPreview | null {
+    if (!borrower.email) return null;
+    return this.queueEmail(
+      [],
+      {
+        to: borrower.email,
+        subject: `${this.data.settings.clubName} : ${message.subject}`,
+        greeting: `Bonjour ${borrower.firstName},`,
+        intro: message.intro,
+        items: r.lines.map((l) => ({ quantity: l.quantity, designation: this.typeName(l.typeId) })),
+        ...(message.outro ? { outro: message.outro } : {}),
+      },
+      r.id,
+    );
+  }
+
+  private siteRef(siteId: string) {
+    return { id: siteId, name: this.siteName(siteId) };
+  }
+
+  /**
+   * Une réservation perso, vue par son adhérent ou par qui a `borrower.read` : seuls ceux-là
+   * reçoivent le nom de l'emprunteur (section 7, minimisation).
+   */
+  private personalReservationDto(r: ReservationRow): PersonalReservation {
+    const borrower = r.borrowerId ? this.borrowerById(r.borrowerId) : undefined;
+    if (!borrower) throw new Error(`Réservation perso sans emprunteur : ${r.id}`);
+    const own = borrower.userId === this.user.id;
+    const requestedBy = this.person(r.createdBy);
+    const decidedBy = this.person(r.decidedBy);
+    if (!requestedBy) throw new Error(`Auteur inconnu : ${r.id}`);
+    const email = this.messages.filter((m) => m.reservationId === r.id).at(-1);
+    return {
+      id: r.id,
+      status: r.status as PersonalReservation['status'],
+      borrower: {
+        id: borrower.id,
+        displayName:
+          own || this.can('borrower.read')
+            ? `${borrower.firstName} ${borrower.lastName}`
+            : 'Adhérent',
+      },
+      startOn: r.startOn,
+      endOn: r.endOn,
+      outingPlace: r.outingPlace ?? '',
+      requestedSite: this.siteRef(r.requestedSiteId ?? r.siteId),
+      ...(r.status === 'approved' || r.status === 'fulfilled'
+        ? { pickupSite: this.siteRef(r.siteId) }
+        : {}),
+      lines: r.lines.map((l) => ({
+        typeId: l.typeId,
+        typeName: this.typeName(l.typeId),
+        quantity: l.quantity,
+      })),
+      requestedAt: r.createdAt ?? this.clock().toISOString(),
+      requestedBy,
+      ...(r.status === 'requested' && r.expiresOn ? { expiresOn: r.expiresOn } : {}),
+      ...(r.decidedAt ? { decidedAt: r.decidedAt } : {}),
+      ...(decidedBy ? { decidedBy } : {}),
+      ...(r.refusalReason ? { refusalReason: r.refusalReason } : {}),
+      email: email
+        ? { to: email.to, subject: email.subject, text: email.text, items: email.items }
+        : null,
+      history: this.data.reservationEvents
+        .filter((e) => e.reservationId === r.id)
+        .map((e) => {
+          const actor = this.person(e.actorUserId);
+          return {
+            eventType: e.eventType,
+            occurredAt: e.occurredAt,
+            ...(actor ? { actor } : {}),
+            ...(e.reason ? { reason: e.reason } : {}),
+          };
+        }),
+    };
+  }
+
+  /** Les messages de P11, étape 4, selon la situation de l'emprunteur. */
+  private refuseReservation(
+    refusal: ReservationRefusal,
+    borrower: BorrowerRow,
+    own: boolean,
+  ): never {
+    const year = fiscalYearLabel(this.currentFiscalYear);
+    const name = `${borrower.firstName} ${borrower.lastName}`;
+    const messages: Readonly<Record<ReservationRefusal, string>> = {
+      not_adult: own
+        ? 'Réservation refusée : votre majorité n’est pas confirmée. Personne ne réserve au nom d’un mineur : partez en sortie officielle, ou demandez à un adulte de réserver ce matériel dans sa propre sortie perso'
+        : `Réservation refusée : la majorité de ${name} n’est pas confirmée. Personne ne réserve au nom d’un mineur`,
+      licence_unpaid: own
+        ? `Réservation refusée : votre licence n’est pas enregistrée pour l’exercice ${year}. Le trésorier l’enregistre dès votre paiement`
+        : `Réservation refusée : la licence de ${name} n’est pas enregistrée pour l’exercice ${year}`,
+    };
+    throw new RefusedError(422, `reservation.${refusal}`, messages[refusal]);
+  }
+
+  /**
+   * POST /personal-reservations, P11 étapes 1 à 4. Dans l'ordre : l'emprunteur (celui du compte ;
+   * un autre seulement avec `reservation.write`), sa situation pour l'exercice (Q65, licence), les
+   * dates, le site de retrait, puis chaque type demandé, réservable et disponible (RM-17, RM-27,
+   * H162). Tout est vérifié avant d'écrire. Qui a `reservation.write` réserve sans passer par
+   * l'acceptation [VALIDÉ le 07/12] : sa réservation est acceptée d'office, au site de retrait
+   * ([HYPOTHÈSE H163]), et l'adhérent reçoit l'email d'acceptation.
+   */
+  createPersonalReservation(
+    input: PersonalReservationCreate,
+    key: string,
+  ): PersonalReservationCreated {
+    return this.idempotent(key, 'personal-reservations', input, () => {
+      this.require('reservation.request');
+      this.expireRequests();
+      let borrower: BorrowerRow;
+      if (input.borrowerId !== undefined) {
+        this.require('reservation.write');
+        borrower = this.borrowerById(input.borrowerId);
+      } else {
+        const linked = this.borrowerOfUser(this.user.id);
+        if (!linked) {
+          throw new RefusedError(
+            422,
+            'reservation.no_borrower',
+            'Votre compte n’est relié à aucune fiche d’emprunteur : demandez au club de la relier',
+          );
+        }
+        borrower = linked;
+      }
+      const own = borrower.userId === this.user.id;
+      const membership = this.membershipOf(borrower);
+      const eligibility = reservationEligibility({
+        adultConfirmed: membership.adultConfirmed,
+        licencePaid: membership.licencePaidOn !== undefined,
+        contributionPaid: membership.contributionPaidOn !== undefined,
+      });
+      if (!eligibility.allowed) this.refuseReservation(eligibility.refusal, borrower, own);
+
+      const period = { startOn: input.startOn, endOn: input.endOn };
+      this.checkPersonalPeriod(period);
+      const site = this.lendingSite(input.siteId, 'reservation.site_not_lending');
+      const claims = this.reservationClaims();
+      for (const line of input.lines) {
+        const available = this.personalAvailableOf(site.id, line.typeId, period, claims);
+        const name = this.typeName(line.typeId) || 'Ce type';
+        if (available === undefined) {
+          throw new RefusedError(
+            422,
+            'reservation.type_not_reservable',
+            `${name} : rien à réserver pour une sortie perso à ${site.name} sur ces dates`,
+          );
+        }
+        if (line.quantity > available) {
+          throw new RefusedError(
+            422,
+            'reservation.quantity_unavailable',
+            `${name} : ${String(available)} disponible${available > 1 ? 's' : ''} à ${site.name} sur ces dates, ${String(line.quantity)} demandé${line.quantity > 1 ? 's' : ''}`,
+          );
+        }
+      }
+
+      // Tout est vérifié : on écrit.
+      const direct = this.can('reservation.write');
+      const now = this.clock().toISOString();
+      const row: ReservationRow = {
+        id: this.newId(),
+        kind: 'personal',
+        borrowerId: borrower.id,
+        siteId: site.id,
+        requestedSiteId: site.id,
+        startOn: input.startOn,
+        endOn: input.endOn,
+        outingPlace: input.outingPlace.trim(),
+        status: direct ? 'approved' : 'requested',
+        createdBy: this.user.id,
+        createdAt: now,
+        ...(direct
+          ? { decidedBy: this.user.id, decidedAt: now }
+          : {
+              expiresOn: requestExpiresOn(
+                this.today,
+                input.startOn,
+                this.data.settings.reservationRequestExpiryDays,
+              ),
+            }),
+        lines: input.lines.map((l) => ({ typeId: l.typeId, quantity: l.quantity })),
+      };
+      this.data.reservations.push(row);
+      this.appendReservationEvent(row, 'reservation_requested', { payload: { siteId: site.id } });
+      if (direct) {
+        this.appendReservationEvent(row, 'reservation_approved', {
+          payload: { pickupSiteId: site.id },
+        });
+        this.queueAcceptance(row, borrower);
+      }
+      const notices: PersonalReservationCreated['notices'] = [
+        direct ? 'approved' : 'awaiting_approval',
+        ...(eligibility.contributionReminder ? (['contribution_reminder'] as const) : []),
+      ];
+      return { reservation: this.personalReservationDto(row), notices };
+    });
+  }
+
+  /** Q68 : l'email d'acceptation donne le lieu d'emprunt. */
+  private queueAcceptance(r: ReservationRow, borrower: BorrowerRow): EmailPreview | null {
+    return this.queueReservationEmail(r, borrower, {
+      subject: 'réservation acceptée',
+      intro: `Votre réservation pour votre sortie perso ${this.reservationPeriodText(r)} est acceptée :`,
+      outro: `Lieu d'emprunt : ${this.siteName(r.siteId)}.`,
+    });
+  }
+
+  private reservationRequestDto(
+    r: ReservationRow,
+    claims: readonly ReservationClaim[],
+  ): ReservationRequest {
+    const borrower = r.borrowerId ? this.borrowerById(r.borrowerId) : undefined;
+    if (!borrower) throw new Error(`Réservation perso sans emprunteur : ${r.id}`);
+    const period = { startOn: r.startOn, endOn: r.endOn };
+    return {
+      ...this.personalReservationDto(r),
+      contributionPaid: this.membershipOf(borrower).contributionPaidOn !== undefined,
+      availability: this.data.sites
+        .filter((x) => x.lendsEquipment)
+        .map((site) => ({
+          siteId: site.id,
+          siteName: site.name,
+          lines: r.lines.map((l) => ({
+            typeId: l.typeId,
+            available: this.personalAvailableOf(site.id, l.typeId, period, claims) ?? 0,
+          })),
+        })),
+    };
+  }
+
+  /** GET /personal-reservations : la file « Réservations à accepter », la plus proche d'abord. */
+  reservationRequests(): ReservationRequests {
+    this.require('reservation.approve');
+    this.expireRequests();
+    const claims = this.reservationClaims();
+    return {
+      items: this.data.reservations
+        .filter((r) => r.kind === 'personal' && r.status === 'requested')
+        .toSorted((a, b) => compareDates(a.startOn, b.startOn))
+        .map((r) => this.reservationRequestDto(r, claims)),
+    };
+  }
+
+  /**
+   * POST /personal-reservations/{id}/decision, P11 étape 5 [VALIDÉ le 07/12] : le responsable du
+   * matériel accepte, en choisissant le lieu d'emprunt parmi les sites qui prêtent, ou refuse avec
+   * un motif ; l'adhérent reçoit un email dans les deux cas (Q68). [HYPOTHÈSE H163] Il décide au
+   * vu du stock que la file lui montre : un manque ne bloque pas l'acceptation.
+   */
+  decidePersonalReservation(
+    id: string,
+    input: ReservationDecision,
+    key: string,
+  ): ReservationDecided {
+    return this.idempotent(key, `reservation-decision:${id}`, input, () => {
+      this.require('reservation.approve');
+      this.expireRequests();
+      const r = this.data.reservations.find((x) => x.id === id && x.kind === 'personal');
+      if (!r) throw new NotFoundError('reservation.not_found', `Aucune réservation ${id}`);
+      if (r.status !== 'requested') {
+        throw new RefusedError(
+          409,
+          'reservation.not_requested',
+          r.status === 'expired'
+            ? 'Cette demande a expiré : elle ne peut plus être acceptée'
+            : 'Cette demande a déjà reçu une réponse',
+        );
+      }
+      const borrower = r.borrowerId ? this.borrowerById(r.borrowerId) : undefined;
+      if (!borrower) throw new Error(`Réservation perso sans emprunteur : ${r.id}`);
+      const now = this.clock().toISOString();
+      let row: ReservationRow;
+      let email: EmailPreview | null;
+      if (input.decision === 'approve') {
+        const site = this.lendingSite(input.pickupSiteId, 'reservation.site_not_lending');
+        row = this.replaceReservation({
+          ...r,
+          status: 'approved',
+          siteId: site.id,
+          decidedBy: this.user.id,
+          decidedAt: now,
+        });
+        this.appendReservationEvent(row, 'reservation_approved', {
+          payload: { pickupSiteId: site.id },
+        });
+        email = this.queueAcceptance(row, borrower);
+      } else {
+        const reason = input.reason.trim();
+        row = this.replaceReservation({
+          ...r,
+          status: 'refused',
+          decidedBy: this.user.id,
+          decidedAt: now,
+          refusalReason: reason,
+        });
+        this.appendReservationEvent(row, 'reservation_refused', { reason, payload: {} });
+        email = this.queueReservationEmail(row, borrower, {
+          subject: 'demande de réservation refusée',
+          intro: `Votre demande de réservation pour votre sortie perso ${this.reservationPeriodText(row)} est refusée :`,
+          outro: `Motif : ${reason}`,
+        });
+      }
+      return { reservation: this.personalReservationDto(row), email };
+    });
+  }
+
+  /** GET /me/account : « Mon compte » (section 11), rien d'un autre adhérent. */
+  myAccount(): MyAccount {
+    this.expireRequests();
+    const u = this.user;
+    const borrower = this.borrowerOfUser(u.id);
+    const names = new Map(this.data.qualificationTypes.map((q) => [q.id, q.name]));
+    return {
+      displayName: u.displayName,
+      email: u.email,
+      ...(borrower
+        ? {
+            borrower: {
+              id: borrower.id,
+              firstName: borrower.firstName,
+              lastName: borrower.lastName,
+              qualifications: (borrower.qualificationIds ?? []).flatMap((id) => {
+                const name = names.get(id);
+                return name ? [name] : [];
+              }),
+              membership: this.membershipOf(borrower),
+            },
+          }
+        : {}),
+      reservations: borrower
+        ? this.data.reservations
+            .filter((r) => r.kind === 'personal' && r.borrowerId === borrower.id)
+            .toSorted((a, b) => ((a.createdAt ?? '') < (b.createdAt ?? '') ? 1 : -1))
+            .map((r) => this.personalReservationDto(r))
+        : [],
+      loans: borrower
+        ? this.data.loans
+            .filter((l) => l.borrowerId === borrower.id && l.status === 'open')
+            .flatMap((l) => {
+              const items = l.lines
+                .filter((x) => x.returnedOn === undefined)
+                .map((x) => {
+                  const eq = this.equipmentById(x.equipmentId);
+                  return { code: eq.internalCode, typeName: this.typeOf(eq).name };
+                });
+              const [first, ...others] = items;
+              return first
+                ? [
+                    {
+                      loanId: l.id,
+                      kind: l.kind,
+                      loanedOn: l.loanedOn,
+                      ...(l.dueOn ? { dueOn: l.dueOn } : {}),
+                      items: [first, ...others],
+                    },
+                  ]
+                : [];
+            })
+        : [],
+    };
+  }
+
+  /** P5 : les réservations perso acceptées d'un emprunteur, pas encore retirées (H166). */
+  private acceptedReservationsOf(borrowerId: string): BorrowerSummary['acceptedReservations'] {
+    return this.data.reservations
+      .filter(
+        (r) => r.kind === 'personal' && r.status === 'approved' && r.borrowerId === borrowerId,
+      )
+      .toSorted((a, b) => compareDates(a.startOn, b.startOn))
+      .map((r) => ({
+        id: r.id,
+        startOn: r.startOn,
+        endOn: r.endOn,
+        pickupSiteName: this.siteName(r.siteId),
+        lines: r.lines.map((l) => ({ typeName: this.typeName(l.typeId), quantity: l.quantity })),
+      }));
+  }
+
+  /** P11, étape 6 : la réservation que ce retrait solde, acceptée et de cet emprunteur (H166). */
+  private attachableReservation(
+    reservationId: string | undefined,
+    borrowerId: string | undefined,
+  ): ReservationRow | undefined {
+    if (reservationId === undefined) return undefined;
+    const r = this.data.reservations.find((x) => x.id === reservationId);
+    if (r?.kind !== 'personal' || r.status !== 'approved' || r.borrowerId !== borrowerId) {
+      throw new RefusedError(
+        422,
+        'loan.reservation_not_attachable',
+        'Cette réservation n’est pas une réservation acceptée de cet emprunteur',
+      );
+    }
+    return r;
+  }
+
   private writeBorrower(choice: NewBorrower): BorrowerRow {
     // P5 : un adhérent, avec nom, prénom et email facultatif.
     const row: BorrowerRow = {
@@ -5074,6 +5998,7 @@ export class MockStore {
       /** Une phrase après la liste, par exemple la date de retour. */
       outro?: string;
     },
+    reservationId?: string,
   ): EmailPreview {
     const text = [
       message.greeting,
@@ -5099,6 +6024,7 @@ export class MockStore {
       id: this.newId(),
       queuedAt: this.clock().toISOString(),
       loanIds,
+      ...(reservationId ? { reservationId } : {}),
     });
     return preview;
   }

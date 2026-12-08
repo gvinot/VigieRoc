@@ -68,6 +68,19 @@ export const BorrowerSummarySchema = z.object({
   kind: z.enum(['member', 'instructor']),
   /** RM-18 : une participation est-elle enregistrée pour l'exercice en cours ? */
   participationRecorded: z.boolean(),
+  /**
+   * P11, étape 6 : ses réservations perso acceptées, pas encore retirées. Au retrait (P5),
+   * l'emprunt s'y rattache ([HYPOTHÈSE H166]).
+   */
+  acceptedReservations: z.array(
+    z.object({
+      id: IdSchema,
+      startOn: IsoDateSchema,
+      endOn: IsoDateSchema,
+      pickupSiteName: z.string().min(1),
+      lines: z.array(z.object({ typeName: z.string(), quantity: z.number().int().positive() })),
+    }),
+  ),
 });
 export type BorrowerSummary = z.infer<typeof BorrowerSummarySchema>;
 
@@ -131,6 +144,11 @@ export const PersonalLoanCreateSchema = z.object({
   returnPlace: PlaceChoiceSchema.optional(),
   /** P5, étape 5 : les photos du matériel remis, jointes à l'emprunt. */
   photos: PhotosAttachSchema.optional(),
+  /**
+   * P11, étape 6 : la réservation perso acceptée que ce retrait solde, de cet emprunteur
+   * ([HYPOTHÈSE H166]). Le responsable choisit les unités ; l'emprunt s'y rattache.
+   */
+  reservationId: IdSchema.optional(),
 });
 export type PersonalLoanCreate = z.infer<typeof PersonalLoanCreateSchema>;
 
@@ -167,6 +185,8 @@ export const LoanSchema = z.object({
   outingId: IdSchema.optional(),
   /** RM-19 : la personne qui retire le matériel d'une sortie officielle. */
   pickedUpByName: z.string().min(1).optional(),
+  /** P11, étape 6 : la réservation perso retirée par cet emprunt (H166). */
+  reservationId: IdSchema.optional(),
   /** RM-24 : le bénévole habilité qui a validé l'emprunt. */
   handedOverBy: PersonRefSchema,
   loanedOn: IsoDateSchema,
@@ -187,6 +207,8 @@ export type LoanDto = z.infer<typeof LoanSchema>;
 export const LoanPreviewRequestSchema = z.object({
   equipmentIds: z.array(IdSchema).min(1),
   dueOn: IsoDateSchema,
+  /** La réservation perso que ce prêt retire : elle ne s'avertit pas d'elle-même (H166). */
+  reservationId: IdSchema.optional(),
 });
 export type LoanPreviewRequest = z.infer<typeof LoanPreviewRequestSchema>;
 

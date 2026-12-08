@@ -9,6 +9,8 @@ export * from './returns';
 export * from './inspections';
 export * from './anomalies';
 export * from './outings';
+export * from './personalReservations';
+export * from './members';
 export * from './creation';
 export * from './labels';
 export * from './dashboard';

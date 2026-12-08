@@ -123,6 +123,29 @@ export const ROUTES = {
   /** INV-07 : GET, le nom du club imprimé sur les étiquettes (Q58). Ajoutée au contrat v0. */
   club: `${API_PREFIX}/club`,
   me: `${API_PREFIX}/me`,
+  /** Section 11 : GET, « Mon compte », ses réservations et ses emprunts en cours. */
+  myAccount: `${API_PREFIX}/me/account`,
+  /**
+   * P11 (section 11, validée le 07/12) : GET, la file « Réservations à accepter »
+   * (`reservation.approve`) ; POST, demander une réservation perso (`reservation.request`).
+   */
+  personalReservations: `${API_PREFIX}/personal-reservations`,
+  /** P11, étape 3 : GET, le réservable pour une sortie perso, sur un site et une période. */
+  personalAvailability: `${API_PREFIX}/personal-reservations/availability`,
+  /** P11, étape 5 : POST, accepter avec le lieu d'emprunt, ou refuser avec un motif. */
+  personalReservationDecision: `${API_PREFIX}/personal-reservations/:id/decision`,
+  /** Section 11 : POST, inviter un adhérent par son email (`users.manage`). */
+  invitations: `${API_PREFIX}/invitations`,
+  /** Section 11 : GET, l'invitation ouverte par son lien, sans compte. */
+  invitation: `${API_PREFIX}/invitations/:token`,
+  /** Section 11 : POST, l'inscription de l'adhérent invité. */
+  invitationAcceptance: `${API_PREFIX}/invitations/:token/acceptance`,
+  /** Section 11 : GET, la liste des diplômes du club. */
+  qualificationTypes: `${API_PREFIX}/qualification-types`,
+  /** Section 11 : GET, les adhérents et leur situation pour l'exercice. */
+  members: `${API_PREFIX}/members`,
+  /** Section 11 : POST, noter la licence ou la cotisation payée (`membership.write`). */
+  membershipPayments: `${API_PREFIX}/borrowers/:id/membership-payments`,
   demoProfiles: `${API_PREFIX}/demo/profiles`,
   demoProfile: `${API_PREFIX}/demo/profile`,
   demoReset: `${API_PREFIX}/demo/reset`,

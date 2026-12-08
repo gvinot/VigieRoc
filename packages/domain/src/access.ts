@@ -1,6 +1,6 @@
 /**
- * Droits : 22 permissions, 6 rôles par défaut cumulables (D-11, phase B section 7, révision 119,
- * « Rôles par défaut », validé le 07/12).
+ * Droits : 23 permissions, 6 rôles par défaut cumulables (D-11, phase B section 7, révision 119,
+ * « Rôles par défaut », validé le 07/12 ; `reservation.request` ajoutée avec la section 11).
  *
  * Un utilisateur a l'union des permissions de ses rôles ; aucun rôle n'en retire une autre
  * (validé au J2). Enregistrer un contrôle ou remettre en service exige en plus une habilitation
@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   'equipment.write',
   'loan.write',
   'reservation.write',
+  'reservation.request',
   'reservation.approve',
   'outing.write',
   'outing.approve',
@@ -48,8 +49,14 @@ export const ROLES = [
 ] as const;
 export type Role = (typeof ROLES)[number];
 
-/** Adhérent : l'ancien lecteur. La réservation perso viendra avec les comptes adhérents. */
-const MEMBER: readonly Permission[] = ['dashboard.read', 'equipment.read', 'anomaly.report'];
+/** Ce que tout rôle par défaut permet : consulter et signaler une anomalie (section 7). */
+const READER: readonly Permission[] = ['dashboard.read', 'equipment.read', 'anomaly.report'];
+/**
+ * Adhérent (phase B section 11, validée le 07/12) : l'ancien lecteur, plus la demande de
+ * réservation pour une sortie perso (`reservation.request`), que le responsable du matériel
+ * accepte ou refuse (P11).
+ */
+const MEMBER: readonly Permission[] = [...READER, 'reservation.request'];
 /**
  * Encadrant [VALIDÉ le 07/12] : ce que faisait l'éditeur, sauf créer ou modifier un équipement,
  * importer et imprimer les étiquettes (`equipment.write`) ; il n'accepte pas les réservations
@@ -73,16 +80,20 @@ const EQUIPMENT_MANAGER: readonly Permission[] = [
   'equipment.write',
   'reservation.approve',
 ];
-/** Président : il consulte tout, et valide lui-même une sortie officielle (`outing.approve`). */
+/**
+ * Président : il consulte tout, et valide lui-même une sortie officielle (`outing.approve`).
+ * [HYPOTHÈSE H156] Pas de `reservation.request` : elle va au rôle Adhérent et à qui réserve déjà
+ * (`reservation.write`) ; un président qui réserve pour lui cumule le rôle Adhérent (D-11).
+ */
 const PRESIDENT: readonly Permission[] = [
-  ...MEMBER,
+  ...READER,
   'outing.approve',
   'borrower.read',
   'finance.read',
 ];
 /** Trésorier : la finance, les emprunteurs, et les licences et cotisations (phase B section 11). */
 const TREASURER: readonly Permission[] = [
-  ...MEMBER,
+  ...READER,
   'borrower.read',
   'borrower.write',
   'membership.write',
@@ -91,7 +102,10 @@ const TREASURER: readonly Permission[] = [
 ];
 
 /**
- * Matrice de la phase B, section 7, révision 119. « loan.self » n'est accordé à aucun rôle en V1.
+ * Matrice de la phase B, section 7, révision 119, plus `reservation.request` (section 11) : le rôle
+ * Adhérent, et tout rôle qui a `reservation.write` (encadrant, responsable du matériel,
+ * administrateur), puisque réserver contient demander. « loan.self » n'est accordé à aucun rôle en
+ * V1.
  * [HYPOTHÈSE H143] L'administrateur a tout ce qu'a le responsable du matériel, sans
  * `outing.approve` : la validation d'une sortie est celle du président ; l'administrateur la note.
  */
@@ -120,6 +134,16 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
  */
 export function seesDisposalQueue(permissions: ReadonlySet<Permission>): boolean {
   return permissions.has('disposal.approve') || permissions.has('equipment.write');
+}
+
+/**
+ * Phase B section 11 (validée le 07/12) : la barre du bas d'un adhérent sans autre rôle compte
+ * quatre entrées, Inventaire, Réserver, Scanner et Mon compte ; un adhérent qui a aussi un rôle de
+ * bénévole garde l'interface complète. [HYPOTHÈSE H156] Lu sur les rôles, puisque c'est ce que dit
+ * la section 11 : un rôle créé plus tard par l'administrateur (D-11) donnera l'interface complète.
+ */
+export function hasMemberInterface(roles: readonly Role[]): boolean {
+  return roles.length > 0 && roles.every((r) => r === 'member');
 }
 
 /** Permissions qui demandent aussi une habilitation EPI valide. */

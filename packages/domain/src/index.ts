@@ -13,6 +13,7 @@ export * from './creation';
 export * from './verdictFilter';
 export * from './anomaly';
 export * from './outing';
+export * from './personalReservation';
 export * from './places';
 export * from './inventorySort';
 export * from './labels';

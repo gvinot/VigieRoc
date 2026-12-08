@@ -52,7 +52,23 @@ import {
   ScanResponseSchema,
   SiteListSchema,
   ClubSchema,
+  InvitationAcceptedSchema,
+  InvitationCreatedSchema,
+  InvitationSchema,
+  MembersSchema,
+  MembershipPaymentRecordedSchema,
+  MyAccountSchema,
+  PersonalAvailabilitySchema,
+  PersonalReservationCreatedSchema,
+  QualificationTypeListSchema,
+  ReservationDecidedSchema,
+  ReservationRequestsSchema,
   route,
+  type InvitationAcceptance,
+  type InvitationCreate,
+  type MembershipPaymentCreate,
+  type PersonalReservationCreate,
+  type ReservationDecision,
   type AnomalyDecisionRequest,
   type AnomalyReport,
   type DisposalApproval,
@@ -265,10 +281,20 @@ export const createOfficialLoan = (body: OfficialLoanCreate, idempotencyKey: str
  * P5 ([PROPOSITION de Guillaume du 06/12], H112) : les réservations que le prêt perso entamerait,
  * pour cette date de retour. Toujours relu : une sortie peut avoir été réservée entre-temps.
  */
-export const loanPreviewQuery = (equipmentIds: readonly string[], dueOn: string) =>
+export const loanPreviewQuery = (
+  equipmentIds: readonly string[],
+  dueOn: string,
+  /** P11, étape 6 : la réservation perso que le prêt retire ne compte pas contre lui (H166). */
+  reservationId?: string,
+) =>
   queryOptions({
-    queryKey: ['loans', 'preview', equipmentIds, dueOn],
-    queryFn: () => postForRead(LoanPreviewSchema, ROUTES.loanPreview, { equipmentIds, dueOn }),
+    queryKey: ['loans', 'preview', equipmentIds, dueOn, reservationId],
+    queryFn: () =>
+      postForRead(LoanPreviewSchema, ROUTES.loanPreview, {
+        equipmentIds,
+        dueOn,
+        ...(reservationId ? { reservationId } : {}),
+      }),
     staleTime: 0,
     placeholderData: keepPreviousData,
   });
@@ -292,7 +318,7 @@ export const recordReturn = (body: ReturnCreate, idempotencyKey: string) =>
 export const useMe = () =>
   useQuery({ queryKey: ['me'], queryFn: () => getJson(MeSchema, ROUTES.me) });
 
-/** Démonstration seulement (phase B section 9) : les six profils, chacun avec ce qu'il permet. */
+/** Démonstration seulement (phase B sections 9 et 11) : les profils, chacun avec ce qu'il permet. */
 export const useDemoProfiles = () =>
   useQuery({
     queryKey: ['demo', 'profiles'],
@@ -626,3 +652,83 @@ export const completeEquipment = (id: string, body: EquipmentCompletion, idempot
 /** POST /disposals ([PROPOSITION du 07/12]) : proposer le rebut d'un équipement en Fin de vie. */
 export const proposeDisposal = (body: DisposalProposal, idempotencyKey: string) =>
   postJson(DisposalDecidedSchema, ROUTES.disposals, body, idempotencyKey);
+
+// --- Section 11 : l'adhérent, l'inscription, la licence et la cotisation, P11 -------------------
+
+/** « Mon compte » : ses réservations et leur état, ses emprunts en cours. Toujours relu. */
+export const myAccountQuery = () =>
+  queryOptions({
+    queryKey: ['me', 'account'],
+    queryFn: () => getJson(MyAccountSchema, ROUTES.myAccount),
+    staleTime: 0,
+  });
+
+/** P11, étape 3 : le réservable en perso sur un site qui prête et une période (RM-17, RM-27). */
+export const personalAvailabilityQuery = (startOn: string, endOn: string, siteId: string) =>
+  queryOptions({
+    queryKey: ['availability', 'personal', startOn, endOn, siteId],
+    queryFn: () =>
+      getJson(PersonalAvailabilitySchema, ROUTES.personalAvailability, { startOn, endOn, siteId }),
+    staleTime: 0,
+  });
+
+/** POST /personal-reservations (P11, étape 4). */
+export const requestPersonalReservation = (body: PersonalReservationCreate, key: string) =>
+  postJson(PersonalReservationCreatedSchema, ROUTES.personalReservations, body, key);
+
+/** P11, étape 5 : la file « Réservations à accepter » (`reservation.approve`). Toujours relue. */
+export const reservationRequestsQuery = () =>
+  queryOptions({
+    queryKey: ['personal-reservations'],
+    queryFn: () => getJson(ReservationRequestsSchema, ROUTES.personalReservations),
+    staleTime: 0,
+  });
+
+/** POST /personal-reservations/{id}/decision : accepter avec le lieu d'emprunt, ou refuser. */
+export const decidePersonalReservation = (id: string, body: ReservationDecision, key: string) =>
+  postJson(ReservationDecidedSchema, route(ROUTES.personalReservationDecision, { id }), body, key);
+
+/** Les adhérents et leur situation de l'exercice (`membership.write` ou `users.manage`). */
+export const membersQuery = () =>
+  queryOptions({
+    queryKey: ['members'],
+    queryFn: () => getJson(MembersSchema, ROUTES.members),
+    staleTime: 0,
+  });
+
+/** POST /borrowers/{id}/membership-payments : la licence ou la cotisation payée (H160). */
+export const recordMembershipPayment = (
+  borrowerId: string,
+  body: MembershipPaymentCreate,
+  key: string,
+) =>
+  postJson(
+    MembershipPaymentRecordedSchema,
+    route(ROUTES.membershipPayments, { id: borrowerId }),
+    body,
+    key,
+  );
+
+/** POST /invitations (`users.manage`). */
+export const inviteMember = (body: InvitationCreate, key: string) =>
+  postJson(InvitationCreatedSchema, ROUTES.invitations, body, key);
+
+/** L'invitation ouverte depuis son lien, sans compte. */
+export const invitationQuery = (token: string) =>
+  queryOptions({
+    queryKey: ['invitations', token],
+    queryFn: () => getJson(InvitationSchema, route(ROUTES.invitation, { token })),
+    staleTime: 0,
+  });
+
+/** POST /invitations/{token}/acceptance : l'adhérent s'inscrit. */
+export const acceptInvitation = (token: string, body: InvitationAcceptance, key: string) =>
+  postJson(InvitationAcceptedSchema, route(ROUTES.invitationAcceptance, { token }), body, key);
+
+/** La liste des diplômes du club ([HYPOTHÈSE H158] : un jeu fictif court). */
+export const useQualificationTypes = () =>
+  useQuery({
+    queryKey: ['qualification-types'],
+    queryFn: () => getJson(QualificationTypeListSchema, ROUTES.qualificationTypes),
+    staleTime: Infinity,
+  });

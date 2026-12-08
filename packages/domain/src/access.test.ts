@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   effectivePermissions,
+  hasMemberInterface,
   isQualifiedOn,
   PERMISSIONS,
   ROLE_PERMISSIONS,
@@ -12,9 +13,9 @@ import { isoDate as d } from './dates';
 const today = d('2026-12-02');
 const qualified = [{ grantedOn: d('2025-09-01') }];
 
-describe('Matrice des permissions (phase B section 7, révision 119, validé le 07/12)', () => {
-  it('compte 22 permissions et 6 rôles par défaut', () => {
-    expect(PERMISSIONS).toHaveLength(22);
+describe('Matrice des permissions (phase B section 7, révision 119, et section 11)', () => {
+  it('compte 23 permissions et 6 rôles par défaut', () => {
+    expect(PERMISSIONS).toHaveLength(23);
     expect(Object.keys(ROLE_PERMISSIONS)).toEqual([
       'administrator',
       'president',
@@ -26,12 +27,12 @@ describe('Matrice des permissions (phase B section 7, révision 119, validé le 
   });
 
   it.each([
-    ['administrator', 20],
+    ['administrator', 21],
     ['president', 6],
-    ['equipment_manager', 14],
-    ['instructor', 12],
+    ['equipment_manager', 15],
+    ['instructor', 13],
     ['treasurer', 8],
-    ['member', 3],
+    ['member', 4],
   ] as const)('le rôle %s accorde %i permissions', (role, count) => {
     expect(new Set(ROLE_PERMISSIONS[role]).size).toBe(count);
   });
@@ -48,6 +49,7 @@ describe('Matrice des permissions (phase B section 7, révision 119, validé le 
     ['equipment.write', [1, 0, 1, 0, 0, 0]],
     ['loan.write', [1, 0, 1, 1, 0, 0]],
     ['reservation.write', [1, 0, 1, 1, 0, 0]],
+    ['reservation.request', [1, 0, 1, 1, 0, 1]],
     ['reservation.approve', [1, 0, 1, 0, 0, 0]],
     ['outing.write', [1, 0, 1, 1, 0, 0]],
     ['outing.approve', [0, 1, 0, 0, 0, 0]],
@@ -100,8 +102,35 @@ describe('Matrice des permissions (phase B section 7, révision 119, validé le 
       'borrower.write',
     ] as const;
     expect(new Set(ROLE_PERMISSIONS.equipment_manager)).toEqual(
-      new Set([...editor, 'reservation.approve']),
+      new Set([...editor, 'reservation.request', 'reservation.approve']),
     );
+  });
+
+  it('section 11 : qui peut réserver (reservation.write) peut aussi demander', () => {
+    for (const perms of Object.values(ROLE_PERMISSIONS)) {
+      if (perms.includes('reservation.write')) expect(perms).toContain('reservation.request');
+    }
+  });
+
+  it('section 11 : l’adhérent demande une réservation perso, sans l’accepter ni réserver', () => {
+    const p = effectivePermissions(['member'], [], today);
+    expect(p.has('reservation.request')).toBe(true);
+    expect(p.has('reservation.write')).toBe(false);
+    expect(p.has('reservation.approve')).toBe(false);
+    expect(p.has('membership.write')).toBe(false);
+  });
+});
+
+describe('L’interface d’un adhérent sans autre rôle (section 11, H156)', () => {
+  it.each([
+    [['member'], true],
+    [[], false],
+    [['member', 'instructor'], false],
+    [['treasurer', 'member'], false],
+    [['equipment_manager'], false],
+    [['president'], false],
+  ] as const)('%j : %s', (roles, expected) => {
+    expect(hasMemberInterface(roles)).toBe(expected);
   });
 });
 

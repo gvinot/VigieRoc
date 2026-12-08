@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../api/client';
-import { scanQuery } from '../api/queries';
+import { scanQuery, useMe } from '../api/queries';
 import { ficheHref, type FicheState } from '../fiche/FicheRapideScreen';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { useRetour } from '../ui/retour';
@@ -28,12 +28,16 @@ export function scanFailureText(error: unknown, typed: boolean): string {
  * OPS-01 : scanner un QR du club, ou saisir le code, pour ouvrir la fiche rapide : le scan simple
  * reste le geste pour ouvrir une fiche. En rafale, le scanner enregistre un retour (P6). Depuis le
  * 07/12, l'application s'ouvre sur l'Accueil ; le scanner reste le bouton central de la barre du
- * bas.
+ * bas. Correction du 08/12 ([HYPOTHÈSE H168]) : le sélecteur « Unitaire / En rafale » ne s'affiche
+ * qu'avec `loan.write`, puisque « En rafale » ouvre le retour.
  */
 export function ScannerScreen() {
   const navigate = useNavigate();
-  // Demande du 06/12 (H99) : le scanner a Retour ; ouvert directement, il mène à l'Accueil.
-  const back = useRetour();
+  const me = useMe().data;
+  // Demande du 06/12 (H99) : le scanner a Retour ; ouvert directement, il mène à l'Accueil, ou à
+  // l'Inventaire pour un adhérent sans autre rôle, dont la barre n'a pas d'Accueil (H168).
+  const back = useRetour(me?.memberInterface ? '/inventaire' : undefined);
+  const canReturn = me?.permissions.includes('loan.write') === true;
   const queryClient = useQueryClient();
 
   /** Ouvre la fiche, ou rend la raison du refus. */
@@ -60,12 +64,14 @@ export function ScannerScreen() {
         failureTitle="Fiche non ouverte"
         submitLabel="Ouvrir la fiche"
         mode={
-          <ModeScan
-            mode="unitaire"
-            onChange={() => {
-              void navigate(RETOUR_HREF);
-            }}
-          />
+          canReturn && (
+            <ModeScan
+              mode="unitaire"
+              onChange={() => {
+                void navigate(RETOUR_HREF);
+              }}
+            />
+          )
         }
       />
       <BarreNavigation />

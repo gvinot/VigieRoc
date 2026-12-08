@@ -5,6 +5,7 @@
  */
 import {
   DEFAULT_OUTING_MARGIN_DAYS,
+  DEFAULT_REQUEST_EXPIRY_DAYS,
   addMonths,
   isoDate,
   type IsoDate,
@@ -21,6 +22,7 @@ import type {
   ManufacturerRow,
   ModelComponentRow,
   ModelRow,
+  QualificationTypeRow,
   SiteRow,
   UserRow,
 } from './model';
@@ -43,6 +45,8 @@ export const DEMO_SETTINGS: ClubSettingsRow = {
   borrowerRetentionYears: 3,
   // [HYPOTHÈSE H113] « Marge avant une sortie » : 0 jour par défaut, à confirmer par le club (Q62).
   outingMarginDays: DEFAULT_OUTING_MARGIN_DAYS,
+  // Q67 : [PROPOSITION, phase B section 11] 7 jours par défaut, paramètre du club.
+  reservationRequestExpiryDays: DEFAULT_REQUEST_EXPIRY_DAYS,
 };
 
 /**
@@ -374,7 +378,9 @@ export function buildCatalog(id: () => string, today: IsoDate) {
     kind: BorrowerRow['kind'],
     withEmail: boolean,
   ): BorrowerRow => {
-    const base = { id: id(), firstName, lastName, kind };
+    // [HYPOTHÈSE H158] Un emprunteur du jeu est majeur (glossaire) : le club l'a confirmé en le
+    // créant. Seul un adhérent inscrit coche lui-même « Je suis majeur » (section 11).
+    const base = { id: id(), firstName, lastName, kind, adultConfirmedOn: addMonths(today, -14) };
     if (!withEmail) return base;
     const slug = `${firstName}.${lastName}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     return { ...base, email: `${slug}@exemple.invalid`, emailInformedOn: addMonths(today, -14) };
@@ -501,6 +507,71 @@ export function buildCatalog(id: () => string, today: IsoDate) {
     rule(manufacturers.A, addedTypes.MVR, 'unlimited'),
   ];
 
+  // --- Comptes adhérents (phase B section 11, validée le 07/12) ------------------------------
+  // Créés après tout le reste : aucun identifiant d'avant ne bouge. Quatre profils avec le seul
+  // rôle Adhérent, chacun relié à sa fiche d'emprunteur ([HYPOTHÈSE H158]). Leurs licences et
+  // cotisations sont écrites avec le jeu (dataset.ts).
+  const memberUsers = {
+    girard: user(
+      'N. Girard',
+      'nina.girard@exemple.invalid',
+      ['member'],
+      [],
+      'Adhérent à jour : licence et cotisation payées ; réserve pour une sortie perso.',
+    ),
+    vidal: user(
+      'S. Vidal',
+      'samuel.vidal@exemple.invalid',
+      ['member'],
+      [],
+      'Adhérent sans cotisation : licence payée ; sa réservation part avec un rappel.',
+    ),
+    dumas: user(
+      'P. Dumas',
+      'pierre.dumas@exemple.invalid',
+      ['member'],
+      [],
+      'Adhérent sans licence : sa réservation est refusée, avec la raison.',
+    ),
+    henry: user(
+      'L. Henry',
+      'louise.henry@exemple.invalid',
+      ['member'],
+      [],
+      'Adhérent non majeur : majorité non confirmée, ne peut pas réserver (Q65).',
+    ),
+  } satisfies Record<string, UserRow>;
+  const memberBorrower = (
+    account: UserRow,
+    firstName: string,
+    lastName: string,
+    adult: boolean,
+  ): BorrowerRow => ({
+    id: id(),
+    firstName,
+    lastName,
+    kind: 'member',
+    email: account.email,
+    // L'adresse vient du compte : l'adhérent l'a donnée en s'inscrivant (H159).
+    emailInformedOn: addMonths(today, -2),
+    userId: account.id,
+    ...(adult ? { adultConfirmedOn: addMonths(today, -2) } : {}),
+  });
+  const memberBorrowers = {
+    girard: memberBorrower(memberUsers.girard, 'Nina', 'Girard', true),
+    vidal: memberBorrower(memberUsers.vidal, 'Samuel', 'Vidal', true),
+    dumas: memberBorrower(memberUsers.dumas, 'Pierre', 'Dumas', true),
+    henry: memberBorrower(memberUsers.henry, 'Louise', 'Henry', false),
+  } satisfies Record<string, BorrowerRow>;
+  // [HYPOTHÈSE H158] Une liste courte de diplômes pour la démonstration ; le club paramétrera la
+  // sienne sur ordinateur (phase C, `qualification_types`).
+  const qualificationTypes: QualificationTypeRow[] = [
+    'Initiateur escalade',
+    'Initiateur alpinisme',
+    'Initiateur ski de randonnée',
+    'Brevet de secourisme',
+  ].map((name, order) => ({ id: id(), name, order }));
+
   return {
     categories,
     templates: { ...templates, ...addedTemplates },
@@ -511,8 +582,10 @@ export function buildCatalog(id: () => string, today: IsoDate) {
     lifespanRules: [...lifespanRules, ...addedLifespanRules],
     sites,
     locations,
-    users,
+    users: { ...users, ...memberUsers },
     borrowers,
+    memberBorrowers,
+    qualificationTypes,
   };
 }
 
