@@ -36,7 +36,6 @@ import { AdherentScreen, AdherentsScreen } from './adherents/AdherentsScreen';
 import { InscriptionScreen } from './adherents/InscriptionScreen';
 import { useMe } from './api/queries';
 import { DecisionReservation } from './reservation/DecisionReservation';
-import { FileReservations } from './reservation/FileReservations';
 import { MonCompteScreen } from './reservation/MonCompteScreen';
 import { ReserverScreen } from './reservation/ReserverScreen';
 
@@ -113,7 +112,6 @@ export function App() {
         <Route path="/sorties/:id/remise" element={<RemiseSortie />} />
         <Route path="/reserver" element={<Reserver />} />
         <Route path="/compte" element={<MonCompteScreen />} />
-        <Route path="/operations/reservations" element={<FileReservations />} />
         <Route path="/reservations/:id" element={<DecisionReservation />} />
         <Route path="/adherents" element={<AdherentsScreen />} />
         <Route path="/adherents/:id" element={<AdherentScreen />} />

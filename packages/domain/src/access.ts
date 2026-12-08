@@ -146,6 +146,16 @@ export function hasMemberInterface(roles: readonly Role[]): boolean {
   return roles.length > 0 && roles.every((r) => r === 'member');
 }
 
+/**
+ * Décision du 08/12 (phase B, révision 135, item 1) [VALIDÉ le 08/12] : sans majorité confirmée,
+ * pas d'entrée Réserver ; la barre de l'adhérent a alors trois entrées, Inventaire, Scanner et Mon
+ * compte. L'entrée n'existe que dans l'interface de l'adhérent (`hasMemberInterface`) : la barre
+ * complète n'en a pas. [HYPOTHÈSE H169] Sans fiche d'emprunteur, la majorité n'est pas confirmée.
+ */
+export function hasReserveEntry(roles: readonly Role[], adultConfirmed: boolean): boolean {
+  return hasMemberInterface(roles) && adultConfirmed;
+}
+
 /** Permissions qui demandent aussi une habilitation EPI valide. */
 export const QUALIFICATION_REQUIRED: readonly Permission[] = ['inspection.record'];
 
@@ -165,6 +175,21 @@ export function isQualifiedOn(qualifications: readonly PpeQualification[], date:
       (q.validUntil === undefined || compareDates(date, q.validUntil) <= 0) &&
       (q.revokedOn === undefined || compareDates(date, q.revokedOn) < 0),
   );
+}
+
+/**
+ * Décision du 08/12 (phase B, révision 135, item 4) [VALIDÉ le 08/12] : l'onglet Contrôles
+ * d'Opérations est masqué sans habilitation EPI valide à la date du jour ; la permission
+ * d'enregistrer un contrôle, accordée par un rôle, ne suffit pas. [HYPOTHÈSE H170] Une habilitation
+ * sans la permission ne l'ouvre pas non plus : le président habilité ne contrôle pas.
+ */
+export function seesInspectionQueue(
+  roles: readonly Role[],
+  qualifications: readonly PpeQualification[],
+  date: IsoDate,
+): boolean {
+  const granted = roles.some((r) => ROLE_PERMISSIONS[r].includes('inspection.record'));
+  return granted && isQualifiedOn(qualifications, date);
 }
 
 /** Permissions effectives d'un utilisateur, à une date donnée. */

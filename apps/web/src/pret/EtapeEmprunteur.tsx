@@ -49,6 +49,10 @@ export function EtapeEmprunteur({
     draft.mode === 'create'
       ? true
       : draft.selected !== undefined && !draft.selected.participationRecorded;
+  // Décision du 08/12 (H171) : l'API dit quand la participation ne peut pas se noter (majorité
+  // non confirmée) ; le bouton n'apparaît pas.
+  const participationRefused =
+    draft.mode === 'search' && draft.selected?.participationRefusal !== undefined;
 
   const submit = () => {
     if (!fiscal) return;
@@ -123,6 +127,7 @@ export function EtapeEmprunteur({
             name={name}
             fiscal={fiscal}
             recorded={draft.participation}
+            refused={participationRefused}
             onCancel={() => {
               update({ participation: false });
             }}
@@ -138,17 +143,21 @@ export function EtapeEmprunteur({
         >
           Continuer
         </button>
-        {fiscal && participationMissing && !draft.participation && name && (
-          <button
-            type="button"
-            className="ep-bouton ep-bouton--pleine corps-fort"
-            onClick={() => {
-              update({ participation: true });
-            }}
-          >
-            Enregistrer la participation
-          </button>
-        )}
+        {fiscal &&
+          participationMissing &&
+          !participationRefused &&
+          !draft.participation &&
+          name && (
+            <button
+              type="button"
+              className="ep-bouton ep-bouton--pleine corps-fort"
+              onClick={() => {
+                update({ participation: true });
+              }}
+            >
+              Enregistrer la participation
+            </button>
+          )}
       </footer>
     </>
   );
@@ -367,11 +376,14 @@ function Participation({
   name,
   fiscal,
   recorded,
+  refused,
   onCancel,
 }: {
   name: string;
   fiscal: FiscalInfo;
   recorded: boolean;
+  /** Décision du 08/12 (H171) : la majorité n'est pas confirmée, la participation ne se note pas. */
+  refused: boolean;
   onCancel: () => void;
 }) {
   const titleId = useId();
@@ -419,10 +431,16 @@ function Participation({
           {name} n&apos;a pas de participation pour l&apos;exercice {year}. L&apos;emprunt reste
           possible : il sera noté sans participation, et le retour vous le rappellera.
         </p>
-        <p className="legende sans-marge">
-          S&apos;il vient de payer, enregistrez sa participation. Montant de l&apos;exercice :{' '}
-          {amount}.
-        </p>
+        {refused ? (
+          <p className="legende sans-marge">
+            Sa majorité n&apos;est pas confirmée : sa participation ne peut pas être notée.
+          </p>
+        ) : (
+          <p className="legende sans-marge">
+            S&apos;il vient de payer, enregistrez sa participation. Montant de l&apos;exercice :{' '}
+            {amount}.
+          </p>
+        )}
       </div>
     );
   }

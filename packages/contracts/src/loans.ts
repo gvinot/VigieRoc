@@ -5,7 +5,7 @@
  * Chaque écriture porte une clé d'idempotence (en-tête IDEMPOTENCY_KEY_HEADER). Le verdict de
  * chaque équipement est celui d'evaluateVerdict pour un prêt perso, sans autre calcul.
  */
-import { ACCESS_MODES, LOAN_KINDS } from '@app/domain';
+import { ACCESS_MODES, CONTRIBUTION_REFUSALS, LOAN_KINDS } from '@app/domain';
 import { z } from 'zod';
 import {
   CentsSchema,
@@ -68,6 +68,11 @@ export const BorrowerSummarySchema = z.object({
   kind: z.enum(['member', 'instructor']),
   /** RM-18 : une participation est-elle enregistrée pour l'exercice en cours ? */
   participationRecorded: z.boolean(),
+  /**
+   * Décision du 08/12 [VALIDÉ le 08/12, H171] : la participation (la cotisation emprunt) d'un
+   * emprunteur sans majorité confirmée ne se note pas ; l'API la refuse.
+   */
+  participationRefusal: z.enum(CONTRIBUTION_REFUSALS).optional(),
   /**
    * P11, étape 6 : ses réservations perso acceptées, pas encore retirées. Au retrait (P5),
    * l'emprunt s'y rattache ([HYPOTHÈSE H166]).

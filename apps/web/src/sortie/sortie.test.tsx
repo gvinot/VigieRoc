@@ -115,9 +115,16 @@ describe('P3 : préparer une sortie officielle', () => {
     expect(within(falaise).getByText('Réservé du 06/12 au 07/12/2026')).toBeTruthy();
     // La sortie initiation du jeu fictif (H114) suit, la plus proche d'abord.
     expect(within(list).getByText('Réservé du 09/12 au 10/12/2026')).toBeTruthy();
+    // Décision du 08/12 : la pastille de type ; un seul bouton, « Nouvelle sortie ».
+    expect(within(falaise).getByText('Officielle')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Réserver pour une sortie perso' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Nouvelle sortie' }));
     expect(router.state.location.pathname).toBe('/sorties/nouvelle');
     expect(await screen.findByText('Étape 1 sur 2 · La sortie')).toBeTruthy();
+    // La case « Sortie officielle », cochée (outing.write, H175).
+    expect(
+      screen.getByRole<HTMLInputElement>('checkbox', { name: /Sortie officielle/ }).checked,
+    ).toBe(true);
   });
 
   it('réservation avec manque : la carte le signale, l’API l’enregistre et envoie le récapitulatif', async () => {
@@ -221,10 +228,18 @@ describe('P3 : préparer une sortie officielle', () => {
     expect(router.state.location.pathname).toBe('/operations/sorties');
   });
 
-  it('un lecteur ne crée pas de sortie', async () => {
-    asUser('J. Durand');
+  it('sans outing.write ni reservation.request, pas de sortie à créer', async () => {
+    asUser('M. Garnier');
     renderAt(['/sorties/nouvelle']);
     expect(await screen.findByText('Création impossible')).toBeTruthy();
+  });
+
+  it('décision du 08/12 : un adhérent garde son entrée Réserver', async () => {
+    asUser('J. Durand');
+    const router = renderAt(['/sorties/nouvelle']);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/reserver');
+    });
   });
 });
 

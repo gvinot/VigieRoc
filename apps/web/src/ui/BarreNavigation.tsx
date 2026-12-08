@@ -26,11 +26,13 @@ const RUBRIQUES = {
  * La barre du bas : quatre rubriques et, au centre, le bouton Scanner (design system). Section 11
  * (validée le 07/12, [HYPOTHÈSE H156]) : un adhérent sans autre rôle a quatre entrées, Inventaire,
  * Réserver, Scanner et Mon compte. L'API le dit (`memberInterface`) ; « Plus » s'ouvre alors
- * depuis Mon compte, et l'éclaire.
+ * depuis Mon compte, et l'éclaire. Décision du 08/12 ([HYPOTHÈSE H169]) : sans majorité
+ * confirmée, pas d'entrée Réserver (`reserveEntry`) ; la barre a trois entrées.
  */
 export function BarreNavigation({ current }: { current?: Rubrique }) {
   const navigate = useNavigate();
-  const member = useMe().data?.memberInterface === true;
+  const me = useMe().data;
+  const member = me?.memberInterface === true;
   const lien = (key: Rubrique) => {
     const { label, to, Icon } = RUBRIQUES[key];
     const here = current === key || (member && key === 'compte' && current === 'plus');
@@ -56,10 +58,14 @@ export function BarreNavigation({ current }: { current?: Rubrique }) {
     </button>
   );
   if (member) {
+    const reserve = me.reserveEntry;
     return (
-      <nav className="ep-nav ep-nav--quatre" aria-label="Navigation principale">
+      <nav
+        className={`ep-nav ${reserve ? 'ep-nav--quatre' : 'ep-nav--trois'}`}
+        aria-label="Navigation principale"
+      >
         {lien('inventaire')}
-        {lien('reserver')}
+        {reserve && lien('reserver')}
         {scanner}
         {lien('compte')}
       </nav>

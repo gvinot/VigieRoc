@@ -15,8 +15,8 @@ import {
   TriangleAlert,
   UserRound,
 } from 'lucide-react';
-import { useId, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useId, useState, type ReactNode } from 'react';
+import { Navigate, useNavigate } from 'react-router';
 import { ApiError } from '../api/client';
 import {
   leadersQuery,
@@ -28,7 +28,13 @@ import {
 import { Arret } from '../anomalie/commun';
 import { countEquipment } from '../format';
 import { Champ, useEnvoi } from '../sortie/commun';
-import { availabilityText, FILE_SORTIES_HREF, periodText, typeName } from '../sortie/texte';
+import {
+  availabilityText,
+  FILE_SORTIES_HREF,
+  NOUVELLE_SORTIE_HREF,
+  periodText,
+  typeName,
+} from '../sortie/texte';
 import { ApercuEmail } from '../ui/ApercuEmail';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
@@ -59,6 +65,17 @@ type Errors = Partial<Record<keyof Draft | 'quantities', string | undefined>>;
 const COLON = ' :';
 
 /**
+ * L'entrée Réserver de l'adhérent (section 11), inchangée le 08/12. Décision du 08/12 : les autres
+ * créent une sortie perso depuis « Nouvelle sortie », dans l'onglet Sorties ; l'adresse les y mène.
+ */
+export function ReserverScreen() {
+  const me = useMe().data;
+  if (!me) return null;
+  if (!me.memberInterface) return <Navigate to={NOUVELLE_SORTIE_HREF} replace />;
+  return <SortiePerso />;
+}
+
+/**
  * P11 · Réserver pour une sortie perso (phase B, section 11, validée le 07/12), étapes 1 à 4. Le
  * nom vient du compte ; l'adhérent donne les dates, le site de retrait parmi ceux qui prêtent, le
  * lieu de la sortie et des quantités par type, parmi ce que l'API dit réservable en perso (RM-17,
@@ -66,9 +83,11 @@ const COLON = ' :';
  * (majorité non confirmée, Q65 ; licence non payée).
  *
  * Qui a `reservation.write` réserve aussi pour une sortie perso, pour un adhérent qu'il choisit,
- * sans passer par l'acceptation [VALIDÉ le 07/12] : il y vient depuis la file des sorties.
+ * sans passer par l'acceptation [VALIDÉ le 07/12]. Décision du 08/12 : il y vient par « Nouvelle
+ * sortie », case « Sortie officielle » décochée (`officielle`, la case, visible avec
+ * `outing.write`).
  */
-export function ReserverScreen() {
+export function SortiePerso({ officielle }: { officielle?: ReactNode }) {
   const me = useMe().data;
   const sites = (useSites().data ?? []).filter((s) => s.lendsEquipment);
   const staff = me?.permissions.includes('reservation.write') === true;
@@ -100,14 +119,14 @@ export function ReserverScreen() {
 
   if (result) return <ReservationEnvoyee result={result} member={me?.memberInterface === true} />;
 
-  // Un adhérent arrive par sa barre du bas : l'écran est une racine. Un bénévole y vient depuis
-  // la file des sorties, et revient.
+  // Un adhérent arrive par sa barre du bas : l'écran est une racine. Un bénévole y vient par
+  // « Nouvelle sortie », depuis l'onglet Sorties, et revient.
   const member = me?.memberInterface === true;
   const header = member ? (
     <EnTete title="Réserver" racine />
   ) : (
     <EnTete
-      title="Réserver pour une sortie perso"
+      title="Nouvelle sortie"
       onBack={() => {
         if (dirty) setQuitOpen(true);
         else garde.leave(leave);
@@ -116,14 +135,20 @@ export function ReserverScreen() {
   );
   const nav = member && <BarreNavigation current="reserver" />;
 
-  if (me && !me.permissions.includes('reservation.request')) {
+  // Décision du 08/12 (H169) : sans majorité confirmée, l'adhérent n'a pas l'entrée Réserver ;
+  // l'adresse saisie à la main le dit, et l'API refuse toujours la demande (Q65).
+  const refused = !me?.permissions.includes('reservation.request')
+    ? 'Votre profil ne permet pas de réserver du matériel.'
+    : member && !me.reserveEntry
+      ? 'Votre majorité n’est pas confirmée : personne ne réserve au nom d’un mineur. Partez en sortie officielle, ou demandez à un adulte de réserver ce matériel dans sa propre sortie perso.'
+      : undefined;
+  if (me && refused) {
     return (
       <div className="ecran">
         {header}
         <main className="ecran__contenu">
-          <Arret title="Réservation impossible">
-            Votre profil ne permet pas de réserver du matériel.
-          </Arret>
+          {officielle}
+          <Arret title="Réservation impossible">{refused}</Arret>
         </main>
         {nav}
       </div>
@@ -166,6 +191,7 @@ export function ReserverScreen() {
     <div className="ecran">
       {header}
       <main className="ecran__contenu">
+        {officielle}
         <Formulaire
           draft={draft}
           errors={errors}

@@ -176,11 +176,15 @@ describe('OPS-11 : la file des contrôles à faire', () => {
     expect(screen.getAllByText('Rebut en attente')).toHaveLength(1);
   });
 
-  it('D-11 : sans habilitation EPI, la file se lit mais rien ne s’ouvre', async () => {
+  it('D-11, décision du 08/12 : sans habilitation EPI, la file des contrôles est masquée (H170)', async () => {
     asUser('B. Morel');
-    renderAt(['/operations']);
-    await screen.findByText(OLDEST);
-    expect(screen.queryByRole('button', { name: new RegExp(OLDEST) })).toBeNull();
+    const router = renderAt(['/operations']);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/operations/anomalies');
+    });
+    await screen.findByRole('heading', { name: 'Anomalies ouvertes' });
+    expect(screen.queryByText(OLDEST)).toBeNull();
+    expect(screen.queryByRole('tab', { name: /^Contrôles/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Scanner pour contrôler' })).toBeNull();
   });
 });

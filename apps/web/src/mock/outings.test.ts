@@ -237,10 +237,12 @@ describe('P3, étape 1 : créer une sortie, avec sa validation par le président
   });
 
   it('le jeu fictif : la sortie falaise validée par le président, les autres notées', async () => {
-    const outings = (await get(ROUTES.outings)).json as {
-      items: { title: string; approval?: { kind: string } }[];
-    };
-    const kinds = Object.fromEntries(outings.items.map((o) => [o.title, o.approval?.kind]));
+    const outings = OutingsSchema.parse((await get(ROUTES.outings)).json);
+    const kinds = Object.fromEntries(
+      outings.items.flatMap((e) =>
+        e.kind === 'official' ? [[e.outing.title, e.outing.approval?.kind]] : [],
+      ),
+    );
     expect(kinds).toMatchObject({ 'Sortie falaise': 'president', 'Sortie initiation': 'noted' });
   });
 
@@ -285,7 +287,9 @@ describe('P3, étape 1 : créer une sortie, avec sa validation par le président
   it('GET /outings : les sorties qui ne sont pas finies, la plus proche d’abord', async () => {
     await createOuting({ title: 'Sortie bloc', startOn: '2026-12-12', endOn: '2026-12-13' });
     const { json } = await get(ROUTES.outings);
-    const titles = OutingsSchema.parse(json).items.map((o) => o.title);
+    const titles = OutingsSchema.parse(json).items.flatMap((e) =>
+      e.kind === 'official' ? [e.outing.title] : [],
+    );
     // Les sorties raquettes et couenne sont passées ; la sortie initiation est du 09/12 (H114).
     expect(titles).toEqual(['Sortie falaise', 'Sortie initiation', 'Sortie bloc']);
   });

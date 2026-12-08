@@ -78,7 +78,10 @@ export const ROUTES = {
   disposalApproval: `${API_PREFIX}/disposals/:id/approval`,
   /** P8 : POST, annuler un rebut validé, avec motif (RM-06). Ajoutée au contrat v0. */
   disposalCancellation: `${API_PREFIX}/disposals/:id/cancellation`,
-  /** P3 : GET, les sorties à venir (ajoutée au contrat v0 pour la file) ; POST, créer une sortie. */
+  /**
+   * P3 : GET, les sorties à venir, officielles et perso depuis le 08/12 (ajoutée au contrat v0 pour
+   * la file) ; POST, créer une sortie officielle.
+   */
   outings: `${API_PREFIX}/outings`,
   outing: `${API_PREFIX}/outings/:id`,
   /** P3 : POST, noter la validation par le président (RM-19). */
@@ -126,8 +129,8 @@ export const ROUTES = {
   /** Section 11 : GET, « Mon compte », ses réservations et ses emprunts en cours. */
   myAccount: `${API_PREFIX}/me/account`,
   /**
-   * P11 (section 11, validée le 07/12) : GET, la file « Réservations à accepter »
-   * (`reservation.approve`) ; POST, demander une réservation perso (`reservation.request`).
+   * P11 (section 11, validée le 07/12) : GET, les demandes à accepter, avec ce qu'il faut pour
+   * décider (`reservation.approve`) ; POST, demander une réservation perso (`reservation.request`).
    */
   personalReservations: `${API_PREFIX}/personal-reservations`,
   /** P11, étape 3 : GET, le réservable pour une sortie perso, sur un site et une période. */
@@ -144,6 +147,11 @@ export const ROUTES = {
   qualificationTypes: `${API_PREFIX}/qualification-types`,
   /** Section 11 : GET, les adhérents et leur situation pour l'exercice. */
   members: `${API_PREFIX}/members`,
+  /**
+   * Décision du 08/12 : GET, l'historique d'emprunt d'un emprunteur (`borrower.read`), pour sa fiche
+   * dans Plus › Adhérents (H172). Ajoutée au contrat v0.
+   */
+  borrowerLoans: `${API_PREFIX}/borrowers/:id/loans`,
   /** Section 11 : POST, noter la licence ou la cotisation payée (`membership.write`). */
   membershipPayments: `${API_PREFIX}/borrowers/:id/membership-payments`,
   demoProfiles: `${API_PREFIX}/demo/profiles`,

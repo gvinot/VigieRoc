@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   effectivePermissions,
   hasMemberInterface,
+  hasReserveEntry,
   isQualifiedOn,
   PERMISSIONS,
   ROLE_PERMISSIONS,
   ROLES,
   seesDisposalQueue,
+  seesInspectionQueue,
 } from './access';
 import { isoDate as d } from './dates';
 
@@ -131,6 +133,51 @@ describe('L’interface d’un adhérent sans autre rôle (section 11, H156)', (
     [['president'], false],
   ] as const)('%j : %s', (roles, expected) => {
     expect(hasMemberInterface(roles)).toBe(expected);
+  });
+});
+
+describe('L’entrée Réserver de l’adhérent (décision du 08/12, H169)', () => {
+  it.each([
+    // rôles, majorité confirmée → entrée Réserver
+    [['member'], true, true],
+    [['member'], false, false],
+    [['member', 'instructor'], true, false],
+    [['member', 'instructor'], false, false],
+    [['equipment_manager'], true, false],
+    [[], true, false],
+  ] as const)('%j, majeur %s : %s', (roles, adult, expected) => {
+    expect(hasReserveEntry(roles, adult)).toBe(expected);
+  });
+});
+
+describe('L’onglet Contrôles d’Opérations (décision du 08/12, H170)', () => {
+  const expired = [{ grantedOn: d('2024-01-01'), validUntil: d('2026-12-01') }];
+  const revoked = [{ grantedOn: d('2024-01-01'), revokedOn: today }];
+  const future = [{ grantedOn: d('2026-12-03') }];
+  it.each([
+    // rôles, habilitations → onglet visible
+    ['encadrant habilité', ['instructor'], qualified, true],
+    ['encadrant sans habilitation', ['instructor'], [], false],
+    ['encadrant, habilitation expirée hier', ['instructor'], expired, false],
+    ['encadrant, habilitation révoquée ce jour', ['instructor'], revoked, false],
+    ['encadrant, habilitation à venir', ['instructor'], future, false],
+    ['responsable du matériel habilité', ['equipment_manager'], qualified, true],
+    ['administrateur sans habilitation', ['administrator'], [], false],
+    ['trésorier et encadrant sans habilitation (S15)', ['treasurer', 'instructor'], [], false],
+    ['président habilité, sans la permission', ['president'], qualified, false],
+    ['adhérent habilité, sans la permission', ['member'], qualified, false],
+  ] as const)('%s : %s', (_label, roles, qualifications, expected) => {
+    expect(seesInspectionQueue(roles, qualifications, today)).toBe(expected);
+  });
+
+  it('suit la permission effective d’enregistrer un contrôle', () => {
+    for (const roles of [['instructor'], ['president'], ['member'], ['administrator']] as const) {
+      for (const q of [[], qualified]) {
+        expect(seesInspectionQueue(roles, q, today)).toBe(
+          effectivePermissions(roles, q, today).has('inspection.record'),
+        );
+      }
+    }
   });
 });
 

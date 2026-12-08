@@ -16,6 +16,12 @@ import { VERDICT_LABELS } from '../labels';
 const COLON = ' :';
 
 export const FILE_SORTIES_HREF = '/operations/sorties';
+/**
+ * Décision du 08/12 : le filtre « À accepter » de l'onglet Sorties, dans l'adresse, pour y revenir
+ * après une décision (H174).
+ */
+export const TO_APPROVE_PARAM = 'a-accepter';
+export const FILE_A_ACCEPTER_HREF = `${FILE_SORTIES_HREF}?${TO_APPROVE_PARAM}`;
 export const NOUVELLE_SORTIE_HREF = '/sorties/nouvelle';
 export const sortieHref = (id: string) => `/sorties/${id}`;
 export const remiseHref = (id: string) => `/sorties/${id}/remise`;

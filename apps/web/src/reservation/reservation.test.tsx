@@ -70,6 +70,8 @@ async function fill(user: UserEvent) {
 describe('La barre de l’adhérent (section 11, H156)', () => {
   it.each([
     ['N. Girard', ['Inventaire', 'Réserver', 'Mon compte']],
+    // Décision du 08/12 : sans majorité confirmée, pas d'entrée Réserver (H169).
+    ['L. Henry', ['Inventaire', 'Mon compte']],
     ['A. Roux', ['Accueil', 'Inventaire', 'Opérations', 'Plus']],
   ])('%s : %o, et Scanner', async (name, links) => {
     asUser(name);
@@ -153,16 +155,23 @@ describe('Réserver (P11, étapes 1 à 4)', () => {
     ).toBeTruthy();
   });
 
-  it.each([
-    ['P. Dumas', /votre licence n’est pas enregistrée/],
-    ['L. Henry', /votre majorité n’est pas confirmée/],
-  ])('%s : refusée, avec la raison de l’API', async (name, reason) => {
-    asUser(name);
+  it('P. Dumas : refusée, avec la raison de l’API', async () => {
+    asUser('P. Dumas');
     const user = userEvent.setup();
     renderAt('/reserver');
     await fill(user);
     await user.click(screen.getByRole('button', { name: 'Envoyer la demande' }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(reason);
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /votre licence n’est pas enregistrée/,
+    );
+  });
+
+  it('L. Henry, adresse saisie à la main : réservation impossible, avec la raison (H169)', async () => {
+    asUser('L. Henry');
+    renderAt('/reserver');
+    expect(await screen.findByText('Réservation impossible')).toBeTruthy();
+    expect(screen.getByText(/Votre majorité n’est pas confirmée/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Envoyer la demande' })).toBeNull();
   });
 });
 
@@ -176,14 +185,27 @@ describe('Accepter, puis Mon compte (P11, étape 5, Q68)', () => {
     await screen.findByRole('heading', { name: 'En attente d’acceptation' });
     cleanup();
 
+    // Décision du 08/12 : la demande est dans le filtre « À accepter » de l'onglet Sorties.
     asUser('A. Roux');
-    renderAt('/operations/reservations');
+    renderAt('/operations/sorties?a-accepter');
+    const filtre = await screen.findByRole('button', { name: /À accepter/ });
+    expect(filtre.getAttribute('aria-pressed')).toBe('true');
+    expect(filtre.textContent).toBe('À accepter1');
     await user.click(await screen.findByRole('button', { name: /Nina Girard/ }));
     const lieu = await screen.findByRole('group', { name: "Lieu d'emprunt" });
     await user.click(within(lieu).getByRole('button', { name: 'Aplemont' }));
     await user.click(screen.getByRole('button', { name: "Accepter, lieu d'emprunt Aplemont" }));
     const email = await screen.findByRole('region', { name: "Email à l'adhérent" });
     expect(email.textContent).toMatch(/Lieu d'emprunt\s: Aplemont\./);
+    // Terminer revient au filtre, vide ; la sortie perso acceptée est dans « Toutes ».
+    await user.click(screen.getByRole('button', { name: 'Terminer' }));
+    expect(await screen.findByText('Aucune demande à accepter.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Toutes' }));
+    const sorties = await screen.findByRole('list', { name: 'Sorties' });
+    const perso = within(sorties).getByText('Calanques').closest('li') as HTMLElement;
+    expect(within(perso).getByText('Perso')).toBeTruthy();
+    expect(within(perso).getByText('Acceptée')).toBeTruthy();
+    expect(within(perso).getByText(/Matériel réservé\s: 2 casques/)).toBeTruthy();
     cleanup();
 
     asUser('N. Girard');
@@ -194,7 +216,58 @@ describe('Accepter, puis Mon compte (P11, étape 5, Q68)', () => {
   });
 });
 
+describe('Décision du 08/12 : une sortie perso depuis « Nouvelle sortie » (H175)', () => {
+  it('C. Martin décoche « Sortie officielle » : la réservation d’un adhérent, acceptée d’office', async () => {
+    asUser('C. Martin');
+    const user = userEvent.setup();
+    renderAt('/operations/sorties');
+    await user.click(await screen.findByRole('button', { name: 'Nouvelle sortie' }));
+    await user.click(await screen.findByRole('checkbox', { name: /Sortie officielle/ }));
+    await user.selectOptions(await screen.findByLabelText('Pour'), 'Nina Girard');
+    await fill(user);
+    await user.click(screen.getByRole('button', { name: 'Réserver 2 équipements' }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Réservation acceptée' }),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Terminer' }));
+    const list = await screen.findByRole('list', { name: 'Sorties' });
+    const perso = within(list).getByText('Calanques').closest('li') as HTMLElement;
+    expect(within(perso).getByText('Perso')).toBeTruthy();
+    expect(within(perso).getByText(/Nina Girard/)).toBeTruthy();
+    // L'encadrant n'accepte pas : ni filtre « À accepter », ni ligne qui s'ouvre.
+    expect(screen.queryByRole('button', { name: /À accepter/ })).toBeNull();
+    expect(within(perso).queryByRole('button')).toBeNull();
+  });
+});
+
+describe('Décision du 08/12 : l’historique d’emprunt (H172)', () => {
+  it('Mon compte : « Mes emprunts », en cours et passés', async () => {
+    asUser('N. Girard');
+    renderAt('/compte');
+    expect(await screen.findByRole('heading', { name: 'Mes emprunts' })).toBeTruthy();
+  });
+
+  it('la fiche d’un adhérent, avec borrower.read : son historique', async () => {
+    asUser('B. Morel');
+    const user = userEvent.setup();
+    renderAt('/adherents');
+    await user.click(await screen.findByRole('button', { name: /Léa Bernard/ }));
+    const list = await screen.findByRole('list', { name: "Historique d'emprunt" });
+    expect(within(list).getAllByRole('listitem').length).toBeGreaterThan(0);
+    expect(list.textContent).toMatch(/Emprunté le/);
+  });
+});
+
 describe('Licence notée par le trésorier (H160)', () => {
+  it('décision du 08/12 : L. Henry, non majeure, sans bouton pour la cotisation (H171)', async () => {
+    asUser('B. Morel');
+    const user = userEvent.setup();
+    renderAt('/adherents');
+    await user.click(await screen.findByRole('button', { name: /Louise Henry/ }));
+    expect(await screen.findByText(/la cotisation emprunt ne peut pas être notée/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Noter la cotisation payée' })).toBeNull();
+  });
+
   it('B. Morel note la licence de Pierre Dumas', async () => {
     asUser('B. Morel');
     const user = userEvent.setup();

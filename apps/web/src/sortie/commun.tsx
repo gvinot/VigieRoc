@@ -39,6 +39,39 @@ export function Champ({
   );
 }
 
+/**
+ * Décision du 08/12 [VALIDÉ le 08/12] : la case « Sortie officielle » de « Nouvelle sortie »,
+ * visible seulement avec `outing.write`. Décochée, la sortie est une sortie perso ([HYPOTHÈSE
+ * H175] : cochée par défaut, et changer de case repart d'un formulaire vide).
+ */
+export function CaseOfficielle({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="ep-ligne">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => {
+          onChange(e.target.checked);
+        }}
+      />
+      <span className="ep-ligne__textes">
+        <span className="corps-fort">Sortie officielle</span>
+        <span className="legende texte-doux">
+          {checked
+            ? 'Décochez pour une sortie perso, pour un adhérent.'
+            : 'Sortie perso : la réservation d’un adhérent.'}
+        </span>
+      </span>
+    </label>
+  );
+}
+
 /** Où en est la remise, type par type : « 4 sur 6 », une barre, une coche quand tout y est. */
 export function Avancement({
   label,
