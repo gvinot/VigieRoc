@@ -135,6 +135,11 @@ export const ROUTES = {
   personalReservations: `${API_PREFIX}/personal-reservations`,
   /** P11, étape 3 : GET, le réservable pour une sortie perso, sur un site et une période. */
   personalAvailability: `${API_PREFIX}/personal-reservations/availability`,
+  /**
+   * Q78 ([PROPOSITION de Guillaume, 08/12]) : GET, la fiche d'une sortie perso, ouverte depuis
+   * l'onglet Sorties. Ajoutée au contrat v0.
+   */
+  personalReservation: `${API_PREFIX}/personal-reservations/:id`,
   /** P11, étape 5 : POST, accepter avec le lieu d'emprunt, ou refuser avec un motif. */
   personalReservationDecision: `${API_PREFIX}/personal-reservations/:id/decision`,
   /** Section 11 : POST, inviter un adhérent par son email (`users.manage`). */

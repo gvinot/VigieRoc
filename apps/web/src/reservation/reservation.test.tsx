@@ -234,9 +234,108 @@ describe('Décision du 08/12 : une sortie perso depuis « Nouvelle sortie » (H1
     const perso = within(list).getByText('Calanques').closest('li') as HTMLElement;
     expect(within(perso).getByText('Perso')).toBeTruthy();
     expect(within(perso).getByText(/Nina Girard/)).toBeTruthy();
-    // L'encadrant n'accepte pas : ni filtre « À accepter », ni ligne qui s'ouvre.
+    // L'encadrant n'accepte pas : pas de filtre « À accepter ». La ligne ouvre la fiche (Q78).
     expect(screen.queryByRole('button', { name: /À accepter/ })).toBeNull();
-    expect(within(perso).queryByRole('button')).toBeNull();
+    await user.click(within(perso).getByRole('button'));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Calanques' })).toBeTruthy();
+  });
+});
+
+/** Une sortie perso de Nina Girard, acceptée d'office par C. Martin : deux casques à Louis Blanc. */
+function acceptedReservation() {
+  asUser('C. Martin');
+  const siteId = store.dataset.sites.find((x) => x.name === 'Louis Blanc')?.id ?? '';
+  const dates = { startOn: isoDate('2026-12-19'), endOn: isoDate('2026-12-20') };
+  const helmet = store
+    .personalAvailability({ ...dates, siteId })
+    .items.find((i) => i.typeName === 'Casque');
+  const girard = store.dataset.borrowers.find((b) => b.lastName === 'Girard');
+  if (!helmet || !girard) throw new Error('casque, Girard');
+  const { reservation } = store.createPersonalReservation(
+    {
+      ...dates,
+      borrowerId: girard.id,
+      siteId,
+      outingPlace: 'Calanques',
+      lines: [{ typeId: helmet.typeId, quantity: 2 }],
+    },
+    'cle-fiche-perso',
+  );
+  return { reservation, siteId, typeId: helmet.typeId };
+}
+
+describe('Q78 : la fiche d’une sortie perso ([PROPOSITION de Guillaume, 08/12])', () => {
+  it('A. Roux l’ouvre depuis Sorties, puis « Prêter » : l’adhérent et la réservation déjà choisis', async () => {
+    const { siteId, typeId } = acceptedReservation();
+    asUser('A. Roux');
+    const user = userEvent.setup();
+    renderAt('/operations/sorties');
+    const sorties = await screen.findByRole('list', { name: 'Sorties' });
+    await user.click(within(sorties).getByRole('button', { name: /Calanques/ }));
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Calanques' })).toBeTruthy();
+    expect(screen.getByText('Perso')).toBeTruthy();
+    expect(screen.getByText('Acceptée')).toBeTruthy();
+    const info = (label: string) => screen.getByText(label).closest('div')?.textContent;
+    expect(info('Adhérent')).toBe('AdhérentNina Girard');
+    expect(info("Lieu d'emprunt")).toBe("Lieu d'empruntLouis Blanc");
+    const materiel = screen.getByRole('list', { name: 'Matériel réservé' });
+    expect(materiel.textContent).toBe('2 casques');
+
+    // « Prêter » ouvre le prêt perso (P5), la caméra prête pour le matériel.
+    await user.click(screen.getByRole('button', { name: 'Prêter' }));
+    const casque = store.dataset.equipment.find(
+      (e) =>
+        e.siteId === siteId &&
+        store.dataset.models.find((m) => m.id === e.modelId)?.typeId === typeId &&
+        store.verdictOf(e, 'personal').loanable,
+    );
+    if (!casque) throw new Error('casque prêtable');
+    await user.click(await screen.findByRole('button', { name: /Saisir le code/ }));
+    await user.type(screen.getByLabelText("Code de l'équipement"), casque.internalCode);
+    await user.click(screen.getByRole('button', { name: 'Ajouter au prêt' }));
+    await user.click(await screen.findByRole('button', { name: 'Voir le prêt (1)' }));
+    await user.click(screen.getByRole('button', { name: 'Continuer avec 1 équipement' }));
+    await screen.findByText('Étape 2 sur 3 · Emprunteur');
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /Nina Girard/ }).checked).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: /Retirer la réservation/ }).checked,
+    ).toBe(true);
+  });
+
+  it('refusée : son motif ; sans borrower.read ni loan.write, ni nom ni « Prêter »', async () => {
+    asUser('N. Girard');
+    const user = userEvent.setup();
+    renderAt('/reserver');
+    await fill(user);
+    await user.click(screen.getByRole('button', { name: 'Envoyer la demande' }));
+    await screen.findByRole('heading', { name: 'En attente d’acceptation' });
+    cleanup();
+    const id = store.dataset.reservations.at(-1)?.id ?? '';
+    asUser('A. Roux');
+    store.decidePersonalReservation(
+      id,
+      { decision: 'refuse', reason: 'Casques en révision' },
+      'cle-refus',
+    );
+
+    asUser('N. Girard');
+    renderAt(`/sorties-perso/${id}`);
+    expect(await screen.findByText('Refusée')).toBeTruthy();
+    expect(screen.getByText(/Motif\s: Casques en révision/)).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Matériel demandé' }).textContent).toBe('2 casques');
+    expect(screen.queryByText('Adhérent')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Prêter' })).toBeNull();
+  });
+
+  it('correction du 08/12 : l’ancienne adresse des Réservations mène au filtre « À accepter »', async () => {
+    asUser('A. Roux');
+    const router = renderAt('/operations/reservations');
+    const filtre = await screen.findByRole('button', { name: /À accepter/ });
+    expect(filtre.getAttribute('aria-pressed')).toBe('true');
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(
+      '/operations/sorties?a-accepter',
+    );
   });
 });
 

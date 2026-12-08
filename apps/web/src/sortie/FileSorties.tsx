@@ -20,6 +20,7 @@ import {
   periodText,
   reservationPeriodsText,
   sortieHref,
+  sortiePersoHref,
   TO_APPROVE_PARAM,
 } from './texte';
 
@@ -28,8 +29,9 @@ import {
  * officielles et les sorties perso à venir, dans une seule liste, la plus proche d'abord, chacune
  * avec sa pastille de type ; l'API les donne dans cet ordre ([HYPOTHÈSE H174]). Une sortie
  * officielle s'ouvre pour sa réservation et sa remise. Une sortie perso montre son matériel et son
- * état ; pour qui a `reservation.approve`, une demande s'ouvre pour être acceptée ou refusée, et le
- * filtre « À accepter » ne garde qu'elles, avec leur nombre. Un seul bouton, « Nouvelle sortie ».
+ * état, et s'ouvre sur sa fiche (Q78) ; pour qui a `reservation.approve`, une demande s'ouvre pour
+ * être acceptée ou refusée, et le filtre « À accepter » ne garde qu'elles, avec leur nombre. Un
+ * seul bouton, « Nouvelle sortie ».
  * Demande du club du 05/12 : chaque sortie officielle montre la période de sa réservation.
  */
 export function FileSorties() {
@@ -110,10 +112,12 @@ export function FileSorties() {
                     </Ligne>
                   ) : (
                     <Ligne
-                      onOpen={
-                        entry.toApprove
-                          ? () => void navigate(reservationHref(entry.reservation.id))
-                          : undefined
+                      onOpen={() =>
+                        void navigate(
+                          entry.toApprove
+                            ? reservationHref(entry.reservation.id)
+                            : sortiePersoHref(entry.reservation.id),
+                        )
                       }
                     >
                       <Perso reservation={entry.reservation} seesName={seesNames} />
@@ -145,9 +149,8 @@ export function FileSorties() {
 const entryKey = (e: OutingEntry) =>
   e.kind === 'official' ? `o-${e.outing.id}` : `p-${e.reservation.id}`;
 
-/** Une ligne qui s'ouvre, ou qui se lit seulement (une sortie perso que l'on ne décide pas). */
-function Ligne({ onOpen, children }: { onOpen: (() => void) | undefined; children: ReactNode }) {
-  if (!onOpen) return <div className="ep-ligne">{children}</div>;
+/** Une ligne qui s'ouvre : la fiche de la sortie, ou la demande à accepter. */
+function Ligne({ onOpen, children }: { onOpen: () => void; children: ReactNode }) {
   return (
     <button type="button" className="ep-ligne ligne-bouton" onClick={onOpen}>
       {children}

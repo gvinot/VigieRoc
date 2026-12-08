@@ -5,7 +5,7 @@
  * Chaque écriture porte une clé d'idempotence (en-tête IDEMPOTENCY_KEY_HEADER). Le verdict de
  * chaque équipement est celui d'evaluateVerdict pour un prêt perso, sans autre calcul.
  */
-import { ACCESS_MODES, CONTRIBUTION_REFUSALS, LOAN_KINDS } from '@app/domain';
+import { ACCESS_MODES, LOAN_KINDS, PERSONAL_LOAN_REFUSALS } from '@app/domain';
 import { z } from 'zod';
 import {
   CentsSchema,
@@ -52,6 +52,11 @@ export type ParticipationDto = z.infer<typeof ParticipationSchema>;
 /** GET /borrowers : recherche par nom ou prénom, sans tenir compte des accents ni de la casse. */
 export const BorrowerSearchQuerySchema = z.object({
   q: z.string().trim().optional(),
+  /**
+   * Un seul emprunteur : celui d'une réservation perso acceptée, prêtée depuis sa fiche (Q78,
+   * [PROPOSITION de Guillaume, 08/12]). Ajouté au contrat v0.
+   */
+  id: IdSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   /**
    * Seulement les emprunteurs qui ont un emprunt en cours : le filtre « Emprunteur » de
@@ -69,10 +74,10 @@ export const BorrowerSummarySchema = z.object({
   /** RM-18 : une participation est-elle enregistrée pour l'exercice en cours ? */
   participationRecorded: z.boolean(),
   /**
-   * Décision du 08/12 [VALIDÉ le 08/12, H171] : la participation (la cotisation emprunt) d'un
-   * emprunteur sans majorité confirmée ne se note pas ; l'API la refuse.
+   * Décision du 08/12 (Q76) [VALIDÉ le 08/12] : un emprunteur sans majorité confirmée n'emprunte
+   * pas pour une sortie perso ; l'API refuse l'emprunt (`loan.borrower_not_adult`).
    */
-  participationRefusal: z.enum(CONTRIBUTION_REFUSALS).optional(),
+  personalLoanRefusal: z.enum(PERSONAL_LOAN_REFUSALS).optional(),
   /**
    * P11, étape 6 : ses réservations perso acceptées, pas encore retirées. Au retrait (P5),
    * l'emprunt s'y rattache ([HYPOTHÈSE H166]).

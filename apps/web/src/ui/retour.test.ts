@@ -34,6 +34,7 @@ describe('parentOf : l’écran parent d’un écran ouvert directement', () => 
     ['/sorties/nouvelle', '/operations/sorties'],
     ['/sorties/o1', '/operations/sorties'],
     ['/sorties/o1/remise', '/sorties/o1'],
+    ['/sorties-perso/r1', '/operations/sorties'],
     ['/demonstration', '/plus'],
     // Décision du 08/12 : une demande s'ouvre depuis le filtre « À accepter » de l'onglet Sorties.
     ['/reservations/r1', '/operations/sorties?a-accepter'],

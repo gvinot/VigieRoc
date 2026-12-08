@@ -19,6 +19,7 @@ import {
   MyAccountSchema,
   PersonalAvailabilitySchema,
   PersonalReservationCreatedSchema,
+  PersonalReservationSchema,
   ProblemSchema,
   QualificationTypeListSchema,
   ROUTES,
@@ -606,12 +607,8 @@ describe('Licence et cotisation, saisies par le trésorier (section 11, H160)', 
     expect(code(refused.json)).toBe('participation.not_adult');
     expect(ProblemSchema.parse(refused.json).detail).toMatch(/majorité de Louise Henry/);
     expect(store.dataset.participations).toHaveLength(before);
-    // Au prêt perso (P5), la même participation : même refus, et l'API le dit à la recherche.
+    // Au prêt perso (P5), la même participation : même refus.
     asUser('A. Roux');
-    const search = BorrowerSearchResultSchema.parse(
-      (await get(ROUTES.borrowers, { q: 'Henry' })).json,
-    );
-    expect(search.items[0]?.participationRefusal).toBe('not_adult');
     const atLoan = await post(
       route(ROUTES.borrowerParticipations, { id: borrowerOf('Louise Henry').id }),
       { paidOn: '2026-12-01' },
@@ -847,5 +844,117 @@ describe('Décision du 08/12 : l’onglet Sorties, officielles et perso (H174)',
     const entries = personal((await get(ROUTES.outings)).json);
     expect(entries).toHaveLength(1);
     expect(entries[0]?.reservation.borrower.displayName).toBe('Nina Girard');
+  });
+});
+
+/** Un équipement prêtable en perso à Louis Blanc. */
+const loanableAtLouisBlanc = () => {
+  const eq = store.dataset.equipment.find(
+    (e) => e.siteId === site('Louis Blanc') && store.verdictOf(e, 'personal').loanable,
+  );
+  if (!eq) throw new Error('prêtable');
+  return eq;
+};
+
+describe('Décision du 08/12 (Q76) : un mineur n’emprunte pas pour une sortie perso', () => {
+  it('POST /loans refuse L. Henry, sans rien écrire', async () => {
+    asUser('A. Roux');
+    const eq = loanableAtLouisBlanc();
+    const loans = store.dataset.loans.length;
+    const refused = await post(ROUTES.loans, {
+      kind: 'personal',
+      borrower: { mode: 'existing', id: borrowerOf('Louise Henry').id },
+      lines: [{ equipmentId: eq.id, accessMode: 'scan' }],
+      dueOn: '2026-12-05',
+    });
+    expect(refused.status).toBe(422);
+    expect(code(refused.json)).toBe('loan.borrower_not_adult');
+    expect(ProblemSchema.parse(refused.json).detail).toMatch(/majorité de Louise Henry/);
+    expect(store.dataset.loans).toHaveLength(loans);
+    expect(store.verdictOf(eq, 'personal').loanable).toBe(true);
+  });
+
+  it('un majeur emprunte, et un emprunteur créé au prêt aussi', async () => {
+    asUser('A. Roux');
+    for (const borrower of [
+      { mode: 'existing', id: borrowerOf('Nina Girard').id },
+      { mode: 'new', firstName: 'Paul', lastName: 'Nouveau' },
+    ]) {
+      const loan = await post(ROUTES.loans, {
+        kind: 'personal',
+        borrower,
+        lines: [{ equipmentId: loanableAtLouisBlanc().id, accessMode: 'scan' }],
+        dueOn: '2026-12-05',
+      });
+      expect(loan.status).toBe(201);
+    }
+  });
+
+  it('la recherche le dit à l’écran, et se fait aussi par identifiant', async () => {
+    asUser('A. Roux');
+    const henry = BorrowerSearchResultSchema.parse(
+      (await get(ROUTES.borrowers, { q: 'Henry' })).json,
+    );
+    expect(henry.items.map((b) => b.personalLoanRefusal)).toEqual(['not_adult']);
+    const girard = BorrowerSearchResultSchema.parse(
+      (await get(ROUTES.borrowers, { id: borrowerOf('Nina Girard').id })).json,
+    );
+    expect(girard.items).toHaveLength(1);
+    expect(girard.items[0]).toMatchObject({ lastName: 'Girard' });
+    expect(girard.items[0]?.personalLoanRefusal).toBeUndefined();
+  });
+});
+
+describe('Q78 : la fiche d’une sortie perso (GET /personal-reservations/{id})', () => {
+  const fiche = (id: string) => get(route(ROUTES.personalReservation, { id }));
+
+  it('le responsable du matériel la lit, avec son état, puis acceptée', async () => {
+    const { json } = await request('N. Girard');
+    const id = PersonalReservationCreatedSchema.parse(json).reservation.id;
+    asUser('A. Roux');
+    const requested = await fiche(id);
+    expect(requested.status).toBe(200);
+    expect(PersonalReservationSchema.parse(requested.json)).toMatchObject({
+      status: 'requested',
+      borrower: { displayName: 'Nina Girard' },
+      outingPlace: 'Calanques de Marseille',
+      requestedSite: { name: 'Louis Blanc' },
+    });
+    await post(route(ROUTES.personalReservationDecision, { id }), {
+      decision: 'refuse',
+      reason: 'Casques en révision',
+    });
+    expect(PersonalReservationSchema.parse((await fiche(id)).json)).toMatchObject({
+      status: 'refused',
+      refusalReason: 'Casques en révision',
+    });
+  });
+
+  it('sans borrower.read : la sienne seulement ; une autre n’existe pas pour lui', async () => {
+    const { json } = await request('N. Girard');
+    const id = PersonalReservationCreatedSchema.parse(json).reservation.id;
+    expect((await fiche(id)).status).toBe(200);
+    asUser('S. Vidal');
+    const other = await fiche(id);
+    expect(other.status).toBe(404);
+    expect(code(other.json)).toBe('reservation.not_found');
+    asUser('A. Roux');
+    expect((await fiche('inconnue')).status).toBe(404);
+  });
+});
+
+describe('Correction du 08/12 : la liste des contrôles à faire demande une habilitation EPI', () => {
+  it.each([
+    // profil → statut, code du refus
+    ['A. Roux', 200, undefined],
+    ['B. Morel', 403, 'inspection.not_qualified'],
+    ['J. Durand', 403, 'auth.forbidden'],
+  ] as const)('%s : %s', async (profile, status, refusal) => {
+    asUser(profile);
+    const me = MeSchema.parse((await get(ROUTES.me)).json);
+    const due = await get(ROUTES.inspectionsDue);
+    expect(due.status).toBe(status);
+    expect(me.inspectionQueue).toBe(status === 200);
+    if (refusal) expect(code(due.json)).toBe(refusal);
   });
 });

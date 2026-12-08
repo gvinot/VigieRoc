@@ -106,6 +106,7 @@ import {
   PersonalAvailabilitySchema,
   PersonalReservationCreateSchema,
   PersonalReservationCreatedSchema,
+  PersonalReservationSchema,
   QualificationTypeListSchema,
   ReservationDecidedSchema,
   ReservationDecisionSchema,
@@ -697,6 +698,13 @@ export function createHandlers(store: MockStore) {
     http.get(anyOrigin(ROUTES.personalReservations), () =>
       guarded(store, 'reservation.approve', () =>
         ok(ReservationRequestsSchema, store.reservationRequests()),
+      ),
+    ),
+
+    // Q78 : la fiche d'une sortie perso. Après la disponibilité, qui la précède dans les routes.
+    http.get(anyOrigin(ROUTES.personalReservation), ({ params }) =>
+      guarded(store, undefined, () =>
+        ok(PersonalReservationSchema, store.personalReservation(param(params['id']))),
       ),
     ),
 

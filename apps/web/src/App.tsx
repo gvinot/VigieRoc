@@ -31,6 +31,8 @@ import { ScannerScreen } from './scanner/ScannerScreen';
 import { FileSorties } from './sortie/FileSorties';
 import { RemiseScreen as RemiseSortie } from './sortie/RemiseScreen';
 import { SortieNouvelle } from './sortie/SortieNouvelle';
+import { SortiePersoScreen } from './sortie/SortiePersoScreen';
+import { FILE_A_ACCEPTER_HREF } from './sortie/texte';
 import { SortieScreen } from './sortie/SortieScreen';
 import { AdherentScreen, AdherentsScreen } from './adherents/AdherentsScreen';
 import { InscriptionScreen } from './adherents/InscriptionScreen';
@@ -107,9 +109,15 @@ export function App() {
         <Route path="/equipement/:code/controles/:id" element={<ControleConsulte />} />
         <Route path="/rebuts/:id" element={<RebutValidation />} />
         <Route path="/operations/sorties" element={<FileSorties />} />
+        {/* Correction du 08/12 : l'ancien onglet Réservations mène au filtre « À accepter ». */}
+        <Route
+          path="/operations/reservations"
+          element={<Navigate to={FILE_A_ACCEPTER_HREF} replace />}
+        />
         <Route path="/sorties/nouvelle" element={<SortieNouvelle />} />
         <Route path="/sorties/:id" element={<SortieScreen />} />
         <Route path="/sorties/:id/remise" element={<RemiseSortie />} />
+        <Route path="/sorties-perso/:id" element={<SortiePersoScreen />} />
         <Route path="/reserver" element={<Reserver />} />
         <Route path="/compte" element={<MonCompteScreen />} />
         <Route path="/reservations/:id" element={<DecisionReservation />} />

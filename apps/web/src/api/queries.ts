@@ -61,6 +61,7 @@ import {
   BorrowerLoansSchema,
   PersonalAvailabilitySchema,
   PersonalReservationCreatedSchema,
+  PersonalReservationSchema,
   QualificationTypeListSchema,
   ReservationDecidedSchema,
   ReservationRequestsSchema,
@@ -150,6 +151,16 @@ export const useBorrowerSearch = (q: string) =>
     queryKey: ['borrowers', q],
     queryFn: () => getJson(BorrowerSearchResultSchema, ROUTES.borrowers, { q }),
     placeholderData: keepPreviousData,
+  });
+
+/**
+ * Un emprunteur, par son identifiant, comme la recherche le donne : celui d'une réservation perso
+ * acceptée, prêtée depuis sa fiche (Q78).
+ */
+export const borrowerQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['borrowers', 'id', id],
+    queryFn: () => getJson(BorrowerSearchResultSchema, ROUTES.borrowers, { id }),
   });
 
 /** POST /loans, emprunt perso (P5). */
@@ -685,6 +696,14 @@ export const reservationRequestsQuery = () =>
   queryOptions({
     queryKey: ['personal-reservations'],
     queryFn: () => getJson(ReservationRequestsSchema, ROUTES.personalReservations),
+    staleTime: 0,
+  });
+
+/** Q78 : la fiche d'une sortie perso, ouverte depuis l'onglet Sorties. Toujours relue. */
+export const personalReservationQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['personal-reservations', id],
+    queryFn: () => getJson(PersonalReservationSchema, route(ROUTES.personalReservation, { id })),
     staleTime: 0,
   });
 

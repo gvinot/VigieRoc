@@ -45,6 +45,21 @@ export function dueOnRefusal(
   return compareDates(dueOn, loanedOn) < 0 ? 'due_before_loan' : undefined;
 }
 
+/** Pourquoi un emprunteur ne peut pas emprunter pour une sortie perso. */
+export const PERSONAL_LOAN_REFUSALS = ['not_adult'] as const;
+export type PersonalLoanRefusal = (typeof PERSONAL_LOAN_REFUSALS)[number];
+
+/**
+ * Décision du 08/12 (Q76) [VALIDÉ le 08/12] : un mineur, c'est-à-dire un emprunteur dont la
+ * majorité n'est pas confirmée, n'emprunte pas pour une sortie perso (P5). Sources : phase B,
+ * glossaire (« Emprunteur : adhérent ou encadrant majeur »), et Q65 : un mineur part en sortie
+ * officielle, ou un adulte emprunte pour sa propre sortie perso. La sortie officielle n'est donc
+ * pas concernée.
+ */
+export function personalLoanRefusal(adultConfirmed: boolean): PersonalLoanRefusal | undefined {
+  return adultConfirmed ? undefined : 'not_adult';
+}
+
 /**
  * Paramètre du club « Marge avant une sortie » (PAR-09 simplifié), en jours entre le retour
  * prévu d'un prêt perso et le début d'une sortie. [HYPOTHÈSE H113] 0 par défaut (Q62).

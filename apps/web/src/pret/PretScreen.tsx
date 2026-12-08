@@ -4,12 +4,12 @@ import {
   type PersonalLoanCreate,
 } from '@app/contracts';
 import { isIsoDate, type AccessMode } from '@app/domain';
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, OctagonX } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
-import { createPersonalLoan, loanScanQuery } from '../api/queries';
+import { borrowerQuery, createPersonalLoan, loanScanQuery } from '../api/queries';
 import { countEquipment } from '../format';
 import { VERDICT_LABELS } from '../labels';
 import { scanFailureText } from '../scanner/ScannerScreen';
@@ -44,18 +44,27 @@ interface Feedback {
   readonly text: string;
 }
 
-/** Ce que porte la navigation vers le prêt : le mode d'accès à la fiche, ou un scan à ouvrir. */
+/**
+ * Ce que porte la navigation vers le prêt : le mode d'accès à la fiche, un scan à ouvrir, ou la
+ * réservation perso acceptée à prêter, depuis sa fiche (Q78, [PROPOSITION de Guillaume, 08/12]).
+ */
 export interface PretState {
   readonly access?: AccessMode;
   readonly scan?: boolean;
+  readonly reservation?: { readonly id: string; readonly borrowerId: string };
 }
 
 function readState(state: unknown): PretState {
   if (typeof state !== 'object' || state === null) return {};
-  const s: { access?: unknown; scan?: unknown } = state;
+  const s: { access?: unknown; scan?: unknown; reservation?: unknown } = state;
+  const r: { id?: unknown; borrowerId?: unknown } =
+    typeof s.reservation === 'object' && s.reservation !== null ? s.reservation : {};
   return {
     ...(s.access === 'scan' || s.access === 'swipe' ? { access: s.access } : {}),
     ...(s.scan === true ? { scan: true } : {}),
+    ...(typeof r.id === 'string' && typeof r.borrowerId === 'string'
+      ? { reservation: { id: r.id, borrowerId: r.borrowerId } }
+      : {}),
   };
 }
 
@@ -92,6 +101,13 @@ export function PretScreen() {
   const [quitOpen, setQuitOpen] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [borrowerDraft, setBorrowerDraft] = useState<BorrowerDraft>(EMPTY_BORROWER);
+  // Q78 : ouvert depuis la fiche d'une sortie perso, l'adhérent et sa réservation sont déjà
+  // choisis à l'étape 2. L'API donne l'emprunteur, comme à la recherche.
+  const preset = initial.reservation;
+  const presetBorrower = useQuery({
+    ...borrowerQuery(preset?.borrowerId ?? ''),
+    enabled: preset !== undefined,
+  }).data?.items[0];
   const [fiscal, setFiscal] = useState<FiscalInfo>();
   const [dueOn, setDueOn] = useState('');
   const [dueOnError, setDueOnError] = useState<string>();
@@ -320,6 +336,13 @@ export function PretScreen() {
             // H11 : les équipements refusés ne sont pas prêtés.
             setLines(accepted.map(({ code: c, access }) => ({ code: c, access })));
             setNotice(undefined);
+            if (preset && presetBorrower && borrowerDraft === EMPTY_BORROWER) {
+              setBorrowerDraft({
+                ...EMPTY_BORROWER,
+                selected: presetBorrower,
+                reservationId: preset.id,
+              });
+            }
             setStep('emprunteur');
           }}
         />
