@@ -82,3 +82,19 @@ test('P11 : un adhérent ne voit aucun nom d’emprunteur', async ({ page }) => 
   await expect(page.getByRole('main')).toContainText('emprunté · retour le');
   await expect(page.getByRole('main')).not.toContainText('Bernard');
 });
+
+test('Scanner d’un adhérent : ni « En rafale », et Retour mène à l’Inventaire (H168)', async ({
+  page,
+}) => {
+  await demarrer(page, 'N. Girard', '/scanner');
+  await expect(page.getByRole('button', { name: /Saisir le code/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Mode de scan' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'En rafale' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retour' }).click();
+  await page.waitForURL((url) => url.pathname === '/inventaire');
+
+  // Avec loan.write, rien ne change : le sélecteur est là.
+  await changerDeProfil(page, 'A. Roux');
+  await ouvrir(page, '/scanner');
+  await expect(page.getByRole('button', { name: 'En rafale' })).toBeVisible();
+});

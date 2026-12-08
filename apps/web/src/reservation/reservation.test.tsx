@@ -6,12 +6,13 @@
  */
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../api/queries';
+import type { QueryClient } from '@tanstack/react-query';
 import { createHandlers } from '../mock/handlers';
 import { MockStore } from '../mock/store';
 import { appRoutes } from '../routes';
@@ -44,10 +45,10 @@ function asUser(displayName: string) {
   store.setUser(user.id);
 }
 
-function renderAt(path: string) {
+function renderAt(path: string, client: QueryClient = createQueryClient()) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -88,6 +89,42 @@ describe('La barre de l’adhérent (section 11, H156)', () => {
     const router = renderAt('/');
     await screen.findByRole('navigation', { name: 'Navigation principale' });
     expect(router.state.location.pathname).toBe('/inventaire');
+  });
+});
+
+describe('Le scanner d’un adhérent (correction du 08/12, H168)', () => {
+  it.each([
+    ['N. Girard', 'Inventaire'],
+    ['J. Durand', 'Inventaire'],
+    ['M. Garnier', 'Accueil'],
+    ['A. Roux', 'Accueil'],
+  ])('%s, scanner ouvert directement : Retour mène à l’%s', async (name, parent) => {
+    asUser(name);
+    const user = userEvent.setup();
+    const client = createQueryClient();
+    renderAt('/scanner', client);
+    await waitFor(() => {
+      expect(client.getQueryData(['me'])).toBeDefined();
+    });
+    await user.click(await screen.findByRole('button', { name: 'Retour' }));
+    expect(await screen.findByRole('heading', { level: 1, name: parent })).toBeTruthy();
+  });
+
+  it.each([
+    // « En rafale » ouvre le retour : seulement avec loan.write.
+    ['N. Girard', false],
+    ['M. Garnier', false],
+    ['A. Roux', true],
+    ['C. Martin', true],
+  ])('%s : sélecteur « Unitaire / En rafale » affiché %s', async (name, shown) => {
+    asUser(name);
+    const client = createQueryClient();
+    renderAt('/scanner', client);
+    await waitFor(() => {
+      expect(client.getQueryData(['me'])).toBeDefined();
+    });
+    expect(screen.queryByRole('group', { name: 'Mode de scan' }) !== null).toBe(shown);
+    expect(screen.queryByRole('button', { name: 'En rafale' }) !== null).toBe(shown);
   });
 });
 
