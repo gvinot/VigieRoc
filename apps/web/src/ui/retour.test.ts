@@ -35,6 +35,10 @@ describe('parentOf : l’écran parent d’un écran ouvert directement', () => 
     ['/sorties/o1', '/operations/sorties'],
     ['/sorties/o1/remise', '/sorties/o1'],
     ['/demonstration', '/plus'],
+    ['/reserver', '/operations/sorties'],
+    ['/reservations/r1', '/operations/reservations'],
+    ['/adherents', '/plus'],
+    ['/adherents/b1', '/adherents'],
     // « Écran à venir ».
     ['/ailleurs', '/accueil'],
   ])('%s → %s', (path, parent) => {
@@ -49,7 +53,9 @@ describe('parentOf : l’écran parent d’un écran ouvert directement', () => 
       '/operations/anomalies',
       '/operations/rebuts',
       '/operations/sorties',
+      '/operations/reservations',
       '/plus',
+      '/compte',
     ]);
   });
 });

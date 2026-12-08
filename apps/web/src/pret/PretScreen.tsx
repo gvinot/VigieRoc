@@ -198,6 +198,7 @@ export function PretScreen() {
       kind: 'personal',
       borrower: borrower.body,
       ...(borrowerDraft.participation ? { participation: { paidOn: localToday() } } : {}),
+      ...(borrower.reservationId ? { reservationId: borrower.reservationId } : {}),
       lines: accepted.flatMap((l) =>
         l.data ? [{ equipmentId: l.data.equipment.id, accessMode: l.access }] : [],
       ),

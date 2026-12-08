@@ -478,7 +478,7 @@ Un seul axe, comme le prévoit D-11 : un rôle est un paquet de permissions, une
 - **Hors rôles** : l'habilitation EPI, attachée à une personne, datée, s'ajoute à n'importe quel rôle pour contrôler et remettre en service ; la licence et la cotisation emprunt payées sont la situation d'un adhérent pour l'exercice, saisie par le trésorier, et ne donnent aucun droit (elles décident seulement si une réservation perso passe, P11).
 - [VALIDÉ le 07/12] Ce qui distingue l'encadrant du responsable du matériel : l'encadrant ne crée ni ne modifie d'équipement, n'importe pas, n'imprime pas d'étiquettes, n'accepte pas les réservations perso et ne voit pas l'onglet Rebuts. Le tableau des permissions ci-dessous est réécrit avec ces six rôles.
 
-Les droits reposent sur 22 permissions, regroupées en 6 rôles par défaut, cumulables et modifiables par l'administrateur (D-11). Contrôler et remettre en service exigent en plus une habilitation EPI, quel que soit le rôle.
+Les droits reposent sur 23 permissions, regroupées en 6 rôles par défaut, cumulables et modifiables par l'administrateur (D-11). Contrôler et remettre en service exigent en plus une habilitation EPI, quel que soit le rôle.
 
 ### Permissions par rôle (modifié le 07/12)
 
@@ -492,6 +492,7 @@ Décision du 07/12 (« Rôles par défaut ») : six rôles par défaut remplacen
 | `equipment.write`     | Créer, modifier, importer, imprimer les étiquettes            | Oui            | Non       | Oui                     | Non         | Non       | Non      |
 | `loan.write`          | Enregistrer emprunts et retours                               | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
 | `reservation.write`   | Créer et modifier des réservations (Q14)                      | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
+| `reservation.request` | Demander une réservation pour une sortie perso (section 11)   | Oui            | Non       | Oui                     | Oui         | Non       | Oui      |
 | `reservation.approve` | Accepter ou refuser une réservation perso (section 11)        | Oui            | Non       | Oui                     | Non         | Non       | Non      |
 | `outing.write`        | Créer des sorties et noter la validation du président         | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
 | `outing.approve`      | Valider soi-même une sortie officielle en attente             | Non            | Oui       | Non                     | Non         | Non       | Non      |
@@ -513,6 +514,7 @@ Décision du 07/12 (« Rôles par défaut ») : six rôles par défaut remplacen
 - **Encadrant** : il ne crée ni ne modifie d'équipement, n'importe pas, n'imprime pas d'étiquettes, n'accepte pas les réservations perso et ne voit pas l'onglet Rebuts.
 - **Responsable du matériel** : tout ce qu'avait l'éditeur, plus `reservation.approve`. Il voit l'onglet Rebuts ; valider et refuser un rebut restent à `disposal.approve` (administrateur, RM-06).
 - **Onglet Rebuts** : visible seulement par l'administrateur et le responsable du matériel ; les autres voient « Rebut en attente » sur la fiche.
+- **Demander une réservation perso** (section 11, 08/12) : `reservation.request` est accordée à l'adhérent, et à tout rôle qui a `reservation.write`, qui la contient de fait ; leur réservation ne passe pas par l'acceptation. Le président et le trésorier ne l'ont pas : s'ils sont aussi adhérents, ils cumulent le rôle Adhérent ([HYPOTHÈSE H156]).
 - **Adhérent et signalement** (le lecteur avant le 07/12) : un adhérent peut signaler une anomalie, écart assumé avec le brief, parce que toute personne qui voit un défaut doit pouvoir le remonter.
 - **Signalement d'un lecteur** [VALIDÉ par le club le 04/12, Q55] : il immobilise une anomalie majeure ou critique, parce que la grille de gravité (Q39) l'impose ; pour une anomalie mineure, immobiliser est un choix qui demande la permission « Immobiliser », que le lecteur n'a pas. Le signalement est refusé sur un équipement rebuté ou en maintenance, accepté sur un équipement emprunté, un composant rattaché ou un équipement dont le rebut est proposé.
 - **Données personnelles** : un adhérent ne voit ni l'annuaire ni le nom des emprunteurs ; une fiche lui montre seulement « emprunté jusqu'au 12 décembre ».

@@ -92,6 +92,23 @@ import {
   ScanQuerySchema,
   ScanResponseSchema,
   SiteListSchema,
+  InvitationAcceptanceSchema,
+  InvitationAcceptedSchema,
+  InvitationCreateSchema,
+  InvitationCreatedSchema,
+  InvitationSchema,
+  MembersSchema,
+  MembershipPaymentCreateSchema,
+  MembershipPaymentRecordedSchema,
+  MyAccountSchema,
+  PersonalAvailabilityQuerySchema,
+  PersonalAvailabilitySchema,
+  PersonalReservationCreateSchema,
+  PersonalReservationCreatedSchema,
+  QualificationTypeListSchema,
+  ReservationDecidedSchema,
+  ReservationDecisionSchema,
+  ReservationRequestsSchema,
   type Problem,
 } from '@app/contracts';
 import type { Permission } from '@app/domain';
@@ -659,6 +676,107 @@ export function createHandlers(store: MockStore) {
     }),
 
     http.get(anyOrigin(ROUTES.me), () => guarded(store, undefined, () => ok(MeSchema, store.me()))),
+
+    // Section 11 : « Mon compte », ses réservations perso et ses emprunts en cours.
+    http.get(anyOrigin(ROUTES.myAccount), () =>
+      guarded(store, undefined, () => ok(MyAccountSchema, store.myAccount())),
+    ),
+
+    // P11, étape 3 : le réservable pour une sortie perso (RM-17, RM-27).
+    http.get(anyOrigin(ROUTES.personalAvailability), ({ request }) =>
+      guarded(store, 'reservation.request', () =>
+        ok(
+          PersonalAvailabilitySchema,
+          store.personalAvailability(parsed(PersonalAvailabilityQuerySchema, query(request))),
+        ),
+      ),
+    ),
+
+    // P11, étape 5 : la file « Réservations à accepter ».
+    http.get(anyOrigin(ROUTES.personalReservations), () =>
+      guarded(store, 'reservation.approve', () =>
+        ok(ReservationRequestsSchema, store.reservationRequests()),
+      ),
+    ),
+
+    // P11, étapes 1 à 4 : la demande.
+    http.post(anyOrigin(ROUTES.personalReservations), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'reservation.request', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(PersonalReservationCreateSchema, body);
+        return created(
+          PersonalReservationCreatedSchema,
+          store.createPersonalReservation(input, key),
+        );
+      });
+    }),
+
+    // P11, étape 5 : accepter avec le lieu d'emprunt, ou refuser avec un motif (Q68).
+    http.post(anyOrigin(ROUTES.personalReservationDecision), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'reservation.approve', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(ReservationDecisionSchema, body);
+        return ok(
+          ReservationDecidedSchema,
+          store.decidePersonalReservation(param(params['id']), input, key),
+        );
+      });
+    }),
+
+    // Section 11 : la liste des diplômes du club.
+    http.get(anyOrigin(ROUTES.qualificationTypes), () =>
+      guarded(store, undefined, () => ok(QualificationTypeListSchema, store.qualificationTypes())),
+    ),
+
+    // Section 11 : les adhérents et leur situation pour l'exercice (trésorier, invitation).
+    http.get(anyOrigin(ROUTES.members), () =>
+      guarded(store, undefined, () => ok(MembersSchema, store.members())),
+    ),
+
+    // Section 11 : la licence ou la cotisation payée, saisie par le trésorier.
+    http.post(anyOrigin(ROUTES.membershipPayments), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'membership.write', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(MembershipPaymentCreateSchema, body);
+        return created(
+          MembershipPaymentRecordedSchema,
+          store.recordMembershipPayment(param(params['id']), input, key),
+        );
+      });
+    }),
+
+    // Section 11 : inviter un adhérent par son email.
+    http.post(anyOrigin(ROUTES.invitations), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'users.manage', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(InvitationCreateSchema, body);
+        return created(InvitationCreatedSchema, store.createInvitation(input, key));
+      });
+    }),
+
+    // Section 11 : l'invitation, ouverte par son lien, sans compte.
+    http.get(anyOrigin(ROUTES.invitation), ({ params }) =>
+      guarded(store, undefined, () =>
+        ok(InvitationSchema, store.invitation(param(params['token']))),
+      ),
+    ),
+
+    // Section 11 : l'inscription de l'adhérent invité.
+    http.post(anyOrigin(ROUTES.invitationAcceptance), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, undefined, () => {
+        const key = idempotencyKey(request);
+        const input = parsed(InvitationAcceptanceSchema, body);
+        return created(
+          InvitationAcceptedSchema,
+          store.acceptInvitation(param(params['token']), input, key),
+        );
+      });
+    }),
 
     // Démonstration seulement : choisir un profil, réinitialiser les données.
     http.get(anyOrigin(ROUTES.demoProfiles), () =>

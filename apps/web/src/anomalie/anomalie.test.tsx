@@ -128,9 +128,10 @@ describe('OPS-11 : la file des anomalies', () => {
 
   it.each([
     // Validé le 07/12 (H144) : l'onglet Rebuts, pour l'administrateur et le responsable du
-    // matériel ; les sorties officielles ont leur file (H53).
-    ['A. Roux', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties']],
-    ['A. Leroy', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties']],
+    // matériel ; les sorties officielles ont leur file (H53). Section 11 : « Réservations », pour
+    // qui a `reservation.approve`.
+    ['A. Roux', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties', 'Réservations']],
+    ['A. Leroy', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties', 'Réservations']],
     ['C. Martin', ['Contrôles', 'Anomalies', 'Sorties']],
     ['M. Garnier', ['Contrôles', 'Anomalies', 'Sorties']],
     ['J. Durand', ['Contrôles', 'Anomalies', 'Sorties']],
@@ -155,6 +156,7 @@ describe('OPS-11 : la file des anomalies', () => {
     ['/operations', 'Contrôles', 'Contrôles à faire'],
     ['/operations/rebuts', 'Rebuts', 'Rebuts à valider'],
     ['/operations/sorties', 'Sorties', 'Sorties'],
+    ['/operations/reservations', 'Réservations', 'Réservations à accepter'],
   ])('%s : l’onglet %s, la liste « %s »', async (path, tab, title) => {
     asUser('A. Leroy');
     renderAt([path]);
@@ -182,7 +184,7 @@ describe('OPS-11 : la file des anomalies', () => {
     await user.keyboard('{ArrowLeft}');
     expect(router.state.location.pathname).toBe('/operations');
     await user.keyboard('{ArrowLeft}');
-    expect(router.state.location.pathname).toBe('/operations/sorties');
+    expect(router.state.location.pathname).toBe('/operations/reservations');
   });
 
   it('A. Leroy : la file des rebuts ouvre la validation', async () => {

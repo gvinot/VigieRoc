@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { chooseDemoProfile, resetDemo, useDemoProfiles, useMe } from '../api/queries';
+import { ADHERENTS_HREF } from '../adherents/AdherentsScreen';
 import { A_PROPOS_HREF } from '../demo/BandeauDemo';
 import { DIAGNOSTIC_CAMERA_HREF } from './DiagnosticCamera';
 import { chooseTheme, readThemeChoice, type ThemeChoice } from '../theme';
@@ -48,6 +49,7 @@ export function PlusScreen() {
       <EnTete title="Plus" racine />
       <main className="ecran__contenu">
         <MonProfil />
+        <Adherents />
         <APropos />
         <ProfilDemonstration />
         <Reinitialisation />
@@ -115,6 +117,28 @@ function MonProfil() {
   );
 }
 
+/**
+ * Section 11 ([HYPOTHÈSE H160]) : la liste des adhérents, pour noter licences et cotisations
+ * (`membership.write`) ou inviter un adhérent (`users.manage`).
+ */
+function Adherents() {
+  const permissions = useMe().data?.permissions ?? [];
+  if (!permissions.includes('membership.write') && !permissions.includes('users.manage')) {
+    return null;
+  }
+  return (
+    <Section title="Adhérents">
+      <p className="corps texte-doux sans-marge">
+        Licence et cotisation de l&apos;exercice, invitations à créer un compte.
+      </p>
+      <Link className="lien-action corps-fort" to={ADHERENTS_HREF}>
+        Adhérents
+        <ChevronRight className="ep-icone" aria-hidden="true" />
+      </Link>
+    </Section>
+  );
+}
+
 /** Le tableau de la section 9 en langage simple, comme depuis le bandeau (Q56). */
 function APropos() {
   return (
@@ -131,7 +155,7 @@ function APropos() {
 }
 
 /**
- * La connexion simulée (phase B section 9) : un des six profils fictifs, chacun avec ce que son
+ * La connexion simulée (phase B section 9) : un des profils fictifs, chacun avec ce que son
  * rôle permet. L'API répond ensuite comme pour ce profil ; toutes les lectures sont refaites.
  */
 function ProfilDemonstration() {

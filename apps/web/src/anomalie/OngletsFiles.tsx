@@ -6,13 +6,15 @@ import {
   disposalsQuery,
   inspectionsDueQuery,
   outingsQuery,
+  reservationRequestsQuery,
   useMe,
 } from '../api/queries';
+import { FILE_RESERVATIONS_HREF } from '../reservation/texte';
 import { FILE_SORTIES_HREF } from '../sortie/texte';
 import { revealInRow } from '../ui/rangee';
 import { FILE_ANOMALIES_HREF, FILE_REBUTS_HREF } from './texte';
 
-export type FileTravail = 'controles' | 'anomalies' | 'rebuts' | 'sorties';
+export type FileTravail = 'controles' | 'anomalies' | 'rebuts' | 'sorties' | 'reservations';
 
 /**
  * Chaque file : le nom court de son onglet, et le nom complet, titre de sa liste (demande du club
@@ -30,6 +32,13 @@ const FILES: readonly { file: FileTravail; tab: string; title: string; href: str
   { file: 'rebuts', tab: 'Rebuts', title: 'Rebuts à valider', href: FILE_REBUTS_HREF },
   // [HYPOTHÈSE H53] Les sorties officielles à venir (P3, P4).
   { file: 'sorties', tab: 'Sorties', title: 'Sorties', href: FILE_SORTIES_HREF },
+  // Section 11, P11 étape 5 : les demandes des adhérents, pour qui a `reservation.approve`.
+  {
+    file: 'reservations',
+    tab: 'Réservations',
+    title: 'Réservations à accepter',
+    href: FILE_RESERVATIONS_HREF,
+  },
 ];
 
 const PANEL_ID = 'file-travail';
@@ -52,19 +61,26 @@ function fileOf(file: FileTravail) {
  * [HYPOTHÈSE H94]), comme les onglets de l'Accueil (composant Onglets). Chaque onglet ouvre
  * l'adresse de sa file ; les flèches gauche et droite passent d'un onglet à l'autre.
  * « Rebuts » n'apparaît que pour l'administrateur et le responsable du matériel (validé le 07/12,
- * [HYPOTHÈSE H144], remplace H48) : l'API le dit (`disposalQueue`).
+ * [HYPOTHÈSE H144], remplace H48) : l'API le dit (`disposalQueue`). « Réservations » (section 11)
+ * n'apparaît qu'avec `reservation.approve`.
  */
 export function OngletsFiles({ current }: { current: FileTravail }) {
   const navigate = useNavigate();
   const focusTab = (useLocation().state as TabFocusState | null)?.focusTab === true;
-  const seesDisposals = useMe().data?.disposalQueue ?? false;
+  const me = useMe().data;
+  const seesDisposals = me?.disposalQueue ?? false;
+  const seesRequests = me?.permissions.includes('reservation.approve') ?? false;
   const counts: Readonly<Record<FileTravail, number | undefined>> = {
     controles: useQuery(inspectionsDueQuery()).data?.items.length,
     anomalies: useQuery(anomaliesQuery()).data?.items.length,
     rebuts: useQuery({ ...disposalsQuery(), enabled: seesDisposals }).data?.items.length,
     sorties: useQuery(outingsQuery()).data?.items.length,
+    reservations: useQuery({ ...reservationRequestsQuery(), enabled: seesRequests }).data?.items
+      .length,
   };
-  const shown = FILES.filter((f) => f.file !== 'rebuts' || seesDisposals);
+  const shown = FILES.filter(
+    (f) => (f.file !== 'rebuts' || seesDisposals) && (f.file !== 'reservations' || seesRequests),
+  );
 
   // Quatre onglets ne tiennent pas sur 390 px : la rangée défile (composant Onglets), et l'onglet
   // de la file ouverte s'y montre en entier.

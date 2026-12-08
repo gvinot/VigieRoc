@@ -18,7 +18,7 @@ import type { MockStore, StoreSnapshot } from './store';
  * un état d'une autre version est remplacé par le jeu fictif. Le test `persistence.test.ts`
  * échoue si le jeu fictif change sans elle.
  */
-export const SNAPSHOT_VERSION = 10;
+export const SNAPSHOT_VERSION = 11;
 
 /** Ce qui est écrit dans IndexedDB. */
 export interface SavedDemo {

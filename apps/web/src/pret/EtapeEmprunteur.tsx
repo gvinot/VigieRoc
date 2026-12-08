@@ -1,8 +1,9 @@
-import { NewBorrowerSchema } from '@app/contracts';
+import { NewBorrowerSchema, type BorrowerSummary } from '@app/contracts';
 import { Check, ChevronLeft, Search, TriangleAlert, UserPlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useBorrowerSearch } from '../api/queries';
 import { formatCents, formatFiscalYear } from '../format';
+import { periodText, typeName } from '../sortie/texte';
 import type { BorrowerDraft, FiscalInfo } from './brouillon';
 
 /**
@@ -86,7 +87,12 @@ export function EtapeEmprunteur({
             }}
             onCreate={() => {
               setErrors({});
-              update({ mode: 'create', selected: undefined, participation: false });
+              update({
+                mode: 'create',
+                selected: undefined,
+                participation: false,
+                reservationId: undefined,
+              });
             }}
           />
         ) : (
@@ -100,6 +106,15 @@ export function EtapeEmprunteur({
             onSearch={() => {
               setErrors({});
               update({ mode: 'search', participation: false });
+            }}
+          />
+        )}
+        {draft.mode === 'search' && draft.selected && (
+          <ReservationAcceptee
+            reservations={draft.selected.acceptedReservations}
+            reservationId={draft.reservationId}
+            onChange={(reservationId) => {
+              update({ reservationId });
             }}
           />
         )}
@@ -200,7 +215,12 @@ function Recherche({
                 name="adherent"
                 checked={draft.selected?.id === b.id}
                 onChange={() => {
-                  onChange({ selected: b, participation: false });
+                  // H166 : sa réservation acceptée, la plus proche, est proposée d'office.
+                  onChange({
+                    selected: b,
+                    participation: false,
+                    reservationId: b.acceptedReservations[0]?.id,
+                  });
                 }}
               />
               <span className="ep-choix__textes">
@@ -407,4 +427,57 @@ function Participation({
     );
   }
   return content;
+}
+
+/**
+ * P11, étape 6 ([HYPOTHÈSE H166]) : l'adhérent a une réservation perso acceptée. Le responsable
+ * choisit les unités comme pour tout prêt ; l'emprunt se rattache à la réservation, qui passe
+ * « retirée ». Il peut aussi prêter sans la retirer.
+ */
+function ReservationAcceptee({
+  reservations,
+  reservationId,
+  onChange,
+}: {
+  reservations: BorrowerSummary['acceptedReservations'];
+  reservationId: string | undefined;
+  onChange: (reservationId: string | undefined) => void;
+}) {
+  if (reservations.length === 0) return null;
+  return (
+    <div className="liste-choix" role="radiogroup" aria-label="Réservation acceptée">
+      <p className="surtitre capitales texte-doux sans-marge">Réservation acceptée</p>
+      {reservations.map((r) => (
+        <label key={r.id} className="ep-choix">
+          <input
+            type="radio"
+            name="reservation"
+            checked={reservationId === r.id}
+            onChange={() => {
+              onChange(r.id);
+            }}
+          />
+          <span className="ep-choix__textes">
+            <span className="corps-fort">{`Retirer la réservation ${periodText(r.startOn, r.endOn).toLowerCase()}`}</span>
+            <span className="ep-choix__aide legende">
+              {`${r.lines.map((l) => `${String(l.quantity)} × ${typeName(l.typeName, l.quantity)}`).join(', ')} · lieu d'emprunt ${r.pickupSiteName}`}
+            </span>
+          </span>
+        </label>
+      ))}
+      <label className="ep-choix">
+        <input
+          type="radio"
+          name="reservation"
+          checked={reservationId === undefined}
+          onChange={() => {
+            onChange(undefined);
+          }}
+        />
+        <span className="ep-choix__textes">
+          <span className="corps-fort">Prêter sans retirer de réservation</span>
+        </span>
+      </label>
+    </div>
+  );
 }

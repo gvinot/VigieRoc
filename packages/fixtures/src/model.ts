@@ -24,6 +24,8 @@ import type {
   SafetyStatus,
   DisposalStatus,
   PlaceColor,
+  PersonalReservationStatus,
+  ReservationEventType,
 } from '@app/domain';
 
 /** Instant ISO 8601, par exemple 2026-12-02T09:30:00.000Z. */
@@ -49,6 +51,11 @@ export interface ClubSettingsRow {
    * réservations. 0 par défaut (Q62).
    */
   readonly outingMarginDays: number;
+  /**
+   * Q67 : le délai d'acceptation d'une réservation perso, en jours ([PROPOSITION], phase B
+   * section 11) ; une demande sans réponse expire au plus tard la veille de la sortie.
+   */
+  readonly reservationRequestExpiryDays: number;
 }
 
 export interface CategoryRow {
@@ -162,6 +169,32 @@ export interface BorrowerRow {
   readonly kind: 'member' | 'instructor';
   readonly email?: string;
   readonly emailInformedOn?: IsoDate;
+  /** Phase C, « compte lié » (section 11) : le compte de l'adhérent, s'il en a un. */
+  readonly userId?: string;
+  /**
+   * Phase C, `adult_confirmed_at` (section 11) : le jour où « Je suis majeur » a été coché, ou
+   * confirmé par le club (H158). Vide : majorité non confirmée (Q65).
+   */
+  readonly adultConfirmedOn?: IsoDate;
+  /** Phase C, `borrower_qualifications` : les diplômes déclarés, facultatifs. */
+  readonly qualificationIds?: readonly string[];
+}
+
+/** Phase C, `licences` (section 11) : une par emprunteur et par exercice, saisie par le trésorier. */
+export interface LicenceRow {
+  readonly id: string;
+  readonly borrowerId: string;
+  /** Année de début de l'exercice : 2026 pour l'exercice 2026-2027. */
+  readonly fiscalYear: number;
+  readonly paidOn: IsoDate;
+  readonly recordedBy: string;
+}
+
+/** Phase C, `qualification_types` : la liste des diplômes, paramétrée par le club sur ordinateur. */
+export interface QualificationTypeRow {
+  readonly id: string;
+  readonly name: string;
+  readonly order: number;
 }
 
 export interface ParticipationRow {
@@ -202,12 +235,34 @@ export interface ReservationRow {
   readonly id: string;
   readonly outingId?: string;
   readonly borrowerId?: string;
+  /**
+   * Le site de la réservation (RM-27). Pour une sortie perso, le lieu d'emprunt choisi par le
+   * responsable du matériel à l'acceptation ; avant, le site de retrait demandé.
+   */
   readonly siteId: string;
   readonly startOn: IsoDate;
   readonly endOn: IsoDate;
-  readonly status: 'active' | 'fulfilled' | 'cancelled';
+  /**
+   * Une sortie officielle : active, remise, annulée. Une sortie perso (section 11) : demandée,
+   * acceptée, refusée, expirée, retirée.
+   */
+  readonly status: 'active' | 'cancelled' | PersonalReservationStatus;
   readonly createdBy: string;
   readonly createdAt?: string;
+  /** Phase C, `reservations.kind` (section 11) ; absent pour une sortie officielle. */
+  readonly kind?: 'personal';
+  /** Phase C, `outing_place` : le lieu de la sortie perso. */
+  readonly outingPlace?: string;
+  /** Le site de retrait demandé par l'adhérent (P11, étape 2). */
+  readonly requestedSiteId?: string;
+  /** Q67 : le dernier jour où la demande peut recevoir une réponse (H164). */
+  readonly expiresOn?: IsoDate;
+  /** Phase C, `decided_by`, `decided_at`, `refusal_reason`. */
+  readonly decidedBy?: string;
+  readonly decidedAt?: string;
+  readonly refusalReason?: string;
+  /** L'emprunt rattaché au retrait (P5, H166). */
+  readonly loanId?: string;
   readonly lines: readonly {
     readonly typeId: string;
     readonly quantity: number;
@@ -226,6 +281,8 @@ export interface LoanRow {
   readonly id: string;
   readonly kind: LoanKind;
   readonly outingId?: string;
+  /** Phase C, `loans.reservation` : la réservation perso retirée (P11, étape 6). */
+  readonly reservationId?: string;
   readonly borrowerId: string;
   readonly pickedUpByName?: string;
   readonly handedOverBy: string;
@@ -402,6 +459,23 @@ export interface EventRow {
   readonly correctsEventId?: string;
 }
 
+/**
+ * [HYPOTHÈSE H165] Le journal d'une réservation : réservation demandée, acceptée, refusée,
+ * expirée. En ajout seul, comme `events` (RM-07), mais sans équipement (Q70).
+ */
+export interface ReservationEventRow {
+  readonly id: string;
+  readonly reservationId: string;
+  readonly eventType: ReservationEventType;
+  readonly occurredAt: DateTime;
+  readonly recordedAt: DateTime;
+  /** Absent pour le système (expiration). */
+  readonly actorUserId?: string;
+  /** Le motif d'un refus. */
+  readonly reason?: string;
+  readonly payload: Readonly<Record<string, unknown>>;
+}
+
 /** Les quinze scénarios de la phase C, et les cas du composant Verdict ajoutés pour la démo. */
 export type ScenarioId =
   | 'S1'
@@ -451,6 +525,9 @@ export interface DemoDataset {
   readonly users: readonly UserRow[];
   readonly borrowers: readonly BorrowerRow[];
   readonly participations: readonly ParticipationRow[];
+  /** Section 11 : les licences de l'exercice, et la liste des diplômes du club. */
+  readonly licences: readonly LicenceRow[];
+  readonly qualificationTypes: readonly QualificationTypeRow[];
   readonly outings: readonly OutingRow[];
   readonly reservations: readonly ReservationRow[];
   readonly loans: readonly LoanRow[];

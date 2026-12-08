@@ -108,7 +108,15 @@ export function useEnvoi<B, R>(send: (body: B, key: string) => Promise<R>, fallb
     setFailure(undefined);
     try {
       const result = await send(body, attempt.current.key);
-      for (const key of ['outings', 'availability', 'scan', 'equipment', 'dashboard']) {
+      for (const key of [
+        'outings',
+        'availability',
+        'scan',
+        'equipment',
+        'dashboard',
+        'personal-reservations',
+        'members',
+      ]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
       return result;

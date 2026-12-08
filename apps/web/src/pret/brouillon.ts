@@ -27,6 +27,11 @@ export interface BorrowerDraft {
   readonly email: string;
   /** La participation de l'exercice, enregistrée avec l'emprunt (P5, étape 3). */
   readonly participation: boolean;
+  /**
+   * P11, étape 6 ([HYPOTHÈSE H166]) : la réservation perso acceptée à laquelle l'emprunt se
+   * rattache. Proposée d'office quand l'adhérent choisi en a une.
+   */
+  readonly reservationId?: string | undefined;
 }
 
 export const EMPTY_BORROWER: BorrowerDraft = {
@@ -44,6 +49,8 @@ export interface ChosenBorrower {
   readonly body: PersonalLoanCreate['borrower'];
   /** Une participation est déjà enregistrée pour l'exercice. */
   readonly participationRecorded: boolean;
+  /** La réservation perso acceptée que l'emprunt retire (H166). */
+  readonly reservationId?: string | undefined;
 }
 
 /** L'exercice en cours et son montant, donnés par l'API (RM-18). */
@@ -60,6 +67,10 @@ export function chosenBorrower(draft: BorrowerDraft): ChosenBorrower | undefined
           name: `${b.firstName} ${b.lastName}`,
           body: { mode: 'existing', id: b.id },
           participationRecorded: b.participationRecorded,
+          ...(draft.reservationId &&
+          b.acceptedReservations.some((r) => r.id === draft.reservationId)
+            ? { reservationId: draft.reservationId }
+            : {}),
         }
       : undefined;
   }

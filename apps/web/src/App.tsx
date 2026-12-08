@@ -32,6 +32,13 @@ import { FileSorties } from './sortie/FileSorties';
 import { RemiseScreen as RemiseSortie } from './sortie/RemiseScreen';
 import { SortieNouvelle } from './sortie/SortieNouvelle';
 import { SortieScreen } from './sortie/SortieScreen';
+import { AdherentScreen, AdherentsScreen } from './adherents/AdherentsScreen';
+import { InscriptionScreen } from './adherents/InscriptionScreen';
+import { useMe } from './api/queries';
+import { DecisionReservation } from './reservation/DecisionReservation';
+import { FileReservations } from './reservation/FileReservations';
+import { MonCompteScreen } from './reservation/MonCompteScreen';
+import { ReserverScreen } from './reservation/ReserverScreen';
 
 /** Un prêt repart de zéro à chaque navigation, « Nouvel emprunt » compris. */
 function Pret() {
@@ -48,6 +55,21 @@ function Controle() {
   return <ControleScreen key={useLocation().key} />;
 }
 
+/** Une réservation repart de zéro à chaque navigation. */
+function Reserver() {
+  return <ReserverScreen key={useLocation().key} />;
+}
+
+/**
+ * L'adresse de départ : l'Accueil, ou l'Inventaire pour un adhérent sans autre rôle, dont la barre
+ * du bas n'a pas d'Accueil (section 11, [HYPOTHÈSE H156]).
+ */
+function Depart() {
+  const me = useMe();
+  if (!me.data && !me.error) return null;
+  return <Navigate to={me.data?.memberInterface ? '/inventaire' : '/accueil'} replace />;
+}
+
 /**
  * Les écrans du prototype. Ceux qui ne sont pas encore construits tombent sur « À venir ». Avec
  * l'API simulée, le bandeau « Démonstration » les surmonte tous (phase B, section 9).
@@ -57,7 +79,7 @@ export function App() {
     <>
       {isSimulatedApi() && <BandeauDemo />}
       <Routes>
-        <Route path="/" element={<Navigate to="/accueil" replace />} />
+        <Route path="/" element={<Depart />} />
         <Route path="/scanner" element={<ScannerScreen />} />
         <Route path="/accueil" element={<AccueilScreen />} />
         <Route path="/inventaire" element={<InventaireScreen />} />
@@ -89,6 +111,13 @@ export function App() {
         <Route path="/sorties/nouvelle" element={<SortieNouvelle />} />
         <Route path="/sorties/:id" element={<SortieScreen />} />
         <Route path="/sorties/:id/remise" element={<RemiseSortie />} />
+        <Route path="/reserver" element={<Reserver />} />
+        <Route path="/compte" element={<MonCompteScreen />} />
+        <Route path="/operations/reservations" element={<FileReservations />} />
+        <Route path="/reservations/:id" element={<DecisionReservation />} />
+        <Route path="/adherents" element={<AdherentsScreen />} />
+        <Route path="/adherents/:id" element={<AdherentScreen />} />
+        <Route path="/inscription/:token" element={<InscriptionScreen />} />
         <Route path="/plus" element={<PlusScreen />} />
         <Route path={DIAGNOSTIC_CAMERA_HREF} element={<DiagnosticCamera />} />
         <Route path={A_PROPOS_HREF} element={<AProposScreen />} />

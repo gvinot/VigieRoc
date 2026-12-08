@@ -15,7 +15,10 @@ export const ROOT_PATHS = [
   '/operations/anomalies',
   '/operations/rebuts',
   '/operations/sorties',
+  '/operations/reservations',
   '/plus',
+  // Section 11 : Mon compte, racine de la barre de l'adhérent.
+  '/compte',
 ] as const;
 
 /** Le parent de chaque écran, dans l'ordre : la première adresse qui correspond l'emporte. */
@@ -38,6 +41,12 @@ const PARENTS: readonly (readonly [RegExp, (match: RegExpMatchArray) => string])
   [/^\/sorties\/([^/]+)\/remise$/, (m) => `/sorties/${m[1] ?? ''}`],
   [/^\/sorties\/[^/]+$/, () => '/operations/sorties'],
   [/^\/demonstration$/, () => '/plus'],
+  // Section 11 : un bénévole réserve pour une sortie perso depuis la file des sorties ; une demande
+  // s'ouvre depuis sa file ; une fiche d'adhérent depuis la liste, la liste depuis « Plus ».
+  [/^\/reserver$/, () => '/operations/sorties'],
+  [/^\/reservations\/[^/]+$/, () => '/operations/reservations'],
+  [/^\/adherents\/[^/]+$/, () => '/adherents'],
+  [/^\/adherents$/, () => '/plus'],
   [/^\/plus\/diagnostic-camera$/, () => '/plus'],
 ];
 
