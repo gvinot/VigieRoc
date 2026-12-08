@@ -3,6 +3,7 @@
  * liste des diplômes du club, la licence et la cotisation emprunt saisies par le trésorier, et
  * le compte de l'adhérent (« Mon compte »).
  */
+import { CONTRIBUTION_REFUSALS, LOAN_KINDS } from '@app/domain';
 import { z } from 'zod';
 import {
   DateTimeSchema,
@@ -47,6 +48,12 @@ export const MemberSchema = z.object({
   email: z.email().optional(),
   account: z.enum(MEMBER_ACCOUNT_STATES),
   membership: MembershipSchema,
+  /**
+   * Décision du 08/12 [VALIDÉ le 08/12, H171] : pourquoi la cotisation emprunt ne peut pas être
+   * notée (majorité non confirmée) ; absent si elle peut l'être. Calculé par l'API
+   * (`contributionRefusal`) ; la licence se note toujours.
+   */
+  contributionRefusal: z.enum(CONTRIBUTION_REFUSALS).optional(),
 });
 export type Member = z.infer<typeof MemberSchema>;
 
@@ -132,23 +139,51 @@ export type InvitationAccepted = z.infer<typeof InvitationAcceptedSchema>;
 
 // --- Mon compte --------------------------------------------------------------------------------
 
-/** Un emprunt en cours de l'adhérent : son matériel, sans le prix ni personne d'autre. */
-export const MyLoanSchema = z.object({
+/**
+ * Un emprunt de l'historique d'un emprunteur (décision du 08/12, [VALIDÉ le 08/12], H172) : la
+ * date d'emprunt, la date de retour, le matériel, et s'il partait en sortie officielle ou perso.
+ * Ni prix, ni personne d'autre.
+ */
+export const BorrowerLoanSchema = z.object({
   loanId: IdSchema,
-  kind: z.enum(['personal', 'official_outing']),
+  kind: z.enum(LOAN_KINDS),
+  /** En cours tant qu'un équipement n'est pas rendu. */
+  status: z.enum(['open', 'closed']),
   loanedOn: IsoDateSchema,
+  /** Le retour prévu, s'il est fixé. */
   dueOn: IsoDateSchema.optional(),
-  items: z.array(z.object({ code: InternalCodeSchema, typeName: z.string() })).min(1),
+  /** Rendu : le jour où le dernier équipement est revenu. */
+  returnedOn: IsoDateSchema.optional(),
+  items: z
+    .array(
+      z.object({
+        code: InternalCodeSchema,
+        typeName: z.string(),
+        returnedOn: IsoDateSchema.optional(),
+      }),
+    )
+    .min(1),
 });
+export type BorrowerLoan = z.infer<typeof BorrowerLoanSchema>;
+
+/**
+ * GET /borrowers/{id}/loans (`borrower.read`) : l'historique d'emprunt d'un emprunteur, le plus
+ * récent d'abord, pour sa fiche (Plus › Adhérents).
+ */
+export const BorrowerLoansSchema = z.object({ items: z.array(BorrowerLoanSchema) });
+export type BorrowerLoans = z.infer<typeof BorrowerLoansSchema>;
 
 /**
  * GET /me/account : « Mon compte » (section 11). Ses réservations et leur état, ses emprunts en
- * cours, sa situation pour l'exercice. Rien d'un autre adhérent.
+ * cours et passés, sa situation pour l'exercice. Rien d'un autre adhérent.
  */
 export const MyAccountSchema = z.object({
   displayName: z.string(),
   email: z.email(),
-  /** Sans fiche d'emprunteur reliée, l'adhérent ne réserve pas (H161). */
+  /**
+   * La fiche d'emprunteur reliée au compte. Décision du 08/12 : l'inscription la crée ; un compte
+   * qui n'en a pas n'est pas un compte d'adhérent (H173).
+   */
   borrower: z
     .object({
       id: IdSchema,
@@ -159,6 +194,7 @@ export const MyAccountSchema = z.object({
     })
     .optional(),
   reservations: z.array(PersonalReservationSchema),
-  loans: z.array(MyLoanSchema),
+  /** Ses emprunts en cours et passés, le plus récent d'abord (décision du 08/12, H172). */
+  loans: z.array(BorrowerLoanSchema),
 });
 export type MyAccount = z.infer<typeof MyAccountSchema>;

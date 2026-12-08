@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isoDate as d } from './dates';
 import {
+  contributionRefusal,
   DEFAULT_REQUEST_EXPIRY_DAYS,
   isRequestExpired,
   personalOccupiedPeriod,
@@ -36,6 +37,25 @@ describe('P11, étape 4 : le droit de réserver selon la situation (section 11, 
       reservationEligibility({ adultConfirmed: true, licencePaid: false, contributionPaid: true })
         .allowed,
     ).toBe(false);
+  });
+});
+
+describe('La cotisation emprunt d’un adhérent non majeur (décision du 08/12, H171)', () => {
+  it.each([
+    // majorité confirmée → refus
+    [true, undefined],
+    [false, 'not_adult'],
+  ] as const)('majeur %s : %s', (adultConfirmed, expected) => {
+    expect(contributionRefusal(adultConfirmed)).toBe(expected);
+  });
+
+  it('un mineur ne peut ni noter sa cotisation ni réserver, quelle que soit sa licence', () => {
+    for (const licencePaid of [true, false]) {
+      expect(contributionRefusal(false)).toBe('not_adult');
+      expect(
+        reservationEligibility({ adultConfirmed: false, licencePaid, contributionPaid: false }),
+      ).toEqual({ allowed: false, refusal: 'not_adult' });
+    }
   });
 });
 

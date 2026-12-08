@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, ScanLine } from 'lucide-react';
 import { useId } from 'react';
-import { useNavigate } from 'react-router';
+import { Navigate, useNavigate } from 'react-router';
 import { inspectionsDueQuery, useMe } from '../api/queries';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { OngletsFiles, PanneauFile } from '../anomalie/OngletsFiles';
+import { FILE_ANOMALIES_HREF } from '../anomalie/texte';
 import { EnTete } from '../ui/EnTete';
 import { dueText } from './texte';
 
@@ -19,14 +20,19 @@ export const controleHref = (code: string) => `/equipement/${code}/controle`;
  * n'apparaît pas (phase B, section 2). Les anomalies et les rebuts à valider ont leur file (P8).
  * Un équipement dont le rebut est proposé reste dans la file, avec la mention « Rebut en attente »,
  * sans ouvrir le contrôle, qui serait refusé ([HYPOTHÈSE H68]).
+ *
+ * Décision du 08/12 ([HYPOTHÈSE H170]) : sans habilitation EPI valide ce jour, l'onglet est masqué
+ * (`inspectionQueue` de l'API) ; Opérations s'ouvre alors sur les anomalies.
  */
 export function FileControles() {
   const navigate = useNavigate();
-  const due = useQuery(inspectionsDueQuery());
   const me = useMe().data;
+  const due = useQuery({ ...inspectionsDueQuery(), enabled: me?.inspectionQueue === true });
   const canInspect = me?.permissions.includes('inspection.record') ?? false;
   const titleId = useId();
   const items = due.data?.items;
+
+  if (me && !me.inspectionQueue) return <Navigate to={FILE_ANOMALIES_HREF} replace />;
 
   return (
     <div className="ecran">

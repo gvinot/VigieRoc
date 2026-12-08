@@ -15,7 +15,6 @@ export const ROOT_PATHS = [
   '/operations/anomalies',
   '/operations/rebuts',
   '/operations/sorties',
-  '/operations/reservations',
   '/plus',
   // Section 11 : Mon compte, racine de la barre de l'adhérent.
   '/compte',
@@ -40,11 +39,12 @@ const PARENTS: readonly (readonly [RegExp, (match: RegExpMatchArray) => string])
   [/^\/rebuts\/[^/]+$/, () => '/operations/rebuts'],
   [/^\/sorties\/([^/]+)\/remise$/, (m) => `/sorties/${m[1] ?? ''}`],
   [/^\/sorties\/[^/]+$/, () => '/operations/sorties'],
+  // Q78 : la fiche d'une sortie perso s'ouvre depuis l'onglet Sorties.
+  [/^\/sorties-perso\/[^/]+$/, () => '/operations/sorties'],
   [/^\/demonstration$/, () => '/plus'],
-  // Section 11 : un bénévole réserve pour une sortie perso depuis la file des sorties ; une demande
-  // s'ouvre depuis sa file ; une fiche d'adhérent depuis la liste, la liste depuis « Plus ».
-  [/^\/reserver$/, () => '/operations/sorties'],
-  [/^\/reservations\/[^/]+$/, () => '/operations/reservations'],
+  // Section 11 : une demande s'ouvre depuis le filtre « À accepter » de l'onglet Sorties (08/12) ;
+  // une fiche d'adhérent depuis la liste, la liste depuis « Plus ».
+  [/^\/reservations\/[^/]+$/, () => '/operations/sorties?a-accepter'],
   [/^\/adherents\/[^/]+$/, () => '/adherents'],
   [/^\/adherents$/, () => '/plus'],
   [/^\/plus\/diagnostic-camera$/, () => '/plus'],

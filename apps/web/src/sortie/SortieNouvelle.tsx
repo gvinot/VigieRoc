@@ -16,8 +16,8 @@ import {
   TriangleAlert,
   UserRound,
 } from 'lucide-react';
-import { useId, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useId, useState, type ReactNode } from 'react';
+import { Navigate, useNavigate } from 'react-router';
 import { ApiError } from '../api/client';
 import { availabilityQuery, createOuting, leadersQuery, reserve, useMe } from '../api/queries';
 import { Arret } from '../anomalie/commun';
@@ -27,7 +27,9 @@ import { useRetour } from '../ui/retour';
 import { Interrupteur } from '../ui/Interrupteur';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { useGardeSaisie, type Garde } from '../ui/useGardeSaisie';
-import { Champ, useEnvoi } from './commun';
+import { SortiePerso } from '../reservation/ReserverScreen';
+import { RESERVER_HREF } from '../reservation/texte';
+import { CaseOfficielle, Champ, useEnvoi } from './commun';
 import {
   APPROVAL_PENDING,
   FILE_SORTIES_HREF,
@@ -80,8 +82,28 @@ const lineKey = (siteId: string, typeId: string) => `${siteId}|${typeId}`;
  *
  * Quitter la saisie (validé le 02/12) : dès qu'un champ est rempli, Retour, le geste retour ou un
  * lien demandent confirmation ; à l'étape 2, Retour revient à l'étape 1 sans rien perdre.
+ *
+ * Décision du 08/12 [VALIDÉ le 08/12] : un seul bouton « Nouvelle sortie ». Avec `outing.write`, la
+ * case « Sortie officielle » s'affiche ; décochée, ou sans `outing.write`, c'est une sortie perso
+ * (P11), qui passe par l'acceptation sauf avec `reservation.write`.
  */
 export function SortieNouvelle() {
+  const me = useMe().data;
+  const [official, setOfficial] = useState(true);
+  if (!me) return null;
+  // L'adhérent garde son entrée Réserver, inchangée.
+  if (me.memberInterface) return <Navigate to={RESERVER_HREF} replace />;
+  const showCase = me.permissions.includes('outing.write');
+  const caseOfficielle = showCase && <CaseOfficielle checked={official} onChange={setOfficial} />;
+  const personal = !showCase || !official;
+  // Ni sortie officielle ni sortie perso : « Création impossible ».
+  if (personal && me.permissions.includes('reservation.request')) {
+    return <SortiePerso officielle={caseOfficielle} />;
+  }
+  return <SortieOfficielle officielle={caseOfficielle} />;
+}
+
+function SortieOfficielle({ officielle }: { officielle: ReactNode }) {
   const queryClient = useQueryClient();
   const me = useMe().data;
   const leaders = useQuery(leadersQuery());
@@ -138,6 +160,7 @@ export function SortieNouvelle() {
       <div className="ecran">
         {header}
         <main className="ecran__contenu">
+          {officielle}
           <Arret title="Création impossible">
             Votre profil ne permet pas de créer une sortie ni de réserver du matériel.
           </Arret>
@@ -238,6 +261,7 @@ export function SortieNouvelle() {
       <div className="ecran">
         {header}
         <main className="ecran__contenu">
+          {officielle}
           <EtapeSortie
             draft={draft}
             errors={errors}

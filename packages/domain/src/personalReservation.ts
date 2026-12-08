@@ -70,6 +70,20 @@ export function reservationEligibility(situation: MemberSituation): ReservationE
   return { allowed: true, contributionReminder: !situation.contributionPaid };
 }
 
+/** Pourquoi la cotisation emprunt d'un emprunteur ne peut pas être notée. */
+export const CONTRIBUTION_REFUSALS = ['not_adult'] as const;
+export type ContributionRefusal = (typeof CONTRIBUTION_REFUSALS)[number];
+
+/**
+ * Décision du 08/12 (phase B, révision 135, item 1) [VALIDÉ le 08/12] : la cotisation emprunt
+ * d'un adhérent sans majorité confirmée ne peut pas être notée ; sa licence peut l'être.
+ * [HYPOTHÈSE H171] La cotisation emprunt est la participation de RM-18 : la règle vaut aussi
+ * quand elle se note au prêt perso (P5).
+ */
+export function contributionRefusal(adultConfirmed: boolean): ContributionRefusal | undefined {
+  return adultConfirmed ? undefined : 'not_adult';
+}
+
 // --- Les dates d'une demande -------------------------------------------------------------------
 
 /** Ce qui empêche d'envoyer une demande, quant à ses dates. */

@@ -571,6 +571,10 @@ export function buildCatalog(id: () => string, today: IsoDate) {
     'Initiateur ski de randonnée',
     'Brevet de secourisme',
   ].map((name, order) => ({ id: id(), name, order }));
+  // Décision du 08/12 : un compte d'adhérent a toujours sa fiche d'emprunteur, créée à
+  // l'inscription. J. Durand, adhérent d'avant la section 11, reçoit la sienne, créée après tout le
+  // reste pour qu'aucun identifiant ne bouge ; majeur, comme un emprunteur du jeu ([HYPOTHÈSE H173]).
+  const durandBorrower = memberBorrower(users.durand, 'Jeanne', 'Durand', true);
 
   return {
     categories,
@@ -584,7 +588,7 @@ export function buildCatalog(id: () => string, today: IsoDate) {
     locations,
     users: { ...users, ...memberUsers },
     borrowers,
-    memberBorrowers,
+    memberBorrowers: { ...memberBorrowers, durand: durandBorrower },
     qualificationTypes,
   };
 }

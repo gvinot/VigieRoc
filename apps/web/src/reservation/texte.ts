@@ -9,7 +9,6 @@ import { inSentence } from '../sortie/texte';
 
 export const RESERVER_HREF = '/reserver';
 export const COMPTE_HREF = '/compte';
-export const FILE_RESERVATIONS_HREF = '/operations/reservations';
 export const reservationHref = (id: string) => `/reservations/${id}`;
 
 /** Espace insécable avant les deux-points (design system, Rédaction). */
@@ -33,6 +32,17 @@ export const STATUS_LABELS: Readonly<Record<PersonalReservationStatus, string>> 
 /** « 2 casques, 1 corde à simple ». */
 export function linesText(lines: PersonalReservation['lines']): string {
   return lines.map((l) => inSentence(l.typeName, l.quantity)).join(', ');
+}
+
+/**
+ * Décision du 08/12 : le matériel d'une sortie perso, dans l'onglet Sorties ; une réservation
+ * acceptée le montre comme une sortie officielle, « Matériel réservé ».
+ */
+export function personalLinesText(r: Pick<PersonalReservation, 'status' | 'lines'>): string {
+  const lines = linesText(r.lines);
+  return r.status === 'approved' || r.status === 'fulfilled'
+    ? `Matériel réservé${COLON} ${lines}`
+    : lines;
 }
 
 /**

@@ -34,9 +34,10 @@ describe('parentOf : l’écran parent d’un écran ouvert directement', () => 
     ['/sorties/nouvelle', '/operations/sorties'],
     ['/sorties/o1', '/operations/sorties'],
     ['/sorties/o1/remise', '/sorties/o1'],
+    ['/sorties-perso/r1', '/operations/sorties'],
     ['/demonstration', '/plus'],
-    ['/reserver', '/operations/sorties'],
-    ['/reservations/r1', '/operations/reservations'],
+    // Décision du 08/12 : une demande s'ouvre depuis le filtre « À accepter » de l'onglet Sorties.
+    ['/reservations/r1', '/operations/sorties?a-accepter'],
     ['/adherents', '/plus'],
     ['/adherents/b1', '/adherents'],
     // « Écran à venir ».
@@ -53,7 +54,6 @@ describe('parentOf : l’écran parent d’un écran ouvert directement', () => 
       '/operations/anomalies',
       '/operations/rebuts',
       '/operations/sorties',
-      '/operations/reservations',
       '/plus',
       '/compte',
     ]);

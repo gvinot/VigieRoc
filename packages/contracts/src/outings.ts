@@ -16,6 +16,7 @@ import {
 } from './common';
 import { EmailPreviewSchema } from './emails';
 import { LoanCreatedSchema } from './loans';
+import { PersonalReservationSchema } from './personalReservations';
 import { EndOfLifeSchema, VerdictSchema } from './verdict';
 
 const Quantity = z.number().int().positive();
@@ -150,8 +151,31 @@ export type Outing = z.infer<typeof OutingSchema>;
 export const OutingCreatedSchema = z.object({ outing: OutingSchema });
 export type OutingCreated = z.infer<typeof OutingCreatedSchema>;
 
-/** GET /outings : les sorties qui ne sont pas finies, la plus proche d'abord. */
-export const OutingsSchema = z.object({ items: z.array(OutingSchema) });
+/**
+ * Une ligne de l'onglet Sorties (décision du 08/12, [VALIDÉ le 08/12], H174) : une sortie
+ * officielle, ou une sortie perso, c'est-à-dire une réservation perso, avec son état. Le nom de
+ * l'adhérent n'y est que pour lui-même et pour qui a `borrower.read`.
+ */
+export const OutingEntrySchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('official'), outing: OutingSchema }),
+  z.object({
+    kind: z.literal('personal'),
+    reservation: PersonalReservationSchema,
+    /** Une demande que l'utilisateur peut accepter ou refuser (`reservation.approve`). */
+    toApprove: z.boolean(),
+  }),
+]);
+export type OutingEntry = z.infer<typeof OutingEntrySchema>;
+
+/**
+ * GET /outings : les sorties qui ne sont pas finies, officielles et perso, la plus proche d'abord.
+ * `toApprove` : le nombre de demandes à accepter, pour qui a `reservation.approve` (le filtre « À
+ * accepter ») ; absent sinon.
+ */
+export const OutingsSchema = z.object({
+  items: z.array(OutingEntrySchema),
+  toApprove: z.number().int().nonnegative().optional(),
+});
 export type Outings = z.infer<typeof OutingsSchema>;
 
 // --- Disponibilité et réservation (P3, étapes 2 à 4) --------------------------------------------

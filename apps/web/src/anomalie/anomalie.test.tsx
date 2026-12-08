@@ -8,7 +8,7 @@ import { IDEMPOTENCY_KEY_HEADER, ROUTES } from '@app/contracts';
 import { isoDate } from '@app/domain';
 import type { InspectionRow } from '@app/fixtures';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -128,13 +128,15 @@ describe('OPS-11 : la file des anomalies', () => {
 
   it.each([
     // Validé le 07/12 (H144) : l'onglet Rebuts, pour l'administrateur et le responsable du
-    // matériel ; les sorties officielles ont leur file (H53). Section 11 : « Réservations », pour
-    // qui a `reservation.approve`.
-    ['A. Roux', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties', 'Réservations']],
-    ['A. Leroy', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties', 'Réservations']],
+    // matériel ; les sorties ont leur file (H53). Décision du 08/12 : l'onglet Contrôles demande
+    // une habilitation EPI valide ce jour (H170) ; « Réservations » devient le filtre « À
+    // accepter » de l'onglet Sorties (H174).
+    ['A. Roux', ['Contrôles', 'Anomalies', 'Rebuts', 'Sorties']],
+    ['A. Leroy', ['Anomalies', 'Rebuts', 'Sorties']],
     ['C. Martin', ['Contrôles', 'Anomalies', 'Sorties']],
-    ['M. Garnier', ['Contrôles', 'Anomalies', 'Sorties']],
-    ['J. Durand', ['Contrôles', 'Anomalies', 'Sorties']],
+    ['B. Morel', ['Anomalies', 'Sorties']],
+    ['M. Garnier', ['Anomalies', 'Sorties']],
+    ['J. Durand', ['Anomalies', 'Sorties']],
   ])('%s : les files en onglets %o, avec leur nombre ([HYPOTHÈSE H94])', async (name, files) => {
     asUser(name);
     renderAt(['/operations/anomalies']);
@@ -156,9 +158,8 @@ describe('OPS-11 : la file des anomalies', () => {
     ['/operations', 'Contrôles', 'Contrôles à faire'],
     ['/operations/rebuts', 'Rebuts', 'Rebuts à valider'],
     ['/operations/sorties', 'Sorties', 'Sorties'],
-    ['/operations/reservations', 'Réservations', 'Réservations à accepter'],
   ])('%s : l’onglet %s, la liste « %s »', async (path, tab, title) => {
-    asUser('A. Leroy');
+    asUser('A. Roux');
     renderAt([path]);
     const tabs = await screen.findByRole('tablist', { name: 'Files de travail' });
     // L'onglet Rebuts attend le profil (disposal.approve).
@@ -172,7 +173,7 @@ describe('OPS-11 : la file des anomalies', () => {
   });
 
   it('les flèches passent d’un onglet à l’autre, et bouclent', async () => {
-    asUser('A. Leroy');
+    asUser('A. Roux');
     const user = userEvent.setup();
     const router = renderAt(['/operations/anomalies']);
     await screen.findByRole('tab', { name: /^Rebuts/ });
@@ -184,8 +185,22 @@ describe('OPS-11 : la file des anomalies', () => {
     await user.keyboard('{ArrowLeft}');
     expect(router.state.location.pathname).toBe('/operations');
     await user.keyboard('{ArrowLeft}');
-    expect(router.state.location.pathname).toBe('/operations/reservations');
+    expect(router.state.location.pathname).toBe('/operations/sorties');
   });
+
+  it.each([['A. Leroy'], ['B. Morel'], ['M. Garnier']])(
+    '%s, sans habilitation EPI : Opérations s’ouvre sur les anomalies (décision du 08/12, H170)',
+    async (name) => {
+      asUser(name);
+      const router = renderAt(['/operations']);
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/operations/anomalies');
+      });
+      const tabs = await screen.findByRole('tablist', { name: 'Files de travail' });
+      await within(tabs).findByRole('tab', { name: /^Anomalies/ });
+      expect(within(tabs).queryByRole('tab', { name: /^Contrôles/ })).toBeNull();
+    },
+  );
 
   it('A. Leroy : la file des rebuts ouvre la validation', async () => {
     asUser('A. Leroy');

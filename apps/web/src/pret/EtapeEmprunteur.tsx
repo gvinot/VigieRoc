@@ -1,6 +1,7 @@
 import { NewBorrowerSchema, type BorrowerSummary } from '@app/contracts';
 import { Check, ChevronLeft, Search, TriangleAlert, UserPlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Arret } from '../anomalie/commun';
 import { useBorrowerSearch } from '../api/queries';
 import { formatCents, formatFiscalYear } from '../format';
 import { periodText, typeName } from '../sortie/texte';
@@ -21,6 +22,8 @@ type FieldErrors = Partial<Record<'firstName' | 'lastName' | 'email' | 'selected
  * OPS-03, étape 2 : l'emprunteur, cherché dans l'annuaire ou créé sur place (nom, prénom, email
  * facultatif). Sans participation pour l'exercice, l'emprunt reste possible avec une alerte ;
  * elle peut être enregistrée sur place si l'adhérent vient de payer (RM-18, modifiée le 03/12).
+ * Décision du 08/12 (Q76) : un mineur n'emprunte pas pour une sortie perso ; l'API le dit
+ * (`personalLoanRefusal`), l'écran l'arrête ici avec la raison.
  */
 export function EtapeEmprunteur({
   draft,
@@ -45,10 +48,13 @@ export function EtapeEmprunteur({
     draft.mode === 'search'
       ? draft.selected && `${draft.selected.firstName} ${draft.selected.lastName}`
       : `${draft.firstName.trim()} ${draft.lastName.trim()}`.trim() || "L'adhérent";
+  // Q76 : l'API dit quand l'emprunteur choisi ne peut pas emprunter (majorité non confirmée).
+  const loanRefused = draft.mode === 'search' && draft.selected?.personalLoanRefusal !== undefined;
   const participationMissing =
-    draft.mode === 'create'
+    !loanRefused &&
+    (draft.mode === 'create'
       ? true
-      : draft.selected !== undefined && !draft.selected.participationRecorded;
+      : draft.selected !== undefined && !draft.selected.participationRecorded);
 
   const submit = () => {
     if (!fiscal) return;
@@ -57,6 +63,7 @@ export function EtapeEmprunteur({
         setErrors({ selected: 'Choisissez un adhérent, ou créez-le.' });
         return;
       }
+      if (loanRefused) return;
       onContinue(fiscal);
       return;
     }
@@ -109,7 +116,12 @@ export function EtapeEmprunteur({
             }}
           />
         )}
-        {draft.mode === 'search' && draft.selected && (
+        {loanRefused && (
+          <Arret title="Prêt impossible">
+            {`La majorité de ${draft.selected.firstName} ${draft.selected.lastName} n’est pas confirmée : pas d’emprunt pour une sortie perso. Un mineur part en sortie officielle, ou un adulte emprunte ce matériel dans sa propre sortie perso.`}
+          </Arret>
+        )}
+        {draft.mode === 'search' && draft.selected && !loanRefused && (
           <ReservationAcceptee
             reservations={draft.selected.acceptedReservations}
             reservationId={draft.reservationId}
@@ -133,7 +145,7 @@ export function EtapeEmprunteur({
         <button
           type="button"
           className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
-          disabled={!fiscal}
+          disabled={!fiscal || loanRefused}
           onClick={submit}
         >
           Continuer

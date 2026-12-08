@@ -856,9 +856,9 @@ describe('Contrôles à faire : GET /v1/inspections/due (OPS-11)', () => {
     }
   });
 
-  it('un lecteur voit la file : elle se lit avec equipment.read', async () => {
+  it('correction du 08/12 : un lecteur ne voit pas la file, faute d’habilitation EPI', async () => {
     asUser('J. Durand');
-    expect((await get(ROUTES.inspectionsDue)).status).toBe(200);
+    expect((await get(ROUTES.inspectionsDue)).status).toBe(403);
   });
 });
 

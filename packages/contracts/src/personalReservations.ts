@@ -1,6 +1,7 @@
 /**
  * P11, réserver pour une sortie perso (phase B, section 11, validée le 07/12) : le réservable,
- * la demande, la file « Réservations à accepter » et la décision du responsable du matériel.
+ * la demande, les demandes à accepter (le filtre « À accepter » de l'onglet Sorties depuis le 08/12)
+ * et la décision du responsable du matériel.
  * Règles : RM-17, RM-18, RM-27, marge avant une sortie ; Q65 à Q68.
  */
 import { PERSONAL_RESERVATION_STATUSES, RESERVATION_EVENT_TYPES } from '@app/domain';
@@ -134,7 +135,7 @@ export const ReservationRequestSchema = PersonalReservationSchema.extend({
 });
 export type ReservationRequest = z.infer<typeof ReservationRequestSchema>;
 
-/** GET /personal-reservations : la file « Réservations à accepter », la plus proche d'abord. */
+/** GET /personal-reservations : les demandes à accepter, la plus proche d'abord (écran de décision). */
 export const ReservationRequestsSchema = z.object({ items: z.array(ReservationRequestSchema) });
 export type ReservationRequests = z.infer<typeof ReservationRequestsSchema>;
 

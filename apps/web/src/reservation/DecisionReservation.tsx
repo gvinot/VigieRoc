@@ -6,22 +6,23 @@ import { useNavigate, useParams } from 'react-router';
 import { decidePersonalReservation, reservationRequestsQuery } from '../api/queries';
 import { formatDate } from '../format';
 import { Champ, useEnvoi } from '../sortie/commun';
-import { inSentence, periodText } from '../sortie/texte';
+import { FILE_A_ACCEPTER_HREF, inSentence, periodText } from '../sortie/texte';
 import { ApercuEmail } from '../ui/ApercuEmail';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
-import { FILE_RESERVATIONS_HREF, linesText, statusDetail } from './texte';
+import { linesText, statusDetail } from './texte';
 
 /**
  * P11, étape 5 · Accepter ou refuser une demande [VALIDÉ le 07/12], au vu du stock, des dates et
  * de la personne. Accepter : choisir le lieu d'emprunt parmi les sites qui prêtent ; refuser :
  * donner un motif. L'adhérent reçoit un email dans les deux cas (Q68), montré en aperçu.
  * [HYPOTHÈSE H163] L'API n'empêche pas d'accepter une demande que le stock ne couvre plus : la
- * disponibilité par site est là pour en juger.
+ * disponibilité par site est là pour en juger. Depuis le 08/12, elle s'ouvre depuis le filtre « À
+ * accepter » de l'onglet Sorties, et y revient.
  */
 export function DecisionReservation() {
   const id = useParams()['id'] ?? '';
-  const back = useRetour(FILE_RESERVATIONS_HREF);
+  const back = useRetour(FILE_A_ACCEPTER_HREF);
   const requests = useQuery(reservationRequestsQuery());
   const [result, setResult] = useState<ReservationDecided>();
   const request = requests.data?.items.find((r) => r.id === id);
@@ -231,7 +232,7 @@ function Decision({
 /** La décision enregistrée, et l'email à l'adhérent, en aperçu (Q68). */
 function DecisionEnregistree({ result }: { result: ReservationDecided }) {
   const navigate = useNavigate();
-  const finish = () => void navigate(FILE_RESERVATIONS_HREF, { replace: true });
+  const finish = () => void navigate(FILE_A_ACCEPTER_HREF, { replace: true });
   const { reservation, email } = result;
   const approved = reservation.status === 'approved';
   const detail = statusDetail(reservation);

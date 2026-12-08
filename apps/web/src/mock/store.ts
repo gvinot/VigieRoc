@@ -116,6 +116,8 @@ import type {
   MembershipPaymentCreate,
   MembershipPaymentRecorded,
   MyAccount,
+  BorrowerLoan,
+  BorrowerLoans,
   PersonalAvailability,
   PersonalAvailabilityQuery,
   PersonalReservation,
@@ -221,7 +223,11 @@ import {
   type EffectiveSafetyStatus,
   type Verdict,
   seesDisposalQueue,
+  seesInspectionQueue,
   hasMemberInterface,
+  hasReserveEntry,
+  contributionRefusal,
+  personalLoanRefusal,
   isRequestExpired,
   personalOccupiedPeriod,
   personalRequestRefusal,
@@ -593,6 +599,11 @@ export class MockStore {
       ppeQualified: isQualifiedOn(u.qualifications, this.today),
       disposalQueue: seesDisposalQueue(this.permissions()),
       memberInterface: hasMemberInterface(u.roles),
+      reserveEntry: hasReserveEntry(
+        u.roles,
+        this.borrowerOfUser(u.id)?.adultConfirmedOn !== undefined,
+      ),
+      inspectionQueue: seesInspectionQueue(u.roles, u.qualifications, this.today),
       ...this.linkedBorrowerOf(u),
     };
   }
@@ -2337,17 +2348,25 @@ export class MockStore {
     );
   }
 
-  /** Vérifie une participation à enregistrer ; rien n'est écrit. */
-  private checkParticipation(
-    borrower: { id: string; name: string } | undefined,
-    input: ParticipationCreate,
-  ): void {
+  /**
+   * Vérifie une participation à enregistrer ; rien n'est écrit. Décision du 08/12 (H171) : la
+   * cotisation emprunt, c'est-à-dire la participation, d'un emprunteur sans majorité confirmée est
+   * refusée. Un emprunteur créé au prêt (`undefined`) est majeur : le club le crée (H173).
+   */
+  private checkParticipation(borrower: BorrowerRow | undefined, input: ParticipationCreate): void {
     const year = this.currentFiscalYear;
+    if (borrower && contributionRefusal(borrower.adultConfirmedOn !== undefined)) {
+      throw new RefusedError(
+        422,
+        'participation.not_adult',
+        `La majorité de ${borrower.firstName} ${borrower.lastName} n’est pas confirmée : sa cotisation emprunt ne peut pas être notée`,
+      );
+    }
     if (borrower && this.hasParticipation(borrower.id, year)) {
       throw new RefusedError(
         409,
         'participation.already_recorded',
-        `${borrower.name} a déjà une participation enregistrée pour l'exercice ${fiscalYearLabel(year)}`,
+        `${borrower.firstName} ${borrower.lastName} a déjà une participation enregistrée pour l'exercice ${fiscalYearLabel(year)}`,
       );
     }
     // [HYPOTHÈSE H9] Un paiement déclaré ne peut pas être postérieur à sa saisie.
@@ -2404,6 +2423,7 @@ export class MockStore {
       this.data.loans.filter((l) => l.status === 'open').map((l) => l.borrowerId),
     );
     const items = this.data.borrowers
+      .filter((b) => query.id === undefined || b.id === query.id)
       .filter((b) => q === '' || fold(`${b.firstName} ${b.lastName}`).includes(q))
       .filter((b) => !query.onLoan || onLoan.has(b.id))
       .sort(
@@ -2418,6 +2438,7 @@ export class MockStore {
         lastName: b.lastName,
         kind: b.kind,
         participationRecorded: this.hasParticipation(b.id, year),
+        ...personalLoanRefusalOf(b),
         acceptedReservations: this.acceptedReservationsOf(b.id),
       }));
     return {
@@ -2435,7 +2456,7 @@ export class MockStore {
   ): ParticipationDto {
     return this.idempotent(key, `participations:${borrowerId}`, input, () => {
       const b = this.borrowerById(borrowerId);
-      this.checkParticipation({ id: b.id, name: `${b.firstName} ${b.lastName}` }, input);
+      this.checkParticipation(b, input);
       return this.participationDto(this.writeParticipation(b.id, input));
     });
   }
@@ -2507,7 +2528,7 @@ export class MockStore {
   }
 
   /**
-   * POST /loans, sortie perso (P5). Dans l'ordre : l'emprunteur, le verdict de chaque équipement
+   * POST /loans, sortie perso (P5). Dans l'ordre : l'emprunteur (majeur, Q76), le verdict de chaque équipement
    * (evaluateVerdict pour un prêt perso, rien d'autre : RM-03, RM-17, H4), la date de retour, la
    * participation saisie sur place. Tout est vérifié avant la première écriture.
    *
@@ -2523,7 +2544,15 @@ export class MockStore {
       // L'emprunteur choisi, ou celui à créer sur place.
       const who = choice.mode === 'existing' ? this.borrowerById(choice.id) : choice;
       const existing = 'id' in who ? who : undefined;
-      const borrowerName = `${who.firstName} ${who.lastName}`;
+      // Décision du 08/12 (Q76) : un mineur n'emprunte pas pour une sortie perso. Un emprunteur
+      // créé au prêt est majeur : le club le crée (H173).
+      if (existing && personalLoanRefusal(existing.adultConfirmedOn !== undefined)) {
+        throw new RefusedError(
+          422,
+          'loan.borrower_not_adult',
+          `La majorité de ${existing.firstName} ${existing.lastName} n’est pas confirmée : un mineur n’emprunte pas pour une sortie perso`,
+        );
+      }
 
       const lines = input.lines.map((l) => {
         const eq = this.equipmentById(l.equipmentId);
@@ -2549,10 +2578,7 @@ export class MockStore {
 
       const year = this.currentFiscalYear;
       if (input.participation) {
-        this.checkParticipation(
-          existing ? { id: existing.id, name: borrowerName } : undefined,
-          input.participation,
-        );
+        this.checkParticipation(existing, input.participation);
       }
       const participationMissing =
         !input.participation && (!existing || !this.hasParticipation(existing.id, year));
@@ -2997,17 +3023,15 @@ export class MockStore {
    * D-11 : enregistrer un contrôle demande la permission inspection.record d'un rôle, et une
    * habilitation EPI valide le jour du contrôle (isQualifiedOn). Le refus dit ce qui manque.
    */
-  private requireQualified(): void {
+  private requireQualified(
+    message = 'Enregistrer un contrôle demande une habilitation EPI valide à la date du contrôle',
+  ): void {
     const user = this.user;
     if (!user.roles.some((r) => ROLE_PERMISSIONS[r].includes('inspection.record'))) {
       throw new ForbiddenError('inspection.record');
     }
     if (!isQualifiedOn(user.qualifications, this.today)) {
-      throw new ForbiddenError(
-        'inspection.record',
-        'inspection.not_qualified',
-        'Enregistrer un contrôle demande une habilitation EPI valide à la date du contrôle',
-      );
+      throw new ForbiddenError('inspection.record', 'inspection.not_qualified', message);
     }
   }
 
@@ -3560,6 +3584,11 @@ export class MockStore {
    * attend son contrôle après réparation.
    */
   inspectionsDue(): InspectionsDue {
+    // Correction du 08/12 : comme l'onglet Contrôles (H170), la liste demande une habilitation EPI
+    // valide à la date du jour.
+    this.requireQualified(
+      'La liste des contrôles à faire demande une habilitation EPI valide ce jour',
+    );
     const items = this.browsable(false).flatMap((eq): InspectionDueItem[] => {
       const item = (cause: InspectionDueItem['cause'], dueOn?: IsoDate): InspectionDueItem => ({
         equipmentId: eq.id,
@@ -4501,13 +4530,46 @@ export class MockStore {
     };
   }
 
-  /** GET /outings : les sorties qui ne sont pas finies, la plus proche d'abord. */
+  /**
+   * GET /outings : les sorties qui ne sont pas finies, la plus proche d'abord. Décision du 08/12
+   * [VALIDÉ le 08/12] : les sorties officielles et les sorties perso, dans une seule liste. Une
+   * sortie perso est une réservation perso, avec son état : demandée, acceptée, refusée, expirée
+   * ou retirée ([HYPOTHÈSE H174]). Sans `borrower.read`, on ne voit que les siennes ; son adhérent
+   * n'est nommé que pour lui-même et pour qui a `borrower.read` (`personalReservationDto`). Pour
+   * qui a `reservation.approve`, chaque demande dit qu'elle est à accepter, et `toApprove` les
+   * compte (le filtre « À accepter »).
+   */
   listOutings(): Outings {
+    this.expireRequests();
+    const approver = this.can('reservation.approve');
+    // Minimisation (H157) : sans `borrower.read`, seules ses propres sorties perso.
+    const seesAll = this.can('borrower.read');
+    const own = this.borrowerOfUser(this.user.id)?.id;
+    const official = this.data.outings
+      .filter((o) => compareDates(o.endOn, this.today) >= 0)
+      .map((o) => ({
+        startOn: o.startOn,
+        entry: { kind: 'official' as const, outing: this.outingDto(o) },
+      }));
+    const personal = this.data.reservations
+      .filter((r) => r.kind === 'personal' && compareDates(r.endOn, this.today) >= 0)
+      .filter((r) => seesAll || (own !== undefined && r.borrowerId === own))
+      .map((r) => ({
+        startOn: r.startOn,
+        entry: {
+          kind: 'personal' as const,
+          reservation: this.personalReservationDto(r),
+          toApprove: approver && r.status === 'requested',
+        },
+      }));
+    const items = [...official, ...personal]
+      .toSorted((a, b) => compareDates(a.startOn, b.startOn))
+      .map((x) => x.entry);
     return {
-      items: this.data.outings
-        .filter((o) => compareDates(o.endOn, this.today) >= 0)
-        .sort((a, b) => compareDates(a.startOn, b.startOn))
-        .map((o) => this.outingDto(o)),
+      items,
+      ...(approver
+        ? { toApprove: items.filter((e) => e.kind === 'personal' && e.toApprove).length }
+        : {}),
     };
   }
 
@@ -5111,6 +5173,7 @@ export class MockStore {
       ...(b.email ? { email: b.email } : {}),
       account: this.accountStateOf(b),
       membership: this.membershipOf(b),
+      ...contributionRefusalOf(b),
     };
   }
 
@@ -5152,7 +5215,7 @@ export class MockStore {
       const year = this.currentFiscalYear;
       const name = `${b.firstName} ${b.lastName}`;
       if (input.kind === 'contribution') {
-        this.checkParticipation({ id: b.id, name }, { paidOn: input.paidOn });
+        this.checkParticipation(b, { paidOn: input.paidOn });
         this.writeParticipation(b.id, { paidOn: input.paidOn });
       } else {
         if (this.data.licences.some((l) => l.borrowerId === b.id && l.fiscalYear === year)) {
@@ -5575,8 +5638,8 @@ export class MockStore {
   }
 
   /**
-   * POST /personal-reservations, P11 étapes 1 à 4. Dans l'ordre : l'emprunteur (celui du compte ;
-   * un autre seulement avec `reservation.write`), sa situation pour l'exercice (Q65, licence), les
+   * POST /personal-reservations, P11 étapes 1 à 4. Dans l'ordre : l'emprunteur (celui du compte,
+   * toujours relié depuis le 08/12 ; un autre seulement avec `reservation.write`), sa situation pour l'exercice (Q65, licence), les
    * dates, le site de retrait, puis chaque type demandé, réservable et disponible (RM-17, RM-27,
    * H162). Tout est vérifié avant d'écrire. Qui a `reservation.write` réserve sans passer par
    * l'acceptation [VALIDÉ le 07/12] : sa réservation est acceptée d'office, au site de retrait
@@ -5594,12 +5657,14 @@ export class MockStore {
         this.require('reservation.write');
         borrower = this.borrowerById(input.borrowerId);
       } else {
+        // Décision du 08/12 : un compte d'adhérent a sa fiche, créée à l'inscription ; le refus
+        // « aucune fiche reliée » disparaît. [HYPOTHÈSE H173] Seul un compte de bénévole du jeu
+        // n'en a pas : il réserve pour un adhérent qu'il choisit (`reservation.write`).
         const linked = this.borrowerOfUser(this.user.id);
         if (!linked) {
-          throw new RefusedError(
-            422,
-            'reservation.no_borrower',
-            'Votre compte n’est relié à aucune fiche d’emprunteur : demandez au club de la relier',
+          throw new InvalidRequestError(
+            'reservation.borrower_required',
+            'Choisissez l’adhérent pour qui réserver',
           );
         }
         borrower = linked;
@@ -5710,7 +5775,22 @@ export class MockStore {
     };
   }
 
-  /** GET /personal-reservations : la file « Réservations à accepter », la plus proche d'abord. */
+  /**
+   * GET /personal-reservations/{id} : la fiche d'une sortie perso, ouverte depuis l'onglet Sorties
+   * (Q78, [PROPOSITION de Guillaume, 08/12]). Comme la liste (H174) : sans `borrower.read`, seules
+   * les siennes ; une autre n'existe pas pour lui (minimisation, H157).
+   */
+  personalReservation(id: string): PersonalReservation {
+    this.expireRequests();
+    const r = this.data.reservations.find((x) => x.id === id && x.kind === 'personal');
+    const own = this.borrowerOfUser(this.user.id)?.id;
+    if (!r || !(this.can('borrower.read') || (own !== undefined && r.borrowerId === own))) {
+      throw new NotFoundError('reservation.not_found', `Aucune réservation ${id}`);
+    }
+    return this.personalReservationDto(r);
+  }
+
+  /** GET /personal-reservations : les demandes à accepter, la plus proche d'abord (écran de décision). */
   reservationRequests(): ReservationRequests {
     this.require('reservation.approve');
     this.expireRequests();
@@ -5815,31 +5895,53 @@ export class MockStore {
             .toSorted((a, b) => ((a.createdAt ?? '') < (b.createdAt ?? '') ? 1 : -1))
             .map((r) => this.personalReservationDto(r))
         : [],
-      loans: borrower
-        ? this.data.loans
-            .filter((l) => l.borrowerId === borrower.id && l.status === 'open')
-            .flatMap((l) => {
-              const items = l.lines
-                .filter((x) => x.returnedOn === undefined)
-                .map((x) => {
-                  const eq = this.equipmentById(x.equipmentId);
-                  return { code: eq.internalCode, typeName: this.typeOf(eq).name };
-                });
-              const [first, ...others] = items;
-              return first
-                ? [
-                    {
-                      loanId: l.id,
-                      kind: l.kind,
-                      loanedOn: l.loanedOn,
-                      ...(l.dueOn ? { dueOn: l.dueOn } : {}),
-                      items: [first, ...others],
-                    },
-                  ]
-                : [];
-            })
-        : [],
+      loans: borrower ? this.loanHistoryOf(borrower.id) : [],
     };
+  }
+
+  /**
+   * Décision du 08/12 [VALIDÉ le 08/12] : l'historique d'emprunt d'un emprunteur, en cours et
+   * passés, le plus récent d'abord. [HYPOTHÈSE H172] Un emprunt reste « en cours » tant qu'un de
+   * ses équipements n'est pas rendu ; sa date de retour est alors le retour prévu, puis le jour où
+   * le dernier équipement est revenu. Chaque équipement garde son propre jour de retour.
+   */
+  private loanHistoryOf(borrowerId: string): BorrowerLoan[] {
+    return this.data.loans
+      .filter((l) => l.borrowerId === borrowerId)
+      .toSorted((a, b) => compareDates(b.loanedOn, a.loanedOn))
+      .flatMap((l) => {
+        const items = l.lines.map((x) => {
+          const eq = this.equipmentById(x.equipmentId);
+          return {
+            code: eq.internalCode,
+            typeName: this.typeOf(eq).name,
+            ...(x.returnedOn ? { returnedOn: x.returnedOn } : {}),
+          };
+        });
+        const [first, ...others] = items;
+        if (!first) return [];
+        const returned = l.lines.map((x) => x.returnedOn);
+        const lastReturn = returned.every((d) => d !== undefined)
+          ? returned.toSorted((a, b) => compareDates(b, a))[0]
+          : undefined;
+        return [
+          {
+            loanId: l.id,
+            kind: l.kind,
+            status: lastReturn ? ('closed' as const) : ('open' as const),
+            loanedOn: l.loanedOn,
+            ...(l.dueOn ? { dueOn: l.dueOn } : {}),
+            ...(lastReturn ? { returnedOn: lastReturn } : {}),
+            items: [first, ...others],
+          },
+        ];
+      });
+  }
+
+  /** GET /borrowers/{id}/loans (décision du 08/12) : l'historique, pour qui a `borrower.read`. */
+  borrowerLoans(borrowerId: string): BorrowerLoans {
+    this.require('borrower.read');
+    return { items: this.loanHistoryOf(this.borrowerById(borrowerId).id) };
   }
 
   /** P5 : les réservations perso acceptées d'un emprunteur, pas encore retirées (H166). */
@@ -5882,6 +5984,9 @@ export class MockStore {
       firstName: choice.firstName,
       lastName: choice.lastName,
       kind: 'member',
+      // Glossaire : un emprunteur est majeur ; le club le confirme en le créant, comme ceux du jeu
+      // (H158). Décision du 08/12 : sans cela, sa cotisation ne pourrait pas se noter (H173).
+      adultConfirmedOn: this.today,
       // Phase D (RGPD) : l'écran rappelle à quoi sert l'adresse au moment où on la saisit ; la
       // date de cette information est enregistrée.
       ...(choice.email ? { email: choice.email, emailInformedOn: this.today } : {}),
@@ -6052,4 +6157,16 @@ function anomalyDescription(points: readonly InspectionPoint[], notes: string | 
 /** « 2026-2027 » pour l'exercice 2026. */
 function fiscalYearLabel(year: number): string {
   return `${String(year)}-${String(year + 1)}`;
+}
+
+/** Décision du 08/12 (H171) : pourquoi la cotisation emprunt ne se note pas, pour l'écran. */
+function contributionRefusalOf(b: BorrowerRow): { contributionRefusal?: 'not_adult' } {
+  const refusal = contributionRefusal(b.adultConfirmedOn !== undefined);
+  return refusal ? { contributionRefusal: refusal } : {};
+}
+
+/** Décision du 08/12 (Q76) : pourquoi l'emprunteur n'emprunte pas pour une sortie perso. */
+function personalLoanRefusalOf(b: BorrowerRow): { personalLoanRefusal?: 'not_adult' } {
+  const refusal = personalLoanRefusal(b.adultConfirmedOn !== undefined);
+  return refusal ? { personalLoanRefusal: refusal } : {};
 }

@@ -43,6 +43,10 @@ body,
 .ep-nav--quatre {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+/* Décision du 08/12 : l'adhérent sans majorité confirmée n'a pas Réserver (H169). */
+.ep-nav--trois {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 /* Bandeau « Démonstration » (phase B, section 9) : au-dessus de chaque écran, qui prend la place
  * restante. Il porte la marge de l'encoche, que l'en-tête n'a plus à prendre. Un appui ouvre
  * « À propos de la démonstration » ; les avis de la démonstration s'affichent dessous. */

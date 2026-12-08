@@ -1,7 +1,8 @@
 /**
  * P11 · Réserver pour une sortie perso (phase B, section 11, validée le 07/12). Les adhérents du
  * jeu fictif (H158) : N. Girard, à jour, et P. Dumas, sans licence. A. Roux, responsable du
- * matériel, accepte la demande depuis la file « Réservations à accepter ».
+ * matériel, accepte la demande depuis le filtre « À accepter » de l'onglet Sorties (décision du
+ * 08/12, H174) ; la sortie perso acceptée y apparaît avec son matériel réservé.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { changerDeProfil, demarrer, jourIso, ouvrir, pastille } from './outils';
@@ -36,13 +37,19 @@ test('P11 : un adhérent à jour réserve, le responsable accepte, l’adhérent
   await expect(page.getByText('Nina Girard')).toBeVisible();
   await expect(page.getByText(/pensez à payer votre cotisation/)).toHaveCount(0);
 
-  // Étape 5 : le responsable du matériel accepte, au lieu d'emprunt qu'il choisit.
+  // Étape 5 : le responsable du matériel accepte, depuis le filtre « À accepter » de l'onglet
+  // Sorties (décision du 08/12), au lieu d'emprunt qu'il choisit.
   await changerDeProfil(page, 'A. Roux');
-  await ouvrir(page, '/operations/reservations');
-  await expect(page.getByRole('tab', { name: /Réservations/ })).toHaveAttribute(
+  await ouvrir(page, '/operations/sorties');
+  await expect(page.getByRole('tab', { name: /^Sorties/ })).toHaveAttribute(
     'aria-selected',
     'true',
   );
+  await expect(page.getByRole('tab', { name: /Réservations/ })).toHaveCount(0);
+  const filtre = page.getByRole('button', { name: /À accepter/ });
+  await expect(filtre).toHaveText(/À accepter\s*1/);
+  await filtre.click();
+  await expect(filtre).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: /Nina Girard/ }).click();
   const lieu = page.getByRole('group', { name: "Lieu d'emprunt" });
   await expect(lieu.getByRole('button', { name: 'Louis Blanc' })).toHaveAttribute(
@@ -54,6 +61,19 @@ test('P11 : un adhérent à jour réserve, le responsable accepte, l’adhérent
   const email = page.getByRole('region', { name: "Email à l'adhérent" });
   await expect(email).toContainText('nina.girard@exemple.invalid');
   await expect(email).toContainText(/Lieu d'emprunt\s: Louis Blanc\./);
+
+  // Terminer revient au filtre, vide ; dans « Toutes », la sortie perso acceptée, avec son
+  // matériel réservé, comme une sortie officielle.
+  await page.getByRole('button', { name: 'Terminer' }).click();
+  await expect(page.getByText('Aucune demande à accepter.')).toBeVisible();
+  await page.getByRole('button', { name: 'Toutes' }).click();
+  const perso = page
+    .getByRole('list', { name: 'Sorties' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Calanques de Marseille' });
+  await expect(perso).toContainText('Perso');
+  await expect(perso).toContainText('Acceptée');
+  await expect(perso).toContainText(/Matériel réservé\s: 2 casques/);
 
   // L'adhérent voit l'acceptation et le lieu d'emprunt dans Mon compte.
   await changerDeProfil(page, 'N. Girard');

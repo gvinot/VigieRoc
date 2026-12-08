@@ -7,6 +7,8 @@ import {
   endOfLifeBeforeReturn,
   loanPeriodWithMargin,
   modelOutingMarginDays,
+  PERSONAL_LOAN_REFUSALS,
+  personalLoanRefusal,
   reservationsAtRisk,
   type LoanReservationCheck,
 } from './loan';
@@ -256,5 +258,19 @@ describe('[PROPOSITION de Guillaume du 06/12, H112] prêt perso et réservations
       startOn: '2026-12-06',
       endOn: '2027-01-02',
     });
+  });
+});
+
+describe('Décision du 08/12 (Q76) : un mineur n’emprunte pas pour une sortie perso', () => {
+  it.each([
+    // majorité confirmée → refus
+    [true, undefined],
+    [false, 'not_adult'],
+  ] as const)('majorité confirmée %s : %s', (adultConfirmed, expected) => {
+    expect(personalLoanRefusal(adultConfirmed)).toBe(expected);
+  });
+
+  it('le refus est l’un de ceux que le contrat connaît', () => {
+    expect(PERSONAL_LOAN_REFUSALS).toContain(personalLoanRefusal(false));
   });
 });

@@ -98,6 +98,16 @@ export const MeSchema = z.object({
    * (`hasMemberInterface`).
    */
   memberInterface: z.boolean(),
+  /**
+   * Décision du 08/12 [VALIDÉ le 08/12, H169] : l'entrée Réserver de la barre de l'adhérent, absente
+   * sans majorité confirmée. Calculé par l'API (`hasReserveEntry`).
+   */
+  reserveEntry: z.boolean(),
+  /**
+   * Décision du 08/12 [VALIDÉ le 08/12, H170] : l'onglet Contrôles d'Opérations, masqué sans
+   * habilitation EPI valide ce jour. Calculé par l'API (`seesInspectionQueue`).
+   */
+  inspectionQueue: z.boolean(),
   /** La fiche d'emprunteur reliée au compte (phase C, « compte lié »), s'il en a une. */
   borrowerId: IdSchema.optional(),
 });

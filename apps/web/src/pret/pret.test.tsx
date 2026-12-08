@@ -494,3 +494,24 @@ describe('Étape 3 : la photo du matériel remis (section 9, [HYPOTHÈSE H54], [
     }
   });
 });
+
+describe('Décision du 08/12 (Q76) : un mineur n’emprunte pas pour une sortie perso', () => {
+  it('L. Henry, majorité non confirmée : l’étape Emprunteur l’arrête, avec la raison de l’API', async () => {
+    const user = userEvent.setup();
+    await startLoan();
+    await user.click(screen.getByRole('button', { name: 'Continuer avec 1 équipement' }));
+    await chooseBorrower(user, 'Henry', 'Louise Henry');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/Prêt impossible/);
+    expect(alert.textContent).toMatch(/majorité de Louise Henry n’est pas confirmée/);
+    expect(continueButton().hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Enregistrer la participation' })).toBeNull();
+    expect(screen.queryByText('Participation non enregistrée')).toBeNull();
+
+    // Un autre adhérent, majeur : l'emprunt reprend.
+    await user.clear(screen.getByLabelText('Adhérent'));
+    await chooseBorrower(user, 'Bernard', 'Léa Bernard');
+    expect(screen.queryByText('Prêt impossible')).toBeNull();
+    expect(continueButton().hasAttribute('disabled')).toBe(false);
+  });
+});

@@ -58,8 +58,10 @@ import {
   MembersSchema,
   MembershipPaymentRecordedSchema,
   MyAccountSchema,
+  BorrowerLoansSchema,
   PersonalAvailabilitySchema,
   PersonalReservationCreatedSchema,
+  PersonalReservationSchema,
   QualificationTypeListSchema,
   ReservationDecidedSchema,
   ReservationRequestsSchema,
@@ -151,11 +153,24 @@ export const useBorrowerSearch = (q: string) =>
     placeholderData: keepPreviousData,
   });
 
+/**
+ * Un emprunteur, par son identifiant, comme la recherche le donne : celui d'une réservation perso
+ * acceptée, prêtée depuis sa fiche (Q78).
+ */
+export const borrowerQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['borrowers', 'id', id],
+    queryFn: () => getJson(BorrowerSearchResultSchema, ROUTES.borrowers, { id }),
+  });
+
 /** POST /loans, emprunt perso (P5). */
 export const createPersonalLoan = (body: PersonalLoanCreate, idempotencyKey: string) =>
   postJson(LoanCreatedSchema, ROUTES.loans, body, idempotencyKey);
 
-/** P3, P4 : les sorties à venir, la plus proche d'abord. Toujours relue. */
+/**
+ * P3, P4 : les sorties à venir, officielles et perso (décision du 08/12), la plus proche d'abord.
+ * Toujours relue.
+ */
 export const outingsQuery = () =>
   queryOptions({
     queryKey: ['outings'],
@@ -655,7 +670,7 @@ export const proposeDisposal = (body: DisposalProposal, idempotencyKey: string) 
 
 // --- Section 11 : l'adhérent, l'inscription, la licence et la cotisation, P11 -------------------
 
-/** « Mon compte » : ses réservations et leur état, ses emprunts en cours. Toujours relu. */
+/** « Mon compte » : ses réservations et leur état, ses emprunts en cours et passés. Toujours relu. */
 export const myAccountQuery = () =>
   queryOptions({
     queryKey: ['me', 'account'],
@@ -676,11 +691,19 @@ export const personalAvailabilityQuery = (startOn: string, endOn: string, siteId
 export const requestPersonalReservation = (body: PersonalReservationCreate, key: string) =>
   postJson(PersonalReservationCreatedSchema, ROUTES.personalReservations, body, key);
 
-/** P11, étape 5 : la file « Réservations à accepter » (`reservation.approve`). Toujours relue. */
+/** P11, étape 5 : les demandes à accepter (`reservation.approve`). Toujours relue. */
 export const reservationRequestsQuery = () =>
   queryOptions({
     queryKey: ['personal-reservations'],
     queryFn: () => getJson(ReservationRequestsSchema, ROUTES.personalReservations),
+    staleTime: 0,
+  });
+
+/** Q78 : la fiche d'une sortie perso, ouverte depuis l'onglet Sorties. Toujours relue. */
+export const personalReservationQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['personal-reservations', id],
+    queryFn: () => getJson(PersonalReservationSchema, route(ROUTES.personalReservation, { id })),
     staleTime: 0,
   });
 
@@ -693,6 +716,14 @@ export const membersQuery = () =>
   queryOptions({
     queryKey: ['members'],
     queryFn: () => getJson(MembersSchema, ROUTES.members),
+    staleTime: 0,
+  });
+
+/** Décision du 08/12 : l'historique d'emprunt d'un emprunteur (`borrower.read`, H172). */
+export const borrowerLoansQuery = (borrowerId: string) =>
+  queryOptions({
+    queryKey: ['members', borrowerId, 'loans'],
+    queryFn: () => getJson(BorrowerLoansSchema, route(ROUTES.borrowerLoans, { id: borrowerId })),
     staleTime: 0,
   });
 

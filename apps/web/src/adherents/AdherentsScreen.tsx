@@ -9,7 +9,13 @@ import { CalendarDays, ChevronRight, Mail, UserPlus } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api/client';
-import { inviteMember, membersQuery, recordMembershipPayment, useMe } from '../api/queries';
+import {
+  borrowerLoansQuery,
+  inviteMember,
+  membersQuery,
+  recordMembershipPayment,
+  useMe,
+} from '../api/queries';
 import { Arret } from '../anomalie/commun';
 import { formatDate, formatFiscalYear } from '../format';
 import { Champ, useEnvoi } from '../sortie/commun';
@@ -17,6 +23,7 @@ import { localToday } from '../today';
 import { ApercuEmail } from '../ui/ApercuEmail';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
+import { HistoriqueEmprunts } from './HistoriqueEmprunts';
 
 export const ADHERENTS_HREF = '/adherents';
 export const adherentHref = (borrowerId: string) => `/adherents/${borrowerId}`;
@@ -94,7 +101,10 @@ export function AdherentsScreen() {
   );
 }
 
-/** Une fiche d'adhérent : la licence, la cotisation, et l'invitation à créer son compte. */
+/**
+ * Une fiche d'adhérent : la licence, la cotisation, et l'invitation à créer son compte. Décision du
+ * 08/12 : son historique d'emprunt, pour qui a `borrower.read` (H172).
+ */
 export function AdherentScreen() {
   const borrowerId = useParams()['id'] ?? '';
   const back = useRetour(ADHERENTS_HREF);
@@ -103,6 +113,7 @@ export function AdherentScreen() {
   const member = members.data?.items.find((m) => m.borrowerId === borrowerId);
   const canPay = me?.permissions.includes('membership.write') === true;
   const canInvite = me?.permissions.includes('users.manage') === true;
+  const seesLoans = me?.permissions.includes('borrower.read') === true;
   const year = members.data ? formatFiscalYear(members.data.fiscalYear) : '';
   return (
     <div className="ecran">
@@ -150,8 +161,13 @@ export function AdherentScreen() {
               member={member}
               paidOn={member.membership.contributionPaidOn}
               canPay={canPay}
+              refusal={
+                member.contributionRefusal &&
+                'La majorité n’est pas confirmée : la cotisation emprunt ne peut pas être notée.'
+              }
             />
             {canInvite && member.account === 'none' && <Invitation member={member} />}
+            {seesLoans && <Historique borrowerId={member.borrowerId} />}
           </>
         )}
       </main>
@@ -159,10 +175,35 @@ export function AdherentScreen() {
   );
 }
 
+/** L'historique d'emprunt de l'adhérent, en cours et passés (décision du 08/12, H172). */
+function Historique({ borrowerId }: { borrowerId: string }) {
+  const titleId = useId();
+  const loans = useQuery(borrowerLoansQuery(borrowerId));
+  return (
+    <section className="plus__section" aria-labelledby={titleId}>
+      <h2 id={titleId} className="titre-section sans-marge">
+        Historique d&apos;emprunt
+      </h2>
+      {loans.error ? (
+        <p className="corps sans-marge" role="alert">
+          L&apos;historique n&apos;a pas pu être chargé. Réessayez dans un instant.
+        </p>
+      ) : !loans.data ? (
+        <p className="corps texte-doux sans-marge" role="status">
+          Chargement de l&apos;historique…
+        </p>
+      ) : (
+        <HistoriqueEmprunts loans={loans.data.items} label="Historique d'emprunt" />
+      )}
+    </section>
+  );
+}
+
 /**
  * Noter la licence ou la cotisation emprunt payée pour l'exercice en cours, avec sa date (section
  * 11, saisie à la main [VALIDÉ le 07/12]). La date proposée est celle du jour ; l'API refuse une
- * date future et un deuxième paiement du même exercice (H160).
+ * date future et un deuxième paiement du même exercice (H160). Décision du 08/12 (H171) : quand
+ * l'API dit que la cotisation ne peut pas être notée (`refusal`), le bouton n'apparaît pas.
  */
 function Paiement({
   kind,
@@ -170,12 +211,14 @@ function Paiement({
   member,
   paidOn,
   canPay,
+  refusal,
 }: {
   kind: MembershipPaymentCreate['kind'];
   label: string;
   member: Member;
   paidOn: string | undefined;
   canPay: boolean;
+  refusal?: string | undefined;
 }) {
   const dateId = useId();
   const titleId = useId();
@@ -193,6 +236,8 @@ function Paiement({
       </h2>
       {paidOn ? (
         <p className="corps sans-marge">{`Payée le ${formatDate(paidOn)}.`}</p>
+      ) : refusal ? (
+        <p className="corps sans-marge">{`Non enregistrée. ${refusal}`}</p>
       ) : !canPay ? (
         <p className="corps texte-doux sans-marge">Non enregistrée.</p>
       ) : (

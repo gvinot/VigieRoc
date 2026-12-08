@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { HistoriqueEmprunts } from '../adherents/HistoriqueEmprunts';
 import { myAccountQuery } from '../api/queries';
 import { formatDate, formatFiscalYear } from '../format';
 import { periodText } from '../sortie/texte';
@@ -14,8 +15,8 @@ import { linesText, STATUS_LABELS, statusDetail } from './texte';
 /**
  * Mon compte (phase B, section 11, validée le 07/12 ; [HYPOTHÈSE H167]) : sa situation pour
  * l'exercice, ses réservations et leur état (demandée, acceptée avec le lieu d'emprunt, refusée
- * avec le motif, expirée), ses emprunts en cours. Rien d'un autre adhérent : l'API ne rend que
- * les siens. « Plus » (le profil de démonstration, le thème, l'aide) s'ouvre d'ici.
+ * avec le motif, expirée), ses emprunts en cours et passés (décision du 08/12). Rien d'un autre
+ * adhérent : l'API ne rend que les siens. « Plus » (le profil de démonstration, le thème, l'aide) s'ouvre d'ici.
  */
 export function MonCompteScreen() {
   const account = useQuery(myAccountQuery());
@@ -38,7 +39,9 @@ export function MonCompteScreen() {
           <>
             <Situation account={data} />
             <Reservations items={data.reservations} />
-            <Emprunts loans={data.loans} />
+            <Section title="Mes emprunts">
+              <HistoriqueEmprunts loans={data.loans} label="Mes emprunts" />
+            </Section>
           </>
         )}
         <Section title="Plus">
@@ -95,12 +98,6 @@ function Situation({ account }: { account: MyAccount }) {
           </>
         )}
       </dl>
-      {!b && (
-        <p className="corps sans-marge">
-          Votre compte n&apos;est relié à aucune fiche d&apos;emprunteur : demandez au club de la
-          relier pour réserver.
-        </p>
-      )}
     </Section>
   );
 }
@@ -150,31 +147,5 @@ function Reservation({ reservation: r }: { reservation: PersonalReservation }) {
           ))}
       </span>
     </li>
-  );
-}
-
-/** Ses emprunts en cours : le matériel et la date de retour, sans prix. */
-function Emprunts({ loans }: { loans: MyAccount['loans'] }) {
-  return (
-    <Section title="Mes emprunts en cours">
-      {loans.length === 0 ? (
-        <p className="corps texte-doux sans-marge">Aucun emprunt en cours.</p>
-      ) : (
-        <ul className="liste-lignes" aria-label="Mes emprunts en cours">
-          {loans.map((l) => (
-            <li key={l.loanId} className="ep-ligne">
-              <span className="ep-ligne__textes">
-                <span className="corps-fort">
-                  {l.items.map((i) => `${i.typeName} ${i.code}`).join(', ')}
-                </span>
-                <span className="legende texte-doux">
-                  {`Emprunté le ${formatDate(l.loanedOn)}${l.dueOn ? ` · retour le ${formatDate(l.dueOn)}` : ''}`}
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
   );
 }

@@ -1053,7 +1053,9 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
   // --- Licences et cotisations des adhérents (phase B section 11, [HYPOTHÈSE H158]) ----------
   // Écrites en dernier : rien d'avant ne change. Tout emprunteur du jeu a sa licence de
   // l'exercice ; parmi les comptes adhérents, P. Dumas n'en a pas, et S. Vidal n'a pas payé sa
-  // cotisation (la participation de RM-18).
+  // cotisation (la participation de RM-18). Décision du 08/12 : L. Henry, non majeure, n'a pas de
+  // cotisation, qui ne peut pas être notée (H171) ; J. Durand, qui reçoit sa fiche, a sa licence et
+  // pas de cotisation (H173).
   const mb = c.memberBorrowers;
   const licences: LicenceRow[] = [];
   const licencePaidOn = yearStart(currentYear);
@@ -1066,7 +1068,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
       recordedBy: u.morel.id,
     });
   }
-  for (const borrower of [mb.girard, mb.dumas, mb.henry]) {
+  for (const borrower of [mb.girard, mb.dumas]) {
     const paidOn = addDays(licencePaidOn, 14);
     participations.push({
       id: b.id(paidOn),
@@ -1077,6 +1079,13 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
       recordedBy: u.morel.id,
     });
   }
+  licences.push({
+    id: b.id(licencePaidOn),
+    borrowerId: mb.durand.id,
+    fiscalYear: currentYear,
+    paidOn: licencePaidOn,
+    recordedBy: u.morel.id,
+  });
 
   return {
     today,

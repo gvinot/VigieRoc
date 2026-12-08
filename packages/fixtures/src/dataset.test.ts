@@ -211,8 +211,8 @@ describe('Volumes de la phase C', () => {
       expect(data.sites.find((s) => s.id === c.siteId)?.name).toBe('Aplemont');
     }
   });
-  it('29 emprunteurs (25, plus les 4 comptes adhérents de H158), 4 sorties (la sortie initiation depuis le 06/12, H114), deux ans d’historique', () => {
-    expect(data.borrowers).toHaveLength(29);
+  it('30 emprunteurs (25, plus les 5 comptes adhérents de H158 et H173), 4 sorties (la sortie initiation depuis le 06/12, H114), deux ans d’historique', () => {
+    expect(data.borrowers).toHaveLength(30);
     expect(data.outings).toHaveLength(4);
     const oldest = data.events[0]?.recordedAt.slice(0, 10) ?? today;
     expect(oldest).toBe(addMonths(today, -24));
@@ -239,7 +239,10 @@ describe('Comptes adhérents (phase B section 11, H158)', () => {
     ['Adhérent à jour', true, true, true],
     ['Adhérent sans cotisation', true, true, false],
     ['Adhérent sans licence', true, false, true],
-    ['Adhérent non majeur', false, true, true],
+    // Décision du 08/12 : la cotisation d'un mineur ne se note pas (H171).
+    ['Adhérent non majeur', false, true, false],
+    // Décision du 08/12 : J. Durand reçoit sa fiche d'emprunteur (H173).
+    ['Adhérent : consulte', true, true, false],
   ] as const)(
     '%s : majeur %s, licence %s, cotisation %s',
     (label, adult, licence, contribution) => {
@@ -256,6 +259,18 @@ describe('Comptes adhérents (phase B section 11, H158)', () => {
     for (const b of data.borrowers.filter((x) => x.userId === undefined)) {
       expect(b.adultConfirmedOn).toBeDefined();
       expect(data.licences.some((l) => l.borrowerId === b.id && l.fiscalYear === year)).toBe(true);
+    }
+  });
+
+  it('décision du 08/12 : chaque compte qui n’a que le rôle Adhérent a sa fiche d’emprunteur', () => {
+    for (const u of data.users.filter((x) => x.roles.every((r) => r === 'member'))) {
+      expect(data.borrowers.filter((b) => b.userId === u.id)).toHaveLength(1);
+    }
+  });
+
+  it('décision du 08/12 : aucune cotisation pour un emprunteur non majeur (H171)', () => {
+    for (const b of data.borrowers.filter((x) => x.adultConfirmedOn === undefined)) {
+      expect(data.participations.some((p) => p.borrowerId === b.id)).toBe(false);
     }
   });
 

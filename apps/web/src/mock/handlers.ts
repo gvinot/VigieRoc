@@ -101,10 +101,12 @@ import {
   MembershipPaymentCreateSchema,
   MembershipPaymentRecordedSchema,
   MyAccountSchema,
+  BorrowerLoansSchema,
   PersonalAvailabilityQuerySchema,
   PersonalAvailabilitySchema,
   PersonalReservationCreateSchema,
   PersonalReservationCreatedSchema,
+  PersonalReservationSchema,
   QualificationTypeListSchema,
   ReservationDecidedSchema,
   ReservationDecisionSchema,
@@ -677,7 +679,7 @@ export function createHandlers(store: MockStore) {
 
     http.get(anyOrigin(ROUTES.me), () => guarded(store, undefined, () => ok(MeSchema, store.me()))),
 
-    // Section 11 : « Mon compte », ses réservations perso et ses emprunts en cours.
+    // Section 11 : « Mon compte », ses réservations perso et ses emprunts, en cours et passés.
     http.get(anyOrigin(ROUTES.myAccount), () =>
       guarded(store, undefined, () => ok(MyAccountSchema, store.myAccount())),
     ),
@@ -692,10 +694,17 @@ export function createHandlers(store: MockStore) {
       ),
     ),
 
-    // P11, étape 5 : la file « Réservations à accepter ».
+    // P11, étape 5 : les demandes à accepter, avec ce qu'il faut pour décider.
     http.get(anyOrigin(ROUTES.personalReservations), () =>
       guarded(store, 'reservation.approve', () =>
         ok(ReservationRequestsSchema, store.reservationRequests()),
+      ),
+    ),
+
+    // Q78 : la fiche d'une sortie perso. Après la disponibilité, qui la précède dans les routes.
+    http.get(anyOrigin(ROUTES.personalReservation), ({ params }) =>
+      guarded(store, undefined, () =>
+        ok(PersonalReservationSchema, store.personalReservation(param(params['id']))),
       ),
     ),
 
@@ -733,6 +742,13 @@ export function createHandlers(store: MockStore) {
     // Section 11 : les adhérents et leur situation pour l'exercice (trésorier, invitation).
     http.get(anyOrigin(ROUTES.members), () =>
       guarded(store, undefined, () => ok(MembersSchema, store.members())),
+    ),
+
+    // Décision du 08/12 : l'historique d'emprunt d'un emprunteur, pour sa fiche (H172).
+    http.get(anyOrigin(ROUTES.borrowerLoans), ({ params }) =>
+      guarded(store, 'borrower.read', () =>
+        ok(BorrowerLoansSchema, store.borrowerLoans(param(params['id']))),
+      ),
     ),
 
     // Section 11 : la licence ou la cotisation payée, saisie par le trésorier.

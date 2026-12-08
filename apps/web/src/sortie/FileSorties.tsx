@@ -1,34 +1,58 @@
+import type { Outing, OutingEntry, PersonalReservation } from '@app/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarPlus, ChevronRight } from 'lucide-react';
-import { useId } from 'react';
-import { useNavigate } from 'react-router';
+import { useId, type ReactNode } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import { outingsQuery, useMe } from '../api/queries';
 import { OngletsFiles, PanneauFile } from '../anomalie/OngletsFiles';
+import {
+  personalLinesText,
+  reservationHref,
+  STATUS_LABELS,
+  statusDetail,
+} from '../reservation/texte';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
-import { RESERVER_HREF } from '../reservation/texte';
 import {
   APPROVAL_PENDING,
   NOUVELLE_SORTIE_HREF,
   outingLine,
+  periodText,
   reservationPeriodsText,
   sortieHref,
+  sortiePersoHref,
+  TO_APPROVE_PARAM,
 } from './texte';
 
 /**
- * OPS-05 · Les sorties officielles à venir, la plus proche d'abord ([HYPOTHÈSE H53] : une file de
- * travail de plus, « Sorties »). Une sortie s'ouvre pour sa réservation et sa remise ; « Nouvelle
- * sortie » n'apparaît qu'avec `outing.write` et `reservation.write`. Demande du club du 05/12 :
- * chaque sortie montre la période de sa réservation, qui peut déborder celle de la sortie.
+ * OPS-05 · L'onglet Sorties ([HYPOTHÈSE H53]). Décision du 08/12 [VALIDÉ le 08/12] : les sorties
+ * officielles et les sorties perso à venir, dans une seule liste, la plus proche d'abord, chacune
+ * avec sa pastille de type ; l'API les donne dans cet ordre ([HYPOTHÈSE H174]). Une sortie
+ * officielle s'ouvre pour sa réservation et sa remise. Une sortie perso montre son matériel et son
+ * état, et s'ouvre sur sa fiche (Q78) ; pour qui a `reservation.approve`, une demande s'ouvre pour
+ * être acceptée ou refusée, et le filtre « À accepter » ne garde qu'elles, avec leur nombre. Un
+ * seul bouton, « Nouvelle sortie ».
+ * Demande du club du 05/12 : chaque sortie officielle montre la période de sa réservation.
  */
 export function FileSorties() {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const outings = useQuery(outingsQuery());
   const permissions = useMe().data?.permissions ?? [];
+  // Une sortie officielle (outing.write et reservation.write), ou une sortie perso.
   const canCreate =
-    permissions.includes('outing.write') && permissions.includes('reservation.write');
+    (permissions.includes('outing.write') && permissions.includes('reservation.write')) ||
+    permissions.includes('reservation.request');
+  const seesNames = permissions.includes('borrower.read');
   const titleId = useId();
-  const items = outings.data?.items;
+  const toApprove = outings.data?.toApprove;
+  const filtered = toApprove !== undefined && params.has(TO_APPROVE_PARAM);
+  const items = outings.data?.items.filter(
+    (e) => !filtered || (e.kind === 'personal' && e.toApprove),
+  );
+  const setFiltered = (on: boolean) => {
+    setParams(on ? { [TO_APPROVE_PARAM]: '' } : {}, { replace: true });
+  };
 
   return (
     <div className="ecran">
@@ -37,8 +61,33 @@ export function FileSorties() {
       <main className="ecran__contenu">
         <PanneauFile file="sorties" titleId={titleId}>
           <p className="legende texte-doux sans-marge">
-            Les sorties officielles à venir, la plus proche d&apos;abord.
+            Les sorties officielles et perso à venir, la plus proche d&apos;abord.
           </p>
+          {toApprove !== undefined && (
+            <div className="ep-puces" role="group" aria-label="Filtre des sorties">
+              <button
+                type="button"
+                className="ep-puce"
+                aria-pressed={!filtered}
+                onClick={() => {
+                  setFiltered(false);
+                }}
+              >
+                Toutes
+              </button>
+              <button
+                type="button"
+                className="ep-puce"
+                aria-pressed={filtered}
+                onClick={() => {
+                  setFiltered(true);
+                }}
+              >
+                À accepter
+                <span className="ep-puce__nombre">{toApprove}</span>
+              </button>
+            </div>
+          )}
           {outings.error ? (
             <div className="ep-message ep-message--stop" role="alert">
               <p className="corps sans-marge">
@@ -51,41 +100,31 @@ export function FileSorties() {
             </p>
           ) : items.length === 0 ? (
             <p className="corps sans-marge" role="status">
-              Aucune sortie à venir.
+              {filtered ? 'Aucune demande à accepter.' : 'Aucune sortie à venir.'}
             </p>
           ) : (
             <ul className="liste-lignes" aria-labelledby={titleId}>
-              {items.map((o) => {
-                const reserved = reservationPeriodsText(o.reservations);
-                return (
-                  <li key={o.id}>
-                    <button
-                      type="button"
-                      className="ep-ligne ligne-bouton"
-                      onClick={() => void navigate(sortieHref(o.id))}
+              {items.map((entry) => (
+                <li key={entryKey(entry)}>
+                  {entry.kind === 'official' ? (
+                    <Ligne onOpen={() => void navigate(sortieHref(entry.outing.id))}>
+                      <Officielle outing={entry.outing} />
+                    </Ligne>
+                  ) : (
+                    <Ligne
+                      onOpen={() =>
+                        void navigate(
+                          entry.toApprove
+                            ? reservationHref(entry.reservation.id)
+                            : sortiePersoHref(entry.reservation.id),
+                        )
+                      }
                     >
-                      <span className="ep-ligne__textes">
-                        <span className="corps-fort">{o.title}</span>
-                        <span className="legende texte-doux">{outingLine(o)}</span>
-                        {reserved && <span className="legende texte-doux">{reserved}</span>}
-                        <span className="legende texte-doux">
-                          {[
-                            o.approval ? 'Validée' : APPROVAL_PENDING,
-                            o.handovers.length > 0
-                              ? o.shortages.length > 0
-                                ? 'Remise incomplète'
-                                : 'Matériel remis'
-                              : o.reservations.length > 0
-                                ? 'Matériel réservé'
-                                : 'Rien de réservé',
-                          ].join(' · ')}
-                        </span>
-                      </span>
-                      <ChevronRight className="ep-icone" />
-                    </button>
-                  </li>
-                );
-              })}
+                      <Perso reservation={entry.reservation} seesName={seesNames} />
+                    </Ligne>
+                  )}
+                </li>
+              ))}
             </ul>
           )}
         </PanneauFile>
@@ -100,17 +139,82 @@ export function FileSorties() {
             <CalendarPlus className="ep-icone" />
             Nouvelle sortie
           </button>
-          {/* Section 11 [VALIDÉ le 07/12] : qui peut réserver réserve aussi pour une sortie perso. */}
-          <button
-            type="button"
-            className="ep-bouton ep-bouton--pleine corps-fort"
-            onClick={() => void navigate(RESERVER_HREF)}
-          >
-            Réserver pour une sortie perso
-          </button>
         </footer>
       )}
       <BarreNavigation current="operations" />
     </div>
+  );
+}
+
+const entryKey = (e: OutingEntry) =>
+  e.kind === 'official' ? `o-${e.outing.id}` : `p-${e.reservation.id}`;
+
+/** Une ligne qui s'ouvre : la fiche de la sortie, ou la demande à accepter. */
+function Ligne({ onOpen, children }: { onOpen: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className="ep-ligne ligne-bouton" onClick={onOpen}>
+      {children}
+      <ChevronRight className="ep-icone" />
+    </button>
+  );
+}
+
+/** La pastille du type de sortie, neutre (design system, Pastille). */
+function Type({ label }: { label: string }) {
+  return (
+    <span className="ep-ligne__tete">
+      <span className="ep-pastille etiquette">{label}</span>
+    </span>
+  );
+}
+
+function Officielle({ outing: o }: { outing: Outing }) {
+  const reserved = reservationPeriodsText(o.reservations);
+  return (
+    <span className="ep-ligne__textes">
+      <Type label="Officielle" />
+      <span className="corps-fort">{o.title}</span>
+      <span className="legende texte-doux">{outingLine(o)}</span>
+      {reserved && <span className="legende texte-doux">{reserved}</span>}
+      <span className="legende texte-doux">
+        {[
+          o.approval ? 'Validée' : APPROVAL_PENDING,
+          o.handovers.length > 0
+            ? o.shortages.length > 0
+              ? 'Remise incomplète'
+              : 'Matériel remis'
+            : o.reservations.length > 0
+              ? 'Matériel réservé'
+              : 'Rien de réservé',
+        ].join(' · ')}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Une sortie perso : son lieu, ses dates, son matériel et son état, tels que l'API les donne. Le
+ * nom de l'adhérent ne s'affiche qu'avec `borrower.read` (décision du 08/12).
+ */
+function Perso({
+  reservation: r,
+  seesName,
+}: {
+  reservation: PersonalReservation;
+  seesName: boolean;
+}) {
+  const detail = statusDetail(r);
+  const period = periodText(r.startOn, r.endOn);
+  return (
+    <span className="ep-ligne__textes">
+      <Type label="Perso" />
+      <span className="corps-fort">{r.outingPlace}</span>
+      <span className="legende texte-doux">
+        {seesName ? `${period} · ${r.borrower.displayName}` : period}
+      </span>
+      <span className="legende texte-doux">{personalLinesText(r)}</span>
+      <span className="legende">{STATUS_LABELS[r.status]}</span>
+      {detail && <span className="legende texte-doux">{detail}</span>}
+    </span>
   );
 }
