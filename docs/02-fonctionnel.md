@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 116, exportée le 7 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 134, exportée le 8 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -236,7 +236,7 @@ Acteur : personne habilitée EPI. Écrans : OPS-11, OPS-07.
 
 1. Elle ouvre la file des contrôles à faire, ou scanne l'équipement.
 2. La checklist du type s'affiche (critères FFME dans le prototype, Q22). Chaque point vaut conforme, à surveiller ou non conforme. Modifiée le 05/12 [VALIDÉ le 05/12] : « Tout conforme » coche Conforme sur les points sans réponse seulement ; chaque point reste modifiable avant l'enregistrement, et le contrôle garde la trace des points cochés d'un coup (risque : validation sans examen ; un paramètre pourra le désactiver). Un point non conforme peut recevoir ses photos.
-3. Elle note la date du contrôle, l'état physique et ses observations, et ajoute des photos. Modifiée le 05/12 [VALIDÉ le 05/12] : la date est celle du jour par défaut, modifiable vers le passé, jamais dans le futur ni avant la date de fabrication connue, contrôle de mise en service compris ; le moment réel de la saisie reste au journal. Un contrôle non conforme note l'état Usé, Endommagé ou Hors d'usage, jamais Bon, et Neuf seulement au contrôle de mise en service (produit défectueux à la sortie d'usine). Modifiée le 07/12 [VALIDÉ le 07/12, révision 123, Q69] : la règle suit la nature de l'anomalie que le contrôle ouvre ; un dégât constaté note Usé, Endommagé ou Hors d'usage, jamais Bon ; sinon, « Bon » reste possible. Neuf reste proposé au contrôle de mise en service, quelle que soit la nature.
+3. Elle note la date du contrôle, l'état physique et ses observations, et ajoute des photos. Modifiée le 05/12 [VALIDÉ le 05/12] : la date est celle du jour par défaut, modifiable vers le passé, jamais dans le futur ni avant la date de fabrication connue, contrôle de mise en service compris ; le moment réel de la saisie reste au journal. Un contrôle non conforme note l'état Usé, Endommagé ou Hors d'usage, jamais Bon, et Neuf seulement au contrôle de mise en service (produit défectueux à la sortie d'usine). Modifiée le 07/12 [VALIDÉ le 07/12, Q69] : la règle suit la nature de l'anomalie que le contrôle ouvre ; un dégât constaté note Usé, Endommagé ou Hors d'usage, jamais Bon ; sinon, « Bon » reste possible. Neuf reste proposé au contrôle de mise en service, quelle que soit la nature.
 4. Conforme : l'équipement passe « autorisé » et la prochaine échéance est calculée depuis la date du contrôle. Non conforme : il passe « immobilisé » et une anomalie est créée, avec les photos du contrôle et de ses points.
 5. Pour une dégaine, la checklist couvre ses 3 composants.
 
@@ -280,10 +280,12 @@ Règles : RM-13, RM-22. Aucun événement écrit.
 **Statut de sécurité affiché et RM-34 [VALIDÉ le 07/12]**
 
 - Quatre statuts de sécurité sont enregistrés, toujours par une personne : autorisé, à contrôler, immobilisé, rebuté. Aucun n'est jamais écrit par l'automatisme.
-- L'application affiche le statut de sécurité effectif, calculé à chaque lecture : rebuté ou immobilisé s'il est enregistré ; sinon « Non autorisé », avec sa raison et la mention « automatique », quand une raison automatique interdit l'usage (fin de vie, date limite inconnue, composant non utilisable) ; sinon à contrôler si l'échéance est vide ou dépassée ; sinon le statut enregistré. « Non autorisé » n'est jamais enregistré : il ne peut pas être en retard sur la date du jour (D-22).
-- La ligne Sécurité d'une fiche montre ce seul statut effectif, jamais plus permissif que le verdict. La décision enregistrée reste visible dans l'historique, pas sur la ligne. Les pastilles de la fiche (sécurité, état physique, disponibilité) restent alignées, une par ligne.
+- L'application affiche le statut de sécurité effectif, calculé à chaque lecture : rebuté ou immobilisé s'il est enregistré ; sinon « Non autorisé », avec sa raison et la mention « automatique », quand une raison automatique interdit l'usage (fin de vie, date limite inconnue, composant non utilisable, et depuis le 07/12 liste de contrôle manquante pour un type EPI créé sans liste) ; sinon à contrôler si l'échéance est vide ou dépassée ; sinon le statut enregistré. « Non autorisé » n'est jamais enregistré : il ne peut pas être en retard sur la date du jour (D-22).
+- La ligne Sécurité d'une fiche montre ce seul statut effectif, jamais plus permissif que le verdict. La décision enregistrée reste visible dans l'historique, pas sur la ligne. Les pastilles de la fiche (sécurité, état physique, disponibilité) restent côte à côte sur une ligne, alignées par le haut ; la raison s'écrit sous la pastille de sécurité (07/12).
 - Le mot « légalement » n'est pas employé : les durées de vie viennent des fabricants et des recommandations de la FFME.
 - **RM-34** : quand une modification de date fait disparaître une fin de vie (la date limite repasse dans le futur), le statut enregistré passe à « à contrôler », avec un motif au journal ; l'équipement ne redevient jamais autorisé sans une personne (RM-04). Compléter une fiche « à compléter » n'est pas concerné.
+- [VALIDÉ le 07/12] Nature d'une anomalie : dégât constaté, événement subi (chute importante, choc, produit chimique, chaleur) ou autre (manquant, marquage, notice). Seul un dégât constaté demande l'état physique, parmi usé, endommagé ou hors d'usage ; sinon l'état ne change pas. La gravité décide toujours de l'immobilisation (Q39). À la décision (P8), l'état physique est confirmé ou corrigé par la personne habilitée, les cinq états possibles. Un contrôle non conforme suit la même règle (Q69) : « bon » reste possible quand l'anomalie qu'il ouvre n'est pas un dégât constaté.
+- [PROPOSITION du 07/12] Modalité d'emprunt sur trois niveaux : type (valeur par défaut, facultative), modèle (RM-28), équipement ; le plus précis l'emporte ; sans aucune valeur, non empruntable. Un type EPI peut recevoir une liste de contrôle existante sur téléphone ; écrire une liste reste sur ordinateur.
 
 Le statut de sécurité ne revient à « autorisé » que par un contrôle conforme d'une personne habilitée. Tout le reste peut seulement restreindre (RM-04).
 
@@ -459,11 +461,28 @@ Le 03/12, le club confirme qu'il n'utilise pas de grille officielle de gravité 
 
 ## 7. Droits et permissions
 
+**Rôles par défaut [VALIDÉ le 07/12]**
+
+Un seul axe, comme le prévoit D-11 : un rôle est un paquet de permissions, une personne peut en cumuler plusieurs, et ses droits sont la somme de ses rôles. Les quatre rôles d'origine sont remplacés par six rôles par défaut, nommés comme le club ; l'administrateur pourra en créer d'autres et choisir leurs permissions (paramétrage, plus tard).
+
+| Rôle par défaut         | Ce qu'il fait                                                                                                                                                              | Rôle d'origine |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Administrateur          | Comptes, rôles, habilitations, paramètres du club, validation des rebuts (RM-06)                                                                                           | Administrateur |
+| Président               | Valide lui-même une sortie officielle en attente (nouvelle permission `outing.approve`) ; consulte tout                                                                    | nouveau        |
+| Responsable du matériel | Prêts, retours, sorties, anomalies, équipements et étiquettes, acceptation des réservations perso (`reservation.approve`), onglet Rebuts ; note la validation du président | Éditeur        |
+| Encadrant               | Prêts, retours, sorties qu'il organise et leurs réservations, signalements ; note la validation du président                                                               | Éditeur        |
+| Trésorier               | Licences et cotisations (`membership.write`), finance                                                                                                                      | Trésorier      |
+| Adhérent                | Inventaire, scan, réservation perso (`reservation.request`), son compte (section 11)                                                                                       | Lecteur        |
+
+- **Validation d'une sortie officielle** : le président peut la valider lui-même dans l'application ; un encadrant ou le responsable du matériel peut aussi noter sa validation à sa place (« Noter la validation », par et le), pour que le président n'ait pas à ouvrir l'application. Le journal distingue les deux.
+- **Hors rôles** : l'habilitation EPI, attachée à une personne, datée, s'ajoute à n'importe quel rôle pour contrôler et remettre en service ; la licence et la cotisation emprunt payées sont la situation d'un adhérent pour l'exercice, saisie par le trésorier, et ne donnent aucun droit (elles décident seulement si une réservation perso passe, P11).
+- [VALIDÉ le 07/12] Ce qui distingue l'encadrant du responsable du matériel : l'encadrant ne crée ni ne modifie d'équipement, n'importe pas, n'imprime pas d'étiquettes, n'accepte pas les réservations perso et ne voit pas l'onglet Rebuts. Le tableau des permissions ci-dessous est réécrit avec ces six rôles.
+
 Les droits reposent sur 22 permissions, regroupées en 6 rôles par défaut, cumulables et modifiables par l'administrateur (D-11). Contrôler et remettre en service exigent en plus une habilitation EPI, quel que soit le rôle.
 
 ### Permissions par rôle (modifié le 07/12)
 
-Décision du 07/12 (révision 119, « Rôles par défaut ») : six rôles par défaut remplacent les quatre d'origine (Lecteur, Éditeur, Trésorier, Administrateur). Éditeur devient Responsable du matériel ou Encadrant ; Lecteur devient Adhérent. Les codes sont en anglais, comme le reste du code.
+Décision du 07/12 (« Rôles par défaut ») : six rôles par défaut remplacent les quatre d'origine (Lecteur, Éditeur, Trésorier, Administrateur). Éditeur devient Responsable du matériel ou Encadrant ; Lecteur devient Adhérent. Les codes sont en anglais, comme le reste du code.
 
 | Permission            | Description                                                   | Administrateur | Président | Responsable du matériel | Encadrant   | Trésorier | Adhérent |
 | --------------------- | ------------------------------------------------------------- | -------------- | --------- | ----------------------- | ----------- | --------- | -------- |
@@ -548,7 +567,7 @@ Un jeu d'environ 150 équipements sur les 2 sites, construit pour que chaque par
 
 ## 10. Points à valider pour le jalon J2
 
-J2 atteint le 24 novembre 2026 : tous les points sont validés. Suite au jalon J3 : [P](03-modele-donnees.md)[hase](03-modele-donnees.md)[ C ](03-modele-donnees.md)[— Modèle de ](03-modele-donnees.md)[données](03-modele-donnees.md) et [Phase D — Architecture technique](04-architecture-technique.md).
+J2 atteint le 24 novembre 2026 : tous les points sont validés. Suite au jalon J3 : [Phase C — Modèle de données](03-modele-donnees.md) et [Phase D — Architecture technique](04-architecture-technique.md).
 
 - [x] Glossaire, à faire relire aussi par le club, car il fixe les mots affichés (section 1)
 - [x] Navigation sur mobile et sur ordinateur (section 2)
