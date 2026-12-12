@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 134, exportée le 8 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 139, exportée le 12 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -626,3 +626,52 @@ Règles : RM-17, RM-18, RM-27, marge avant une sortie (par modèle, 06/12). Év�
 - **Q66** : la réservation perso porte-t-elle sur des quantités par type, comme celle d'une sortie officielle (RM-27), ou sur des modèles, voire des équipements précis ? Répondue le 07/12 : des quantités par type ; le club choisit les équipements au retrait.
 - **Q67** : faut-il un délai d'acceptation au-delà duquel une demande expire ? Répondue le 07/12 : oui, avec un délai par défaut (voir l'étape 5).
 - **Q68** : l'adhérent reçoit-il un email à l'acceptation ou au refus ? Répondue le 07/12 : oui ; à l'acceptation, l'email donne le lieu d'emprunt choisi par le responsable du matériel.
+
+Questions ouvertes par le prototype (PR #49, 08/12), répondues par le club le 12/12 (voir « Audit du club et décisions du 12/12 ») :
+
+- **Q71** : une demande au-delà du disponible est-elle refusée tout de suite (prototype), ou laissée au jugement du responsable du matériel ?
+- **Q72** : une demande en attente retient-elle le stock ? Dans le prototype, seule une réservation acceptée compte.
+- **Q73** : l'adhérent peut-il annuler sa demande ou sa réservation acceptée, et le responsable revenir sur sa décision ?
+- **Q74** : le trésorier, qui tient les licences, peut-il inviter un adhérent ?
+- **Q75** : au retrait, faut-il comparer les unités prêtées aux quantités réservées (« 3 cordes prêtées sur 4 réservées »), sans bloquer ?
+
+Construit par la PR #49 : permission `reservation.request` (rôle Adhérent et tout rôle qui a `reservation.write`), soit 23 permissions ; le Retour du scanner mène un adhérent à l'Inventaire ; le sélecteur « Unitaire / En rafale » ne s'affiche qu'avec `loan.write`.
+
+**Décisions du 08/12 [VALIDÉ le 08/12]**
+
+- **Adhérent non majeur** : sans majorité confirmée, l'adhérent n'a pas l'entrée Réserver ; sa barre a trois entrées (Inventaire, Scanner, Mon compte). Sa cotisation emprunt ne peut pas être notée ; sa licence peut l'être.
+- **Réserver sans fiche d'emprunteur** (souhait du club) : tout adhérent majeur dont la licence est payée peut réserver. Son compte suffit : l'application lui crée elle-même sa fiche d'emprunteur, personne n'a à le faire.
+- **Historique d'emprunt par adhérent** (souhait du club) : ses emprunts en cours et passés, dans Mon compte pour lui, et sur sa fiche pour qui a `borrower.read`.
+- **Onglet Contrôle d'Opérations** : masqué sans habilitation EPI valide.
+- **Sorties officielles et perso dans un seul onglet « Sorties »** : une pastille de type sur chaque sortie ; une réservation perso acceptée y apparaît avec son matériel, comme une sortie officielle. Un seul bouton « Nouvelle sortie », avec une case « Sortie officielle » visible seulement avec `outing.write` ; décochée, c'est une sortie perso, qui passe par l'acceptation sauf avec `reservation.write`. Les demandes à accepter deviennent un filtre « À accepter » de cet onglet ; l'onglet Réservations disparaît. L'adhérent garde son entrée Réserver.
+- **Scan en rafale vers la sélection** (branche suivante) : le scanner garde son mode en rafale ; une rafale remplit la sélection de l'Inventaire (« Scannés »), d'où partent les actions groupées. Chaque équipement garde son verdict et ses refus. Le contrôle ne se groupe jamais : depuis une sélection ou l'onglet Contrôle, il ouvre une file, une fiche et sa liste de contrôle après l'autre.
+- **Quantité à la création** : sur téléphone, avec « Modifier l'équipement » ; chaque unité reçoit son code et son étiquette, les numéros de série se saisissent ensuite.
+
+Construit par la PR #51 (08/12) : un mineur n'emprunte pas en sortie perso (glossaire, Q65) ; une sortie perso s'ouvre sur sa fiche, avec « Prêter » qui ouvre le prêt perso rattaché à la réservation ; la liste des contrôles à faire est refusée sans habilitation EPI valide.
+
+- **Q77** [QUESTION] : faut-il garder dans l'onglet Sorties les sorties perso refusées ou expirées ? Le prototype les garde jusqu'à la fin de leur période.
+
+**Audit du club et décisions du 12/12 [VALIDÉ le 12/12]**
+
+Réponses du club. Chacune deviendra un réglage du club sur ordinateur ; d'ici là, la valeur décrite est celle par défaut.
+
+- **Q71** : une demande au-delà du disponible n'est pas refusée ; elle part avec un avertissement et le responsable du matériel en juge (du matériel du mur peut servir).
+- **Q72** : une demande en attente occupe le stock, premier arrivé, premier servi. Une réservation de sortie officielle reste prioritaire et peut prendre du stock sur une demande perso pas encore acceptée ; la demande affiche alors « stock insuffisant » au responsable. Une réservation perso acceptée n'est jamais reprise.
+- **Q73** : l'adhérent peut annuler sa demande ou sa réservation acceptée ; le responsable aussi, avec un motif, et l'adhérent reçoit un email.
+- **Q74** : le trésorier, le président et le responsable du matériel peuvent inviter, en plus de l'administrateur, avec une permission « inviter » à part (pas la gestion des rôles). Non prioritaire.
+- **Q75** : au retrait, l'application compare le prêté au réservé, sans bloquer, et permet de prêter plus que la réservation.
+
+Décisions sur l'audit :
+
+- **Contrôle conforme** (demande du club) : l'état physique ne peut être que Neuf, Bon ou Usé ; Endommagé et Hors d'usage imposent un contrôle non conforme.
+- **Remettre en service** n'est proposé que pour un équipement immobilisé (RM-05). Sur une anomalie, une flèche flottante mène à la décision quand elle est loin en bas.
+- **Filtre « À accepter »** : chacun y voit ce qu'il peut décider ; les sorties officielles en attente de validation pour qui a `outing.approve`, les demandes perso pour qui a `reservation.approve`.
+- **Nouvelle sortie** : « Nom de la sortie ». **Tri de l'Inventaire** : « Nom du matériel » avant « Obsolescence la plus proche ».
+- **Remise en rafale** : le bouton reste fixé en bas de l'écran ; le récapitulatif propose « Continuer la remise » (retour au scan) en plus de « Valider la remise ».
+- **Remise partielle** : une fois la remise validée, la réservation ne compte plus dans la disponibilité, les emprunts comptent ; les unités manquantes reviennent au stock, le manque reste noté sur la sortie (Q41) et peut être remis plus tard.
+- **Réserver sur plusieurs sites** : l'adhérent peut cocher plusieurs sites qui prêtent ; à l'acceptation, le responsable choisit le lieu de remise et voit la répartition par site, préremplie (le lieu de remise d'abord, le reste sur l'autre site) ; le matériel de l'autre site est à déplacer avant la remise.
+- **Types proposés à la réservation** : les types prêtables en sortie perso, même avec 0 disponible, pour que l'adhérent puisse tenter sa demande (avertissement de Q71). Le réglage « prêtable en perso » par modèle se fera sur ordinateur.
+- **Emprunts sans sortie** : tout prêt perso est une sortie perso (P5) ; un prêt sans réservation crée de lui-même une « Sortie perso de P. Nom », sans champ de plus (lieu facultatif, dates du prêt). Tous les emprunts apparaissent dans l'onglet Sorties, avec les pastilles « À remettre », « En cours » (matériel remis) et « À récupérer » (date de retour atteinte, pas rendu). Tris « Sortie » et « Emprunteur » dans l'Inventaire, en sections (le second avec `borrower.read`) ; deux vues sur l'Accueil : emprunts par sortie, emprunts par emprunteur.
+- **Pastilles de nombre** sur les entrées de la barre et les onglets : ce qui attend une action de l'utilisateur, calculé par l'API (demandes à accepter, anomalies ouvertes, contrôles à faire, sorties à remettre). Les changements de situation viendront avec les notifications.
+- **Panier** : la sélection enregistrée, gardée par utilisateur côté serveur ; une rafale y ajoute, la sélection multiple propose « Ajouter au panier », les actions groupées en partent, « Contrôler » ouvre la file.
+- **Plus tard (ordinateur ou V2)** : granularité des dates paramétrable ; fabricants proposés d'après la liste du club sans doublon de casse ; lieux de sortie par une API de lieux ; visibilité restreinte par rôle ; graphique du stock dans le temps ; réglage « prêtable en perso » par modèle ; réglages de Q71 à Q75.
