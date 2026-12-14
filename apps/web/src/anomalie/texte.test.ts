@@ -63,11 +63,15 @@ const NOT_QUALIFIED: Permission[] = ['disposal.propose'];
 describe('decisionChoices : les suites que l’utilisateur peut choisir', () => {
   it.each<[string, string, Permission[], string[], string[]]>([
     [
-      'baudrier, anomalie mineure : pas un ensemble',
+      // Audit du club du 12/12 : remettre en service, seulement un équipement immobilisé (RM-05).
+      'baudrier, anomalie mineure : pas immobilisé, pas un ensemble',
       'BAU-00019',
       QUALIFIED,
-      ['Remettre en service', 'Envoyer en maintenance', 'Proposer le rebut'],
-      ["Remplacer un composant : sans objet, BAU-00019 n'est pas un ensemble."],
+      ['Envoyer en maintenance', 'Proposer le rebut'],
+      [
+        "Remettre en service : sans objet, BAU-00019 n'est pas immobilisé.",
+        "Remplacer un composant : sans objet, BAU-00019 n'est pas un ensemble.",
+      ],
     ],
     [
       'V8 : un mousqueton rattaché se rebute en le remplaçant (H47)',

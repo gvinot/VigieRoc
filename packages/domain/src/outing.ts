@@ -3,7 +3,9 @@
  * Q41 pour une remise incomplète. Le verdict de chaque équipement reste celui d'evaluateVerdict
  * pour une sortie officielle : ces fonctions comptent, elles ne jugent aucun équipement.
  */
+import type { Permission } from './access';
 import { compareDates, type IsoDate } from './dates';
+import type { PersonalReservationStatus } from './personalReservation';
 
 /** Une période en jours, bornes comprises. */
 export interface Period {
@@ -62,6 +64,25 @@ export interface AvailabilityRequest {
   readonly period: Period;
   /** Les réservations de cette sortie ne se déduisent pas d'elles-mêmes. */
   readonly outingId?: string | undefined;
+}
+
+/**
+ * Les états d'une réservation (phase C, `reservations.status`) : celle d'une sortie officielle est
+ * active, servie (« fulfilled », une fois la remise validée) ou annulée ; une réservation perso a
+ * les états de la section 11.
+ */
+export type ReservationStatus = 'active' | 'cancelled' | PersonalReservationStatus;
+
+/**
+ * RM-27 : une réservation compte-t-elle dans la disponibilité ? Une réservation active, et une
+ * réservation perso acceptée (section 11). Audit du club du 12/12 [VALIDÉ le 12/12] : une fois la
+ * remise validée, la réservation ne compte plus, ce sont les emprunts qui comptent (les unités
+ * remises ne sont plus prêtables) ; les unités manquantes reviennent donc au stock, et le manque
+ * reste noté sur la sortie (Q41). De même pour une réservation perso retirée au prêt (H166). Une
+ * demande perso ne compte pas encore (section 11, étape 6).
+ */
+export function reservationCounts(status: ReservationStatus): boolean {
+  return status === 'active' || status === 'approved';
 }
 
 /** RM-27 : la quantité réservée par les autres sorties sur une période qui chevauche. */
@@ -132,4 +153,27 @@ export function handoverProgress(
     const h = counts.get(typeId) ?? 0;
     return { typeId, reserved: r, handedOver: h, missing: missingQuantity(r, h) };
   });
+}
+
+// --- Le filtre « À accepter » de l'onglet Sorties -------------------------------------------------
+
+/** Une sortie de l'onglet Sorties, lue pour le filtre « À accepter ». */
+export type OutingToDecide =
+  | { readonly kind: 'official'; readonly approved: boolean }
+  | { readonly kind: 'personal'; readonly status: PersonalReservationStatus };
+
+/**
+ * Audit du club du 12/12 [VALIDÉ le 12/12] : dans le filtre « À accepter », chacun voit ce qu'il
+ * peut décider. Une sortie officielle pas encore validée, pour qui a `outing.approve` (le
+ * président, RM-19) ; une demande perso, pour qui a `reservation.approve` (section 11).
+ */
+export function isToApprove(entry: OutingToDecide, permissions: readonly Permission[]): boolean {
+  return entry.kind === 'official'
+    ? !entry.approved && permissions.includes('outing.approve')
+    : entry.status === 'requested' && permissions.includes('reservation.approve');
+}
+
+/** Le filtre « À accepter » existe pour qui peut décider l'une ou l'autre (audit du 12/12). */
+export function hasToApproveFilter(permissions: readonly Permission[]): boolean {
+  return permissions.includes('outing.approve') || permissions.includes('reservation.approve');
 }

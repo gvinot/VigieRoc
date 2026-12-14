@@ -995,11 +995,12 @@ describe('La date du contrôle : aujourd’hui par défaut, antidatée, jamais f
 describe('L’état physique d’un contrôle non conforme (05/12 ; Q69, répondue le 07/12)', () => {
   it.each([
     {
+      // Audit du club du 12/12 : conforme, Neuf, Bon ou Usé seulement.
       name: 'conforme',
       code: S1,
       over: {},
       size: 7,
-      conditions: ['new', 'good', 'worn', 'damaged', 'unusable'],
+      conditions: ['new', 'good', 'worn'],
     },
     {
       name: 'non conforme, nature pas encore choisie',
@@ -1084,6 +1085,28 @@ describe('L’état physique d’un contrôle non conforme (05/12 ; Q69, répond
     } else if (c.nature === 'damage') {
       // Un dégât constaté déclare l'état noté, « Neuf » compris à la mise en service.
       expect(store.dataset.anomalies.at(-1)?.declaredCondition).toBe(c.condition);
+    }
+  });
+});
+
+describe('L’état physique d’un contrôle conforme (audit du club du 12/12)', () => {
+  it.each([
+    { condition: 'new', status: 201 },
+    { condition: 'good', status: 201 },
+    { condition: 'worn', status: 201 },
+    // Endommagé et Hors d'usage imposent un contrôle non conforme.
+    { condition: 'damaged', status: 422 },
+    { condition: 'unusable', status: 422 },
+  ] as const)('conforme, état $condition : $status', async (c) => {
+    const before = counts();
+    const { status, json } = await post(ROUTES.inspections, {
+      ...inspection(S1),
+      physicalCondition: c.condition,
+    });
+    expect(status, JSON.stringify(json)).toBe(c.status);
+    if (c.status === 422) {
+      expect(ProblemSchema.parse(json).code).toBe('inspection.condition_not_allowed');
+      expect(counts()).toEqual(before);
     }
   });
 });

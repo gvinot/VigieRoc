@@ -388,9 +388,16 @@ function EtapeSortie({
   return (
     <>
       <p className="surtitre capitales texte-doux sans-marge">Étape 1 sur 2 · La sortie</p>
-      <Champ id={id('title')} label="Nom" error={errors.title}>
+      {/* Audit du club du 12/12 : « Nom de la sortie », avec un exemple, pour qu'on n'y tape pas
+          son propre nom. */}
+      <Champ
+        id={id('title')}
+        label="Nom de la sortie"
+        help={`Par exemple${COLON} Falaise de Saint-Jouin`}
+        error={errors.title}
+      >
         <div className="ep-champ__boite">
-          <input {...text('title')} />
+          <input {...text('title')} aria-describedby={`${id('title')}-aide`} />
         </div>
       </Champ>
       <div className="champs-deux">

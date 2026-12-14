@@ -14,6 +14,37 @@ async function ouvrirAnomalie(page: Page, code: string): Promise<void> {
   await expect(page.getByRole('radiogroup', { name: `Que faire de ${code} ?` })).toBeVisible();
 }
 
+test('Audit du 12/12 : une flèche flottante mène à la décision quand elle est loin en bas', async ({
+  page,
+}) => {
+  await demarrer(page, 'C. Martin', '/operations/anomalies');
+  await ouvrirAnomalie(page, 'DEG-00059');
+  const question = page.getByRole('heading', { name: 'Que faire de DEG-00059 ?' });
+  const fleche = page.getByRole('button', { name: 'Aller à la décision' });
+  // À 390 × 844, la question est sous le bas de la zone qui défile : la flèche est au-dessus de
+  // « Continuer », entière.
+  await expect(question).not.toBeInViewport();
+  await expect(fleche).toBeVisible();
+  await expect(fleche).toBeInViewport({ ratio: 1 });
+  const boiteFleche = await fleche.boundingBox();
+  const boiteContinuer = await page
+    .getByRole('button', { name: 'Continuer', exact: true })
+    .boundingBox();
+  expect((boiteFleche?.y ?? 0) + (boiteFleche?.height ?? 0)).toBeLessThanOrEqual(
+    boiteContinuer?.y ?? 0,
+  );
+  // Elle y fait défiler, et disparaît dès que la question est visible ; le focus suit.
+  await fleche.click();
+  await expect(question).toBeInViewport();
+  await expect(fleche).toHaveCount(0);
+  await expect(question).toBeFocused();
+  // Remonter la fait revenir.
+  await page.getByRole('main').evaluate((main) => {
+    main.scrollTop = 0;
+  });
+  await expect(fleche).toBeVisible();
+});
+
 test('P8 : remplacer le composant en cause, puis l’administrateur valide son rebut', async ({
   page,
 }) => {

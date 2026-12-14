@@ -74,7 +74,8 @@ interface Refused {
  * manque : l'avancement de l'API compte alors les remises déjà validées.
  *
  * Quitter la saisie (validé le 02/12) : dès qu'un scan serait perdu, Retour et le geste retour
- * demandent confirmation ; depuis la validation, ils reviennent au scan sans rien perdre.
+ * demandent confirmation ; depuis la validation, ils reviennent au scan sans rien perdre, comme
+ * « Continuer la remise » (audit du club du 12/12).
  */
 export function RemiseScreen() {
   const { id = '' } = useParams();
@@ -300,9 +301,18 @@ export function RemiseScreen() {
                   </div>
                 )
               ),
+            // Audit du club du 12/12 : la liste du matériel remis défile au-dessus du bouton, qui
+            // reste entier en bas de l'écran, quelle que soit sa longueur.
             action: (
               <>
-                <Avancement label="Matériel remis" progress={progress} />
+                <div
+                  className="viseur__defile"
+                  role="region"
+                  aria-label="Avancement de la remise"
+                  tabIndex={0}
+                >
+                  <Avancement label="Matériel remis" progress={progress} />
+                </div>
                 <button
                   type="button"
                   className="ep-bouton ep-bouton--pleine corps-fort"
@@ -344,6 +354,9 @@ export function RemiseScreen() {
         onSubmit={() => {
           void submit();
         }}
+        onContinue={() => {
+          setStep('scan');
+        }}
       />
       {quit}
     </div>
@@ -367,6 +380,7 @@ function EtapeValider({
   onDueOn,
   onReturnPlace,
   onSubmit,
+  onContinue,
 }: {
   outing: Outing;
   progress: Parameters<typeof Avancement>[0]['progress'];
@@ -384,6 +398,8 @@ function EtapeValider({
   onDueOn: (value: string) => void;
   onReturnPlace: (value: LieuChoisi) => void;
   onSubmit: () => void;
+  /** Audit du club du 12/12 : revenir au scan sans rien perdre. */
+  onContinue: () => void;
 }) {
   const base = useId();
   const shortage = handoverShortageText(progress, outing.reservations);
@@ -451,6 +467,14 @@ function EtapeValider({
           onClick={onSubmit}
         >
           {photos.sending ? 'Envoi de la photo…' : `Valider la remise de ${countEquipment(count)}`}
+        </button>
+        <button
+          type="button"
+          className="ep-bouton ep-bouton--pleine corps-fort"
+          disabled={pending}
+          onClick={onContinue}
+        >
+          Continuer la remise
         </button>
       </footer>
     </>

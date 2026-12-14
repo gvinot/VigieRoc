@@ -199,7 +199,7 @@ describe('Accepter, puis Mon compte (P11, étape 5, Q68)', () => {
     expect(email.textContent).toMatch(/Lieu d'emprunt\s: Aplemont\./);
     // Terminer revient au filtre, vide ; la sortie perso acceptée est dans « Toutes ».
     await user.click(screen.getByRole('button', { name: 'Terminer' }));
-    expect(await screen.findByText('Aucune demande à accepter.')).toBeTruthy();
+    expect(await screen.findByText('Rien à accepter.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Toutes' }));
     const sorties = await screen.findByRole('list', { name: 'Sorties' });
     const perso = within(sorties).getByText('Calanques').closest('li') as HTMLElement;

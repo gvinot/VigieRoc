@@ -1,12 +1,13 @@
 /**
  * Le tri de l'inventaire (INV-01), demandé par le club le 05/12 : identifiant par défaut, site,
- * obsolescence la plus proche ou nom du matériel. Il se combine avec les filtres ; le glissement
+ * nom du matériel ou obsolescence la plus proche. Le nom passe avant l'obsolescence (audit du club
+ * du 12/12), pour que les quatre puces tiennent sur deux lignes à 390 px. Il se combine avec les filtres ; le glissement
  * depuis l'inventaire suit la liste dans cet ordre (OPS-02, décision du 04/12).
  */
 import type { AlertType } from './alerts';
 import { compareDates, type IsoDate } from './dates';
 
-export const INVENTORY_SORTS = ['code', 'site', 'end_of_life', 'name'] as const;
+export const INVENTORY_SORTS = ['code', 'site', 'name', 'end_of_life'] as const;
 export type InventorySort = (typeof INVENTORY_SORTS)[number];
 
 /** Ce que le tri lit d'une ligne de l'inventaire. */

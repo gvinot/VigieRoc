@@ -20,6 +20,7 @@ import {
   ReservedQuantitiesSchema,
   ScanResponseSchema,
   route,
+  type Outings,
 } from '@app/contracts';
 import { isoDate } from '@app/domain';
 import { setupServer } from 'msw/node';
@@ -234,6 +235,44 @@ describe('P3, étape 1 : créer une sortie, avec sa validation par le président
       },
     });
     expect((await post(path, {})).status).toBe(409);
+  });
+
+  it('audit du 12/12 : le filtre « À accepter » du président, la sortie officielle à valider', async () => {
+    const outing = await createOuting({ approval: undefined });
+    const listed = async () => OutingsSchema.parse((await get(ROUTES.outings)).json);
+    const entryOf = (outings: Outings) =>
+      outings.items.find((e) => e.kind === 'official' && e.outing.id === outing.id);
+
+    // Le président (`outing.approve`) : la sortie est à valider, et comptée ; une demande perso
+    // n'est pas pour lui (`reservation.approve`).
+    asUser('M. Garnier');
+    const before = await listed();
+    expect(entryOf(before)).toMatchObject({ toApprove: true });
+    expect(before.toApprove).toBe(1);
+    expect(before.items.filter((e) => e.toApprove).every((e) => e.kind === 'official')).toBe(true);
+
+    // Le responsable du matériel ne la valide pas : elle n'est pas dans son filtre.
+    asUser('A. Roux');
+    const manager = await listed();
+    expect(entryOf(manager)).toMatchObject({ toApprove: false });
+    expect(manager.toApprove).toBe(manager.items.filter((e) => e.toApprove).length);
+    expect(manager.items.filter((e) => e.toApprove).every((e) => e.kind === 'personal')).toBe(true);
+
+    // Validée comme depuis sa fiche (H145) : elle quitte le filtre.
+    asUser('M. Garnier');
+    const path = route(ROUTES.outingPresidentApproval, { id: outing.id });
+    expect((await post(path, {})).status).toBe(200);
+    const after = await listed();
+    expect(entryOf(after)).toMatchObject({ toApprove: false });
+    expect(after.toApprove).toBe(0);
+  });
+
+  it('sans outing.approve ni reservation.approve : pas de filtre « À accepter »', async () => {
+    await createOuting({ approval: undefined });
+    asUser('C. Martin');
+    const outings = OutingsSchema.parse((await get(ROUTES.outings)).json);
+    expect(outings.toApprove).toBeUndefined();
+    expect(outings.items.every((e) => !e.toApprove)).toBe(true);
   });
 
   it('le jeu fictif : la sortie falaise validée par le président, les autres notées', async () => {
@@ -646,6 +685,40 @@ describe('Remise complète et remise incomplète (P4, Q41)', () => {
     // Phase B, section 8 : l'emprunt validé, à l'emprunteur.
     expect(result.email).toMatchObject({ to: 'paul.lemoine@exemple.invalid' });
     expect(result.email?.text).toContain('Date de retour prévue : 07/12/2026.');
+  });
+
+  it('audit du 12/12 : remise partielle, les unités manquantes reviennent au stock', async () => {
+    /** Ce qu'une autre sortie, la même période, trouve à Aplemont. */
+    const available = async (typeCode: string) => {
+      const params = new URLSearchParams({ startOn: '2026-12-06', endOn: '2026-12-07' });
+      const { json } = await get(`${ROUTES.availability}?${params.toString()}`);
+      return AvailabilitySchema.parse(json).items.find(
+        (i) => i.typeId === type(typeCode) && i.siteId === site('Aplemont'),
+      )?.available;
+    };
+    // 8 cordes et 24 dégaines prêtables ; la falaise en réserve 6 et 24.
+    expect([await available('COR'), await available('DEG')]).toEqual([2, 0]);
+
+    // Remise de 4 cordes sur 6 et 22 dégaines sur 24 : la réservation ne compte plus, les
+    // emprunts comptent ; les 2 cordes et les 2 dégaines manquantes redeviennent disponibles.
+    const codes = [...cords().slice(0, 4), ...quickdraws(22)];
+    expect((await post(ROUTES.loans, loanBody({ codes }))).status).toBe(201);
+    expect([await available('COR'), await available('DEG')]).toEqual([4, 2]);
+    // Q41 : le manque reste noté sur la sortie, et se remet plus tard s'il y a du stock.
+    const outing = OutingSchema.parse((await get(route(ROUTES.outing, { id: falaise().id }))).json);
+    expect(outing.shortages.map((s) => [s.typeName, s.quantity])).toEqual([
+      ['Corde à simple', 2],
+      ['Dégaine', 2],
+    ]);
+    // Les unités prêtables, relues : celles remises sont empruntées.
+    const rest = [
+      ...units('COR', 'Aplemont', true).slice(0, 2),
+      ...units('DEG', 'Aplemont', true).slice(0, 2),
+    ];
+    const second = await post(ROUTES.loans, loanBody({ codes: rest }));
+    expect(second.status, JSON.stringify(second.json)).toBe(201);
+    expect(OfficialLoanCreatedSchema.parse(second.json).outing.shortages).toEqual([]);
+    expect([await available('COR'), await available('DEG')]).toEqual([2, 0]);
   });
 
   it('la date de retour est modifiable', async () => {

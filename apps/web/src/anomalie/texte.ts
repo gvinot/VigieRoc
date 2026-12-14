@@ -113,8 +113,10 @@ export function awaitingDisposalText(detail: AnomalyDetail): string | undefined 
 
 /**
  * Les suites que l'utilisateur peut choisir (P8, étape 2), et une ligne pour celles qui sont sans
- * objet (design system, Choix). Q39 : après une anomalie critique, le rebut vient en premier. Un
- * rebut en attente bloque toutes les suites : aucune n'est proposée (H55).
+ * objet (design system, Choix). Les suites possibles selon l'état viennent de l'API
+ * (`possibleDecisions`, audit du club du 12/12) : l'écran ne les déduit pas, il dit seulement
+ * pourquoi une suite permise n'est pas proposée. Q39 : après une anomalie critique, le rebut vient
+ * en premier. Un rebut en attente bloque toutes les suites : aucune n'est proposée (H55).
  */
 export function decisionChoices(
   detail: AnomalyDetail,
@@ -125,16 +127,25 @@ export function decisionChoices(
   const code = equipment.code;
   const allowed = (d: AnomalyDecision) => permissions.includes(DECISION_PERMISSION[d]);
   const notes: string[] = [];
-  const help = (d: AnomalyDecision): string | undefined => {
+  const withoutObject = (d: AnomalyDecision): string => {
+    switch (d) {
+      case 'return_to_service':
+        return `Remettre en service : sans objet, ${code} n'est pas immobilisé.`;
+      case 'replace_component':
+        return `Remplacer un composant : sans objet, ${code} n'est pas un ensemble.`;
+      case 'send_to_maintenance':
+        return `Envoyer en maintenance : sans objet.`;
+      case 'propose_disposal':
+        // [HYPOTHÈSE H47] Un composant rattaché se rebute en le remplaçant.
+        return `Proposer le rebut : ${code} est un composant de ${equipment.parent?.code ?? target.code} ; remplacez-le, en le rebutant.`;
+    }
+  };
+  const help = (d: AnomalyDecision): string => {
     switch (d) {
       case 'return_to_service':
         return 'Exige un contrôle conforme et un motif.';
       case 'replace_component':
-        if (!detail.set) {
-          notes.push(`Remplacer un composant : sans objet, ${code} n'est pas un ensemble.`);
-          return undefined;
-        }
-        return `${detail.set.code} garde son identifiant ; sa date limite est recalculée.`;
+        return `${detail.set?.code ?? target.code} garde son identifiant ; sa date limite est recalculée.`;
       case 'send_to_maintenance':
         // RM-29 : un composant part avec son ensemble.
         if (target.code !== code) {
@@ -144,13 +155,6 @@ export function decisionChoices(
           ? `${code} reste immobilisé jusqu'à son retour.`
           : `${code} n'est pas prêtable jusqu'à son retour.`;
       case 'propose_disposal':
-        // [HYPOTHÈSE H47] Un composant rattaché se rebute en le remplaçant.
-        if (equipment.parent) {
-          notes.push(
-            `Proposer le rebut : ${code} est un composant de ${equipment.parent.code} ; remplacez-le, en le rebutant.`,
-          );
-          return undefined;
-        }
         return 'Un administrateur devra valider.';
     }
   };
@@ -159,8 +163,11 @@ export function decisionChoices(
       ? ['propose_disposal', 'return_to_service', 'replace_component', 'send_to_maintenance']
       : ['return_to_service', 'replace_component', 'send_to_maintenance', 'propose_disposal'];
   const choices = order.filter(allowed).flatMap((decision): DecisionChoice[] => {
-    const h = help(decision);
-    return h ? [{ decision, label: LABELS[decision], help: h, path: PATHS[decision] }] : [];
+    if (!detail.possibleDecisions.includes(decision)) {
+      notes.push(withoutObject(decision));
+      return [];
+    }
+    return [{ decision, label: LABELS[decision], help: help(decision), path: PATHS[decision] }];
   });
   return { choices, notes };
 }

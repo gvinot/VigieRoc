@@ -5,6 +5,7 @@ import { useId, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { anomalyQuery, useMe, useScan } from '../api/queries';
 import { DerniersEvenements } from '../historique/DerniersEvenements';
+import { AllerPlusBas } from '../ui/AllerPlusBas';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
 import { Arret, Attente, CarteAnomalie, TitreEquipement } from './commun';
@@ -23,6 +24,8 @@ import {
  * expliquée en une ligne (design system, Choix). Les photos du signalement suivent sa description.
  * Un rebut en attente bloque toute décision ([HYPOTHÈSE H55]) : l'anomalie le dit en haut, avec sa
  * raison, et aucune suite n'est proposée. Pour qui valide les rebuts, le message y mène (H69).
+ * Quand la question « Que faire de … ? » est sous le bas de l'écran, une flèche flottante au-dessus
+ * de « Continuer » y mène (audit du club du 12/12, H178).
  */
 export function AnomalieScreen() {
   const { id = '' } = useParams();
@@ -31,6 +34,7 @@ export function AnomalieScreen() {
   const me = useMe().data;
   const [choice, setChoice] = useState<AnomalyDecision>();
   const [error, setError] = useState<string>();
+  const [question, setQuestion] = useState<HTMLHeadingElement | null>(null);
   const questionId = useId();
   const errorId = useId();
 
@@ -87,7 +91,12 @@ export function AnomalieScreen() {
           </Arret>
         ) : (
           <>
-            <h3 id={questionId} className="surtitre capitales texte-doux sans-marge">
+            <h3
+              ref={setQuestion}
+              id={questionId}
+              tabIndex={-1}
+              className="surtitre capitales texte-doux sans-marge"
+            >
               {`Que faire de ${equipment.code} ?`}
             </h3>
             <div
@@ -130,7 +139,9 @@ export function AnomalieScreen() {
         )}
       </main>
       {!decided && choices.length > 0 && (
-        <footer className="ecran__pied">
+        <footer className="ecran__pied pied--ancre">
+          {/* Audit du club du 12/12 : la question loin en bas, une flèche y mène. */}
+          <AllerPlusBas target={question} label="Aller à la décision" />
           <button
             type="button"
             className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"

@@ -416,7 +416,7 @@ describe('Le tri et le filtre Emprunteur (demandes du club du 05/12)', () => {
       within(sort)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Identifiant', 'Site', 'Obsolescence la plus proche', 'Nom du matériel']);
+    ).toEqual(['Identifiant', 'Site', 'Nom du matériel', 'Obsolescence la plus proche']);
     // Le tri actif est coché.
     const active = within(sort).getByRole('button', { name: 'Identifiant' });
     expect(active.getAttribute('aria-pressed')).toBe('true');

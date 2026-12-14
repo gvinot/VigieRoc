@@ -58,7 +58,10 @@ export function RemiseScreen() {
   }
 
   const { equipment, target } = detail;
-  const allowed = me.permissions.includes('inspection.record') && detail.status === 'open';
+  // Audit du club du 12/12 : l'API dit si la remise en service est possible (RM-05).
+  const possible = detail.possibleDecisions.includes('return_to_service');
+  const allowed =
+    me.permissions.includes('inspection.record') && detail.status === 'open' && possible;
   const latest = detail.inspections[0];
   const compliant = latest?.result === 'compliant';
   const inspect = () => {
@@ -91,9 +94,11 @@ export function RemiseScreen() {
         <CarteAnomalie detail={detail} />
         {!allowed ? (
           <Arret title="Remise en service impossible">
-            {detail.status === 'open'
-              ? 'La remise en service demande une habilitation EPI valide.'
-              : 'Cette anomalie est déjà décidée.'}
+            {detail.status !== 'open'
+              ? 'Cette anomalie est déjà décidée.'
+              : !possible
+                ? `${equipment.code} n'est pas immobilisé : il n'y a rien à remettre en service.`
+                : 'La remise en service demande une habilitation EPI valide.'}
           </Arret>
         ) : (
           <>

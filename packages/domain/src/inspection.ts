@@ -365,7 +365,9 @@ export function inspectionDateRefusal(
 }
 
 /**
- * L'état physique qu'un contrôle peut noter. Un contrôle conforme garde les cinq états.
+ * L'état physique qu'un contrôle peut noter. Conforme : Neuf, Bon ou Usé, quelle que soit la
+ * nature ; Endommagé et Hors d'usage imposent un contrôle non conforme (demande du club, audit du
+ * 12/12, [VALIDÉ le 12/12]).
  *
  * Non conforme, la règle suit la nature de l'anomalie que le contrôle ouvre ([VALIDÉ le 07/12],
  * phase B révision 123, réponse à Q69, remplace la réponse du club du 05/12 « jamais Bon ») :
@@ -377,12 +379,15 @@ export function inspectionDateRefusal(
  * retire pas cette règle (correction du 07/12, H154). Hors mise en service, un dégât constaté note
  * donc les mêmes états qu'un signalement (`anomalyPhysicalConditions`).
  */
+/** [VALIDÉ le 12/12] Les états d'un équipement contrôlé conforme. */
+const COMPLIANT_CONDITIONS: ReadonlySet<PhysicalCondition> = new Set(['new', 'good', 'worn']);
+
 export function allowedPhysicalConditions(
   result: InspectionResult,
   kind: InspectionKind,
   nature?: AnomalyNature,
 ): PhysicalCondition[] {
-  if (result === 'compliant') return [...PHYSICAL_CONDITIONS];
+  if (result === 'compliant') return PHYSICAL_CONDITIONS.filter((c) => COMPLIANT_CONDITIONS.has(c));
   return PHYSICAL_CONDITIONS.filter(
     (c) => (c !== 'new' || kind === 'commissioning') && (c !== 'good' || nature !== 'damage'),
   );

@@ -30,8 +30,11 @@ import {
  * avec sa pastille de type ; l'API les donne dans cet ordre ([HYPOTHÈSE H174]). Une sortie
  * officielle s'ouvre pour sa réservation et sa remise. Une sortie perso montre son matériel et son
  * état, et s'ouvre sur sa fiche (Q78) ; pour qui a `reservation.approve`, une demande s'ouvre pour
- * être acceptée ou refusée, et le filtre « À accepter » ne garde qu'elles, avec leur nombre. Un
- * seul bouton, « Nouvelle sortie ».
+ * être acceptée ou refusée. Audit du club du 12/12 : le filtre « À accepter » garde ce que
+ * l'utilisateur peut décider, comme l'API le dit (`toApprove`), avec leur nombre : les sorties
+ * officielles à valider pour le président (`outing.approve`), qui s'ouvrent sur leur fiche et son
+ * bouton « Valider la sortie », et les demandes perso (`reservation.approve`). Un seul bouton,
+ * « Nouvelle sortie ».
  * Demande du club du 05/12 : chaque sortie officielle montre la période de sa réservation.
  */
 export function FileSorties() {
@@ -47,9 +50,7 @@ export function FileSorties() {
   const titleId = useId();
   const toApprove = outings.data?.toApprove;
   const filtered = toApprove !== undefined && params.has(TO_APPROVE_PARAM);
-  const items = outings.data?.items.filter(
-    (e) => !filtered || (e.kind === 'personal' && e.toApprove),
-  );
+  const items = outings.data?.items.filter((e) => !filtered || e.toApprove);
   const setFiltered = (on: boolean) => {
     setParams(on ? { [TO_APPROVE_PARAM]: '' } : {}, { replace: true });
   };
@@ -100,7 +101,7 @@ export function FileSorties() {
             </p>
           ) : items.length === 0 ? (
             <p className="corps sans-marge" role="status">
-              {filtered ? 'Aucune demande à accepter.' : 'Aucune sortie à venir.'}
+              {filtered ? 'Rien à accepter.' : 'Aucune sortie à venir.'}
             </p>
           ) : (
             <ul className="liste-lignes" aria-labelledby={titleId}>

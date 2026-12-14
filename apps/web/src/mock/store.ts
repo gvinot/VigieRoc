@@ -164,6 +164,13 @@ import {
   maintenanceRefusal,
   replacementRefusal,
   returnToServiceRefusal,
+  decisionRefusal,
+  hasToApproveFilter,
+  isToApprove,
+  reservationCounts,
+  possibleDecisions,
+  type DecisionRefusal,
+  type DecisionState,
   setStatusAfterReplacement,
   statusAfterDisposalCancellation,
   firstUseOnCreation,
@@ -1646,8 +1653,9 @@ export class MockStore {
   ): ReservedQuantityLine[] {
     const lines = new Map<string, ReservedQuantityLine>();
     for (const r of this.data.reservations) {
-      // Section 11 : une réservation perso acceptée compte aussi (RM-27).
-      if (r.status !== 'active' && r.status !== 'approved') continue;
+      // Section 11 : une réservation perso acceptée compte aussi (RM-27) ; servie, elle ne compte
+      // plus (audit du 12/12).
+      if (!reservationCounts(r.status)) continue;
       if (scope.siteId && !scope.siteId.includes(r.siteId)) continue;
       if (!periodsOverlap({ startOn: r.startOn, endOn: r.endOn }, period)) continue;
       const outing = this.data.outings.find((o) => o.id === r.outingId);
@@ -3374,11 +3382,13 @@ export class MockStore {
         throw new RefusedError(
           422,
           'inspection.condition_not_allowed',
-          input.nature !== 'damage'
-            ? 'Un contrôle non conforme note l’état Neuf seulement à la mise en service'
-            : preview.kind === 'commissioning'
-              ? 'Un contrôle de mise en service qui constate un dégât note l’état Neuf, Usé, Endommagé ou Hors d’usage'
-              : 'Un contrôle non conforme qui constate un dégât note l’état Usé, Endommagé ou Hors d’usage',
+          preview.result === 'compliant'
+            ? 'Un contrôle conforme note l’état Neuf, Bon ou Usé : Endommagé ou Hors d’usage impose un contrôle non conforme'
+            : input.nature !== 'damage'
+              ? 'Un contrôle non conforme note l’état Neuf seulement à la mise en service'
+              : preview.kind === 'commissioning'
+                ? 'Un contrôle de mise en service qui constate un dégât note l’état Neuf, Usé, Endommagé ou Hors d’usage'
+                : 'Un contrôle non conforme qui constate un dégât note l’état Usé, Endommagé ou Hors d’usage',
         );
       }
       // Décision du 05/12 : les photos des points non conformes vont avec celles du contrôle.
@@ -3631,6 +3641,44 @@ export class MockStore {
     return eq.parentEquipmentId ? this.equipmentById(eq.parentEquipmentId) : eq;
   }
 
+  /** Ce que les suites d'une anomalie lisent de l'équipement qu'elle touche (`decisionRefusal`). */
+  private decisionStateOf(anomaly: AnomalyRow): DecisionState {
+    const eq = this.equipmentById(anomaly.equipmentId);
+    const target = this.targetOf(anomaly);
+    return {
+      immobilized: [eq, target].some((e) => e.safetyStatus === 'immobilized'),
+      isSet: this.componentsOf(target).length > 0,
+      attachedComponent: eq.parentEquipmentId !== undefined,
+    };
+  }
+
+  /** Le refus d'une suite sans objet, avec sa raison. */
+  private decisionRefused(anomaly: AnomalyRow, refusal: DecisionRefusal): RefusedError {
+    const eq = this.equipmentById(anomaly.equipmentId);
+    const target = this.targetOf(anomaly);
+    switch (refusal) {
+      case 'not_immobilized':
+        return new RefusedError(
+          422,
+          'anomaly.not_immobilized',
+          `${eq.internalCode} n'est pas immobilisé : il n'y a rien à remettre en service`,
+        );
+      case 'not_a_set':
+        return new RefusedError(
+          422,
+          'anomaly.not_a_set',
+          `${target.internalCode} n'a pas de composants : il n'y a rien à remplacer`,
+        );
+      case 'attached_component':
+        return new RefusedError(
+          422,
+          'anomaly.attached_component',
+          `${eq.internalCode} est un composant de ${target.internalCode} : remplacez-le, en le rebutant`,
+          { setCode: target.internalCode },
+        );
+    }
+  }
+
   /** Le rebut en cours d'un équipement : proposé ou validé (RM-06). */
   private openDisposalOf(eq: EquipmentRow): DisposalRow | undefined {
     return this.data.disposals.find(
@@ -3776,6 +3824,7 @@ export class MockStore {
       ...(a.note ? { note: a.note } : {}),
       equipment: this.detailOf(eq),
       target: { id: target.id, code: target.internalCode, modelName: this.modelOf(target).name },
+      possibleDecisions: possibleDecisions(this.decisionStateOf(a)),
       inspections: this.data.inspections
         .filter((i) => i.anomalyId === a.id)
         .reverse()
@@ -3851,6 +3900,9 @@ export class MockStore {
           `Le rebut de ${this.equipmentById(awaiting.equipmentId).internalCode} est proposé : un administrateur le valide ou le refuse d'abord`,
         );
       }
+      // Audit du club du 12/12 : une suite sans objet selon l'état est refusée (RM-05, RM-15, H47).
+      const refusal = decisionRefusal(input.decision, this.decisionStateOf(anomaly));
+      if (refusal) throw this.decisionRefused(anomaly, refusal);
       const done = (() => {
         switch (input.decision) {
           case 'return_to_service':
@@ -3966,13 +4018,6 @@ export class MockStore {
     input: Extract<AnomalyDecisionRequest, { decision: 'replace_component' }>,
   ) {
     const set = this.targetOf(anomaly);
-    if (this.componentsOf(set).length === 0) {
-      throw new RefusedError(
-        422,
-        'anomaly.not_a_set',
-        `${set.internalCode} n'a pas de composants : il n'y a rien à remplacer`,
-      );
-    }
     const removed = this.equipmentByCode(input.removedCode);
     const added = this.equipmentByCode(input.addedCode);
     const refusal = replacementRefusal(
@@ -4167,15 +4212,6 @@ export class MockStore {
    */
   private proposeDisposal(anomaly: AnomalyRow, reason: string) {
     const eq = this.equipmentById(anomaly.equipmentId);
-    if (eq.parentEquipmentId) {
-      const set = this.equipmentById(eq.parentEquipmentId);
-      throw new RefusedError(
-        422,
-        'anomaly.attached_component',
-        `${eq.internalCode} est un composant de ${set.internalCode} : remplacez-le, en le rebutant`,
-        { setCode: set.internalCode },
-      );
-    }
     if (this.openDisposalOf(eq)) {
       throw new RefusedError(
         409,
@@ -4404,13 +4440,14 @@ export class MockStore {
   }
 
   /**
-   * RM-27 : les réservations actives, comme le domaine les compte. Section 11 : une réservation
-   * perso acceptée compte comme les autres (P11, étape 6), sur la période qu'elle occupe, marge
-   * comprise (H162) ; une demande ne compte pas encore.
+   * RM-27 : les réservations qui comptent (`reservationCounts`), comme le domaine les compte.
+   * Section 11 : une réservation perso acceptée compte comme les autres (P11, étape 6), sur la
+   * période qu'elle occupe, marge comprise (H162) ; une demande ne compte pas encore. Audit du
+   * 12/12 : une réservation servie (remise validée, retirée au prêt) ne compte plus.
    */
   private reservationClaims(): ReservationClaim[] {
     return this.data.reservations
-      .filter((r) => r.status === 'active' || r.status === 'approved')
+      .filter((r) => reservationCounts(r.status))
       .flatMap((r) =>
         r.lines.map((l) => ({
           outingId: r.outingId,
@@ -4535,40 +4572,54 @@ export class MockStore {
    * [VALIDÉ le 08/12] : les sorties officielles et les sorties perso, dans une seule liste. Une
    * sortie perso est une réservation perso, avec son état : demandée, acceptée, refusée, expirée
    * ou retirée ([HYPOTHÈSE H174]). Sans `borrower.read`, on ne voit que les siennes ; son adhérent
-   * n'est nommé que pour lui-même et pour qui a `borrower.read` (`personalReservationDto`). Pour
-   * qui a `reservation.approve`, chaque demande dit qu'elle est à accepter, et `toApprove` les
-   * compte (le filtre « À accepter »).
+   * n'est nommé que pour lui-même et pour qui a `borrower.read` (`personalReservationDto`). Audit
+   * du club du 12/12 : chaque sortie dit si l'utilisateur peut la décider (`isToApprove`), une
+   * sortie officielle à valider ou une demande perso à accepter, et `toApprove` les compte (le
+   * filtre « À accepter »).
    */
   listOutings(): Outings {
     this.expireRequests();
-    const approver = this.can('reservation.approve');
+    const permissions = [...this.permissions()];
     // Minimisation (H157) : sans `borrower.read`, seules ses propres sorties perso.
     const seesAll = this.can('borrower.read');
     const own = this.borrowerOfUser(this.user.id)?.id;
     const official = this.data.outings
       .filter((o) => compareDates(o.endOn, this.today) >= 0)
-      .map((o) => ({
-        startOn: o.startOn,
-        entry: { kind: 'official' as const, outing: this.outingDto(o) },
-      }));
+      .map((o) => {
+        const outing = this.outingDto(o);
+        return {
+          startOn: o.startOn,
+          entry: {
+            kind: 'official' as const,
+            outing,
+            toApprove: isToApprove(
+              { kind: 'official', approved: outing.approval !== undefined },
+              permissions,
+            ),
+          },
+        };
+      });
     const personal = this.data.reservations
       .filter((r) => r.kind === 'personal' && compareDates(r.endOn, this.today) >= 0)
       .filter((r) => seesAll || (own !== undefined && r.borrowerId === own))
-      .map((r) => ({
-        startOn: r.startOn,
-        entry: {
-          kind: 'personal' as const,
-          reservation: this.personalReservationDto(r),
-          toApprove: approver && r.status === 'requested',
-        },
-      }));
+      .map((r) => {
+        const reservation = this.personalReservationDto(r);
+        return {
+          startOn: r.startOn,
+          entry: {
+            kind: 'personal' as const,
+            reservation,
+            toApprove: isToApprove({ kind: 'personal', status: reservation.status }, permissions),
+          },
+        };
+      });
     const items = [...official, ...personal]
       .toSorted((a, b) => compareDates(a.startOn, b.startOn))
       .map((x) => x.entry);
     return {
       items,
-      ...(approver
-        ? { toApprove: items.filter((e) => e.kind === 'personal' && e.toApprove).length }
+      ...(hasToApproveFilter(permissions)
+        ? { toApprove: items.filter((e) => e.toApprove).length }
         : {}),
     };
   }
