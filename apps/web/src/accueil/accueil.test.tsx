@@ -55,6 +55,13 @@ const plain = (text: string) => text.replace(/\s/g, ' ');
 
 const aplemont = () => store.dataset.sites.find((s) => s.name === 'Aplemont')?.id ?? '';
 
+/** La carte Empruntés et ses deux parties (décision du 15/12). */
+async function carteEmpruntes(): Promise<HTMLElement> {
+  const box = (await screen.findByText('Empruntés')).closest<HTMLElement>('[role="group"]');
+  if (!box) throw new Error('La carte Empruntés n’est pas un groupe');
+  return box;
+}
+
 /** La tuile qui porte ce libellé : le lien qui l'entoure. */
 async function tile(label: string): Promise<HTMLElement> {
   const link = (await screen.findByText(label)).closest('a');
@@ -78,15 +85,9 @@ describe('Onglet Indicateurs', () => {
   it('s’ouvre en premier, avec la rubrique Accueil dans la barre du bas', async () => {
     renderAt('/accueil');
     expect(await screen.findByRole('heading', { name: 'Accueil' })).toBeTruthy();
-    // Décision du 12/12 : deux vues de plus, la seconde avec borrower.read.
-    await screen.findByRole('tab', { name: 'Emprunts par emprunteur' });
+    // Décision du 15/12 : les vues des emprunts ne sont plus des onglets, mais la carte Empruntés.
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual([
-      'Indicateurs',
-      'Alertes',
-      'Emprunts par sortie',
-      'Emprunts par emprunteur',
-    ]);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Indicateurs', 'Alertes']);
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
     expect(within(nav).getByRole('link', { name: 'Accueil' }).getAttribute('aria-current')).toBe(
@@ -113,7 +114,7 @@ describe('Onglet Indicateurs', () => {
       `${plain(formatCount(s.usable))} utilisables`,
       `${plain(formatCount(s.notUsable.total))} non utilisables`,
     ]);
-    const loans = await tile('Empruntés');
+    const loans = await carteEmpruntes();
     expect(within(loans).getByText(`${String(s.onLoan.overdue)} en retard`)).toBeTruthy();
     const anomalies = await tile('Anomalies ouvertes');
     expect(within(anomalies).getByText('2 majeures, 1 mineure')).toBeTruthy();
@@ -174,7 +175,6 @@ const TILE_LINKS: [string, string][] = [
   ['utilisables', '/inventaire?verdictFilter=usable'],
   ['non utilisables', '/inventaire?verdictFilter=not_usable'],
   ['Prêtables', '/inventaire?verdictFilter=loanable'],
-  ['Empruntés', '/inventaire?availability=on_loan'],
   ['Contrôles à venir', '/inventaire?alert=inspection_soon'],
   ['Anomalies ouvertes', '/inventaire?alert=open_anomaly'],
   [
@@ -366,49 +366,66 @@ describe('Onglet Alertes', () => {
   });
 });
 
-describe('Emprunts en cours, par sortie et par emprunteur (décision du 12/12)', () => {
+describe('La carte Empruntés, deux vues favorites de l’Inventaire (décision du 15/12)', () => {
   const asUser = (name: string) => {
     const u = store.dataset.users.find((x) => x.displayName === name);
     if (!u) throw new Error(name);
     store.setUser(u.id);
   };
 
-  it('par sortie : la pastille d’état et la date de retour ; un toucher ouvre la sortie', async () => {
+  it('deux parties, chacune avec son nom ; « Par sortie » ouvre les empruntés triés par sortie', async () => {
     const user = userEvent.setup();
-    const router = renderAt('/accueil?onglet=sorties');
-    const list = await screen.findByRole('list', { name: 'Emprunts par sortie' });
-    const rows = within(list).getAllByRole('link');
-    expect(rows.map((r) => r.textContent)).toEqual([
-      'PersoÀ récupérerSortie perso de H. LambertRetour le 26/11/2026 · 1 équipement',
-      'OfficielleÀ récupérerSortie couenneRetour le 30/11/2026 · 14 équipements',
-      'PersoEn coursSortie perso de L. BernardRetour le 14/12/2026 · 2 équipements',
-      'PersoEn coursSortie perso de J. RocheSans date de retour · 1 équipement',
+    const router = renderAt('/accueil');
+    const total = store.dashboardSummary({}).onLoan.total;
+    const card = await carteEmpruntes();
+    const parts = within(card).getAllByRole('link');
+    expect(parts.map((p) => p.getAttribute('aria-label'))).toEqual([
+      `Empruntés, ${String(total)}, par sortie`,
+      `Empruntés, ${String(total)}, par emprunteur`,
     ]);
-    // Les filtres Site et Catégorie ne s'y appliquent pas.
-    expect(screen.queryByLabelText('Site')).toBeNull();
-    await user.click(within(list).getByRole('link', { name: /Sortie couenne/ }));
-    expect(router.state.location.pathname).toMatch(/^\/sorties\//);
-    expect(await screen.findByRole('heading', { name: 'Sortie couenne' })).toBeTruthy();
-  });
-
-  it('par emprunteur : un toucher ouvre l’inventaire filtré sur lui', async () => {
-    const user = userEvent.setup();
-    const router = renderAt('/accueil?onglet=emprunteurs');
-    const list = await screen.findByRole('list', { name: 'Emprunts par emprunteur' });
-    await user.click(within(list).getByRole('link', { name: /Léa Bernard/ }));
-    expect(router.state.location.pathname).toBe('/inventaire');
+    // Le texte visible est contenu dans le nom (WCAG 2.5.3).
+    expect(parts.map((p) => p.textContent)).toEqual(['Par sortie', 'Par emprunteur']);
+    await user.click(within(card).getByRole('link', { name: /par sortie$/ }));
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(
+      '/inventaire?availability=on_loan&sort=outing',
+    );
+    const list = await listeInventaire();
+    const headings = [...list.querySelectorAll('.ligne-groupe')].map((li) => li.textContent);
+    expect(headings).toContain('Sortie couenne');
+    // Le total de la liste est le nombre de la carte.
     expect(
-      await screen.findByRole('button', { name: 'Retirer le filtre Léa Bernard' }),
+      await screen.findByText(new RegExp(`^${String(total)} équipements?, hors rebutés · tri`)),
     ).toBeTruthy();
   });
 
-  it('sans borrower.read, pas de vue par emprunteur', async () => {
-    asUser('J. Durand');
-    renderAt('/accueil?onglet=emprunteurs');
-    await screen.findByRole('tab', { name: 'Emprunts par sortie' });
-    expect(screen.queryByRole('tab', { name: 'Emprunts par emprunteur' })).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Indicateurs' }).getAttribute('aria-selected')).toBe(
-      'true',
+  it('« Par emprunteur » ouvre les empruntés triés par emprunteur', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/accueil');
+    const card = await carteEmpruntes();
+    await user.click(within(card).getByRole('link', { name: /par emprunteur$/ }));
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(
+      '/inventaire?availability=on_loan&sort=borrower',
     );
+    const list = await listeInventaire();
+    const headings = [...list.querySelectorAll('.ligne-groupe')].map((li) => li.textContent);
+    expect(headings).toContain('Léa Bernard');
+  });
+
+  it('sans borrower.read, la carte n’a qu’une partie, par sortie', async () => {
+    asUser('J. Durand');
+    renderAt('/accueil');
+    const total = store.dashboardSummary({}).onLoan.total;
+    const link = await screen.findByRole('link', {
+      name: `Empruntés, ${String(total)}, par sortie`,
+    });
+    expect(link.getAttribute('href')).toBe('/inventaire?availability=on_loan&sort=outing');
+    expect(screen.queryByRole('link', { name: /par emprunteur$/ })).toBeNull();
+  });
+
+  it('l’ancienne adresse d’un onglet d’emprunts ouvre les indicateurs', async () => {
+    renderAt('/accueil?onglet=sorties');
+    expect(
+      (await screen.findByRole('tab', { name: 'Indicateurs' })).getAttribute('aria-selected'),
+    ).toBe('true');
   });
 });

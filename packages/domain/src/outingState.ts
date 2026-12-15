@@ -145,6 +145,8 @@ export interface TaskCounts {
   readonly outings: number;
   readonly anomalies: number;
   readonly inspections: number;
+  /** Décision du 15/12 (Q86) : les rebuts à valider, pour qui a `disposal.approve`. */
+  readonly disposals: number;
   /** La pastille de l'entrée Opérations de la barre du bas. */
   readonly total: number;
 }
@@ -162,6 +164,8 @@ export interface TaskInput {
   readonly inspectionsDue: number;
   /** L'onglet Contrôles est-il ouvert à l'utilisateur (`seesInspectionQueue`) ? */
   readonly seesInspections: boolean;
+  /** Les rebuts proposés qui attendent un administrateur (RM-06). */
+  readonly disposalsToApprove: number;
 }
 
 /**
@@ -169,7 +173,8 @@ export interface TaskInput {
  * l'utilisateur, selon ses permissions. Les sorties à accepter, à remettre ou à récupérer
  * (`outingNeedsAction`) ; les anomalies ouvertes, pour une personne habilitée qui décide
  * (`decidesAnomalies`) ; les contrôles à faire, avec l'onglet Contrôles (habilitation EPI valide,
- * H170). Le total est la pastille d'Opérations.
+ * H170). Décision de Guillaume du 15/12 (Q86) : les rebuts à valider, pour qui a
+ * `disposal.approve`, comptés aussi dans le total. Le total est la pastille d'Opérations.
  */
 export function taskCounts(input: TaskInput, today: IsoDate): TaskCounts {
   const outings = input.outings.filter((o) =>
@@ -177,5 +182,12 @@ export function taskCounts(input: TaskInput, today: IsoDate): TaskCounts {
   ).length;
   const anomalies = decidesAnomalies(input.permissions, input.qualified) ? input.openAnomalies : 0;
   const inspections = input.seesInspections ? input.inspectionsDue : 0;
-  return { outings, anomalies, inspections, total: outings + anomalies + inspections };
+  const disposals = input.permissions.includes('disposal.approve') ? input.disposalsToApprove : 0;
+  return {
+    outings,
+    anomalies,
+    inspections,
+    disposals,
+    total: outings + anomalies + inspections + disposals,
+  };
 }

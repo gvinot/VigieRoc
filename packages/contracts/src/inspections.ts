@@ -20,6 +20,7 @@ import {
 } from '@app/domain';
 import { z } from 'zod';
 import {
+  FromBasketSchema,
   DateTimeSchema,
   IdSchema,
   InternalCodeSchema,
@@ -135,6 +136,8 @@ export const InspectionCreateSchema = InspectionPreviewRequestSchema.extend({
   accessMode: z.enum(ACCESS_MODES),
   /** P7, étape 3 : l'état physique constaté (section 4 : mis à jour lors d'un contrôle). */
   physicalCondition: z.enum(PHYSICAL_CONDITIONS),
+  /** Décision du 12/12 : lancé depuis le panier, qui perd ce qui est traité (H199). */
+  fromBasket: FromBasketSchema,
   notes: z.string().trim().min(1).optional(),
   /** P7, étape 3 : les photos du contrôle, jointes au contrôle (D-23, `inspection_id`). */
   photos: PhotosAttachSchema.optional(),

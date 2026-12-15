@@ -1,0 +1,212 @@
+import type { MovementRecorded } from '@app/contracts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowRightLeft, CircleCheckBig } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { ApiError, newIdempotencyKey } from '../api/client';
+import { basketQuery, recordMovements, useMe, useSites } from '../api/queries';
+import { placeLabel } from '../format';
+import { EnTete } from '../ui/EnTete';
+import { CarreLieu, Lieu } from '../ui/Lieu';
+import { COLON } from '../controle/texte';
+import { useRetour } from '../ui/retour';
+import { RefusesPanier } from './RefusesPanier';
+import { countItems, moveRefusalText, PANIER_HREF } from './texte';
+
+/**
+ * OPS-10 · Déplacer, l'action groupée du panier (décision du 12/12) : le site, et un emplacement
+ * de ce site si on veut, puis « Déplacer ». L'API déplace chaque équipement ou le refuse avec sa
+ * raison (`moveRefusal`) ; les déplacés sortent du panier, les refusés y restent (H199). L'écran
+ * affiche ce qu'elle répond. Avec `movement.write`.
+ */
+export function DeplacerScreen() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const me = useMe().data;
+  const canMove = me?.basketActions.includes('move') === true;
+  const basket = useQuery({ ...basketQuery(), enabled: canMove });
+  const codes = basket.data?.items.map((i) => i.code) ?? [];
+  const sites = useSites().data ?? [];
+  const [siteId, setSiteId] = useState('');
+  const [locationId, setLocationId] = useState('');
+  const [error, setError] = useState<string>();
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const [result, setResult] = useState<MovementRecorded>();
+  const attempt = useRef<{ body: string; key: string } | undefined>(undefined);
+  const ids = { site: useId(), location: useId(), error: useId() };
+  const site = sites.find((s) => s.id === siteId);
+  const leave = useRetour(PANIER_HREF);
+
+  const submit = async () => {
+    if (!siteId) {
+      setError('Choisissez le site.');
+      return;
+    }
+    const body = {
+      codes,
+      to: { siteId, ...(locationId ? { locationId } : {}) },
+      fromBasket: true as const,
+    };
+    const serialized = JSON.stringify(body);
+    if (attempt.current?.body !== serialized) {
+      attempt.current = { body: serialized, key: newIdempotencyKey() };
+    }
+    setPending(true);
+    setFailure(undefined);
+    try {
+      setResult(await recordMovements(body, attempt.current.key));
+      void queryClient.invalidateQueries({ queryKey: ['basket'] });
+      void queryClient.invalidateQueries({ queryKey: ['equipment'] });
+      void queryClient.invalidateQueries({ queryKey: ['scan'] });
+    } catch (e) {
+      setFailure(
+        e instanceof ApiError
+          ? `${e.message}.`
+          : "Le mouvement n'a pas pu être envoyé. Vérifiez la connexion, puis réessayez.",
+      );
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (result) {
+    return (
+      <div className="ecran">
+        <EnTete title="Mouvement enregistré" onBack={leave} />
+        <main className="ecran__contenu">
+          {result.moved.length > 0 && (
+            <div className="ep-message ep-message--info" role="status">
+              <p className="ep-message__titre corps-fort sans-marge">
+                <CircleCheckBig className="ep-icone" />
+                {`${result.moved.length > 1 ? `${countItems(result.moved.length)} déplacés` : `${result.moved[0]?.code ?? ''} déplacé`} vers ${placeLabel(result.to)}`}
+              </p>
+              <ul className="resultat-groupe corps">
+                {result.moved.map((m) => (
+                  <li key={m.code}>{`${m.code}, depuis ${placeLabel(m.from)}`}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <RefusesPanier
+            refused={result.refused.map((r) => ({ code: r.code, text: moveRefusalText(r) }))}
+          />
+        </main>
+        <footer className="ecran__pied">
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+            onClick={() => void navigate(PANIER_HREF, { replace: true })}
+          >
+            Retour au panier
+          </button>
+        </footer>
+      </div>
+    );
+  }
+
+  return (
+    <div className="ecran">
+      <EnTete title="Déplacer" onBack={leave} />
+      <main className="ecran__contenu">
+        {!canMove && me ? (
+          <div className="ep-message ep-message--stop" role="alert">
+            <p className="corps sans-marge">Votre profil ne permet pas de déplacer du matériel.</p>
+          </div>
+        ) : (
+          <>
+            <p className="corps sans-marge">
+              {codes.length > 0
+                ? `Les ${countItems(codes.length)} du panier, chacun avec son verdict${COLON} un équipement emprunté, rebuté ou rattaché à un ensemble n'est pas déplacé.`
+                : 'Le panier est vide.'}
+            </p>
+            <div className={`ep-champ${error ? ' ep-champ--erreur' : ''}`}>
+              <label htmlFor={ids.site} className="ep-champ__libelle legende">
+                Site
+              </label>
+              <div className="ep-champ__boite">
+                {site && <CarreLieu color={site.color} />}
+                <select
+                  id={ids.site}
+                  className="corps"
+                  value={siteId}
+                  aria-invalid={error ? true : undefined}
+                  {...(error ? { 'aria-describedby': ids.error } : {})}
+                  onChange={(e) => {
+                    setSiteId(e.target.value);
+                    setLocationId('');
+                    setError(undefined);
+                  }}
+                >
+                  <option value="">Choisir</option>
+                  {sites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {error && (
+                <p id={ids.error} className="ep-champ__aide legende sans-marge">
+                  {error}
+                </p>
+              )}
+            </div>
+            <div className="ep-champ">
+              <label htmlFor={ids.location} className="ep-champ__libelle legende">
+                Emplacement (facultatif)
+              </label>
+              <div className="ep-champ__boite">
+                <select
+                  id={ids.location}
+                  className="corps"
+                  value={locationId}
+                  disabled={!site || site.locations.length === 0}
+                  onChange={(e) => {
+                    setLocationId(e.target.value);
+                  }}
+                >
+                  <option value="">Sans emplacement</option>
+                  {(site?.locations ?? []).map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {site && (
+              <Lieu
+                color={site.locations.find((l) => l.id === locationId)?.color ?? site.color}
+                className="legende texte-doux"
+              >
+                {`Vers ${placeLabel({
+                  siteName: site.name,
+                  locationName: site.locations.find((l) => l.id === locationId)?.name,
+                })}`}
+              </Lieu>
+            )}
+          </>
+        )}
+      </main>
+      {canMove && (
+        <footer className="ecran__pied">
+          {failure && (
+            <div className="ep-message ep-message--stop" role="alert">
+              <p className="corps sans-marge">{failure}</p>
+            </div>
+          )}
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+            disabled={pending || codes.length === 0}
+            onClick={() => void submit()}
+          >
+            <ArrowRightLeft className="ep-icone" />
+            {`Déplacer ${countItems(codes.length)}`}
+          </button>
+        </footer>
+      )}
+    </div>
+  );
+}

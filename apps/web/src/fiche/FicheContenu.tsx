@@ -28,6 +28,7 @@ import {
   PHYSICAL_CONDITION_LABELS,
   SAFETY_STATUS_LABELS,
 } from '../labels';
+import { AjoutPanier } from '../panier/AjoutPanier';
 import { Feuille } from '../ui/Feuille';
 import { Lieu } from '../ui/Lieu';
 import { ChoisirListe } from './ChoisirListe';
@@ -346,6 +347,7 @@ export function FicheContenu({
             Signaler une anomalie
           </button>
         )}
+        {actions.includes('add_to_basket') && <AjoutPanier code={equipment.code} />}
         {actions.includes('propose_disposal') && (
           // [PROPOSITION du 07/12, H126] En Fin de vie, avec disposal.propose (P8).
           <button

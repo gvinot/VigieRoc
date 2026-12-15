@@ -4,8 +4,10 @@ import { ChevronRight } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { HistoriqueEmprunts } from '../adherents/HistoriqueEmprunts';
+import { COLON } from '../controle/texte';
 import { myAccountQuery } from '../api/queries';
 import { formatDate, formatFiscalYear } from '../format';
+import { PastilleEtat } from '../sortie/commun';
 import { periodText, sortiePersoHref } from '../sortie/texte';
 import { ApercuEmail } from '../ui/ApercuEmail';
 import { BarreNavigation } from '../ui/BarreNavigation';
@@ -14,8 +16,10 @@ import { linesText, sitesText, STATUS_LABELS, statusDetail } from './texte';
 
 /**
  * Mon compte (phase B, section 11, validée le 07/12 ; [HYPOTHÈSE H167]) : sa situation pour
- * l'exercice, ses réservations et leur état (demandée, acceptée avec le lieu d'emprunt, refusée
- * avec le motif, expirée), ses emprunts en cours et passés (décision du 08/12). Rien d'un autre
+ * l'exercice, ses sorties perso et leur état (demandée, acceptée avec le lieu d'emprunt, refusée
+ * avec le motif, expirée), ses emprunts en cours et passés (décision du 08/12). Décision de
+ * Guillaume du 15/12 (Q89, remplace H193) : « Mes réservations » devient « Mes sorties », et
+ * montre aussi les sorties perso créées par un prêt, avec leur état. Rien d'un autre
  * adhérent : l'API ne rend que les siens. « Plus » (le profil de démonstration, le thème, l'aide) s'ouvre d'ici.
  */
 export function MonCompteScreen() {
@@ -38,7 +42,7 @@ export function MonCompteScreen() {
         ) : (
           <>
             <Situation account={data} />
-            <Reservations items={data.reservations} />
+            <Sorties items={data.reservations} />
             <Section title="Mes emprunts">
               <HistoriqueEmprunts loans={data.loans} label="Mes emprunts" />
             </Section>
@@ -102,14 +106,18 @@ function Situation({ account }: { account: MyAccount }) {
   );
 }
 
-/** Ses réservations, la plus récente d'abord, avec leur état et le dernier email reçu. */
-function Reservations({ items }: { items: readonly PersonalReservation[] }) {
+/**
+ * Ses sorties perso, la plus récente d'abord : chacune avec la pastille de son état, calculé par
+ * l'API (« En cours », « À récupérer »…), puis, pour une réservation, son statut et le dernier
+ * email reçu ; pour une sortie créée par un prêt (Q89), le matériel prêté.
+ */
+function Sorties({ items }: { items: readonly PersonalReservation[] }) {
   return (
-    <Section title="Mes réservations">
+    <Section title="Mes sorties">
       {items.length === 0 ? (
-        <p className="corps texte-doux sans-marge">Aucune réservation.</p>
+        <p className="corps texte-doux sans-marge">Aucune sortie.</p>
       ) : (
-        <ul className="liste-lignes" aria-label="Mes réservations">
+        <ul className="liste-lignes" aria-label="Mes sorties">
           {items.map((r) => (
             <Reservation key={r.id} reservation={r} />
           ))}
@@ -125,12 +133,21 @@ function Reservation({ reservation: r }: { reservation: PersonalReservation }) {
   return (
     <li className="ep-ligne">
       <span className="ep-ligne__textes">
-        <span className="corps-fort">{`${periodText(r.startOn, r.endOn)} · ${r.title}`}</span>
-        <span className="legende">{STATUS_LABELS[r.status]}</span>
-        {detail && <span className="legende texte-doux">{detail}</span>}
-        <span className="legende texte-doux">
-          {`${linesText(r.lines)} · retrait demandé à ${sitesText(r.requestedSites)}`}
+        <span className="ep-ligne__tete">
+          <PastilleEtat state={r.state} />
         </span>
+        <span className="corps-fort">{`${periodText(r.startOn, r.endOn)} · ${r.title}`}</span>
+        {r.createdByLoan ? (
+          <span className="legende texte-doux">{`Matériel prêté${COLON} ${linesText(r.lines)}`}</span>
+        ) : (
+          <>
+            <span className="legende">{STATUS_LABELS[r.status]}</span>
+            {detail && <span className="legende texte-doux">{detail}</span>}
+            <span className="legende texte-doux">
+              {`${linesText(r.lines)} · retrait demandé à ${sitesText(r.requestedSites)}`}
+            </span>
+          </>
+        )}
         {/* Q73 : l'annulation se fait depuis la fiche de la sortie perso, que l'API permet. */}
         {r.cancellation && (
           <Link className="ep-bouton ep-bouton--pleine corps-fort" to={sortiePersoHref(r.id)}>

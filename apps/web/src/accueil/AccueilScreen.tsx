@@ -1,4 +1,4 @@
-import type { AlertsResponse, DashboardSummary, OpenLoanGroup } from '@app/contracts';
+import type { AlertsResponse, DashboardSummary } from '@app/contracts';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRightLeft,
@@ -12,23 +12,18 @@ import {
   Package,
   type LucideIcon,
 } from 'lucide-react';
-import { useId, useLayoutEffect, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
   alertsQuery,
   dashboardSummaryQuery,
-  openLoansQuery,
   useMe,
   useEquipmentTypes,
   useSites,
   type DashboardScope,
 } from '../api/queries';
 import { COLON } from '../controle/texte';
-import { countEquipment, formatDate } from '../format';
 import { inventoryHref } from '../inventaire/filtres';
-import { PastilleEtat } from '../sortie/commun';
-import { sortieHref, sortiePersoHref } from '../sortie/texte';
-import { revealInRow } from '../ui/rangee';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
 import {
@@ -40,18 +35,11 @@ import {
 } from './texte';
 import { indicatorHref, type Indicator } from './liens';
 
-type Onglet = 'indicateurs' | 'alertes' | 'sorties' | 'emprunteurs';
-/**
- * Décision du 12/12 [VALIDÉ le 12/12] : deux vues de plus, les emprunts en cours par sortie, et
- * par emprunteur avec `borrower.read`. Le site et la catégorie ne s'y appliquent pas.
- */
+type Onglet = 'indicateurs' | 'alertes';
 const ONGLETS: readonly { key: Onglet; label: string }[] = [
   { key: 'indicateurs', label: 'Indicateurs' },
   { key: 'alertes', label: 'Alertes' },
-  { key: 'sorties', label: 'Emprunts par sortie' },
-  { key: 'emprunteurs', label: 'Emprunts par emprunteur' },
 ];
-const isOnglet = (v: string | null): v is Onglet => ONGLETS.some((o) => o.key === v);
 
 /**
  * TDB-01 · Accueil sur téléphone (P1), d'après AccueilMobile et AccueilAlertesMobile : deux
@@ -61,11 +49,7 @@ const isOnglet = (v: string | null): v is Onglet => ONGLETS.some((o) => o.key ==
  */
 export function AccueilScreen() {
   const [params, setParams] = useSearchParams();
-  const seesBorrowers = useMe().data?.permissions.includes('borrower.read') ?? false;
-  const shown = ONGLETS.filter((o) => o.key !== 'emprunteurs' || seesBorrowers);
-  const asked = params.get('onglet');
-  const onglet: Onglet =
-    isOnglet(asked) && shown.some((o) => o.key === asked) ? asked : 'indicateurs';
+  const onglet: Onglet = params.get('onglet') === 'alertes' ? 'alertes' : 'indicateurs';
   const scope: DashboardScope = {
     siteId: params.get('siteId') ?? undefined,
     categoryId: params.get('categoryId') ?? undefined,
@@ -79,28 +63,20 @@ export function AccueilScreen() {
     setParams(next, { replace: true });
   };
   const choose = (key: Onglet) => {
-    update('onglet', key === 'indicateurs' ? undefined : key);
+    update('onglet', key === 'alertes' ? key : undefined);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const at = shown.findIndex((o) => o.key === onglet);
-    const step = e.key === 'ArrowRight' ? 1 : -1;
-    const other = shown[(at + step + shown.length) % shown.length]?.key;
-    if (!other) return;
+    const other = onglet === 'alertes' ? 'indicateurs' : 'alertes';
     choose(other);
     document.getElementById(`${ids.tabs}-${other}`)?.focus();
   };
-  // Quatre onglets ne tiennent pas sur 390 px : la rangée défile, l'onglet choisi s'y montre.
-  useLayoutEffect(() => {
-    const tab = document.getElementById(`${ids.tabs}-${onglet}`);
-    if (tab) revealInRow(tab);
-  }, [onglet, ids.tabs]);
 
   return (
     <div className="ecran">
       <EnTete title="Accueil" racine />
-      <div className="ep-onglets onglets-pleins onglets-files" role="tablist" aria-label="Accueil">
-        {shown.map(({ key, label }) => (
+      <div className="ep-onglets onglets-pleins" role="tablist" aria-label="Accueil">
+        {ONGLETS.map(({ key, label }) => (
           <button
             key={key}
             type="button"
@@ -119,17 +95,9 @@ export function AccueilScreen() {
         ))}
       </div>
       <main className="ecran__contenu">
-        {(onglet === 'indicateurs' || onglet === 'alertes') && (
-          <Filtres scope={scope} onChange={update} />
-        )}
+        <Filtres scope={scope} onChange={update} />
         <div role="tabpanel" id={ids.panel} aria-labelledby={`${ids.tabs}-${onglet}`}>
-          {onglet === 'indicateurs' ? (
-            <Indicateurs scope={scope} />
-          ) : onglet === 'alertes' ? (
-            <Alertes scope={scope} />
-          ) : (
-            <EmpruntsEnCours by={onglet === 'sorties' ? 'outing' : 'borrower'} />
-          )}
+          {onglet === 'indicateurs' ? <Indicateurs scope={scope} /> : <Alertes scope={scope} />}
         </div>
       </main>
       <BarreNavigation current="accueil" />
@@ -351,9 +319,7 @@ function Tuiles({ s, scope }: { s: DashboardSummary; scope: DashboardScope }) {
           <Tuile label="Prêtables" value={s.loanable} Icon={Link2} to={href('loanable')}>
             <Precision>hors réservés</Precision>
           </Tuile>
-          <Tuile label="Empruntés" value={s.onLoan.total} Icon={ArrowRightLeft} to={href('onLoan')}>
-            <Precision>{`${formatCount(s.onLoan.overdue)} en retard`}</Precision>
-          </Tuile>
+          <TuileEmpruntes s={s} href={href} />
           {/* H111 : l'inventaire « Réservé », sous les quantités réservées par sortie (RM-27). */}
           <Tuile
             label="Réservés"
@@ -425,6 +391,69 @@ function Tuiles({ s, scope }: { s: DashboardSummary; scope: DashboardScope }) {
   );
 }
 
+/**
+ * Décision de Guillaume du 15/12, qui remplace les onglets « Emprunts par sortie » et « Emprunts
+ * par emprunteur » (décision du 12/12) : la carte Empruntés a deux parties qu'on touche, deux vues
+ * filtrées favorites de l'Inventaire, comme l'obsolescence. « Par sortie » ouvre les empruntés
+ * triés par sortie ; « Par emprunteur », triés par emprunteur, seulement avec `borrower.read` :
+ * sans elle, la carte n'a qu'une partie, la première. Chaque partie a un nom accessible
+ * (« Empruntés, 12, par sortie »), qui contient son texte visible.
+ */
+function TuileEmpruntes({
+  s,
+  href,
+}: {
+  s: DashboardSummary;
+  href: (indicator: Indicator) => string;
+}) {
+  const id = useId();
+  const seesBorrowers = useMe().data?.permissions.includes('borrower.read') ?? false;
+  const parts = [
+    { key: 'outing', label: 'Par sortie', to: href('onLoanByOuting') },
+    ...(seesBorrowers
+      ? [{ key: 'borrower', label: 'Par emprunteur', to: href('onLoanByBorrower') }]
+      : []),
+  ];
+  const name = (label: string) =>
+    `Empruntés, ${formatCount(s.onLoan.total)}, ${label.toLowerCase()}`;
+  const head = (
+    <>
+      <span className="tuile__tete">
+        <span className="tuile__icone tuile__icone--neutre" aria-hidden="true">
+          <ArrowRightLeft className="ep-icone" />
+        </span>
+        <span className="titre-ecran">{formatCount(s.onLoan.total)}</span>
+      </span>
+      <span id={id} className="corps-fort">
+        Empruntés
+      </span>
+      <Precision>{`${formatCount(s.onLoan.overdue)} en retard`}</Precision>
+    </>
+  );
+  const [only] = parts;
+  if (parts.length === 1 && only) {
+    return (
+      <Link className="tuile" to={only.to} aria-label={name(only.label)}>
+        {head}
+        <span className="legende tuile__partie-seule">{only.label}</span>
+      </Link>
+    );
+  }
+  return (
+    <div className="tuile tuile--parties" role="group" aria-labelledby={id}>
+      {head}
+      <span className="tuile__parties">
+        {parts.map((p) => (
+          <Link key={p.key} className="tuile__partie legende" to={p.to} aria-label={name(p.label)}>
+            {p.label}
+            <ChevronRight className="ep-icone" aria-hidden="true" />
+          </Link>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 // --- Alertes -------------------------------------------------------------------------------------
 
 function Alertes({ scope }: { scope: DashboardScope }) {
@@ -469,74 +498,4 @@ function ListeAlertes({ items, scope }: { items: AlertsResponse['items']; scope:
       ))}
     </ul>
   );
-}
-
-// --- Emprunts en cours (décision du 12/12) -------------------------------------------------------
-
-/**
- * Décision du 12/12 [VALIDÉ le 12/12] : les emprunts en cours, groupés par sortie ou par
- * emprunteur, avec la pastille d'état et la date de retour, tels que l'API les donne (le retour le
- * plus proche d'abord, H190). Un toucher ouvre la sortie, ou l'inventaire filtré sur l'emprunteur.
- */
-function EmpruntsEnCours({ by }: { by: 'outing' | 'borrower' }) {
-  const loans = useQuery(openLoansQuery(by));
-  if (!loans.data) return <Chargement error={loans.error} what="Les emprunts" />;
-  const items = loans.data.items;
-  if (items.length === 0) {
-    return (
-      <p className="corps sans-marge" role="status">
-        Aucun emprunt en cours.
-      </p>
-    );
-  }
-  return (
-    <ul
-      className="liste-lignes"
-      aria-label={by === 'outing' ? 'Emprunts par sortie' : 'Emprunts par emprunteur'}
-    >
-      {items.map((g) => (
-        <li key={groupKey(g)}>
-          <Link className="ep-ligne ligne-bouton" to={groupHref(g)}>
-            <span className="ep-ligne__textes">
-              <span className="ep-ligne__tete">
-                {g.kind !== 'borrower' && (
-                  <span className="ep-pastille etiquette">
-                    {g.kind === 'official' ? 'Officielle' : 'Perso'}
-                  </span>
-                )}
-                <PastilleEtat state={g.state} />
-              </span>
-              <span className="corps-fort">{g.kind === 'borrower' ? g.name : g.title}</span>
-              <span className="legende texte-doux">{groupDetail(g)}</span>
-            </span>
-            <ChevronRight className="ep-icone" />
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-const groupKey = (g: OpenLoanGroup) =>
-  g.kind === 'official'
-    ? `o-${g.outingId}`
-    : g.kind === 'personal'
-      ? `p-${g.reservationId}`
-      : `b-${g.borrowerId}`;
-
-function groupHref(g: OpenLoanGroup): string {
-  switch (g.kind) {
-    case 'official':
-      return sortieHref(g.outingId);
-    case 'personal':
-      return sortiePersoHref(g.reservationId);
-    case 'borrower':
-      return inventoryHref({ borrowerId: [g.borrowerId] });
-  }
-}
-
-/** « Retour le 18/12/2026 · 3 équipements », ou « Sans date de retour · 1 équipement ». */
-function groupDetail(g: OpenLoanGroup): string {
-  const due = g.dueOn ? `Retour le ${formatDate(g.dueOn)}` : 'Sans date de retour';
-  return `${due} · ${countEquipment(g.count)}`;
 }

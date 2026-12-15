@@ -8,6 +8,7 @@
 import { ACCESS_MODES, LOAN_KINDS, OUTING_STATES, PERSONAL_LOAN_REFUSALS } from '@app/domain';
 import { z } from 'zod';
 import {
+  FromBasketSchema,
   CentsSchema,
   IdSchema,
   InternalCodeSchema,
@@ -159,6 +160,8 @@ export const PersonalLoanCreateSchema = z.object({
    * ([HYPOTHÈSE H166]). Le responsable choisit les unités ; l'emprunt s'y rattache.
    */
   reservationId: IdSchema.optional(),
+  /** Décision du 12/12 : lancé depuis le panier, qui perd ce qui est traité (H199). */
+  fromBasket: FromBasketSchema,
 });
 export type PersonalLoanCreate = z.infer<typeof PersonalLoanCreateSchema>;
 
@@ -177,6 +180,8 @@ export const OfficialLoanCreateSchema = z.object({
   returnPlace: PlaceChoiceSchema.optional(),
   /** P4, étape 4 : les photos du matériel remis, jointes à l'emprunt. */
   photos: PhotosAttachSchema.optional(),
+  /** Décision du 12/12 : lancé depuis le panier, qui perd ce qui est traité (H199). */
+  fromBasket: FromBasketSchema,
 });
 export type OfficialLoanCreate = z.infer<typeof OfficialLoanCreateSchema>;
 

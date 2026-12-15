@@ -4,6 +4,7 @@ import {
   type ReturnItem,
   type ReturnProblem,
   type ReturnRecorded,
+  type ReturnRefusal,
 } from '@app/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, OctagonX } from 'lucide-react';
@@ -12,7 +13,9 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
 import { recordReturn, returnPreviewQuery, scanQuery } from '../api/queries';
 import { Codes } from '../pret/Codes';
-import { ModeScan, RETOUR_HREF } from '../scanner/ModeScan';
+import { RefusesPanier } from '../panier/RefusesPanier';
+import { PANIER_HREF, readBasket } from '../panier/texte';
+import { RETOUR_HREF } from '../scanner/ModeScan';
 import { scanFailureText } from '../scanner/ScannerScreen';
 import { VueScan } from '../scanner/VueScan';
 import { EnTete } from '../ui/EnTete';
@@ -49,9 +52,15 @@ function scannedFromFiche(state: unknown): boolean {
  * L'API rattache chaque code à son emprunt ; tout est envoyé à la validation, en une opération
  * (POST /returns) avec sa clé d'idempotence. La barre du bas reste masquée pendant la saisie.
  *
- * Quitter une saisie (validé le 02/12) : dès qu'un scan serait perdu, Retour, le geste retour du
- * téléphone ou le passage au mode unitaire demandent confirmation. Depuis le récapitulatif, Retour
- * revient au scan sans rien perdre.
+ * Quitter une saisie (validé le 02/12) : dès qu'un scan serait perdu, Retour ou le geste retour du
+ * téléphone demandent confirmation. Depuis le récapitulatif, Retour revient au scan sans rien perdre.
+ *
+ * Décision du 12/12 : le scanner en rafale ne mène plus ici, il remplit le panier ; le retour part
+ * d'Opérations, de la fiche, ou du panier (« Enregistrer le retour »). Depuis le panier, l'écran
+ * s'ouvre sur le récapitulatif de ses équipements rattachés à leurs emprunts ; ceux que l'API
+ * refuse (pas empruntés, composant d'un ensemble) restent dans le panier avec leur raison, les
+ * rendus en sortent (`fromBasket`, [HYPOTHÈSE H199]). Quitter ne perd alors que les problèmes
+ * signalés : le panier reste tel quel.
  */
 export function RetourScreen() {
   const { code } = useParams();
@@ -59,12 +68,24 @@ export function RetourScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const basket = readBasket(location.state);
   // RM-21 : un retour se fait par scan. Depuis une fiche scannée, son équipement est déjà lu ;
   // depuis une fiche ouverte par glissement, on le scanne.
   const [codes, setCodes] = useState<string[]>(() =>
     code && scannedFromFiche(location.state) ? [code] : [],
   );
-  const [step, setStep] = useState<Step>('scan');
+  const [step, setStep] = useState<Step>(basket ? 'recap' : 'scan');
+  /** Depuis le panier : ses équipements que l'API refuse, connus à la première lecture. */
+  const [basketRefused, setBasketRefused] = useState<readonly ReturnRefusal[]>();
+  const basketPlan = useQuery({
+    ...returnPreviewQuery(basket ?? []),
+    enabled: basket !== undefined && basketRefused === undefined,
+  });
+  if (basket && basketRefused === undefined && basketPlan.data) {
+    const refused = basketPlan.data.refused;
+    setBasketRefused(refused);
+    setCodes(basket.filter((c) => !refused.some((r) => r.code === c)));
+  }
   const [refusal, setRefusal] = useState<Refusal>();
   const [problems, setProblems] = useState<Readonly<Record<string, ReturnProblem>>>({});
   /** Les vignettes des photos de chaque signalement, pour le rouvrir. */
@@ -88,8 +109,11 @@ export function RetourScreen() {
   /** Retour, ou le geste retour du téléphone : fermer la feuille, revenir au scan, sinon quitter. */
   const goBack = (g: Garde) => {
     if (reporting) setReporting(undefined);
-    else if (step === 'recap') setStep('scan');
-    else if (codes.length > 0) {
+    else if (step === 'recap' && !basket) setStep('scan');
+    else if (basket && Object.keys(problems).length === 0) {
+      g.leave(leave);
+      return;
+    } else if (codes.length > 0) {
       setQuitOpen(true);
       return;
     } else {
@@ -99,7 +123,9 @@ export function RetourScreen() {
     g.stay();
   };
 
-  const garde = useGardeSaisie(step !== 'enregistre' && codes.length > 0, (gesture, g) => {
+  // Depuis le panier, rien ne se perd tant qu'aucun problème n'est signalé.
+  const guarded = basket ? Object.keys(problems).length > 0 : codes.length > 0;
+  const garde = useGardeSaisie(step !== 'enregistre' && guarded, (gesture, g) => {
     if (gesture) goBack(g);
     else setQuitOpen(true);
   });
@@ -138,6 +164,7 @@ export function RetourScreen() {
         const problem = problems[c];
         return problem ? { code: c, problem } : { code: c };
       }),
+      ...(basket ? { fromBasket: true as const } : {}),
     };
     const serialized = JSON.stringify(body);
     if (attempt.current?.body !== serialized) {
@@ -151,6 +178,7 @@ export function RetourScreen() {
       setStep('enregistre');
       // Les fiches ont changé : disponibles, anomalies, emprunts clos.
       void queryClient.invalidateQueries({ queryKey: ['scan'] });
+      void queryClient.invalidateQueries({ queryKey: ['basket'] });
     } catch (error) {
       const refused =
         error instanceof ApiError ? ReturnRefusedProblemSchema.safeParse(error.body) : undefined;
@@ -164,7 +192,7 @@ export function RetourScreen() {
         setNotice(
           `${gone.join(', ')} ${gone.length > 1 ? 'ne sont plus empruntés' : "n'est plus emprunté"}${COLON} ${gone.length > 1 ? 'retirés' : 'retiré'} du retour. Vérifiez la liste, puis validez de nouveau.`,
         );
-        if (gone.length === codes.length) setStep('scan');
+        if (gone.length === codes.length && !basket) setStep('scan');
       } else {
         setFailure(
           error instanceof ApiError
@@ -195,7 +223,9 @@ export function RetourScreen() {
         garde.leave(leave);
       }}
     >
-      {codes.length === 1 ? (
+      {basket ? (
+        'Les problèmes signalés seront perdus. Le panier reste tel quel.'
+      ) : codes.length === 1 ? (
         <>
           Le scan de <Codes codes={codes} /> sera perdu.
         </>
@@ -216,14 +246,6 @@ export function RetourScreen() {
           pendingText="Rattachement à son emprunt…"
           failureTitle="Équipement non ajouté"
           submitLabel="Ajouter au retour"
-          mode={
-            <ModeScan
-              mode="rafale"
-              onChange={() => {
-                void navigate('/scanner', { replace: true });
-              }}
-            />
-          }
           burst={{
             counter: codes.length > 0 ? countWith(codes.length, 'scanné') : undefined,
             feedback: refusal ? (
@@ -269,6 +291,32 @@ export function RetourScreen() {
     );
   }
 
+  const basketAside = basketRefused && (
+    <RefusesPanier refused={basketRefused.map((r) => ({ code: r.code, text: refusalText(r) }))} />
+  );
+
+  // Depuis le panier, rien à rendre : chaque équipement est refusé et y reste.
+  if (basket && basketRefused && codes.length === 0 && step === 'recap') {
+    return (
+      <div className="ecran">
+        <EnTete title="Retour" onBack={leave} />
+        <main className="ecran__contenu">
+          <p className="corps sans-marge">Aucun équipement du panier n&apos;est à rendre.</p>
+          {basketAside}
+        </main>
+        <footer className="ecran__pied">
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+            onClick={() => void navigate(PANIER_HREF, { replace: true })}
+          >
+            Retour au panier
+          </button>
+        </footer>
+      </div>
+    );
+  }
+
   return (
     <div className="ecran">
       <EnTete
@@ -285,6 +333,7 @@ export function RetourScreen() {
           pending={pending}
           onReport={setReporting}
           onSubmit={() => void submit()}
+          aside={basketAside}
         />
       )}
       {step === 'enregistre' && result && (

@@ -211,7 +211,7 @@ describe('Accepter, puis Mon compte (P11, étape 5, Q68)', () => {
 
     asUser('N. Girard');
     renderAt('/compte');
-    const list = await screen.findByRole('list', { name: 'Mes réservations' });
+    const list = await screen.findByRole('list', { name: 'Mes sorties' });
     expect(list.textContent).toContain('Acceptée');
     expect(list.textContent).toMatch(/Lieu d'emprunt\s: Aplemont\./);
   });

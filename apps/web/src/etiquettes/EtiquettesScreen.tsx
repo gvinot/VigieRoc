@@ -20,8 +20,11 @@ import { qrMatrix, qrPath, QUIET_ZONE, type QrMatrix } from './qr';
 export const ETIQUETTES_HREF = '/etiquettes';
 
 /** L'adresse de la planche : les codes dans l'ordre de la sélection, gardés au rechargement. */
-export function etiquettesHref(codes: readonly string[]): string {
-  return `${ETIQUETTES_HREF}?${new URLSearchParams({ codes: codes.join(',') }).toString()}`;
+export function etiquettesHref(codes: readonly string[], fromBasket = false): string {
+  const params = new URLSearchParams({ codes: codes.join(',') });
+  // Décision du 12/12 : lancée depuis le panier, l'impression en retire les imprimés (H199).
+  if (fromBasket) params.set('panier', '1');
+  return `${ETIQUETTES_HREF}?${params.toString()}`;
 }
 
 /** Les codes valides de l'adresse, sans doublon, dans leur ordre. */
@@ -81,6 +84,7 @@ export function EtiquettesScreen() {
   const back = useRetour();
   const [params, setParams] = useSearchParams();
   const codes = readCodes(params);
+  const fromBasket = params.get('panier') === '1';
   const size = readLabelSize(params);
   const perSheet = labelsPerSheet(size);
   const sizeLabelId = useId();
@@ -108,7 +112,8 @@ export function EtiquettesScreen() {
       attempt.current = { codes: joined, key: newIdempotencyKey() };
     }
     try {
-      await printLabels(codes, attempt.current.key);
+      await printLabels(codes, attempt.current.key, fromBasket);
+      void queryClient.invalidateQueries({ queryKey: ['basket'] });
       void queryClient.invalidateQueries({ queryKey: ['equipment'] });
       void queryClient.invalidateQueries({ queryKey: ['scan'] });
       setPrintNote({

@@ -1,5 +1,6 @@
 import { ChevronLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { BoutonPanier } from '../panier/BoutonPanier';
 import { Logo } from './Logo';
 
 /**
@@ -16,6 +17,7 @@ export function EnTete({
   title,
   isCode = false,
   action,
+  panier,
   ...gauche
 }: {
   title: string;
@@ -23,6 +25,11 @@ export function EnTete({
   isCode?: boolean;
   /** Au plus une action secondaire, à droite. */
   action?: ReactNode;
+  /**
+   * Décision du 12/12 : l'icône Panier, à gauche de l'action, quand le panier n'est pas vide. Par
+   * défaut sur les écrans racines ([HYPOTHÈSE H203]).
+   */
+  panier?: boolean;
 } & Gauche) {
   return (
     <header className="ep-entete">
@@ -40,6 +47,7 @@ export function EnTete({
         <Logo />
       )}
       <h1 className={`ep-entete__titre ${isCode ? 'code' : 'titre-section'}`}>{title}</h1>
+      {(panier ?? gauche.racine === true) && <BoutonPanier />}
       {action}
     </header>
   );

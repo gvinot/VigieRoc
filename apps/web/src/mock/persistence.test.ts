@@ -264,8 +264,10 @@ describe('La version de l’état gardé', () => {
     // Le jeu fictif a changé : augmenter SNAPSHOT_VERSION dans persistence.ts, puis reporter
     // ici la nouvelle version et la nouvelle empreinte. Les testeurs repartiront du jeu fictif.
     const dataset = JSON.stringify(buildDemoDataset(isoDate('2026-01-01')));
+    // Version 15 (décision du 12/12, « Panier ») : le jeu fictif ne change pas, mais l'état gardé
+    // a les paniers de chaque utilisateur.
     expect({ version: SNAPSHOT_VERSION, dataset: fingerprint(dataset) }).toEqual({
-      version: 14,
+      version: 15,
       dataset: '5729c54f',
     });
   });

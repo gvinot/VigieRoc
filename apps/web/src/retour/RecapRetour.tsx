@@ -1,6 +1,6 @@
 import type { ReturnItem, ReturnLoan, ReturnPreview, ReturnProblem } from '@app/contracts';
 import { ChevronRight, MessageSquareWarning, OctagonX } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { countEquipment, placeLabel } from '../format';
 import { SEVERITY_LABELS } from '../labels';
 import { Lieu } from '../ui/Lieu';
@@ -25,6 +25,7 @@ export function RecapRetour({
   pending,
   onReport,
   onSubmit,
+  aside,
 }: {
   scanned: number;
   preview: ReturnPreview | undefined;
@@ -34,6 +35,8 @@ export function RecapRetour({
   pending: boolean;
   onReport: (item: ReturnItem) => void;
   onSubmit: () => void;
+  /** Décision du 12/12 : depuis le panier, ce qui en est refusé et y reste. */
+  aside?: ReactNode;
 }) {
   return (
     <>
@@ -50,6 +53,7 @@ export function RecapRetour({
             <p className="corps sans-marge">{notice}</p>
           </div>
         )}
+        {aside}
         {preview === undefined ? (
           <p className="corps texte-doux sans-marge" role="status">
             Rattachement aux emprunts…

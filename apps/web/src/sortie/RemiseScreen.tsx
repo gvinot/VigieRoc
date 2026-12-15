@@ -6,8 +6,8 @@ import {
 } from '@app/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, Check, CircleCheckBig, Mail, OctagonX, UserRound } from 'lucide-react';
-import { useId, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useId, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api/client';
 import {
   createOfficialLoan,
@@ -19,6 +19,8 @@ import {
 import { Arret, failureText } from '../anomalie/commun';
 import { countEquipment, formatDate, formatDateTime, formatTime, placeLabel } from '../format';
 import { VERDICT_LABELS } from '../labels';
+import { RefusesPanier, type RefusPanier } from '../panier/RefusesPanier';
+import { readBasket } from '../panier/texte';
 import { Codes } from '../pret/Codes';
 import { AUCUN_LIEU, LieuRetour, type LieuChoisi } from '../pret/LieuRetour';
 import { scanFailureText } from '../scanner/ScannerScreen';
@@ -76,13 +78,20 @@ interface Refused {
  * Quitter la saisie (validé le 02/12) : dès qu'un scan serait perdu, Retour et le geste retour
  * demandent confirmation ; depuis la validation, ils reviennent au scan sans rien perdre, comme
  * « Continuer la remise » (audit du club du 12/12).
+ *
+ * Décision du 12/12 : « Remettre pour une sortie » depuis le panier ouvre la validation avec ses
+ * équipements, chacun avec le verdict de l'API pour une sortie officielle ; les refusés restent
+ * dans le panier avec leur raison, les remis en sortent (`fromBasket`, [HYPOTHÈSE H199]). Rien ne
+ * se perd en quittant : le panier reste tel quel.
  */
 export function RemiseScreen() {
   const { id = '' } = useParams();
+  const location = useLocation();
+  const basket = readBasket(location.state);
   const queryClient = useQueryClient();
   const outing = useQuery(outingQuery(id));
   const me = useMe().data;
-  const [step, setStep] = useState<Step>('scan');
+  const [step, setStep] = useState<Step>(basket ? 'valider' : 'scan');
   const [codes, setCodes] = useState<string[]>([]);
   const [refused, setRefused] = useState<Refused[]>([]);
   const [feedback, setFeedback] = useState<Feedback>();
@@ -98,6 +107,27 @@ export function RemiseScreen() {
     "La remise n'a pas pu être envoyée. Vérifiez la connexion, puis validez de nouveau.",
   );
   const preview = useQuery({ ...handoverPreviewQuery(id, codes), enabled: codes.length > 0 });
+  /** Depuis le panier : ses équipements refusés pour cette sortie, connus à la première lecture. */
+  const [basketRefused, setBasketRefused] = useState<readonly RefusPanier[]>();
+  const basketPlan = useQuery({
+    ...handoverPreviewQuery(id, basket ?? []),
+    enabled: basket !== undefined && basketRefused === undefined,
+  });
+  if (basket && basketRefused === undefined && basketPlan.data) {
+    const { items } = basketPlan.data;
+    const kept = items.filter((i) => !i.verdict.loanable);
+    setBasketRefused(
+      kept.map((i) => ({
+        code: i.code,
+        text: `${VERDICT_LABELS[i.verdict.title]}, pas prêtable pour une sortie. ${remainingText(i.typeName, i.remainingOnSite ?? 0, i.siteName)}`,
+      })),
+    );
+    setRefused(
+      kept.map((i) => ({ code: i.code, label: VERDICT_LABELS[i.verdict.title].toLowerCase() })),
+    );
+    setCodes(items.filter((i) => i.verdict.loanable).map((i) => i.code));
+    setStep('valider');
+  }
 
   const leave = useRetour();
   const goBack = (g: Garde) => {
@@ -107,16 +137,23 @@ export function RemiseScreen() {
     } else if (codes.length > 0 && step === 'scan') setQuitOpen(true);
     else g.leave(leave);
   };
-  const garde = useGardeSaisie(step !== 'enregistree' && codes.length > 0, (gesture, g) => {
-    if (gesture) goBack(g);
-    else setQuitOpen(true);
-  });
+  const garde = useGardeSaisie(
+    step !== 'enregistree' && codes.length > 0 && !basket,
+    (gesture, g) => {
+      if (gesture) goBack(g);
+      else setQuitOpen(true);
+    },
+  );
   const back = () => {
     goBack(garde);
   };
 
   const o = outing.data;
-  if (result) return <RemiseEnregistree result={result} refused={refused} />;
+  if (result) {
+    return (
+      <RemiseEnregistree result={result} refused={refused} fromBasket={basket !== undefined} />
+    );
+  }
 
   const title = o ? `Remise · ${o.title}` : 'Remise';
   const blocked =
@@ -206,7 +243,9 @@ export function RemiseScreen() {
       outingId: o.id,
       lines: codes.flatMap((c) => {
         const item = items.find((i) => i.code === c);
-        return item ? [{ equipmentId: item.equipmentId, accessMode: 'scan' as const }] : [];
+        // R22 : un équipement du panier est choisi dans une liste, sans scan.
+        const accessMode = basket?.includes(c) ? ('search' as const) : ('scan' as const);
+        return item ? [{ equipmentId: item.equipmentId, accessMode }] : [];
       }),
       ...(who && who !== o.leader.displayName ? { pickedUpByName: who } : {}),
       ...(dueOn && dueOn !== o.endOn ? { dueOn: dueOn as Outing['endOn'] } : {}),
@@ -219,10 +258,12 @@ export function RemiseScreen() {
           }
         : {}),
       ...(photos.attached.length > 0 ? { photos: photos.attached } : {}),
+      ...(basket ? { fromBasket: true as const } : {}),
     };
     setNotice(undefined);
     const created = await send.submit(body, onRefused);
     if (created) {
+      void queryClient.invalidateQueries({ queryKey: ['basket'] });
       setResult(created);
       setStep('enregistree');
     }
@@ -357,6 +398,7 @@ export function RemiseScreen() {
         onContinue={() => {
           setStep('scan');
         }}
+        aside={basketRefused && <RefusesPanier refused={basketRefused} />}
       />
       {quit}
     </div>
@@ -381,6 +423,7 @@ function EtapeValider({
   onReturnPlace,
   onSubmit,
   onContinue,
+  aside,
 }: {
   outing: Outing;
   progress: Parameters<typeof Avancement>[0]['progress'];
@@ -400,6 +443,8 @@ function EtapeValider({
   onSubmit: () => void;
   /** Audit du club du 12/12 : revenir au scan sans rien perdre. */
   onContinue: () => void;
+  /** Décision du 12/12 : depuis le panier, ce qui en est refusé et y reste. */
+  aside?: ReactNode;
 }) {
   const base = useId();
   const shortage = handoverShortageText(progress, outing.reservations);
@@ -407,6 +452,7 @@ function EtapeValider({
   return (
     <>
       <main className="ecran__contenu">
+        {aside}
         <Avancement label="Matériel remis" progress={progress} />
         {shortage && <p className="legende texte-doux sans-marge">{shortage}</p>}
         <Champ
@@ -485,9 +531,11 @@ function EtapeValider({
 function RemiseEnregistree({
   result,
   refused,
+  fromBasket,
 }: {
   result: OfficialLoanCreated;
   refused: readonly Refused[];
+  fromBasket: boolean;
 }) {
   const navigate = useNavigate();
   const back = useRetour();
@@ -540,7 +588,9 @@ function RemiseEnregistree({
           )}
           {refused.length > 0 && (
             <div className="ep-liste__ligne">
-              <dt className="ep-liste__libelle legende">Refusé au scan</dt>
+              <dt className="ep-liste__libelle legende">
+                {fromBasket ? 'Resté dans le panier' : 'Refusé au scan'}
+              </dt>
               <dd className="ep-liste__valeur etiquette">
                 {refused.map((r) => `${r.code}, ${r.label}`).join(' ; ')}
               </dd>

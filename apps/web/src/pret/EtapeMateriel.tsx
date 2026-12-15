@@ -17,6 +17,7 @@ export function EtapeMateriel({
   onScan,
   onRemove,
   onContinue,
+  fromBasket = false,
 }: {
   lines: readonly LoadedLine[];
   /** Un message en tête, par exemple un refus de l'API à la validation. */
@@ -24,6 +25,8 @@ export function EtapeMateriel({
   onScan: () => void;
   onRemove: (code: string) => void;
   onContinue: () => void;
+  /** Décision du 12/12 : le matériel vient du panier, où les refusés restent (H199). */
+  fromBasket?: boolean;
 }) {
   const accepted = lines.filter((l) => l.data?.equipment.verdict.loanable === true);
   const refused = lines.filter((l) => l.data !== undefined && !l.data.equipment.verdict.loanable);
@@ -60,8 +63,8 @@ export function EtapeMateriel({
         {refused.length > 0 && (
           <p className="legende texte-doux sans-marge pied__note">
             {refused.length === 1
-              ? `${refused[0]?.code ?? ''} ne sera pas prêté.`
-              : `Les ${String(refused.length)} équipements refusés ne seront pas prêtés.`}
+              ? `${refused[0]?.code ?? ''} ne sera pas prêté.${fromBasket ? ' Il reste dans le panier.' : ''}`
+              : `Les ${String(refused.length)} équipements refusés ne seront pas prêtés.${fromBasket ? ' Ils restent dans le panier.' : ''}`}
           </p>
         )}
         {accepted.length === 0 && lines.length > 0 && !loading && (

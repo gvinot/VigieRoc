@@ -132,6 +132,8 @@ export function FicheRapideScreen() {
       title={equipment?.code ?? code}
       isCode
       onBack={back}
+      // [HYPOTHÈSE H203] L'icône Panier sur la fiche, d'où l'on ajoute au panier.
+      panier
       action={
         // Depuis l'inventaire, la série est la liste : ses options n'ont pas d'objet.
         !list &&

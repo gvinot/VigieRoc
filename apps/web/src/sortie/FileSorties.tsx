@@ -1,7 +1,7 @@
 import type { Outing, OutingEntry, PersonalReservation } from '@app/contracts';
 import type { OutingState } from '@app/domain';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarPlus, ChevronRight } from 'lucide-react';
+import { CalendarPlus, ChevronRight, Undo2 } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { outingsQuery, useMe } from '../api/queries';
@@ -12,6 +12,7 @@ import {
   shortageText,
   statusDetail,
 } from '../reservation/texte';
+import { RETOUR_HREF } from '../scanner/ModeScan';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
 import { PastilleEtat } from './commun';
@@ -39,6 +40,9 @@ import {
  * Demande du club du 05/12 : chaque sortie officielle montre la période de sa réservation.
  * Décision du 12/12 : chaque sortie a sa pastille d'état, calculée par l'API (« À remettre », « En
  * cours », « À récupérer »…) ; les emprunts en cours y sont tous, prêts sans réservation compris.
+ * Décision du 12/12 (« Panier ») : le retour reste dans Opérations ; le scanner en rafale ne
+ * l'ouvre plus. [HYPOTHÈSE H210] « Enregistrer un retour », avec `loan.write`, est ici, à côté
+ * des emprunts à rendre.
  */
 export function FileSorties() {
   const navigate = useNavigate();
@@ -49,6 +53,7 @@ export function FileSorties() {
   const canCreate =
     (permissions.includes('outing.write') && permissions.includes('reservation.write')) ||
     permissions.includes('reservation.request');
+  const canReturn = permissions.includes('loan.write');
   const seesNames = permissions.includes('borrower.read');
   const titleId = useId();
   const toApprove = outings.data?.toApprove;
@@ -134,16 +139,28 @@ export function FileSorties() {
           )}
         </PanneauFile>
       </main>
-      {canCreate && (
+      {(canCreate || canReturn) && (
         <footer className="ecran__pied">
-          <button
-            type="button"
-            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
-            onClick={() => void navigate(NOUVELLE_SORTIE_HREF)}
-          >
-            <CalendarPlus className="ep-icone" />
-            Nouvelle sortie
-          </button>
+          {canReturn && (
+            <button
+              type="button"
+              className={`ep-bouton ep-bouton--pleine ${canCreate ? 'corps-fort' : 'ep-bouton--principal bouton'}`}
+              onClick={() => void navigate(RETOUR_HREF)}
+            >
+              <Undo2 className="ep-icone" />
+              Enregistrer un retour
+            </button>
+          )}
+          {canCreate && (
+            <button
+              type="button"
+              className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+              onClick={() => void navigate(NOUVELLE_SORTIE_HREF)}
+            >
+              <CalendarPlus className="ep-icone" />
+              Nouvelle sortie
+            </button>
+          )}
         </footer>
       )}
       <BarreNavigation current="operations" />

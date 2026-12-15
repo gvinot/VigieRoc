@@ -4,6 +4,11 @@
  * exigent une clé d'idempotence.
  */
 import {
+  BasketAddSchema,
+  BasketAddedSchema,
+  BasketSchema,
+  MovementCreateSchema,
+  MovementRecordedSchema,
   AlertsResponseSchema,
   AnomaliesSchema,
   AnomalyDecidedSchema,
@@ -688,6 +693,38 @@ export function createHandlers(store: MockStore) {
     http.get(anyOrigin(ROUTES.myTasks), () =>
       guarded(store, undefined, () => ok(TaskCountsSchema, store.tasks())),
     ),
+
+    // Décision du 12/12 : le panier de l'utilisateur, gardé par l'API.
+    http.get(anyOrigin(ROUTES.myBasket), () =>
+      guarded(store, undefined, () => ok(BasketSchema, store.basket())),
+    ),
+    http.delete(anyOrigin(ROUTES.myBasket), () =>
+      guarded(store, undefined, () => ok(BasketSchema, store.clearBasket())),
+    ),
+    http.post(anyOrigin(ROUTES.myBasketItems), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, undefined, () => {
+        const key = idempotencyKey(request);
+        return ok(BasketAddedSchema, store.addToBasket(parsed(BasketAddSchema, body), key));
+      });
+    }),
+    http.delete(anyOrigin(ROUTES.myBasketItem), ({ params }) =>
+      guarded(store, undefined, () =>
+        ok(BasketSchema, store.removeFromBasket(param(params['code']))),
+      ),
+    ),
+
+    // OPS-10 : le mouvement, groupé depuis le panier (décision du 12/12).
+    http.post(anyOrigin(ROUTES.movements), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'movement.write', () => {
+        const key = idempotencyKey(request);
+        return ok(
+          MovementRecordedSchema,
+          store.recordMovements(parsed(MovementCreateSchema, body), key),
+        );
+      });
+    }),
 
     // Décision du 12/12 : les emprunts en cours de l'Accueil, par sortie ou par emprunteur.
     http.get(anyOrigin(ROUTES.openLoans), ({ request }) =>

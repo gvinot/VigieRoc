@@ -179,7 +179,7 @@ test('Q73 : l’adhérente annule sa demande, le stock est libéré', async ({ p
   await page.getByRole('button', { name: 'Terminer' }).click();
 
   await ouvrir(page, '/compte');
-  const reservations = page.getByRole('list', { name: 'Mes réservations' });
+  const reservations = page.getByRole('list', { name: 'Mes sorties' });
   await expect(reservations).toContainText('Annulée');
   await expect(reservations).toContainText('Annulée par N. Girard.');
   await expect(

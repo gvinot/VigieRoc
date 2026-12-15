@@ -12,6 +12,7 @@ import { ApiError, newIdempotencyKey } from '../api/client';
 import { borrowerQuery, createPersonalLoan, loanScanQuery } from '../api/queries';
 import { countEquipment } from '../format';
 import { VERDICT_LABELS } from '../labels';
+import { readBasket } from '../panier/texte';
 import { scanFailureText } from '../scanner/ScannerScreen';
 import { refusalReason } from '../sortie/texte';
 import { VueScan } from '../scanner/VueScan';
@@ -52,11 +53,14 @@ export interface PretState {
   readonly access?: AccessMode;
   readonly scan?: boolean;
   readonly reservation?: { readonly id: string; readonly borrowerId: string };
+  /** Décision du 12/12 : « Prêter » depuis le panier, ses équipements dans son ordre. */
+  readonly basket?: readonly string[];
 }
 
 function readState(state: unknown): PretState {
   if (typeof state !== 'object' || state === null) return {};
   const s: { access?: unknown; scan?: unknown; reservation?: unknown } = state;
+  const basket = readBasket(state);
   const r: { id?: unknown; borrowerId?: unknown } =
     typeof s.reservation === 'object' && s.reservation !== null ? s.reservation : {};
   return {
@@ -65,6 +69,7 @@ function readState(state: unknown): PretState {
     ...(typeof r.id === 'string' && typeof r.borrowerId === 'string'
       ? { reservation: { id: r.id, borrowerId: r.borrowerId } }
       : {}),
+    ...(basket ? { basket } : {}),
   };
 }
 
@@ -80,6 +85,10 @@ export const pretHref = (code: string) => `/equipement/${code}/pret`;
  * RetourScan), et « Voir le prêt » ramène à la liste. Un équipement refusé y entre avec sa raison,
  * puis en est retiré avant de continuer (H11), comme avant.
  *
+ * Décision du 12/12 : « Prêter » depuis le panier reprend ses équipements, chacun avec son verdict
+ * pour un prêt perso, choisis dans une liste (R22). Les refusés ne sont pas prêtés et restent dans
+ * le panier ; les prêtés en sortent (`fromBasket`, [HYPOTHÈSE H199]).
+ *
  * Quitter une saisie (validé le 02/12) : Retour revient à l'étape précédente ; à la première,
  * il demande confirmation dès qu'un équipement est dans le prêt. Le geste retour du téléphone
  * fait de même.
@@ -92,9 +101,14 @@ export function PretScreen() {
   const initial = readState(location.state);
 
   const [step, setStep] = useState<Step>('materiel');
+  const fromBasket = initial.basket !== undefined;
   const [lines, setLines] = useState<LoanLine[]>(() =>
-    // R22 : sans trace d'un scan, la fiche était « Non scannée ».
-    code ? [{ code, access: initial.access === 'scan' ? 'scan' : 'swipe' }] : [],
+    initial.basket
+      ? initial.basket.map((c) => ({ code: c, access: 'search' }))
+      : // R22 : sans trace d'un scan, la fiche était « Non scannée ».
+        code
+        ? [{ code, access: initial.access === 'scan' ? 'scan' : 'swipe' }]
+        : [],
   );
   const [scanning, setScanning] = useState(initial.scan === true);
   const [feedback, setFeedback] = useState<Feedback>();
@@ -228,6 +242,7 @@ export function PretScreen() {
           }
         : {}),
       ...(photos.attached.length > 0 ? { photos: photos.attached } : {}),
+      ...(fromBasket ? { fromBasket: true as const } : {}),
     };
     const serialized = JSON.stringify(body);
     if (attempt.current?.body !== serialized) {
@@ -242,6 +257,7 @@ export function PretScreen() {
       // Les fiches et l'annuaire ont changé : emprunté, participation, nouvel adhérent.
       void queryClient.invalidateQueries({ queryKey: ['scan'] });
       void queryClient.invalidateQueries({ queryKey: ['borrowers'] });
+      void queryClient.invalidateQueries({ queryKey: ['basket'] });
     } catch (error) {
       const refusal =
         error instanceof ApiError ? LoanRefusedProblemSchema.safeParse(error.body) : undefined;
@@ -325,6 +341,7 @@ export function PretScreen() {
         <EtapeMateriel
           lines={loaded}
           notice={notice}
+          fromBasket={fromBasket}
           onScan={() => {
             setFeedback(undefined);
             setScanning(true);

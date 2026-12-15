@@ -1,6 +1,6 @@
 import { NO_LOCATION } from '@app/domain';
 import type { EquipmentSummary } from '@app/contracts';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpDown,
   ClipboardCheck,
@@ -8,13 +8,17 @@ import {
   Plus,
   Printer,
   Search,
+  ShoppingBasket,
   SlidersHorizontal,
   SquareCheckBig,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { newIdempotencyKey } from '../api/client';
 import {
+  addToBasket,
+  basketQuery,
   equipmentListQuery,
   onLoanBorrowersQuery,
   useEquipmentTypes,
@@ -28,6 +32,7 @@ import type { FicheState } from '../fiche/FicheRapideScreen';
 import { FAMILY_ICON } from '../fiche/Verdict';
 import { VERDICT_FAMILIES } from '../fiche/verdictText';
 import { VERDICT_LABELS } from '../labels';
+import { countItems } from '../panier/texte';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
 import { Lieu } from '../ui/Lieu';
@@ -52,7 +57,7 @@ import {
 export const NOUVEL_EQUIPEMENT_HREF = '/inventaire/nouveau';
 
 /** Le verdict réduit à son icône ; son libellé est lu par les lecteurs d'écran (maquettes, 03/12). */
-function VerdictIcone({ item }: { item: EquipmentSummary }) {
+export function VerdictIcone({ item }: { item: EquipmentSummary }) {
   const family = VERDICT_FAMILIES[item.verdict.title];
   const Icon = FAMILY_ICON[family];
   return (
@@ -88,6 +93,10 @@ function Textes({ item, filters }: { item: EquipmentSummary; filters: InventoryF
  * (phase B, section 2) : le + demande equipment.write. La sélection propose « Contrôler » (P7)
  * avec inspection.record et « Imprimer les étiquettes » (INV-07) avec equipment.write ; elle
  * n'apparaît qu'avec l'une des deux. Les autres actions attendent leurs parcours.
+ *
+ * Décision du 12/12 (« Panier ») : la sélection propose aussi « Ajouter au panier », pour qui a
+ * au moins une action groupée (`basketActions`, H197) ; elle apparaît alors aussi avec ce seul
+ * droit. « Contrôler N » ouvre la file des cochés, une fiche après l'autre (H30).
  */
 export function InventaireScreen() {
   const [params, setParams] = useSearchParams();
@@ -97,7 +106,11 @@ export function InventaireScreen() {
   const me = useMe().data;
   const canCreate = me?.permissions.includes('equipment.write') ?? false;
   const canInspect = me?.permissions.includes('inspection.record') ?? false;
-  const canSelect = canInspect || canCreate;
+  const canBasket = (me?.basketActions.length ?? 0) > 0;
+  const canSelect = canInspect || canCreate || canBasket;
+  const queryClient = useQueryClient();
+  /** Ce que le dernier « Ajouter au panier » a donné, ou pourquoi il a échoué. */
+  const [basketNote, setBasketNote] = useState<{ text: string; failed: boolean }>();
   const types = useEquipmentTypes().data ?? [];
   const sites = useSites().data ?? [];
   // Le nom de l'emprunteur filtré, pour sa puce (borrower.read).
@@ -143,6 +156,29 @@ export function InventaireScreen() {
   const quitSelection = () => {
     setSelecting(false);
     setSelected(new Set());
+  };
+  const addSelection = async () => {
+    try {
+      const answer = await addToBasket(
+        chosen.map((i) => i.code),
+        newIdempotencyKey(),
+      );
+      queryClient.setQueryData(basketQuery().queryKey, answer.basket);
+      const n = answer.added.length;
+      setBasketNote({
+        text:
+          n === 0
+            ? 'Déjà dans le panier.'
+            : `${countItems(n)} ajouté${n > 1 ? 's' : ''} au panier.`,
+        failed: false,
+      });
+      quitSelection();
+    } catch {
+      setBasketNote({
+        text: "Le panier n'a pas pu être mis à jour. Réessayez dans un instant.",
+        failed: true,
+      });
+    }
   };
   const inspect = () => {
     const [first] = chosen;
@@ -192,6 +228,7 @@ export function InventaireScreen() {
                 className="ep-entete__bouton"
                 aria-label="Sélectionner"
                 onClick={() => {
+                  setBasketNote(undefined);
                   setSelecting(true);
                 }}
               >
@@ -207,6 +244,14 @@ export function InventaireScreen() {
     <div className="ecran">
       {header}
       <main className="ecran__contenu">
+        {basketNote && (
+          <p
+            className={`corps sans-marge${basketNote.failed ? ' ep-champ--erreur' : ''}`}
+            role={basketNote.failed ? 'alert' : 'status'}
+          >
+            {basketNote.text}
+          </p>
+        )}
         {!selecting && (
           <div className="recherche">
             <div className="ep-champ__boite">
@@ -377,6 +422,17 @@ export function InventaireScreen() {
       {selecting ? (
         // InventaireSelectionMobile : l'action secondaire à gauche, « Contrôler » en principal.
         <footer className="ecran__pied pied--rangee">
+          {canBasket && (
+            <button
+              type="button"
+              className={`ep-bouton ${canInspect || canCreate ? 'corps-fort' : 'ep-bouton--principal bouton'}`}
+              disabled={chosen.length === 0}
+              onClick={() => void addSelection()}
+            >
+              <ShoppingBasket className="ep-icone" />
+              Ajouter au panier
+            </button>
+          )}
           {canCreate && (
             <button
               type="button"

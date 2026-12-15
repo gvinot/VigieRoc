@@ -2,6 +2,10 @@
  * Lectures de l'API utilisées par les écrans, avec leur cache TanStack Query (phase D).
  */
 import {
+  BasketAddedSchema,
+  BasketSchema,
+  MovementRecordedSchema,
+  type MovementCreate,
   AlertsResponseSchema,
   AnomaliesSchema,
   AnomalyDecidedSchema,
@@ -58,7 +62,6 @@ import {
   MembersSchema,
   MembershipPaymentRecordedSchema,
   MyAccountSchema,
-  OpenLoansSchema,
   TaskCountsSchema,
   BorrowerLoansSchema,
   PersonalAvailabilitySchema,
@@ -105,6 +108,7 @@ import {
 } from '@tanstack/react-query';
 import {
   ApiError,
+  deleteJson,
   getJson,
   newIdempotencyKey,
   postForRead,
@@ -235,8 +239,13 @@ export const returnFromMaintenance = (id: string, idempotencyKey: string) =>
   );
 
 /** INV-07, demande du 06/12 (H103) : la planche part à l'impression. */
-export const printLabels = (codes: readonly string[], idempotencyKey: string) =>
-  postJson(LabelPrintedSchema, ROUTES.labelPrints, { codes }, idempotencyKey);
+export const printLabels = (codes: readonly string[], idempotencyKey: string, fromBasket = false) =>
+  postJson(
+    LabelPrintedSchema,
+    ROUTES.labelPrints,
+    { codes, ...(fromBasket ? { fromBasket: true } : {}) },
+    idempotencyKey,
+  );
 
 /**
  * Demande du 06/12 (H103) : un code lu par la caméra. Lire deux fois le même QR ne confirme
@@ -349,13 +358,31 @@ export const tasksQuery = () =>
     staleTime: 0,
   });
 
-/** Décision du 12/12 : les emprunts en cours de l'Accueil, par sortie ou par emprunteur. */
-export const openLoansQuery = (by: 'outing' | 'borrower') =>
+/**
+ * Décision du 12/12 (« Panier ») : le panier de l'utilisateur, gardé par l'API. Toujours relu :
+ * une rafale, une fiche ou une action groupée le changent.
+ */
+export const basketQuery = () =>
   queryOptions({
-    queryKey: ['loans', 'open', by],
-    queryFn: () => getJson(OpenLoansSchema, ROUTES.openLoans, { by }),
+    queryKey: ['basket'],
+    queryFn: () => getJson(BasketSchema, ROUTES.myBasket),
     staleTime: 0,
   });
+
+/** Ajouter au panier, depuis la sélection de l'Inventaire, la fiche ou une rafale. */
+export const addToBasket = (codes: readonly string[], idempotencyKey: string) =>
+  postJson(BasketAddedSchema, ROUTES.myBasketItems, { codes }, idempotencyKey);
+
+/** Retirer un équipement du panier. */
+export const removeFromBasket = (code: string) =>
+  deleteJson(BasketSchema, route(ROUTES.myBasketItem, { code }));
+
+/** « Tout vider ». */
+export const clearBasket = () => deleteJson(BasketSchema, ROUTES.myBasket);
+
+/** OPS-10 : le mouvement groupé, chacun déplacé ou refusé avec sa raison. */
+export const recordMovements = (body: MovementCreate, idempotencyKey: string) =>
+  postJson(MovementRecordedSchema, ROUTES.movements, body, idempotencyKey);
 
 /** Démonstration seulement (phase B sections 9 et 11) : les profils, chacun avec ce qu'il permet. */
 export const useDemoProfiles = () =>

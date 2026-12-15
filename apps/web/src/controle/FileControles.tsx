@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, ScanLine } from 'lucide-react';
+import { ChevronRight, ListChecks, ScanLine } from 'lucide-react';
 import { useId } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { inspectionsDueQuery, useMe } from '../api/queries';
@@ -7,6 +7,7 @@ import { BarreNavigation } from '../ui/BarreNavigation';
 import { OngletsFiles, PanneauFile } from '../anomalie/OngletsFiles';
 import { FILE_ANOMALIES_HREF } from '../anomalie/texte';
 import { EnTete } from '../ui/EnTete';
+import type { ControleSerie } from './serie';
 import { dueText } from './texte';
 
 export const FILE_HREF = '/operations';
@@ -31,6 +32,13 @@ export function FileControles() {
   const canInspect = me?.permissions.includes('inspection.record') ?? false;
   const titleId = useId();
   const items = due.data?.items;
+  const openable = (items ?? []).filter((i) => !i.disposalProposed).map((i) => i.code);
+  const controlQueue = () => {
+    const [first] = openable;
+    if (first === undefined) return;
+    const series: ControleSerie = { codes: openable, returnTo: FILE_HREF, source: 'queue' };
+    void navigate(controleHref(first), { state: { access: 'search', series } });
+  };
 
   if (me && !me.inspectionQueue) return <Navigate to={FILE_ANOMALIES_HREF} replace />;
 
@@ -97,6 +105,16 @@ export function FileControles() {
       </main>
       {canInspect && (
         <footer className="ecran__pied">
+          {openable.length > 1 && (
+            <button
+              type="button"
+              className="ep-bouton ep-bouton--pleine corps-fort"
+              onClick={controlQueue}
+            >
+              <ListChecks className="ep-icone" />
+              Contrôler la file
+            </button>
+          )}
           <button
             type="button"
             className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
