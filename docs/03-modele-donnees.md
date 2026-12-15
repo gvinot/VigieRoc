@@ -1,6 +1,6 @@
 # Phase C — Modèle de données
 
-> Copie du document de référence « Phase C, modèle de données », révision 46, exportée le 8 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase C, modèle de données », révision 47, exportée le 15 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -409,3 +409,17 @@ Cinq décisions de modélisation, une règle de calcul et une question RGPD sont
 | `events`                             | Types « réservation demandée », « réservation acceptée », « réservation refusée ».                                                                                                                                                                                                     |
 
 Questions ouvertes : Q65, Q67 et Q68 de la phase B (Q66 répondue le 07/12 : des quantités par type).
+
+### Réservation perso sur plusieurs sites, annulation et clôture d'une anomalie (12/12 et 15/12)
+
+[PROPOSITION] Traduction des décisions du 12/12 (phase B, fin de la section 11) et de Q83, telles que le prototype les a construites (PR #54). À intégrer au schéma avant la première migration de F2.
+
+| Table                                | Changement                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reservation_sites` (nouvelle)       | Les sites cochés par l'adhérent dans sa demande : réservation, site ; clé primaire sur le couple. Un site qui prête seulement (`sites.lends_equipment`), vérifié par l'API.                                                                                                                                                                 |
+| `reservation_allocations` (nouvelle) | La répartition décidée à l'acceptation : réservation, type, site, quantité (> 0) ; unique sur (réservation, type, site). La somme par type égale la quantité acceptée. Une réservation acceptée compte sur le stock de chaque site selon cette table ; une demande en attente compte sur ses sites cochés, dans l'ordre du registre (H179). |
+| `reservations`                       | `site_id` devient le lieu de remise, choisi à l'acceptation ; statut `cancelled` en plus des existants, avec `cancelled_by`, `cancelled_at`, `cancellation_reason` (obligatoire quand le responsable annule).                                                                                                                               |
+| `reservation_events`                 | Valeur « réservation annulée » (Q73).                                                                                                                                                                                                                                                                                                       |
+| `events`                             | Type « anomalie close, reste en service » (Q80, proposition du 15/12), avec le motif et l'auteur ; le statut de sécurité n'est pas modifié.                                                                                                                                                                                                 |
+
+La disponibilité se calcule ainsi : d'abord les réservations fermes (sorties officielles, réservations perso acceptées, réparties par site), puis les demandes en attente dans l'ordre de leur envoi (Q72). Ce calcul reste dans le module TypeScript et dans la vue, sans être stocké.
