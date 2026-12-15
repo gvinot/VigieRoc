@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isoDate as d } from './dates';
 import {
   INVENTORY_SORTS,
+  isLoanSort,
   OBSOLESCENCE_GROUPS,
   obsolescenceGroup,
   sortInventory,
@@ -48,8 +49,52 @@ describe('Tri de l’inventaire (demande du club du 05/12)', () => {
     expect(rows.map((r) => r.code)).toEqual(before);
   });
 
-  it('quatre tris, l’identifiant d’abord : c’est le tri par défaut ; le nom avant l’obsolescence (12/12)', () => {
-    expect(INVENTORY_SORTS).toEqual(['code', 'site', 'name', 'end_of_life']);
+  it('six tris, l’identifiant d’abord : c’est le tri par défaut ; le nom avant l’obsolescence, puis Sortie et Emprunteur (12/12)', () => {
+    expect(INVENTORY_SORTS).toEqual(['code', 'site', 'name', 'end_of_life', 'outing', 'borrower']);
+  });
+});
+
+describe('Tris Sortie et Emprunteur, en sections (décision du 12/12)', () => {
+  const section = (id: string, title: string) => ({ id, title });
+  const loaned = [
+    { ...row('BAU-00012', 'Aplemont', 'Baudrier'), loanSection: section('o3', 'Sortie couenne') },
+    {
+      ...row('CAS-00020', 'Aplemont', 'Casque'),
+      loanSection: section('r1', 'Sortie perso de L. Petit'),
+    },
+    { ...row('BAU-00002', 'Aplemont', 'Baudrier') },
+    { ...row('DEG-00001', 'Louis Blanc', 'Dégaine'), loanSection: section('o3', 'Sortie couenne') },
+    { ...row('MOU-00040', 'Descartes', 'Mousqueton') },
+    // H189 : l'ordre alphabétique, sans accents ni majuscules ; deux sections de même titre
+    // restent séparées, par leur identifiant.
+    { ...row('COR-00030', 'Louis Blanc', 'Corde'), loanSection: section('o1', 'sortie Couenne') },
+    { ...row('CAS-00021', 'Louis Blanc', 'Casque'), loanSection: section('r2', 'Écrins') },
+  ];
+
+  it.each(['outing', 'borrower'] as const)(
+    '%s : les sections par titre, puis « Non emprunté » à la fin, par identifiant',
+    (sort) => {
+      expect(sortInventory(loaned, sort).map((r) => r.code)).toEqual([
+        'CAS-00021',
+        'COR-00030',
+        'BAU-00012',
+        'DEG-00001',
+        'CAS-00020',
+        'BAU-00002',
+        'MOU-00040',
+      ]);
+    },
+  );
+
+  it.each([
+    ['code', false],
+    ['site', false],
+    ['name', false],
+    ['end_of_life', false],
+    ['outing', true],
+    ['borrower', true],
+  ] as const)('%s, en sections d’emprunt : %s', (sort, expected) => {
+    expect(isLoanSort(sort)).toBe(expected);
   });
 });
 

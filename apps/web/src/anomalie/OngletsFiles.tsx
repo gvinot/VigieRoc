@@ -1,13 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLayoutEffect, type KeyboardEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import {
-  anomaliesQuery,
-  disposalsQuery,
-  inspectionsDueQuery,
-  outingsQuery,
-  useMe,
-} from '../api/queries';
+import { tasksQuery, useMe } from '../api/queries';
+import { nomATraiter, PastilleNombre } from '../ui/NombreATraiter';
 import { FILE_SORTIES_HREF } from '../sortie/texte';
 import { revealInRow } from '../ui/rangee';
 import { FILE_ANOMALIES_HREF, FILE_REBUTS_HREF } from './texte';
@@ -49,8 +44,11 @@ function fileOf(file: FileTravail) {
 }
 
 /**
- * OPS-11 · Files de travail : un onglet par file, avec son nombre (demande du club du 05/12,
- * [HYPOTHÈSE H94]), comme les onglets de l'Accueil (composant Onglets). Chaque onglet ouvre
+ * OPS-11 · Files de travail : un onglet par file, comme les onglets de l'Accueil (composant
+ * Onglets). Décision du 12/12 [VALIDÉ le 12/12], qui remplace le nombre de chaque liste (H94) :
+ * la pastille de nombre dit ce qui attend une action de l'utilisateur, calculé par l'API
+ * (`tasks`) ; rien à 0. Le nombre fait partie du nom de l'onglet (« Contrôles, 4 à traiter »).
+ * [HYPOTHÈSE H195] « Rebuts » n'a pas de pastille : la décision ne le compte pas (Q86). Chaque onglet ouvre
  * l'adresse de sa file ; les flèches gauche et droite passent d'un onglet à l'autre.
  * « Rebuts » n'apparaît que pour l'administrateur et le responsable du matériel (validé le 07/12,
  * [HYPOTHÈSE H144], remplace H48) : l'API le dit (`disposalQueue`). « Contrôles » n'apparaît
@@ -63,11 +61,12 @@ export function OngletsFiles({ current }: { current: FileTravail }) {
   const me = useMe().data;
   const seesDisposals = me?.disposalQueue ?? false;
   const seesInspections = me?.inspectionQueue ?? false;
+  const tasks = useQuery(tasksQuery()).data;
   const counts: Readonly<Record<FileTravail, number | undefined>> = {
-    controles: useQuery({ ...inspectionsDueQuery(), enabled: seesInspections }).data?.items.length,
-    anomalies: useQuery(anomaliesQuery()).data?.items.length,
-    rebuts: useQuery({ ...disposalsQuery(), enabled: seesDisposals }).data?.items.length,
-    sorties: useQuery(outingsQuery()).data?.items.length,
+    controles: tasks?.inspections,
+    anomalies: tasks?.anomalies,
+    rebuts: undefined,
+    sorties: tasks?.outings,
   };
   const shown = FILES.filter(
     (f) => (f.file !== 'rebuts' || seesDisposals) && (f.file !== 'controles' || seesInspections),
@@ -110,6 +109,7 @@ export function OngletsFiles({ current }: { current: FileTravail }) {
             id={tabId(file)}
             aria-selected={file === current}
             aria-controls={PANEL_ID}
+            aria-label={nomATraiter(tab, count)}
             tabIndex={file === current ? 0 : -1}
             onClick={() => {
               open(file);
@@ -117,7 +117,7 @@ export function OngletsFiles({ current }: { current: FileTravail }) {
             onKeyDown={onKeyDown}
           >
             {tab}
-            {count !== undefined && <span className="onglet__nombre">{count}</span>}
+            {count !== undefined && <PastilleNombre count={count} className="onglet__nombre" />}
           </button>
         );
       })}

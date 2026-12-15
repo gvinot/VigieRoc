@@ -24,11 +24,11 @@ async function creerSortie(page: Page, nom: string): Promise<void> {
 
 test('P3 : une sortie créée se retrouve après « Terminer »', async ({ page }) => {
   await demarrer(page, 'A. Roux', '/operations/sorties');
-  await creerSortie(page, 'Sortie couenne');
+  await creerSortie(page, 'Sortie dalle');
   await page.getByRole('button', { name: 'Terminer' }).click();
 
   const file = page.getByRole('list', { name: 'Sorties' });
-  const ligne = file.getByRole('button', { name: /Sortie couenne/ });
+  const ligne = file.getByRole('button', { name: /Sortie dalle/ });
   await expect(ligne).toBeVisible();
   await expect(ligne).toContainText('En attente de validation');
 });

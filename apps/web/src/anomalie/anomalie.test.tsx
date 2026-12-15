@@ -137,22 +137,31 @@ describe('OPS-11 : la file des anomalies', () => {
     ['B. Morel', ['Anomalies', 'Sorties']],
     ['M. Garnier', ['Anomalies', 'Sorties']],
     ['J. Durand', ['Anomalies', 'Sorties']],
-  ])('%s : les files en onglets %o, avec leur nombre ([HYPOTHÈSE H94])', async (name, files) => {
-    asUser(name);
-    renderAt(['/operations/anomalies']);
-    const tabs = await screen.findByRole('tablist', { name: 'Files de travail' });
-    const anomalies = await within(tabs).findByRole('tab', { name: /^Anomalies/ });
-    const labels = within(tabs)
-      .getAllByRole('tab')
-      .map((b) => b.firstChild?.textContent);
-    expect(labels).toEqual(files);
-    // L'onglet ouvert, son nombre, et son panneau titré du nom complet de la file.
-    expect(anomalies.getAttribute('aria-selected')).toBe('true');
-    await within(anomalies).findByText(String(store.listAnomalies().items.length));
-    const panel = screen.getByRole('tabpanel', { name: /^Anomalies/ });
-    expect(anomalies.getAttribute('aria-controls')).toBe(panel.id);
-    expect(within(panel).getByRole('heading', { name: 'Anomalies ouvertes' })).toBeTruthy();
-  });
+  ])(
+    '%s : les files en onglets %o, avec la pastille de ce qui attend son action (12/12)',
+    async (name, files) => {
+      asUser(name);
+      renderAt(['/operations/anomalies']);
+      const tabs = await screen.findByRole('tablist', { name: 'Files de travail' });
+      const anomalies = await within(tabs).findByRole('tab', { name: /^Anomalies/ });
+      const labels = within(tabs)
+        .getAllByRole('tab')
+        .map((b) => b.firstChild?.textContent);
+      expect(labels).toEqual(files);
+      // L'onglet ouvert, son nombre, et son panneau titré du nom complet de la file. Décision du
+      // 12/12 : le nombre est ce qui attend l'action de l'utilisateur, dans le nom de l'onglet ; une
+      // personne habilitée qui décide (H188), sinon rien (rien à 0).
+      expect(anomalies.getAttribute('aria-selected')).toBe('true');
+      const open = store.listAnomalies().items.length;
+      const decides = name === 'A. Roux' || name === 'C. Martin';
+      await within(tabs).findByRole('tab', {
+        name: decides ? `Anomalies, ${String(open)} à traiter` : 'Anomalies',
+      });
+      const panel = screen.getByRole('tabpanel', { name: /^Anomalies/ });
+      expect(anomalies.getAttribute('aria-controls')).toBe(panel.id);
+      expect(within(panel).getByRole('heading', { name: 'Anomalies ouvertes' })).toBeTruthy();
+    },
+  );
 
   it.each([
     ['/operations', 'Contrôles', 'Contrôles à faire'],

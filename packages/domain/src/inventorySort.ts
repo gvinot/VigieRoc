@@ -3,11 +3,20 @@
  * nom du matériel ou obsolescence la plus proche. Le nom passe avant l'obsolescence (audit du club
  * du 12/12), pour que les quatre puces tiennent sur deux lignes à 390 px. Il se combine avec les filtres ; le glissement
  * depuis l'inventaire suit la liste dans cet ordre (OPS-02, décision du 04/12).
+ * Décision du 12/12 [VALIDÉ le 12/12] : deux tris de plus, « Sortie » et « Emprunteur », en
+ * sections comme l'obsolescence ; « Emprunteur » demande `borrower.read`.
  */
 import type { AlertType } from './alerts';
 import { compareDates, type IsoDate } from './dates';
 
-export const INVENTORY_SORTS = ['code', 'site', 'name', 'end_of_life'] as const;
+export const INVENTORY_SORTS = [
+  'code',
+  'site',
+  'name',
+  'end_of_life',
+  'outing',
+  'borrower',
+] as const;
 export type InventorySort = (typeof INVENTORY_SORTS)[number];
 
 /** Ce que le tri lit d'une ligne de l'inventaire. */
@@ -17,6 +26,17 @@ export interface SortableEquipment {
   readonly modelName: string;
   /** La date limite connue ; absente si elle est indéterminée ou s'il n'y en a pas. */
   readonly endOfLifeOn?: IsoDate | undefined;
+  /**
+   * Avec les tris Sortie et Emprunteur : la section de l'emprunt en cours, sa sortie ou son
+   * emprunteur, avec son titre ; absente pour un équipement qui n'est pas emprunté.
+   */
+  readonly loanSection?: LoanSection | undefined;
+}
+
+/** Une section des tris Sortie et Emprunteur : une sortie, ou un emprunteur. */
+export interface LoanSection {
+  readonly id: string;
+  readonly title: string;
 }
 
 const byCode = (a: SortableEquipment, b: SortableEquipment) =>
@@ -33,6 +53,10 @@ const byText = (a: string, b: string) => a.localeCompare(b, 'fr', { sensitivity:
  *   (date indéterminée ou sans date limite).
  * - Nom du matériel : [HYPOTHÈSE H79] le nom du modèle, celui de la ligne, dans l'ordre
  *   alphabétique, sans tenir compte des accents ni des majuscules.
+ * - Sortie, Emprunteur (décision du 12/12) : une section par sortie, ou par emprunteur, avec ses
+ *   équipements empruntés ; les autres dans la section « Non emprunté », en fin de liste.
+ *   [HYPOTHÈSE H189] Les sections dans l'ordre alphabétique de leur titre, comme le tri Site ;
+ *   dans une section, l'ordre des identifiants.
  */
 export function compareForSort(
   sort: InventorySort,
@@ -52,7 +76,29 @@ export function compareForSort(
         }
         return compareDates(a.endOfLifeOn, b.endOfLifeOn) || byCode(a, b);
       };
+    case 'outing':
+    case 'borrower':
+      return (a, b) => {
+        if (a.loanSection === undefined || b.loanSection === undefined) {
+          if (a.loanSection !== b.loanSection) return a.loanSection === undefined ? 1 : -1;
+          return byCode(a, b);
+        }
+        return (
+          byText(a.loanSection.title, b.loanSection.title) ||
+          (a.loanSection.id < b.loanSection.id
+            ? -1
+            : a.loanSection.id > b.loanSection.id
+              ? 1
+              : 0) ||
+          byCode(a, b)
+        );
+      };
   }
+}
+
+/** Les tris en sections d'emprunt (décision du 12/12). */
+export function isLoanSort(sort: InventorySort): sort is 'outing' | 'borrower' {
+  return sort === 'outing' || sort === 'borrower';
 }
 
 /**

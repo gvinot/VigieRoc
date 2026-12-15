@@ -114,6 +114,20 @@ export const MeSchema = z.object({
 export type Me = z.infer<typeof MeSchema>;
 
 /**
+ * GET /me/tasks (décision du 12/12) : les pastilles de nombre, ce qui attend une action de
+ * l'utilisateur selon ses permissions (`taskCounts`) : les sorties à accepter, à remettre ou à
+ * récupérer, les anomalies ouvertes et les contrôles à faire ; `total` est la pastille de l'entrée
+ * Opérations de la barre du bas.
+ */
+export const TaskCountsSchema = z.object({
+  outings: z.number().int().nonnegative(),
+  anomalies: z.number().int().nonnegative(),
+  inspections: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+export type TaskCountsDto = z.infer<typeof TaskCountsSchema>;
+
+/**
  * Démonstration seulement (phase B section 9) : connexion simulée par choix d'un profil, et
  * réinitialisation des données. Ces routes n'existeront pas dans l'API réelle.
  */

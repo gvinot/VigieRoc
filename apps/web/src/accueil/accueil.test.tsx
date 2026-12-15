@@ -78,8 +78,15 @@ describe('Onglet Indicateurs', () => {
   it('s’ouvre en premier, avec la rubrique Accueil dans la barre du bas', async () => {
     renderAt('/accueil');
     expect(await screen.findByRole('heading', { name: 'Accueil' })).toBeTruthy();
+    // Décision du 12/12 : deux vues de plus, la seconde avec borrower.read.
+    await screen.findByRole('tab', { name: 'Emprunts par emprunteur' });
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Indicateurs', 'Alertes']);
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      'Indicateurs',
+      'Alertes',
+      'Emprunts par sortie',
+      'Emprunts par emprunteur',
+    ]);
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
     expect(within(nav).getByRole('link', { name: 'Accueil' }).getAttribute('aria-current')).toBe(
@@ -356,5 +363,52 @@ describe('Onglet Alertes', () => {
     expect(
       await screen.findByText(`${String(count)} équipement${count > 1 ? 's' : ''}, hors rebutés`),
     ).toBeTruthy();
+  });
+});
+
+describe('Emprunts en cours, par sortie et par emprunteur (décision du 12/12)', () => {
+  const asUser = (name: string) => {
+    const u = store.dataset.users.find((x) => x.displayName === name);
+    if (!u) throw new Error(name);
+    store.setUser(u.id);
+  };
+
+  it('par sortie : la pastille d’état et la date de retour ; un toucher ouvre la sortie', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/accueil?onglet=sorties');
+    const list = await screen.findByRole('list', { name: 'Emprunts par sortie' });
+    const rows = within(list).getAllByRole('link');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'PersoÀ récupérerSortie perso de H. LambertRetour le 26/11/2026 · 1 équipement',
+      'OfficielleÀ récupérerSortie couenneRetour le 30/11/2026 · 14 équipements',
+      'PersoEn coursSortie perso de L. BernardRetour le 14/12/2026 · 2 équipements',
+      'PersoEn coursSortie perso de J. RocheSans date de retour · 1 équipement',
+    ]);
+    // Les filtres Site et Catégorie ne s'y appliquent pas.
+    expect(screen.queryByLabelText('Site')).toBeNull();
+    await user.click(within(list).getByRole('link', { name: /Sortie couenne/ }));
+    expect(router.state.location.pathname).toMatch(/^\/sorties\//);
+    expect(await screen.findByRole('heading', { name: 'Sortie couenne' })).toBeTruthy();
+  });
+
+  it('par emprunteur : un toucher ouvre l’inventaire filtré sur lui', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/accueil?onglet=emprunteurs');
+    const list = await screen.findByRole('list', { name: 'Emprunts par emprunteur' });
+    await user.click(within(list).getByRole('link', { name: /Léa Bernard/ }));
+    expect(router.state.location.pathname).toBe('/inventaire');
+    expect(
+      await screen.findByRole('button', { name: 'Retirer le filtre Léa Bernard' }),
+    ).toBeTruthy();
+  });
+
+  it('sans borrower.read, pas de vue par emprunteur', async () => {
+    asUser('J. Durand');
+    renderAt('/accueil?onglet=emprunteurs');
+    await screen.findByRole('tab', { name: 'Emprunts par sortie' });
+    expect(screen.queryByRole('tab', { name: 'Emprunts par emprunteur' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Indicateurs' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
   });
 });

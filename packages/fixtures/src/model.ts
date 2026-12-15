@@ -276,6 +276,11 @@ export interface ReservationRow {
   readonly cancellationReason?: string;
   /** L'emprunt rattaché au retrait (P5, H166). */
   readonly loanId?: string;
+  /**
+   * Décision du 12/12 : la sortie perso créée par un prêt sans réservation (P5), retirée dès sa
+   * création ; sans lieu de la sortie, elle s'appelle « Sortie perso de P. Nom ».
+   */
+  readonly createdByLoan?: true;
   readonly lines: readonly {
     readonly typeId: string;
     readonly quantity: number;

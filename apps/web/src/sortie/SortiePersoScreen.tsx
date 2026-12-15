@@ -7,17 +7,17 @@ import { cancelPersonalReservation, personalReservationQuery, useMe } from '../a
 import { failureText } from '../anomalie/commun';
 import type { PretState } from '../pret/PretScreen';
 import {
+  LENT_MATERIAL,
   movesText,
   shortageText,
   sitesText,
-  STATUS_LABELS,
   STOCK_SHORTAGE,
   statusDetail,
 } from '../reservation/texte';
 import { ApercuEmail } from '../ui/ApercuEmail';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
-import { Champ, useEnvoi } from './commun';
+import { Champ, PastilleEtat, useEnvoi } from './commun';
 import { inSentence, periodText } from './texte';
 
 /** Une ligne de la liste d'informations (design system, ListeInfos). */
@@ -29,16 +29,6 @@ function Info({ label, children }: { label: string; children: string }) {
     </div>
   );
 }
-
-/** L'état, en pastille, avec les teintes de la fiche d'une sortie officielle. */
-const STATUS_TONES: Readonly<Record<PersonalReservation['status'], string>> = {
-  requested: ' ep-pastille--controle',
-  approved: ' ep-pastille--info',
-  fulfilled: ' ep-pastille--info',
-  refused: '',
-  expired: '',
-  cancelled: '',
-};
 
 /**
  * Décision du 12/12 : la répartition d'un type sur plusieurs sites, « 2 à Louis Blanc, 2 à
@@ -111,19 +101,20 @@ export function SortiePersoScreen() {
       {header}
       <main className="ecran__contenu">
         <div>
-          <h2 className="titre-ecran sans-marge">{r.outingPlace}</h2>
+          <h2 className="titre-ecran sans-marge">{r.title}</h2>
           <p className="legende texte-doux sans-marge">{periodText(r.startOn, r.endOn)}</p>
         </div>
         <div className="ep-rangee">
           <span className="ep-pastille etiquette">Perso</span>
-          <span className={`ep-pastille${STATUS_TONES[r.status]}`}>{STATUS_LABELS[r.status]}</span>
+          {/* Décision du 12/12 : l'état que l'API a calculé, emprunts compris. */}
+          <PastilleEtat state={r.state} />
           {shortage && <span className="ep-pastille ep-pastille--controle">{STOCK_SHORTAGE}</span>}
         </div>
         <dl className="ep-liste">
           {permissions.includes('borrower.read') && (
             <Info label="Adhérent">{r.borrower.displayName}</Info>
           )}
-          <Info label="Lieu de la sortie">{r.outingPlace}</Info>
+          {r.outingPlace && <Info label="Lieu de la sortie">{r.outingPlace}</Info>}
           {r.pickupSite ? (
             <Info label="Lieu d'emprunt">{r.pickupSite.name}</Info>
           ) : (
@@ -155,7 +146,9 @@ export function SortiePersoScreen() {
         )}
         <ul
           className="liste-lignes"
-          aria-label={reserved ? 'Matériel réservé' : 'Matériel demandé'}
+          aria-label={
+            r.createdByLoan ? LENT_MATERIAL : reserved ? 'Matériel réservé' : 'Matériel demandé'
+          }
         >
           {r.lines.map((l) => {
             const split = allocationText(r, l.typeId);
@@ -310,7 +303,7 @@ function AnnulationEnregistree({
           <RotateCcw className="ep-icone pret-fait__icone" />
           <h2 className="titre-ecran sans-marge">Réservation annulée</h2>
           <p className="corps texte-doux sans-marge">
-            {`${periodText(r.startOn, r.endOn)} · ${r.outingPlace}`}
+            {`${periodText(r.startOn, r.endOn)} · ${r.title}`}
           </p>
         </div>
         <p className="corps sans-marge">

@@ -91,6 +91,12 @@ export const EquipmentSummarySchema = z.object({
    * groupe de la ligne, que l'écran sépare par un intitulé (`obsolescenceGroup`).
    */
   obsolescenceGroup: z.enum(OBSOLESCENCE_GROUPS).optional(),
+  /**
+   * Avec les tris Sortie et Emprunteur seulement (décision du 12/12) : la section de l'emprunt en
+   * cours, sa sortie ou son emprunteur, que l'écran sépare par son titre ; absente pour un
+   * équipement non emprunté, rangé dans « Non emprunté », en fin de liste.
+   */
+  loanSection: z.object({ id: z.string().min(1), title: z.string().min(1) }).optional(),
 });
 export type EquipmentSummary = z.infer<typeof EquipmentSummarySchema>;
 
@@ -141,7 +147,8 @@ export const EquipmentListQuerySchema = PageQuerySchema.extend({
   label: listOf(z.enum(LABEL_STATES)),
   /**
    * Le tri (demande du club du 05/12) : identifiant par défaut, site, obsolescence la plus proche
-   * ou nom du matériel. Le glissement depuis l'inventaire suit la liste dans cet ordre.
+   * ou nom du matériel. Le glissement depuis l'inventaire suit la liste dans cet ordre. Décision
+   * du 12/12 : Sortie et Emprunteur, en sections ; Emprunteur demande borrower.read.
    */
   sort: z.enum(INVENTORY_SORTS).optional(),
 });

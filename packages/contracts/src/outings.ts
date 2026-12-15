@@ -6,6 +6,7 @@
  * chaque équipement scanné est celui d'evaluateVerdict pour une sortie officielle, sans autre
  * calcul ; l'API compte ce qui est disponible, réservé, remis et ce qui manque.
  */
+import { OUTING_STATES } from '@app/domain';
 import { z } from 'zod';
 import {
   DateTimeSchema,
@@ -129,6 +130,11 @@ export const OutingSchema = z.object({
   approval: OutingApprovalRecordSchema.optional(),
   /** planned : pas encore validée ; approved : validée ; done : passée. */
   status: z.enum(['planned', 'approved', 'done']),
+  /**
+   * Décision du 12/12 : l'état de la sortie, lu dans sa validation et ses emprunts (`outingState`) :
+   * en attente de validation, à remettre, en cours, à récupérer, terminée.
+   */
+  state: z.enum(OUTING_STATES),
   createdBy: PersonRefSchema.optional(),
   createdAt: DateTimeSchema.optional(),
   /** La réservation, une ligne par type et par site (RM-27). */
@@ -176,7 +182,8 @@ export const OutingEntrySchema = z.discriminatedUnion('kind', [
 export type OutingEntry = z.infer<typeof OutingEntrySchema>;
 
 /**
- * GET /outings : les sorties qui ne sont pas finies, officielles et perso, la plus proche d'abord.
+ * GET /outings : les sorties qui ne sont pas finies, officielles et perso, la plus proche d'abord ;
+ * décision du 12/12, aussi celles dont un emprunt n'est pas tout rendu.
  * `toApprove` : le nombre de sorties du filtre « À accepter », ce que l'utilisateur peut décider
  * (audit du club du 12/12) : les sorties officielles à valider avec `outing.approve`, les demandes
  * perso avec `reservation.approve` ; absent sans l'une ni l'autre (`hasToApproveFilter`).

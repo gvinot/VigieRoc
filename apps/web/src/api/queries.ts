@@ -58,6 +58,8 @@ import {
   MembersSchema,
   MembershipPaymentRecordedSchema,
   MyAccountSchema,
+  OpenLoansSchema,
+  TaskCountsSchema,
   BorrowerLoansSchema,
   PersonalAvailabilitySchema,
   PersonalReservationCreatedSchema,
@@ -335,6 +337,25 @@ export const recordReturn = (body: ReturnCreate, idempotencyKey: string) =>
 /** L'utilisateur connecté, ses permissions et son habilitation EPI (D-11). */
 export const useMe = () =>
   useQuery({ queryKey: ['me'], queryFn: () => getJson(MeSchema, ROUTES.me) });
+
+/**
+ * Décision du 12/12 : les pastilles de nombre, ce qui attend une action de l'utilisateur. Toujours
+ * relue : chaque écran qui montre la barre du bas ou les onglets d'Opérations la relit.
+ */
+export const tasksQuery = () =>
+  queryOptions({
+    queryKey: ['tasks'],
+    queryFn: () => getJson(TaskCountsSchema, ROUTES.myTasks),
+    staleTime: 0,
+  });
+
+/** Décision du 12/12 : les emprunts en cours de l'Accueil, par sortie ou par emprunteur. */
+export const openLoansQuery = (by: 'outing' | 'borrower') =>
+  queryOptions({
+    queryKey: ['loans', 'open', by],
+    queryFn: () => getJson(OpenLoansSchema, ROUTES.openLoans, { by }),
+    staleTime: 0,
+  });
 
 /** Démonstration seulement (phase B sections 9 et 11) : les profils, chacun avec ce qu'il permet. */
 export const useDemoProfiles = () =>

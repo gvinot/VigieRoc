@@ -330,7 +330,13 @@ describe('P3, étape 1 : créer une sortie, avec sa validation par le président
       e.kind === 'official' ? [e.outing.title] : [],
     );
     // Les sorties raquettes et couenne sont passées ; la sortie initiation est du 09/12 (H114).
-    expect(titles).toEqual(['Sortie falaise', 'Sortie initiation', 'Sortie bloc']);
+    // Décision du 12/12 : la sortie couenne reste, son matériel n'est pas rendu.
+    expect(titles).toEqual([
+      'Sortie couenne',
+      'Sortie falaise',
+      'Sortie initiation',
+      'Sortie bloc',
+    ]);
   });
 
   it('S8 : la Sortie falaise et sa réservation', async () => {

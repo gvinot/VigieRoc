@@ -416,7 +416,15 @@ describe('Le tri et le filtre Emprunteur (demandes du club du 05/12)', () => {
       within(sort)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Identifiant', 'Site', 'Nom du matériel', 'Obsolescence la plus proche']);
+    ).toEqual([
+      'Identifiant',
+      'Site',
+      'Nom du matériel',
+      'Obsolescence la plus proche',
+      // Décision du 12/12.
+      'Sortie',
+      'Emprunteur',
+    ]);
     // Le tri actif est coché.
     const active = within(sort).getByRole('button', { name: 'Identifiant' });
     expect(active.getAttribute('aria-pressed')).toBe('true');
@@ -439,6 +447,26 @@ describe('Le tri et le filtre Emprunteur (demandes du club du 05/12)', () => {
     expect(
       within(again).getByRole('button', { name: 'Nom du matériel' }).getAttribute('aria-pressed'),
     ).toBe('true');
+  });
+
+  it('tri Sortie : une section par sortie, puis « Non emprunté » (décision du 12/12)', async () => {
+    renderAt('/inventaire?sort=outing');
+    const { items } = list({ sort: 'outing' });
+    const titles = [...new Set(items.map((i) => i.loanSection?.title ?? 'Non emprunté'))];
+    expect(titles.at(-1)).toBe('Non emprunté');
+    expect(titles[0]).toBe('Sortie couenne');
+    const shown = await screen.findByRole('list', { name: 'Équipements' });
+    for (const title of titles) expect(await within(shown).findByText(title)).toBeTruthy();
+  });
+
+  it('sans borrower.read, la feuille du tri ne propose pas « Emprunteur » (décision du 12/12)', async () => {
+    const user = userEvent.setup();
+    asUser('J. Durand');
+    renderAt('/inventaire');
+    await user.click(await screen.findByRole('button', { name: sortLabel('identifiant') }));
+    const sheet = screen.getByRole('dialog', { name: 'Trier par' });
+    expect(within(sheet).getByRole('button', { name: 'Sortie' })).toBeTruthy();
+    expect(within(sheet).queryByRole('button', { name: 'Emprunteur' })).toBeNull();
   });
 
   it('la feuille Filtres ne propose plus le tri, et le garde ([HYPOTHÈSE H92])', async () => {

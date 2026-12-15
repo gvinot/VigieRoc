@@ -121,12 +121,14 @@ describe('OPS-11 : la file des contrôles à faire', () => {
   it('les plus anciennes échéances d’abord ; la barre du bas est là', async () => {
     renderAt(['/operations']);
     await screen.findByRole('heading', { name: 'Files de travail' });
-    const tab = await screen.findByRole('tab', { name: /^Contrôles\s*18$/ });
+    // Décision du 12/12 : la pastille de nombre fait partie du nom de l'onglet.
+    const tab = await screen.findByRole('tab', { name: 'Contrôles, 18 à traiter' });
     expect(tab.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('heading', { name: 'Contrôles à faire' })).toBeTruthy();
     expect(screen.getByText("Les plus anciennes échéances d'abord.")).toBeTruthy();
 
-    const rows = screen.getAllByRole('listitem');
+    // La pastille et la liste sont deux lectures : attendre la liste.
+    const rows = await screen.findAllByRole('listitem');
     expect(within(rows[0] as HTMLElement).getByText(OLDEST)).toBeTruthy();
     expect(
       within(rows[0] as HTMLElement).getByText('Échéance du 04/11/2026 dépassée'),
@@ -136,9 +138,12 @@ describe('OPS-11 : la file des contrôles à faire', () => {
     expect(within(helmet).getByText('Contrôle de mise en service')).toBeTruthy();
 
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
-    expect(within(nav).getByRole('link', { name: 'Opérations' }).getAttribute('aria-current')).toBe(
-      'page',
-    );
+    // Décision du 12/12 : l'entrée Opérations dit ce qui attend l'utilisateur.
+    expect(
+      within(nav)
+        .getByRole('link', { name: /^Opérations, \d+ à traiter$/ })
+        .getAttribute('aria-current'),
+    ).toBe('page');
     expect(screen.getByRole('button', { name: 'Scanner pour contrôler' })).toBeTruthy();
   });
 
@@ -539,7 +544,7 @@ describe('OPS-07 : le résultat de l’API, puis « Contrôle enregistré »', (
     await user.click(screen.getByRole('button', { name: 'Bon' }));
     await user.click(await screen.findByRole('button', { name: 'Enregistrer le contrôle' }));
     await user.click(await screen.findByRole('button', { name: 'Retour à la file' }));
-    await screen.findByRole('tab', { name: /^Contrôles\s*17$/ });
+    await screen.findByRole('tab', { name: 'Contrôles, 17 à traiter' });
     expect(screen.queryByText(S1)).toBeNull();
   });
 });

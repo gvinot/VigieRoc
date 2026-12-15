@@ -8,7 +8,21 @@ import { Check } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { newIdempotencyKey } from '../api/client';
 import { failureText } from '../anomalie/commun';
-import { progressCount, progressTitle, typeName } from './texte';
+import type { OutingState } from '@app/domain';
+import {
+  OUTING_STATE_LABELS,
+  OUTING_STATE_TONES,
+  progressCount,
+  progressTitle,
+  typeName,
+} from './texte';
+
+/** Décision du 12/12 : la pastille d'état d'une sortie, celui que l'API a calculé. */
+export function PastilleEtat({ state }: { state: OutingState }) {
+  return (
+    <span className={`ep-pastille${OUTING_STATE_TONES[state]}`}>{OUTING_STATE_LABELS[state]}</span>
+  );
+}
 
 /** Un champ du formulaire, avec son libellé et son aide ou son erreur (design system, Champ). */
 export function Champ({
@@ -152,6 +166,8 @@ export function useEnvoi<B, R>(send: (body: B, key: string) => Promise<R>, fallb
         'dashboard',
         'personal-reservations',
         'members',
+        'tasks',
+        'loans',
       ]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }

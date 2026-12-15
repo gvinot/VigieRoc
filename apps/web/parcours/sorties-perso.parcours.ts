@@ -44,7 +44,7 @@ test('Une sortie perso créée par « Nouvelle sortie » apparaît, acceptée, d
     .filter({ hasText: 'Falaise de Saint-Jouin' });
   await expect(perso).toContainText('Perso');
   await expect(perso).toContainText('Nina Girard');
-  await expect(perso).toContainText('Acceptée');
+  await expect(perso).toContainText('À remettre');
   await expect(perso).toContainText(/Matériel réservé\s: 1 casque/);
   await expect(
     page.getByRole('list', { name: 'Sorties' }).getByText('Officielle').first(),
@@ -55,7 +55,7 @@ test('Une sortie perso créée par « Nouvelle sortie » apparaît, acceptée, d
   await expect(
     page.getByRole('heading', { name: 'Falaise de Saint-Jouin', level: 2 }),
   ).toBeVisible();
-  await expect(page.getByText('Acceptée', { exact: true })).toBeVisible();
+  await expect(page.getByText('À remettre', { exact: true })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Matériel réservé' })).toHaveText('1 casque');
   await page.getByRole('button', { name: 'Prêter' }).click();
   await saisirCode(page, 'CAS-00030', 'Ajouter au prêt');
@@ -72,12 +72,13 @@ test('Une sortie perso créée par « Nouvelle sortie » apparaît, acceptée, d
   await expect(page.getByText('1 équipement prêté à Nina Girard')).toBeVisible();
   await expect(page.getByText(`Retour prévu le ${jourAffiche(21)}`)).toBeVisible();
 
-  // La sortie perso est retirée : l'emprunt s'y rattache (H166).
+  // La sortie perso est retirée : l'emprunt s'y rattache (H166) ; son matériel est en cours de
+  // prêt.
   await page.getByRole('button', { name: 'Retour' }).click();
   await expect(
     page.getByRole('heading', { name: 'Falaise de Saint-Jouin', level: 2 }),
   ).toBeVisible();
-  await expect(page.getByText('Retirée', { exact: true })).toBeVisible();
+  await expect(page.getByText('En cours', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Prêter' })).toHaveCount(0);
 });
 
@@ -105,7 +106,7 @@ test('Un encadrant sans habilitation EPI ne voit pas l’onglet Contrôles (H170
   await demarrer(page, 'B. Morel', '/plus');
   await page
     .getByRole('navigation', { name: 'Navigation principale' })
-    .getByRole('link', { name: 'Opérations' })
+    .getByRole('link', { name: /^Opérations/ })
     .click();
   await page.waitForURL((url) => url.pathname === '/operations/anomalies');
   const onglets = page.getByRole('tablist', { name: 'Files de travail' });

@@ -10,6 +10,7 @@ import {
   ALERT_TYPES,
   AVAILABILITIES,
   INVENTORY_SORTS,
+  isLoanSort,
   LABEL_STATES,
   NO_LOCATION,
   EFFECTIVE_SAFETY_STATUSES,
@@ -212,13 +213,26 @@ export function withoutFilter(
   return Object.fromEntries(Object.entries(filters).filter(([k]) => k !== key));
 }
 
-/** Les tris (demande du club du 05/12), l'identifiant d'abord : c'est le défaut. */
+/**
+ * Les tris (demande du club du 05/12), l'identifiant d'abord : c'est le défaut. Décision du 12/12 :
+ * Sortie et Emprunteur, en sections.
+ */
 export const SORT_LABELS: Readonly<Record<InventorySort, string>> = {
   code: 'Identifiant',
   site: 'Site',
   end_of_life: 'Obsolescence la plus proche',
   name: 'Nom du matériel',
+  outing: 'Sortie',
+  borrower: 'Emprunteur',
 };
+
+/** Décision du 12/12 : la section des équipements qui ne sont pas empruntés, en fin de liste. */
+export const NOT_ON_LOAN_LABEL = 'Non emprunté';
+
+/** Les tris proposés : « Emprunteur » seulement avec `borrower.read` (décision du 12/12). */
+export function availableSorts(permissions: readonly string[]): InventorySort[] {
+  return INVENTORY_SORTS.filter((s) => s !== 'borrower' || permissions.includes('borrower.read'));
+}
 
 /**
  * Le libellé de l'icône de tri, à droite du nombre d'équipements (demande du club du 05/12) :
@@ -241,21 +255,35 @@ export const OBSOLESCENCE_GROUP_LABELS: Readonly<Record<ObsolescenceGroup, strin
 };
 
 /**
- * Les lignes de la liste, avec l'intitulé de leur groupe devant la première de chacun : seulement
- * pour le tri par obsolescence, et quand la liste contient des équipements des échéances
- * d'obsolescence (date limite dépassée, N-1, N-2). Sinon, pas d'intitulé.
+ * Les lignes de la liste, avec l'intitulé de leur groupe devant la première de chacun : pour le
+ * tri par obsolescence, quand la liste contient des équipements des échéances d'obsolescence
+ * (date limite dépassée, N-1, N-2) ; pour les tris Sortie et Emprunteur (décision du 12/12), la
+ * section que l'API donne à chaque ligne, puis « Non emprunté ». Sinon, pas d'intitulé.
+ * `headingKey` distingue deux sections de même titre.
  */
-export function withGroupHeadings<T extends Pick<EquipmentSummary, 'obsolescenceGroup'>>(
+export function withGroupHeadings<
+  T extends Pick<EquipmentSummary, 'obsolescenceGroup' | 'loanSection'>,
+>(
   items: readonly T[],
   sort: InventorySort | undefined,
-): { readonly item: T; readonly heading?: string }[] {
+): { readonly item: T; readonly heading?: string; readonly headingKey?: string }[] {
+  if (sort && isLoanSort(sort)) {
+    const key = (i: T | undefined) => (i?.loanSection ? `s-${i.loanSection.id}` : 'none');
+    return items.map((item, k) => {
+      const headingKey = key(item);
+      if (k > 0 && headingKey === key(items[k - 1])) return { item };
+      return { item, heading: item.loanSection?.title ?? NOT_ON_LOAN_LABEL, headingKey };
+    });
+  }
   const grouped =
     sort === 'end_of_life' &&
     items.some((i) => i.obsolescenceGroup !== undefined && i.obsolescenceGroup !== 'other');
   return items.map((item, k) => {
     const group = item.obsolescenceGroup;
     const starts = grouped && group !== undefined && group !== items[k - 1]?.obsolescenceGroup;
-    return starts ? { item, heading: OBSOLESCENCE_GROUP_LABELS[group] } : { item };
+    return starts
+      ? { item, heading: OBSOLESCENCE_GROUP_LABELS[group], headingKey: group }
+      : { item };
   });
 }
 

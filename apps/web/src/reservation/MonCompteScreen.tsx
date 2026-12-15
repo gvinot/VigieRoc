@@ -125,7 +125,7 @@ function Reservation({ reservation: r }: { reservation: PersonalReservation }) {
   return (
     <li className="ep-ligne">
       <span className="ep-ligne__textes">
-        <span className="corps-fort">{`${periodText(r.startOn, r.endOn)} · ${r.outingPlace}`}</span>
+        <span className="corps-fort">{`${periodText(r.startOn, r.endOn)} · ${r.title}`}</span>
         <span className="legende">{STATUS_LABELS[r.status]}</span>
         {detail && <span className="legende texte-doux">{detail}</span>}
         <span className="legende texte-doux">

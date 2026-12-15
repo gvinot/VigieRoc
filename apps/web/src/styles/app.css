@@ -569,10 +569,38 @@ body,
   flex: none;
   white-space: nowrap;
 }
+/* Décision du 12/12 : les pastilles de nombre, ce qui attend une action de l'utilisateur, dans
+ * la teinte « À contrôler » (pas de nouvelle couleur, composant Pastille). */
+.onglet__nombre,
+.nav__nombre {
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--rayon-pilule);
+  background: var(--controle);
+  color: var(--controle-texte);
+  font: 600 12px/20px var(--font-sans);
+  text-align: center;
+}
+/* Le nombre s'affiche par CSS : le texte visible du lien ou de l'onglet reste son libellé, contenu
+   dans son nom « Opérations, 5 à traiter » (WCAG 2.5.3, règle label-content-name-mismatch d'axe). */
+.onglet__nombre::after,
+.nav__nombre::after {
+  content: attr(data-nombre);
+}
 .onglet__nombre {
+  display: inline-block;
   margin-left: var(--espace-1);
-  color: var(--encre-douce);
-  font-weight: 600;
+}
+.nav__icone {
+  position: relative;
+  display: inline-flex;
+}
+.nav__nombre {
+  position: absolute;
+  top: -8px;
+  left: 14px;
 }
 .panneau-file {
   display: flex;

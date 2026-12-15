@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check, ScanLine, Stamp } from 'lucide-react';
+import { ScanLine, Stamp } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { outingQuery, useMe } from '../api/queries';
@@ -7,10 +7,9 @@ import { failureText } from '../anomalie/commun';
 import { countEquipment, formatDate, formatDateTime } from '../format';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
-import { Avancement } from './commun';
+import { Avancement, PastilleEtat } from './commun';
 import { NoterValidation, ValiderSortie } from './NoterValidation';
 import {
-  APPROVAL_PENDING,
   approvalTexts,
   FILE_SORTIES_HREF,
   isFromCreation,
@@ -97,24 +96,10 @@ export function SortieScreen() {
           <h2 className="titre-ecran sans-marge">{o.title}</h2>
           <p className="legende texte-doux sans-marge">{outingLine(o)}</p>
         </div>
+        {/* Décision du 12/12 : l'état que l'API a calculé, validation et emprunts compris. */}
         <div className="ep-rangee">
-          {o.approval ? (
-            <span className="ep-pastille ep-pastille--autorise">
-              <Check className="ep-icone" aria-hidden="true" />
-              Validée
-            </span>
-          ) : (
-            <span className="ep-pastille ep-pastille--controle">{APPROVAL_PENDING}</span>
-          )}
-          {first ? (
-            <span className="ep-pastille ep-pastille--info">
-              {incomplete ? 'Remise incomplète' : 'Matériel remis'}
-            </span>
-          ) : (
-            o.reservations.length > 0 && (
-              <span className="ep-pastille ep-pastille--info">Matériel réservé</span>
-            )
-          )}
+          <PastilleEtat state={o.state} />
+          {incomplete && <span className="ep-pastille ep-pastille--info">Remise incomplète</span>}
         </div>
         <dl className="ep-liste">
           <Info label="Lieu">{o.place}</Info>
