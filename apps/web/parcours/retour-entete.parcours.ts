@@ -24,10 +24,19 @@ async function retourDepuis(page: Page, depart: string, parent: string): Promise
   await page.waitForURL((url) => url.pathname === parent);
 }
 
-/** L'adresse du premier élément d'une file de travail, ouvert depuis la file. */
-async function premierElement(page: Page, file: string, prefixe: string): Promise<string> {
+/**
+ * L'adresse du premier élément d'une file de travail, ouvert depuis la file ; parmi les lignes qui
+ * portent ce texte, s'il est donné (la file Sorties mêle sorties officielles et perso).
+ */
+async function premierElement(
+  page: Page,
+  file: string,
+  prefixe: string,
+  texte?: string,
+): Promise<string> {
   await ouvrir(page, file);
-  await page.getByRole('main').getByRole('listitem').getByRole('button').first().click();
+  const lignes = page.getByRole('main').getByRole('listitem');
+  await (texte ? lignes.filter({ hasText: texte }) : lignes).getByRole('button').first().click();
   await page.waitForURL((url) => url.pathname.startsWith(prefixe));
   return new URL(page.url()).pathname;
 }
@@ -77,7 +86,7 @@ test('Retour : chaque écran ouvert directement mène à son parent', async ({ p
   // Les écrans d'une file de travail mènent à leur file.
   const anomalie = await premierElement(page, '/operations/anomalies', '/anomalies/');
   await retourDepuis(page, anomalie, '/operations/anomalies');
-  const sortie = await premierElement(page, '/operations/sorties', '/sorties/');
+  const sortie = await premierElement(page, '/operations/sorties', '/sorties/', 'Officielle');
   await retourDepuis(page, sortie, '/operations/sorties');
   await changerDeProfil(page, 'A. Leroy');
   const rebut = await premierElement(page, '/operations/rebuts', '/rebuts/');

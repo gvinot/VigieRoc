@@ -88,7 +88,7 @@ test('P3 puis P4 : créer une sortie validée, réserver à Aplemont, puis remet
 
   // La sortie montre sa remise ; l'équipement remis est emprunté.
   await page.getByRole('button', { name: 'Voir la sortie' }).click();
-  await expect(page.getByText('Matériel remis', { exact: true })).toBeVisible();
+  await expect(page.getByText('En cours', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Remettre le matériel' })).toHaveCount(0);
   await ouvrir(page, '/fiche/COR-00035');
   await expect(pastille(page, 'Emprunté')).toBeVisible();

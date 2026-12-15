@@ -761,3 +761,34 @@ describe('La sortie initiation (06/12, [HYPOTHÈSE] H114)', () => {
     });
   });
 });
+
+describe('Emprunts sans sortie (décision du 12/12) : tout emprunt perso en cours a sa sortie perso', () => {
+  const open = data.loans.filter((l) => l.kind === 'personal' && l.status === 'open');
+
+  it('chaque emprunt perso en cours porte une réservation perso retirée, créée par le prêt', () => {
+    // Julien (sans date de retour), Hugo (S6, en retard) et Léa (dans les temps).
+    expect(open).toHaveLength(3);
+    for (const loan of open) {
+      const outing = data.reservations.find((r) => r.id === loan.reservationId);
+      expect(outing).toMatchObject({
+        kind: 'personal',
+        borrowerId: loan.borrowerId,
+        status: 'fulfilled',
+        createdByLoan: true,
+        loanId: loan.id,
+        startOn: loan.loanedOn,
+        endOn: loan.dueOn ?? loan.loanedOn,
+      });
+      // Sans lieu de la sortie : le titre « Sortie perso de P. Nom » se lit à l'API.
+      expect(outing?.outingPlace).toBeUndefined();
+      expect(outing?.lines.reduce((n, l) => n + l.quantity, 0)).toBe(loan.lines.length);
+    }
+  });
+
+  it('les emprunts rendus et ceux des sorties officielles n’en reçoivent pas', () => {
+    const others = data.loans.filter((l) => !open.includes(l));
+    expect(others.length).toBeGreaterThan(0);
+    for (const loan of others) expect(loan.reservationId).toBeUndefined();
+    expect(data.reservations.filter((r) => r.createdByLoan)).toHaveLength(3);
+  });
+});

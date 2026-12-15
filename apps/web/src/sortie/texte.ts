@@ -8,6 +8,7 @@ import type {
   Outing,
   OutingReservationLine,
 } from '@app/contracts';
+import type { OutingState } from '@app/domain';
 import { loanRefusalReason, verdictTrace } from '../fiche/verdictText';
 import { formatDate, formatDateTime } from '../format';
 import { VERDICT_LABELS } from '../labels';
@@ -33,6 +34,40 @@ export const remiseHref = (id: string) => `/sorties/${id}/remise`;
  * [HYPOTHÈSE H123]) : elle se réserve, sa remise attend la validation (RM-19).
  */
 export const APPROVAL_PENDING = 'En attente de validation';
+
+/**
+ * Décision du 12/12 [VALIDÉ le 12/12] : la pastille d'état d'une sortie, officielle ou perso,
+ * telle que l'API la calcule (`outingState`). Les états d'avant restent ; une demande garde son
+ * mot de Mon compte (« En attente d'acceptation », validé le 07/12).
+ */
+export const OUTING_STATE_LABELS: Readonly<Record<OutingState, string>> = {
+  awaiting_approval: APPROVAL_PENDING,
+  requested: 'En attente d’acceptation',
+  refused: 'Refusée',
+  expired: 'Expirée',
+  cancelled: 'Annulée',
+  to_hand_over: 'À remettre',
+  in_progress: 'En cours',
+  to_collect: 'À récupérer',
+  finished: 'Terminée',
+};
+
+/**
+ * [HYPOTHÈSE H194] Les teintes, sans nouvelle couleur (design system, Pastille) : ce qui attend
+ * quelqu'un (validation, acceptation, matériel à récupérer) comme « À contrôler » ; le matériel à
+ * remettre ou parti, en information ; le reste, neutre.
+ */
+export const OUTING_STATE_TONES: Readonly<Record<OutingState, string>> = {
+  awaiting_approval: ' ep-pastille--controle',
+  requested: ' ep-pastille--controle',
+  to_collect: ' ep-pastille--controle',
+  to_hand_over: ' ep-pastille--info',
+  in_progress: ' ep-pastille--info',
+  refused: '',
+  expired: '',
+  cancelled: '',
+  finished: '',
+};
 
 /**
  * La validation, telle que l'API l'a enregistrée (validé le 07/12, [HYPOTHÈSE H145]) : validée

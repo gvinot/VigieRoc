@@ -28,6 +28,11 @@ export const ROUTES = {
   /** P5 : POST, emprunt perso ; P4 : emprunt d'une sortie officielle. */
   loans: `${API_PREFIX}/loans`,
   /**
+   * Décision du 12/12 : GET, les emprunts en cours, groupés par sortie ou par emprunteur, pour
+   * l'Accueil. Ajoutée au contrat v0.
+   */
+  openLoans: `${API_PREFIX}/loans/open`,
+  /**
    * P5 : POST, les réservations que le prêt perso entamerait, sans rien écrire ([PROPOSITION]
    * H112). Ajoutée au contrat v0, comme les autres aperçus.
    */
@@ -128,6 +133,11 @@ export const ROUTES = {
   me: `${API_PREFIX}/me`,
   /** Section 11 : GET, « Mon compte », ses réservations et ses emprunts en cours. */
   myAccount: `${API_PREFIX}/me/account`,
+  /**
+   * Décision du 12/12 : GET, les pastilles de nombre, ce qui attend une action de l'utilisateur
+   * selon ses permissions. Ajoutée au contrat v0.
+   */
+  myTasks: `${API_PREFIX}/me/tasks`,
   /**
    * P11 (section 11, validée le 07/12) : GET, les demandes à accepter, avec ce qu'il faut pour
    * décider (`reservation.approve`) ; POST, demander une réservation perso (`reservation.request`).

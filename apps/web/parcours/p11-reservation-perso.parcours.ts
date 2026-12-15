@@ -72,7 +72,7 @@ test('P11 : un adhérent à jour réserve, le responsable accepte, l’adhérent
     .getByRole('listitem')
     .filter({ hasText: 'Calanques de Marseille' });
   await expect(perso).toContainText('Perso');
-  await expect(perso).toContainText('Acceptée');
+  await expect(perso).toContainText('À remettre');
   await expect(perso).toContainText(/Matériel réservé\s: 2 casques/);
 
   // L'adhérent voit l'acceptation et le lieu d'emprunt dans Mon compte.

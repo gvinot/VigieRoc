@@ -1,15 +1,17 @@
-import { INVENTORY_SORTS, type InventorySort } from '@app/domain';
+import type { InventorySort } from '@app/domain';
 import { Check, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useId } from 'react';
 import { NavigationType, useBlocker } from 'react-router';
 import { Feuille } from '../ui/Feuille';
-import { SORT_LABELS } from './filtres';
+import { useMe } from '../api/queries';
+import { availableSorts, SORT_LABELS } from './filtres';
 
 /**
  * Le choix du tri de l'inventaire (demande du club du 05/12, [HYPOTHÈSE H92]) : une feuille ouverte
  * par l'icône de tri, à droite du nombre d'équipements. Les quatre tris en puces, le tri actif
  * coché ; un appui choisit le tri et ferme la feuille. Ce n'est pas un filtre : la feuille Filtres
  * ne le propose plus.
+ * Décision du 12/12 : Sortie et Emprunteur en plus ; Emprunteur seulement avec `borrower.read`.
  *
  * La croix, Échap, un appui sur le voile ou le geste retour du téléphone ferment la feuille sans
  * changer le tri ; le geste retour ne quitte pas l'inventaire, comme pour les filtres.
@@ -24,6 +26,7 @@ export function TriInventaire({
   onClose: () => void;
 }) {
   const titleId = useId();
+  const sorts = availableSorts(useMe().data?.permissions ?? []);
   const blocker = useBlocker(({ historyAction }) => historyAction === NavigationType.Pop);
   const closeOnBack = useEffectEvent(() => {
     blocker.reset?.();
@@ -44,7 +47,7 @@ export function TriInventaire({
         </button>
       </div>
       <div className="ep-puces" role="group" aria-labelledby={titleId}>
-        {INVENTORY_SORTS.map((value) => (
+        {sorts.map((value) => (
           <button
             key={value}
             type="button"

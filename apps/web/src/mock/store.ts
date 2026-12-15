@@ -130,6 +130,10 @@ import type {
   ReservationDecision,
   ReservationRequest,
   ReservationRequests,
+  OpenLoanGroup,
+  OpenLoans,
+  OpenLoansQuery,
+  TaskCountsDto,
 } from '@app/contracts';
 import {
   ALERT_SEVERITY,
@@ -169,6 +173,13 @@ import {
   decisionRefusal,
   hasToApproveFilter,
   isToApprove,
+  outingState,
+  loansState,
+  outingDueOn,
+  taskCounts,
+  decidesAnomalies,
+  isLoanSort,
+  type OutingLoan,
   isFirmReservation,
   pendingCoverage,
   proposedAllocation,
@@ -1265,6 +1276,9 @@ export class MockStore {
     // Demande du club du 05/12 : le filtre « Emprunteur » lit des données personnelles ; il demande
     // la permission de l'annuaire (section 7, minimisation de la phase D).
     if (query.borrowerId !== undefined) this.require('borrower.read');
+    // Décision du 12/12 : le tri Emprunteur lit aussi des données personnelles.
+    if (query.sort === 'borrower') this.require('borrower.read');
+    const sort = query.sort ?? 'code';
     // Demande du 06/12 (H101) : plusieurs valeurs par filtre, qui s'additionnent ; les filtres se
     // cumulent. La règle est celle du domaine.
     const filter: InventoryFilter = {
@@ -1306,9 +1320,37 @@ export class MockStore {
           filter,
         ),
       )
-      .map(({ summary }) => summary);
+      // Décision du 12/12 : avec les tris Sortie et Emprunteur, la section de chaque ligne.
+      .map(({ eq, summary }) =>
+        isLoanSort(sort) ? { ...summary, ...this.loanSectionOf(eq, sort) } : summary,
+      );
     // Demande du club du 05/12 : identifiant par défaut, site, obsolescence ou nom du matériel.
-    return sortInventory(rows, query.sort ?? 'code');
+    return sortInventory(rows, sort);
+  }
+
+  /**
+   * Décision du 12/12 [VALIDÉ le 12/12] : la section d'un équipement emprunté, pour les tris
+   * Sortie et Emprunteur ; rien pour un équipement qui ne l'est pas (« Non emprunté »). Par
+   * emprunteur, son nom (`borrower.read`, vérifié avant). Par sortie, la sortie officielle, ou la
+   * sortie perso de l'emprunt. [HYPOTHÈSE H192] Sans `borrower.read`, la sortie perso d'un autre
+   * adhérent ne se nomme pas : ses équipements vont dans une seule section « Sortie perso ».
+   */
+  private loanSectionOf(
+    eq: EquipmentRow,
+    sort: 'outing' | 'borrower',
+  ): Pick<EquipmentSummary, 'loanSection'> {
+    const loan = this.openLoanOf(eq);
+    if (!loan) return {};
+    if (sort === 'borrower') {
+      const b = this.borrowerById(loan.borrowerId);
+      return { loanSection: { id: b.id, title: `${b.firstName} ${b.lastName}` } };
+    }
+    const outing = this.data.outings.find((o) => o.id === loan.outingId);
+    if (outing) return { loanSection: { id: outing.id, title: outing.title } };
+    const r = this.data.reservations.find((x) => x.id === loan.reservationId);
+    return r && this.seesPersonalOuting(r)
+      ? { loanSection: { id: r.id, title: this.personalOutingTitle(r) } }
+      : { loanSection: { id: 'personal', title: 'Sortie perso' } };
   }
 
   listEquipment(query: EquipmentListQuery) {
@@ -2626,11 +2668,14 @@ export class MockStore {
       const participation = input.participation
         ? this.writeParticipation(borrower.id, input.participation)
         : undefined;
+      // Décision du 12/12 : tout prêt perso est une sortie perso (P5). Sans réservation, le prêt
+      // crée la sienne, retirée, aux dates du prêt, sans champ de plus au formulaire.
+      const outingId = reservation?.id ?? this.newId();
       const loan: LoanRow = {
         id: this.newId(),
         kind: 'personal',
         borrowerId: borrower.id,
-        ...(reservation ? { reservationId: reservation.id } : {}),
+        reservationId: outingId,
         handedOverBy: this.user.id,
         loanedOn: this.today,
         dueOn: input.dueOn,
@@ -2650,6 +2695,14 @@ export class MockStore {
       this.data.loans.push(loan);
       if (reservation)
         this.replaceReservation({ ...reservation, status: 'fulfilled', loanId: loan.id });
+      else
+        this.data.reservations.push(
+          this.outingOfLoan(
+            outingId,
+            loan,
+            lines.map((l) => l.eq),
+          ),
+        );
       const photos = this.attachPhotos(input.photos, { loanId: loan.id });
       const events = lines.flatMap((l) =>
         this.lend(l.eq, loan, l.accessMode, participationMissing ? year : undefined),
@@ -2681,7 +2734,7 @@ export class MockStore {
           id: loan.id,
           kind: 'personal',
           borrowerId: borrower.id,
-          ...(reservation ? { reservationId: reservation.id } : {}),
+          reservationId: outingId,
           handedOverBy,
           loanedOn: loan.loanedOn,
           dueOn: input.dueOn,
@@ -2695,6 +2748,37 @@ export class MockStore {
         email,
       };
     });
+  }
+
+  /**
+   * Décision du 12/12 [VALIDÉ le 12/12] : la sortie perso d'un prêt sans réservation, « Sortie
+   * perso de P. Nom », retirée dès sa création, du jour du prêt à sa date de retour, sans lieu de
+   * la sortie (le formulaire du prêt n'en a pas). [HYPOTHÈSE H191] Son lieu d'emprunt est le site
+   * du premier équipement prêté ; son matériel, les équipements prêtés, comptés par type.
+   */
+  private outingOfLoan(id: string, loan: LoanRow, items: readonly EquipmentRow[]): ReservationRow {
+    const [first] = items;
+    if (!first) throw new Error(`Emprunt vide : ${loan.id}`);
+    const counts = new Map<string, number>();
+    for (const eq of items) {
+      const typeId = this.typeOf(eq).id;
+      counts.set(typeId, (counts.get(typeId) ?? 0) + 1);
+    }
+    return {
+      id,
+      kind: 'personal',
+      borrowerId: loan.borrowerId,
+      siteId: first.siteId,
+      requestedSiteIds: [first.siteId],
+      startOn: loan.loanedOn,
+      endOn: loan.dueOn ?? loan.loanedOn,
+      status: 'fulfilled',
+      createdBy: loan.handedOverBy,
+      createdAt: this.clock().toISOString(),
+      createdByLoan: true,
+      loanId: loan.id,
+      lines: [...counts].map(([typeId, quantity]) => ({ typeId, quantity })),
+    };
   }
 
   // --- Écritures : P6, enregistrer un retour -------------------------------------------------
@@ -4645,6 +4729,14 @@ export class MockStore {
       },
       ...(o.approvedByName && o.approvedOn ? { approval: this.approvalDto(o) } : {}),
       status: o.status,
+      state: outingState(
+        {
+          kind: 'official',
+          approved: o.approvedByName !== undefined && o.approvedOn !== undefined,
+          loans: this.officialOutingLoans(o),
+        },
+        this.today,
+      ),
       ...(createdBy ? { createdBy } : {}),
       ...(o.createdAt ? { createdAt: o.createdAt } : {}),
       reservations: reservations.flatMap((r) =>
@@ -4680,6 +4772,49 @@ export class MockStore {
   /** Les remises d'une sortie : ses emprunts, la première d'abord. */
   private handoversOf(o: OutingRow): LoanRow[] {
     return this.data.loans.filter((l) => l.outingId === o.id);
+  }
+
+  /**
+   * Décision du 12/12 : les emprunts d'une sortie, lus pour son état (`outingState`) : leur
+   * retour prévu et ce qui n'est pas encore rendu. Une remise sans date est prévue à la fin de la
+   * sortie officielle (P4, étape 5).
+   */
+  private outingLoans(loans: readonly LoanRow[], defaultDueOn?: IsoDate): OutingLoan[] {
+    return loans.map((l) => ({
+      dueOn: l.dueOn ?? defaultDueOn,
+      outstanding: l.lines.filter((x) => x.returnedOn === undefined).length,
+    }));
+  }
+
+  private officialOutingLoans(o: OutingRow): OutingLoan[] {
+    return this.outingLoans(this.handoversOf(o), o.endOn);
+  }
+
+  /** Les emprunts d'une sortie perso : celui qui a retiré la réservation (H166), ou qui l'a créée. */
+  private personalOutingLoans(r: ReservationRow): OutingLoan[] {
+    return this.outingLoans(this.data.loans.filter((l) => l.reservationId === r.id));
+  }
+
+  /**
+   * Le titre d'une sortie perso : son lieu (H176) ; pour une sortie créée par un prêt sans
+   * réservation (décision du 12/12), « Sortie perso de P. Nom ». [HYPOTHÈSE H192] Sans
+   * `borrower.read`, le nom d'un autre adhérent ne s'affiche pas : « Sortie perso ».
+   */
+  private personalOutingTitle(r: ReservationRow): string {
+    if (r.outingPlace) return r.outingPlace;
+    const borrower = this.data.borrowers.find((b) => b.id === r.borrowerId);
+    const visible =
+      borrower !== undefined && (borrower.userId === this.user.id || this.can('borrower.read'));
+    return visible
+      ? `Sortie perso de ${borrower.firstName.charAt(0)}. ${borrower.lastName}`
+      : 'Sortie perso';
+  }
+
+  /** Une sortie perso visible : la sienne, ou toutes avec `borrower.read` (H157). */
+  private seesPersonalOuting(r: ReservationRow): boolean {
+    if (this.can('borrower.read')) return true;
+    const own = this.borrowerOfUser(this.user.id)?.id;
+    return own !== undefined && r.borrowerId === own;
   }
 
   /**
@@ -4727,8 +4862,13 @@ export class MockStore {
     // Minimisation (H157) : sans `borrower.read`, seules ses propres sorties perso.
     const seesAll = this.can('borrower.read');
     const own = this.borrowerOfUser(this.user.id)?.id;
+    // Décision du 12/12 : une sortie dont un emprunt n'est pas tout rendu reste dans la liste,
+    // même finie : tous les emprunts en cours apparaissent dans l'onglet Sorties.
+    const unreturned = (loans: readonly OutingLoan[]) => loans.some((l) => l.outstanding > 0);
     const official = this.data.outings
-      .filter((o) => compareDates(o.endOn, this.today) >= 0)
+      .filter(
+        (o) => compareDates(o.endOn, this.today) >= 0 || unreturned(this.officialOutingLoans(o)),
+      )
       .map((o) => {
         const outing = this.outingDto(o);
         return {
@@ -4744,7 +4884,11 @@ export class MockStore {
         };
       });
     const personal = this.data.reservations
-      .filter((r) => r.kind === 'personal' && compareDates(r.endOn, this.today) >= 0)
+      .filter(
+        (r) =>
+          r.kind === 'personal' &&
+          (compareDates(r.endOn, this.today) >= 0 || unreturned(this.personalOutingLoans(r))),
+      )
       .filter((r) => seesAll || (own !== undefined && r.borrowerId === own))
       .map((r) => {
         const reservation = this.personalReservationDto(r);
@@ -4770,6 +4914,109 @@ export class MockStore {
 
   outing(id: string): Outing {
     return this.outingDto(this.outingById(id));
+  }
+
+  /**
+   * GET /me/tasks, décision du 12/12 [VALIDÉ le 12/12] : les pastilles de nombre, ce qui attend
+   * une action de l'utilisateur selon ses permissions (`taskCounts`) : les sorties de l'onglet
+   * Sorties à accepter, à remettre (dès leur premier jour, H196) ou à récupérer ; les anomalies
+   * ouvertes, pour une personne habilitée qui décide (H188) ; les contrôles à faire, avec
+   * l'onglet Contrôles (H170).
+   */
+  tasks(): TaskCountsDto {
+    const u = this.user;
+    const permissions = [...this.permissions()];
+    const qualified = isQualifiedOn(u.qualifications, this.today);
+    const seesInspections = seesInspectionQueue(u.roles, u.qualifications, this.today);
+    const outings = this.listOutings().items.map((e) =>
+      e.kind === 'official'
+        ? { state: e.outing.state, toApprove: e.toApprove, startOn: e.outing.startOn }
+        : { state: e.reservation.state, toApprove: e.toApprove, startOn: e.reservation.startOn },
+    );
+    return taskCounts(
+      {
+        permissions,
+        qualified,
+        outings,
+        openAnomalies: decidesAnomalies(permissions, qualified)
+          ? this.listAnomalies().items.length
+          : 0,
+        inspectionsDue: seesInspections ? this.inspectionsDue().items.length : 0,
+        seesInspections,
+      },
+      this.today,
+    );
+  }
+
+  /**
+   * GET /loans/open, décision du 12/12 [VALIDÉ le 12/12] : les emprunts en cours de l'Accueil,
+   * groupés par sortie, ou par emprunteur avec `borrower.read`. Chaque groupe a l'état de ses
+   * emprunts (`loansState`), son retour le plus proche (`outingDueOn`, H187) et le nombre
+   * d'équipements pas rendus. Par sortie, les sorties perso sont celles de l'onglet Sorties : les
+   * siennes, ou toutes avec `borrower.read` (H157). [HYPOTHÈSE H190] Le retour le plus proche
+   * d'abord, sans date à la fin, puis par nom.
+   */
+  openLoans(query: OpenLoansQuery): OpenLoans {
+    if (query.by === 'borrower') this.require('borrower.read');
+    const open = this.data.loans.filter((l) => l.lines.some((x) => x.returnedOn === undefined));
+    const groups = new Map<string, LoanRow[]>();
+    for (const loan of open) {
+      const key =
+        query.by === 'borrower'
+          ? loan.borrowerId
+          : loan.outingId
+            ? `o|${loan.outingId}`
+            : loan.reservationId
+              ? `p|${loan.reservationId}`
+              : undefined;
+      if (key === undefined) continue;
+      groups.set(key, [...(groups.get(key) ?? []), loan]);
+    }
+    const fields = (loans: readonly LoanRow[], defaultDueOn?: IsoDate) => {
+      const outingLoans = this.outingLoans(loans, defaultDueOn);
+      const dueOn = outingDueOn(outingLoans);
+      return {
+        state: loansState(outingLoans, this.today),
+        ...(dueOn ? { dueOn } : {}),
+        count: outingLoans.reduce((n, l) => n + l.outstanding, 0),
+      };
+    };
+    const items = [...groups].flatMap(([key, loans]): OpenLoanGroup[] => {
+      if (query.by === 'borrower') {
+        const b = this.borrowerById(key);
+        return [
+          {
+            kind: 'borrower',
+            borrowerId: b.id,
+            name: `${b.firstName} ${b.lastName}`,
+            ...fields(loans),
+          },
+        ];
+      }
+      const [kind, id = ''] = key.split('|');
+      if (kind === 'o') {
+        const o = this.outingById(id);
+        return [{ kind: 'official', outingId: o.id, title: o.title, ...fields(loans, o.endOn) }];
+      }
+      const r = this.data.reservations.find((x) => x.id === id);
+      if (!r || !this.seesPersonalOuting(r)) return [];
+      return [
+        {
+          kind: 'personal',
+          reservationId: r.id,
+          title: this.personalOutingTitle(r),
+          ...fields(loans),
+        },
+      ];
+    });
+    const nameOf = (g: OpenLoanGroup) => (g.kind === 'borrower' ? g.name : g.title);
+    items.sort((a, b) => {
+      if (a.dueOn === undefined || b.dueOn === undefined) {
+        if (a.dueOn !== b.dueOn) return a.dueOn === undefined ? 1 : -1;
+      } else if (a.dueOn !== b.dueOn) return compareDates(a.dueOn, b.dueOn);
+      return nameOf(a).localeCompare(nameOf(b), 'fr', { sensitivity: 'base' });
+    });
+    return { items };
   }
 
   private refuseOuting(refusal: OutingRefusal): never {
@@ -5866,9 +6113,17 @@ export class MockStore {
     const cancelledBy = this.person(r.cancelledBy);
     if (!requestedBy) throw new Error(`Auteur inconnu : ${r.id}`);
     const email = this.messages.filter((m) => m.reservationId === r.id).at(-1);
+    const status = r.status as PersonalReservation['status'];
     return {
       id: r.id,
-      status: r.status as PersonalReservation['status'],
+      status,
+      // Décision du 12/12 : l'état de la sortie perso, lu dans ses emprunts une fois retirée.
+      state: outingState(
+        { kind: 'personal', status, loans: this.personalOutingLoans(r) },
+        this.today,
+      ),
+      title: this.personalOutingTitle(r),
+      ...(r.createdByLoan ? { createdByLoan: true as const } : {}),
       borrower: {
         id: borrower.id,
         displayName:
@@ -5878,7 +6133,7 @@ export class MockStore {
       },
       startOn: r.startOn,
       endOn: r.endOn,
-      outingPlace: r.outingPlace ?? '',
+      ...(r.outingPlace ? { outingPlace: r.outingPlace } : {}),
       requestedSites: this.requestedSiteIdsOf(r).map((id) => this.siteRef(id)),
       ...(r.status === 'approved' || r.status === 'fulfilled'
         ? {
@@ -6352,7 +6607,11 @@ export class MockStore {
         : {}),
       reservations: borrower
         ? this.data.reservations
-            .filter((r) => r.kind === 'personal' && r.borrowerId === borrower.id)
+            // [HYPOTHÈSE H193] Une sortie créée par un prêt n'est pas une réservation : son
+            // emprunt est déjà dans « Mes emprunts ».
+            .filter(
+              (r) => r.kind === 'personal' && r.borrowerId === borrower.id && !r.createdByLoan,
+            )
             .toSorted((a, b) => ((a.createdAt ?? '') < (b.createdAt ?? '') ? 1 : -1))
             .map((r) => this.personalReservationDto(r))
         : [],

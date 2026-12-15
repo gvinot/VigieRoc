@@ -204,7 +204,8 @@ describe('Accepter, puis Mon compte (P11, étape 5, Q68)', () => {
     const sorties = await screen.findByRole('list', { name: 'Sorties' });
     const perso = within(sorties).getByText('Calanques').closest('li') as HTMLElement;
     expect(within(perso).getByText('Perso')).toBeTruthy();
-    expect(within(perso).getByText('Acceptée')).toBeTruthy();
+    // Décision du 12/12 : la pastille d'état ; acceptée, rien encore prêté.
+    expect(within(perso).getByText('À remettre')).toBeTruthy();
     expect(within(perso).getByText(/Matériel réservé\s: 2 casques/)).toBeTruthy();
     cleanup();
 
@@ -275,7 +276,7 @@ describe('Q78 : la fiche d’une sortie perso ([PROPOSITION de Guillaume, 08/12]
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Calanques' })).toBeTruthy();
     expect(screen.getByText('Perso')).toBeTruthy();
-    expect(screen.getByText('Acceptée')).toBeTruthy();
+    expect(screen.getByText('À remettre')).toBeTruthy();
     const info = (label: string) => screen.getByText(label).closest('div')?.textContent;
     expect(info('Adhérent')).toBe('AdhérentNina Girard');
     expect(info("Lieu d'emprunt")).toBe("Lieu d'empruntLouis Blanc");

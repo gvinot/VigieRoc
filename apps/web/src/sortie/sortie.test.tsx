@@ -110,7 +110,8 @@ describe('P3 : préparer une sortie officielle', () => {
     const router = renderAt(['/operations/sorties']);
     const list = await screen.findByRole('list', { name: 'Sorties' });
     const falaise = within(list).getByText('Sortie falaise').closest('li') as HTMLElement;
-    expect(within(falaise).getByText('Validée · Matériel réservé')).toBeTruthy();
+    // Décision du 12/12 : la pastille d'état, calculée par l'API ; validée, rien encore remis.
+    expect(within(falaise).getByText('À remettre')).toBeTruthy();
     // Demande du club du 05/12 : la période de la réservation.
     expect(within(falaise).getByText('Réservé du 06/12 au 07/12/2026')).toBeTruthy();
     // La sortie initiation du jeu fictif (H114) suit, la plus proche d'abord.
@@ -266,8 +267,8 @@ describe('P4 : remettre le matériel de la sortie', () => {
   it('la sortie : validée, la réservation comme une liste à compléter', async () => {
     renderAt([`/sorties/${falaiseId()}`]);
     expect(await screen.findByRole('heading', { name: 'Sortie falaise' })).toBeTruthy();
-    expect(screen.getByText('Validée')).toBeTruthy();
-    expect(screen.getByText('Matériel réservé')).toBeTruthy();
+    // Décision du 12/12 : validée, rien encore remis.
+    expect(screen.getByText('À remettre')).toBeTruthy();
     // Validée par le président lui-même (07/12, H145).
     expect(screen.getByText(/^le président, M\. Garnier, le /)).toBeTruthy();
     expect(screen.queryByText('Validation notée par')).toBeNull();
@@ -411,7 +412,8 @@ describe('P4 : remettre le matériel de la sortie', () => {
     expect(screen.queryByText('Manquent')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Voir la sortie' }));
-    expect(await screen.findByText('Matériel remis')).toBeTruthy();
+    // Décision du 12/12 : le matériel remis, retour à venir.
+    expect(await screen.findByText('En cours')).toBeTruthy();
     expect(screen.getByText('30, rattachés à la sortie')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Remettre le matériel' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Compléter la remise' })).toBeNull();
@@ -459,7 +461,8 @@ describe('P4 : remettre le matériel de la sortie', () => {
     expect(screen.queryByText('Manquent')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Voir la sortie' }));
-    expect(await screen.findByText('Matériel remis')).toBeTruthy();
+    expect(await screen.findByText('En cours')).toBeTruthy();
+    expect(screen.queryByText('Remise incomplète')).toBeNull();
     expect(screen.getByText('Complétée le')).toBeTruthy();
     expect(screen.getByText('30, rattachés à la sortie')).toBeTruthy();
     expect(screen.queryByText('Manquent')).toBeNull();
@@ -614,7 +617,8 @@ describe('Noter la validation par le président (RM-19, [HYPOTHÈSE H53])', () =
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
-    expect(await screen.findByText('Validée')).toBeTruthy();
+    // Décision du 12/12 : validée, rien encore remis.
+    expect(await screen.findByText('À remettre')).toBeTruthy();
     expect(screen.getByText('M. Garnier, le 01/12/2026')).toBeTruthy();
     // Validé le 07/12 (H145) : le journal de la sortie dit qui a noté la validation.
     expect(screen.getByText('Validation notée par').nextElementSibling?.textContent).toMatch(
@@ -687,5 +691,62 @@ describe('Noter la validation par le président (RM-19, [HYPOTHÈSE H53])', () =
     renderAt([`/sorties/${id}`]);
     await screen.findByRole('heading', { name: approved ? 'Sortie falaise' : 'Sortie bloc' });
     expect(screen.queryByRole('button', { name: 'Noter la validation' })).toBeNull();
+  });
+});
+
+describe('Emprunts sans sortie et pastilles de nombre (décisions du 12/12)', () => {
+  it('les emprunts perso en cours sont dans Sorties, avec leur état ; la fiche dit le matériel prêté', async () => {
+    const user = userEvent.setup();
+    renderAt(['/operations/sorties']);
+    const list = await screen.findByRole('list', { name: 'Sorties' });
+    const late = within(list).getByText('Sortie perso de H. Lambert').closest('li') as HTMLElement;
+    expect(within(late).getByText('Perso')).toBeTruthy();
+    expect(within(late).getByText('À récupérer')).toBeTruthy();
+    expect(within(late).getByText(/Matériel prêté\s: 1 raquette/)).toBeTruthy();
+    const couenne = within(list).getByText('Sortie couenne').closest('li') as HTMLElement;
+    expect(within(couenne).getByText('À récupérer')).toBeTruthy();
+    const lea = within(list).getByText('Sortie perso de L. Bernard').closest('li') as HTMLElement;
+    expect(within(lea).getByText('En cours')).toBeTruthy();
+
+    await user.click(within(late).getByRole('button'));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Sortie perso de H. Lambert' }),
+    ).toBeTruthy();
+    expect(screen.getByText('À récupérer')).toBeTruthy();
+    // Sans lieu de la sortie, la ligne n'apparaît pas.
+    expect(screen.queryByText('Lieu de la sortie')).toBeNull();
+    expect(screen.getByRole('list', { name: 'Matériel prêté' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Annuler/ })).toBeNull();
+  });
+
+  it('la barre et les onglets : le nombre de ce qui attend l’action, dans leur nom', async () => {
+    renderAt(['/operations/sorties']);
+    const counts = store.tasks();
+    expect(counts.total).toBeGreaterThan(0);
+    const nav = await screen.findByRole('navigation', { name: 'Navigation principale' });
+    expect(
+      await within(nav).findByRole('link', {
+        name: `Opérations, ${String(counts.total)} à traiter`,
+      }),
+    ).toBeTruthy();
+    const tabs = screen.getByRole('tablist', { name: 'Files de travail' });
+    await within(tabs).findByRole('tab', {
+      name: `Sorties, ${String(counts.outings)} à traiter`,
+    });
+    within(tabs).getByRole('tab', { name: `Contrôles, ${String(counts.inspections)} à traiter` });
+    // H195 : « Rebuts » n'a pas de pastille.
+    expect(within(tabs).getByRole('tab', { name: 'Rebuts' })).toBeTruthy();
+  });
+
+  it('rien à 0 : le président sans sortie à valider', async () => {
+    asUser('M. Garnier');
+    renderAt(['/operations/sorties']);
+    const nav = await screen.findByRole('navigation', { name: 'Navigation principale' });
+    await screen.findByRole('list', { name: 'Sorties' });
+    await waitFor(() => {
+      expect(store.tasks().total).toBe(0);
+      expect(within(nav).getByRole('link', { name: 'Opérations' })).toBeTruthy();
+    });
+    expect(document.querySelector('.nav__nombre, .onglet__nombre')).toBeNull();
   });
 });

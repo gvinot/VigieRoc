@@ -314,11 +314,12 @@ export function InventaireScreen() {
             </div>
             {items.length > 0 && (
               <ul className="liste-groupee" aria-label="Équipements">
-                {/* Triée par obsolescence : l'intitulé du groupe que donne l'API (H93). */}
-                {withGroupHeadings(items, filters.sort).flatMap(({ item, heading }) => [
+                {/* Triée par obsolescence, par sortie ou par emprunteur : l'intitulé du groupe que
+                    donne l'API (H93, décision du 12/12). */}
+                {withGroupHeadings(items, filters.sort).flatMap(({ item, heading, headingKey }) => [
                   ...(heading
                     ? [
-                        <li key={`groupe-${heading}`} className="ligne-groupe">
+                        <li key={`groupe-${headingKey ?? heading}`} className="ligne-groupe">
                           <span className="surtitre capitales texte-doux">{heading}</span>
                         </li>,
                       ]

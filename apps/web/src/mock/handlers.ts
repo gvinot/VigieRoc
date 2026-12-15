@@ -76,6 +76,9 @@ import {
   OutingCreatedSchema,
   OutingSchema,
   OutingsSchema,
+  OpenLoansQuerySchema,
+  OpenLoansSchema,
+  TaskCountsSchema,
   ParticipationCreateSchema,
   ParticipationSchema,
   PhotoUploadRequestSchema,
@@ -680,6 +683,18 @@ export function createHandlers(store: MockStore) {
     }),
 
     http.get(anyOrigin(ROUTES.me), () => guarded(store, undefined, () => ok(MeSchema, store.me()))),
+
+    // Décision du 12/12 : les pastilles de nombre, ce qui attend une action de l'utilisateur.
+    http.get(anyOrigin(ROUTES.myTasks), () =>
+      guarded(store, undefined, () => ok(TaskCountsSchema, store.tasks())),
+    ),
+
+    // Décision du 12/12 : les emprunts en cours de l'Accueil, par sortie ou par emprunteur.
+    http.get(anyOrigin(ROUTES.openLoans), ({ request }) =>
+      guarded(store, 'dashboard.read', () =>
+        ok(OpenLoansSchema, store.openLoans(parsed(OpenLoansQuerySchema, query(request)))),
+      ),
+    ),
 
     // Section 11 : « Mon compte », ses réservations perso et ses emprunts, en cours et passés.
     http.get(anyOrigin(ROUTES.myAccount), () =>

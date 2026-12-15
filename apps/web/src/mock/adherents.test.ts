@@ -349,7 +349,10 @@ describe('P11, étapes 1 à 4 : la demande (section 11)', () => {
     const first = await post(ROUTES.personalReservations, body, key);
     const second = await post(ROUTES.personalReservations, body, key);
     expect(second.json).toEqual(first.json);
-    expect(store.dataset.reservations.filter((r) => r.kind === 'personal')).toHaveLength(1);
+    // Les sorties perso des prêts sans réservation du jeu fictif (décision du 12/12) mises à part.
+    expect(
+      store.dataset.reservations.filter((r) => r.kind === 'personal' && !r.createdByLoan),
+    ).toHaveLength(1);
   });
 });
 

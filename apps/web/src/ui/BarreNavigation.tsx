@@ -7,8 +7,10 @@ import {
   Package,
   ScanLine,
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { useMe } from '../api/queries';
+import { tasksQuery, useMe } from '../api/queries';
+import { nomATraiter, PastilleNombre } from './NombreATraiter';
 
 export type Rubrique = 'accueil' | 'inventaire' | 'operations' | 'plus' | 'reserver' | 'compte';
 
@@ -28,11 +30,15 @@ const RUBRIQUES = {
  * Réserver, Scanner et Mon compte. L'API le dit (`memberInterface`) ; « Plus » s'ouvre alors
  * depuis Mon compte, et l'éclaire. Décision du 08/12 ([HYPOTHÈSE H169]) : sans majorité
  * confirmée, pas d'entrée Réserver (`reserveEntry`) ; la barre a trois entrées.
+ * Décision du 12/12 : l'entrée Opérations porte la pastille de nombre, la somme de ce qui attend
+ * une action de l'utilisateur, calculée par l'API ; rien à 0. Son nom la dit : « Opérations, 5 à
+ * traiter ».
  */
 export function BarreNavigation({ current }: { current?: Rubrique }) {
   const navigate = useNavigate();
   const me = useMe().data;
   const member = me?.memberInterface === true;
+  const tasks = useQuery({ ...tasksQuery(), enabled: me !== undefined && !member }).data;
   const lien = (key: Rubrique) => {
     const { label, to, Icon } = RUBRIQUES[key];
     const here = current === key || (member && key === 'compte' && current === 'plus');
@@ -40,9 +46,17 @@ export function BarreNavigation({ current }: { current?: Rubrique }) {
       <Link
         className="ep-nav__lien mini"
         to={to}
+        aria-label={key === 'operations' ? nomATraiter(label, tasks?.total) : undefined}
         {...(here ? { 'aria-current': 'page' as const } : {})}
       >
-        <Icon className="ep-icone" />
+        {key === 'operations' && tasks ? (
+          <span className="nav__icone">
+            <Icon className="ep-icone" />
+            <PastilleNombre count={tasks.total} className="nav__nombre" />
+          </span>
+        ) : (
+          <Icon className="ep-icone" />
+        )}
         {label}
       </Link>
     );

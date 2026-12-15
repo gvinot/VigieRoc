@@ -26,6 +26,7 @@ import type {
   DemoDataset,
   EquipmentRow,
   LicenceRow,
+  LoanRow,
   LocationRow,
   ModelRow,
   OutingRow,
@@ -1087,6 +1088,46 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     recordedBy: u.morel.id,
   });
 
+  // --- Emprunts sans sortie (décision du 12/12) ---------------------------------------------
+  // Tout prêt perso est une sortie perso (P5) : chaque emprunt perso en cours sans réservation
+  // reçoit la sienne, retirée, aux dates du prêt ; sans lieu de la sortie, elle s'appelle
+  // « Sortie perso de P. Nom ». Écrites en dernier : les identifiants d'avant ne changent pas.
+  // [HYPOTHÈSE H191] Un emprunt sans date de retour (avant RM-20 modifiée le 05/12) donne une
+  // sortie d'un jour, celui du prêt ; son lieu d'emprunt est le site du premier équipement.
+  const typeIdOf = (equipmentId: string): string => {
+    const eq = b.equipment.find((e) => e.id === equipmentId);
+    const model = Object.values(c.models).find((x) => x.id === eq?.modelId);
+    if (!eq || !model) throw new Error(`Équipement inconnu : ${equipmentId}`);
+    return model.typeId;
+  };
+  const loans = b.loans.map((loan) => {
+    if (loan.kind !== 'personal' || loan.status !== 'open' || loan.reservationId) return loan;
+    const first = b.equipment.find((e) => e.id === loan.lines[0]?.equipmentId);
+    if (!first) throw new Error(`Emprunt vide : ${loan.id}`);
+    const counts = new Map<string, number>();
+    for (const line of loan.lines) {
+      const typeId = typeIdOf(line.equipmentId);
+      counts.set(typeId, (counts.get(typeId) ?? 0) + 1);
+    }
+    const outing = reservation({
+      kind: 'personal',
+      borrowerId: loan.borrowerId,
+      siteId: first.siteId,
+      requestedSiteIds: [first.siteId],
+      startOn: loan.loanedOn,
+      endOn: loan.dueOn ?? loan.loanedOn,
+      status: 'fulfilled',
+      createdBy: loan.handedOverBy,
+      createdAt: `${loan.loanedOn}T09:00:00.000Z`,
+      createdByLoan: true,
+      loanId: loan.id,
+      lines: [...counts].map(([typeId, quantity]) => ({ typeId, quantity })),
+    });
+    reservations.push(outing);
+    const attached: LoanRow = { ...loan, reservationId: outing.id };
+    return attached;
+  });
+
   return {
     today,
     settings: DEMO_SETTINGS,
@@ -1106,7 +1147,7 @@ export function buildDemoDataset(today: IsoDate, seed = 2026): DemoDataset {
     qualificationTypes: c.qualificationTypes,
     outings: [o1, o3, o2, o4],
     reservations,
-    loans: b.loans,
+    loans,
     inspections: b.inspections,
     anomalies: b.anomalies,
     disposals: b.disposals,

@@ -1,4 +1,5 @@
 import type { Outing, OutingEntry, PersonalReservation } from '@app/contracts';
+import type { OutingState } from '@app/domain';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarPlus, ChevronRight } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
@@ -9,13 +10,12 @@ import {
   personalLinesText,
   reservationHref,
   shortageText,
-  STATUS_LABELS,
   statusDetail,
 } from '../reservation/texte';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
+import { PastilleEtat } from './commun';
 import {
-  APPROVAL_PENDING,
   NOUVELLE_SORTIE_HREF,
   outingLine,
   periodText,
@@ -37,6 +37,8 @@ import {
  * bouton « Valider la sortie », et les demandes perso (`reservation.approve`). Un seul bouton,
  * « Nouvelle sortie ».
  * Demande du club du 05/12 : chaque sortie officielle montre la période de sa réservation.
+ * Décision du 12/12 : chaque sortie a sa pastille d'état, calculée par l'API (« À remettre », « En
+ * cours », « À récupérer »…) ; les emprunts en cours y sont tous, prêts sans réservation compris.
  */
 export function FileSorties() {
   const navigate = useNavigate();
@@ -63,7 +65,8 @@ export function FileSorties() {
       <main className="ecran__contenu">
         <PanneauFile file="sorties" titleId={titleId}>
           <p className="legende texte-doux sans-marge">
-            Les sorties officielles et perso à venir, la plus proche d&apos;abord.
+            Les sorties officielles et perso à venir ou pas encore rendues, la plus proche
+            d&apos;abord.
           </p>
           {toApprove !== undefined && (
             <div className="ep-puces" role="group" aria-label="Filtre des sorties">
@@ -161,11 +164,12 @@ function Ligne({ onOpen, children }: { onOpen: () => void; children: ReactNode }
   );
 }
 
-/** La pastille du type de sortie, neutre (design system, Pastille). */
-function Type({ label }: { label: string }) {
+/** La pastille du type de sortie, neutre (design system, Pastille), puis celle de son état. */
+function Type({ label, state }: { label: string; state: OutingState }) {
   return (
     <span className="ep-ligne__tete">
       <span className="ep-pastille etiquette">{label}</span>
+      <PastilleEtat state={state} />
     </span>
   );
 }
@@ -174,22 +178,15 @@ function Officielle({ outing: o }: { outing: Outing }) {
   const reserved = reservationPeriodsText(o.reservations);
   return (
     <span className="ep-ligne__textes">
-      <Type label="Officielle" />
+      <Type label="Officielle" state={o.state} />
       <span className="corps-fort">{o.title}</span>
       <span className="legende texte-doux">{outingLine(o)}</span>
       {reserved && <span className="legende texte-doux">{reserved}</span>}
-      <span className="legende texte-doux">
-        {[
-          o.approval ? 'Validée' : APPROVAL_PENDING,
-          o.handovers.length > 0
-            ? o.shortages.length > 0
-              ? 'Remise incomplète'
-              : 'Matériel remis'
-            : o.reservations.length > 0
-              ? 'Matériel réservé'
-              : 'Rien de réservé',
-        ].join(' · ')}
-      </span>
+      {(o.shortages.length > 0 || o.reservations.length === 0) && (
+        <span className="legende texte-doux">
+          {o.shortages.length > 0 ? 'Remise incomplète' : 'Rien de réservé'}
+        </span>
+      )}
     </span>
   );
 }
@@ -210,13 +207,12 @@ function Perso({
   const period = periodText(r.startOn, r.endOn);
   return (
     <span className="ep-ligne__textes">
-      <Type label="Perso" />
-      <span className="corps-fort">{r.outingPlace}</span>
+      <Type label="Perso" state={r.state} />
+      <span className="corps-fort">{r.title}</span>
       <span className="legende texte-doux">
         {seesName ? `${period} · ${r.borrower.displayName}` : period}
       </span>
       <span className="legende texte-doux">{personalLinesText(r)}</span>
-      <span className="legende">{STATUS_LABELS[r.status]}</span>
       {detail && <span className="legende texte-doux">{detail}</span>}
       {/* Q71, Q72 : l'API ne le donne qu'au responsable du matériel. */}
       {shortage && <span className="legende sortie-manque__texte">{shortage}</span>}

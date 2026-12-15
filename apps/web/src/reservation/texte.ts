@@ -78,12 +78,19 @@ export function linesText(lines: PersonalReservation['lines']): string {
  * Décision du 08/12 : le matériel d'une sortie perso, dans l'onglet Sorties ; une réservation
  * acceptée le montre comme une sortie officielle, « Matériel réservé ».
  */
-export function personalLinesText(r: Pick<PersonalReservation, 'status' | 'lines'>): string {
+export function personalLinesText(
+  r: Pick<PersonalReservation, 'status' | 'lines' | 'createdByLoan'>,
+): string {
   const lines = linesText(r.lines);
+  // Décision du 12/12 : une sortie créée par un prêt n'a rien réservé, le matériel est prêté.
+  if (r.createdByLoan) return `${LENT_MATERIAL}${COLON} ${lines}`;
   return r.status === 'approved' || r.status === 'fulfilled'
     ? `Matériel réservé${COLON} ${lines}`
     : lines;
 }
+
+/** Le matériel d'une sortie créée par un prêt sans réservation (décision du 12/12). */
+export const LENT_MATERIAL = 'Matériel prêté';
 
 /**
  * Sous l'état, ce qui le précise : le dernier jour pour répondre (Q67), le lieu d'emprunt (Q68),

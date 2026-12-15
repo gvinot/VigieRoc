@@ -514,7 +514,7 @@ function ReservationEnvoyee({
             {approved ? 'Réservation acceptée' : AWAITING_APPROVAL}
           </h2>
           <p className="corps texte-doux sans-marge">
-            {`${periodText(reservation.startOn, reservation.endOn)} · ${reservation.outingPlace}`}
+            {`${periodText(reservation.startOn, reservation.endOn)} · ${reservation.title}`}
           </p>
         </div>
         <dl className="ep-liste">

@@ -120,7 +120,7 @@ function Decision({
         <div>
           <h2 className="titre-ecran sans-marge">{r.borrower.displayName}</h2>
           <p className="corps texte-doux sans-marge">
-            {`${periodText(r.startOn, r.endOn)} · ${r.outingPlace}`}
+            {`${periodText(r.startOn, r.endOn)} · ${r.title}`}
           </p>
         </div>
         <dl className="ep-liste">

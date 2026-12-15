@@ -4,7 +4,7 @@
  * et la décision du responsable du matériel.
  * Règles : RM-17, RM-18, RM-27, marge avant une sortie ; Q65 à Q68.
  */
-import { PERSONAL_RESERVATION_STATUSES, RESERVATION_EVENT_TYPES } from '@app/domain';
+import { OUTING_STATES, PERSONAL_RESERVATION_STATUSES, RESERVATION_EVENT_TYPES } from '@app/domain';
 import { z } from 'zod';
 import { DateTimeSchema, IdSchema, IsoDateSchema, PersonRefSchema } from './common';
 import { EmailPreviewSchema } from './emails';
@@ -93,11 +93,27 @@ const AllocationLineSchema = z.object({
 export const PersonalReservationSchema = z.object({
   id: IdSchema,
   status: z.enum(PERSONAL_RESERVATION_STATUSES),
+  /**
+   * Décision du 12/12 : l'état de la sortie perso (`outingState`) ; une réservation acceptée ou
+   * retirée prend celui de ses emprunts : à remettre, en cours, à récupérer, terminée.
+   */
+  state: z.enum(OUTING_STATES),
+  /**
+   * Le titre de la sortie : le lieu de la sortie (H176) ; pour une sortie créée par un prêt sans
+   * réservation, « Sortie perso de P. Nom » (décision du 12/12).
+   */
+  title: z.string().min(1),
+  /**
+   * Décision du 12/12 : la sortie perso que crée un prêt sans réservation (P5) ; ni demande ni
+   * acceptation, le matériel est prêté.
+   */
+  createdByLoan: z.literal(true).optional(),
   /** « Nina Girard » : l'adhérent lui-même, ou qui a `borrower.read`. */
   borrower: z.object({ id: IdSchema, displayName: z.string().min(1) }),
   startOn: IsoDateSchema,
   endOn: IsoDateSchema,
-  outingPlace: z.string().min(1),
+  /** Le lieu de la sortie ; facultatif pour une sortie créée par un prêt (décision du 12/12). */
+  outingPlace: z.string().min(1).optional(),
   /** Décision du 12/12 : les sites cochés par l'adhérent, dans l'ordre du club. */
   requestedSites: z.array(SiteRefSchema).min(1),
   /** Acceptée : le lieu d'emprunt (le lieu de remise) choisi par le responsable du matériel (Q68). */
