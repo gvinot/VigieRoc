@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 139, exportée le 12 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 140, exportée le 15 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -675,3 +675,11 @@ Décisions sur l'audit :
 - **Pastilles de nombre** sur les entrées de la barre et les onglets : ce qui attend une action de l'utilisateur, calculé par l'API (demandes à accepter, anomalies ouvertes, contrôles à faire, sorties à remettre). Les changements de situation viendront avec les notifications.
 - **Panier** : la sélection enregistrée, gardée par utilisateur côté serveur ; une rafale y ajoute, la sélection multiple propose « Ajouter au panier », les actions groupées en partent, « Contrôler » ouvre la file.
 - **Plus tard (ordinateur ou V2)** : granularité des dates paramétrable ; fabricants proposés d'après la liste du club sans doublon de casse ; lieux de sortie par une API de lieux ; visibilité restreinte par rôle ; graphique du stock dans le temps ; réglage « prêtable en perso » par modèle ; réglages de Q71 à Q75.
+
+Construit par les PR #53 et #54 (15/12) : les retouches de l'audit et la réservation perso sur plusieurs sites, avec les réponses Q71 à Q75 en valeur par défaut. Une demande prend son stock sur ses sites cochés dans l'ordre du registre du club ; quand l'adhérent annule lui-même, aucun email ne part ([HYPOTHÈSES H179 et H182]).
+
+- **Q80** [PROPOSITION de Guillaume, 15/12, à valider par le club] : P8 gagne la décision « Clore, reste en service », seulement pour un équipement non immobilisé, par une personne habilitée EPI, motif obligatoire. Le statut de sécurité ne change pas, rien n'est levé (RM-04) ; l'anomalie est close et le journal note qui et pourquoi. Sans elle, une anomalie mineure ne pouvait être close que par la maintenance ou le rebut.
+- **Q81** [QUESTION] : le responsable peut-il accepter une partie d'une demande, quand le stock ne suffit pas ? Proposition : oui, il réduit les quantités et l'email dit ce qui est accepté.
+- **Q82** [QUESTION] : faut-il prévenir le responsable quand l'adhérent annule ? Proposition : oui, par email, seulement pour une réservation déjà acceptée.
+- **Q84** [QUESTION] : dans quel ordre une demande prend-elle son stock sur ses sites ? Proposition : l'ordre du registre, que le responsable peut corriger à l'acceptation.
+- **Q85** [QUESTION] : faut-il prévenir l'adhérent quand une sortie officielle prend le stock de sa demande ? Proposition : non ; le responsable voit « Stock insuffisant » et sa décision prévient l'adhérent.
