@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 140, exportée le 15 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 142, exportée le 15 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -289,7 +289,7 @@ Règles : RM-13, RM-22. Aucun événement écrit.
 
 Le statut de sécurité ne revient à « autorisé » que par un contrôle conforme d'une personne habilitée. Tout le reste peut seulement restreindre (RM-04).
 
-> Schéma « statut de sécurité · 4 états, 7 transitions » : à voir dans le document en ligne.
+_Diagram: Seul un contrôle conforme par un habilité rend un équipement « Autorisé » (statut de sécurité · 4 états, 7 transitions)_
 
 Les couleurs suivent le sens du statut : vert pour autorisé, orange pour à contrôler, rouge pour immobilisé. Le détail des transitions est dans le tableau ci-dessous.
 
@@ -683,3 +683,19 @@ Construit par les PR #53 et #54 (15/12) : les retouches de l'audit et la réserv
 - **Q82** [QUESTION] : faut-il prévenir le responsable quand l'adhérent annule ? Proposition : oui, par email, seulement pour une réservation déjà acceptée.
 - **Q84** [QUESTION] : dans quel ordre une demande prend-elle son stock sur ses sites ? Proposition : l'ordre du registre, que le responsable peut corriger à l'acceptation.
 - **Q85** [QUESTION] : faut-il prévenir l'adhérent quand une sortie officielle prend le stock de sa demande ? Proposition : non ; le responsable voit « Stock insuffisant » et sa décision prévient l'adhérent.
+
+Construit par la PR #56 (15/12) : tout emprunt est dans une sortie (« Sortie perso de T. Perrin » pour un prêt sans réservation), pastilles d'état des sorties (À remettre, En cours, À récupérer, Terminée), tris « Sortie » et « Emprunteur » de l'Inventaire, pastilles de nombre. Une sortie « À remettre » ne compte qu'à partir de son premier jour ([HYPOTHÈSE H196]).
+
+**Décisions de Guillaume du 15/12 [VALIDÉ le 15/12]**
+
+- **Q86** : l'onglet Rebuts a sa pastille de nombre, pour qui a `disposal.approve` (les rebuts à valider), comptée aussi dans l'entrée Opérations.
+- **Q89** : dans Mon compte, « Mes réservations » devient « Mes sorties » et montre aussi les sorties perso créées par un prêt, avec leur état.
+- **Accueil** : pas d'onglets « Emprunts par sortie » et « Emprunts par emprunteur ». La carte « Empruntés » a deux parties qu'on touche : l'une ouvre l'Inventaire filtré sur les empruntés, trié par sortie ; l'autre, trié par emprunteur (avec `borrower.read`). Ce sont des vues filtrées favorites vers l'Inventaire, comme l'obsolescence.
+- **Q87** [QUESTION au club] : une sortie devient « à remettre » dans le nombre à partir de son premier jour ; le club préfère-t-il la veille, pour préparer le matériel ?
+
+Construit par la PR #57 (15/12) : le panier, gardé par utilisateur côté serveur ; le scanner en rafale qui le remplit, avec un son et une vibration ; les actions groupées (prêter, rendre, remettre, déplacer, imprimer, contrôler), un équipement à la fois ; le contrôle en file (« Contrôle 3 sur 12 », « Passer »). Le scanner ne mène plus au retour : « Enregistrer un retour » est dans l'onglet Sorties ([HYPOTHÈSE H210]). Un ensemble déplacé emmène ses composants.
+
+- **Q90** : sans objet. Les « voisins » cités le 15/12 étaient une erreur de la demande : la barre des voisins n'existe que sur la fiche rapide (OPS-02).
+- **Q92** [PROPOSITION] : non. Lancée depuis l'onglet Contrôles, la file n'entre pas au panier ; la file des contrôles à faire garde déjà ce qui reste.
+- **Q93** [QUESTION au club] : un encadrant doit-il pouvoir réimprimer une étiquette abîmée ? Le prototype demande `equipment.write`.
+- **Q94** [PROPOSITION] : la fiche d'une sortie « À récupérer » ou « En cours » propose aussi « Enregistrer le retour », avec `loan.write`.
