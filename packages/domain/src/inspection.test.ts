@@ -425,9 +425,14 @@ describe('Date du contrôle (décision du 05/12)', () => {
 
 describe('État physique d’un contrôle (réponse du club du 05/12 ; Q69, répondue le 07/12)', () => {
   it.each([
-    ['compliant', 'periodic', undefined, ['new', 'good', 'worn', 'damaged', 'unusable']],
-    ['compliant', 'commissioning', undefined, ['new', 'good', 'worn', 'damaged', 'unusable']],
-    ['compliant', 'periodic', 'damage', ['new', 'good', 'worn', 'damaged', 'unusable']],
+    // Conforme : Neuf, Bon ou Usé ; Endommagé et Hors d'usage imposent un contrôle non conforme
+    // (audit du club du 12/12).
+    ['compliant', 'periodic', undefined, ['new', 'good', 'worn']],
+    ['compliant', 'commissioning', undefined, ['new', 'good', 'worn']],
+    ['compliant', 'after_anomaly', undefined, ['new', 'good', 'worn']],
+    ['compliant', 'after_repair', undefined, ['new', 'good', 'worn']],
+    ['compliant', 'periodic', 'damage', ['new', 'good', 'worn']],
+    ['compliant', 'periodic', 'event', ['new', 'good', 'worn']],
     // Non conforme, dégât constaté : la règle d'un signalement, jamais Neuf ni Bon…
     ['non_compliant', 'periodic', 'damage', ['worn', 'damaged', 'unusable']],
     ['non_compliant', 'after_anomaly', 'damage', ['worn', 'damaged', 'unusable']],
@@ -445,6 +450,16 @@ describe('État physique d’un contrôle (réponse du club du 05/12 ; Q69, rép
     ['non_compliant', 'commissioning', 'event', ['new', 'good', 'worn', 'damaged', 'unusable']],
   ] as const)('%s, %s, nature %s : %o', (result, kind, nature, expected) => {
     expect(allowedPhysicalConditions(result, kind, nature)).toEqual(expected);
+  });
+
+  it('un contrôle conforme ne note jamais Endommagé ni Hors d’usage (12/12)', () => {
+    for (const kind of INSPECTION_KINDS) {
+      for (const nature of [undefined, ...ANOMALY_NATURES]) {
+        const allowed = allowedPhysicalConditions('compliant', kind, nature);
+        expect(allowed).not.toContain('damaged');
+        expect(allowed).not.toContain('unusable');
+      }
+    }
   });
 
   it('un contrôle non conforme qui ouvre un dégât constaté ne note jamais « Bon »', () => {

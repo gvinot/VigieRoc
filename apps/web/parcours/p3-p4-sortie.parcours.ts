@@ -16,7 +16,7 @@ test('P3 puis P4 : créer une sortie validée, réserver à Aplemont, puis remet
   // --- P3 : la sortie, puis la réservation par type et par site.
   await page.getByRole('button', { name: 'Nouvelle sortie' }).click();
   await expect(page.getByText('Étape 1 sur 2 · La sortie')).toBeVisible();
-  await page.getByLabel('Nom', { exact: true }).fill('Sortie grandes voies');
+  await page.getByLabel('Nom de la sortie', { exact: true }).fill('Sortie grandes voies');
   await page.getByLabel('Du', { exact: true }).fill(jourIso(1));
   await page.getByLabel('Au', { exact: true }).fill(jourIso(2));
   await page.getByLabel('Lieu', { exact: true }).fill('Falaise (lieu de démonstration)');

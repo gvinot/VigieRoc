@@ -48,8 +48,8 @@ describe('Tri de l’inventaire (demande du club du 05/12)', () => {
     expect(rows.map((r) => r.code)).toEqual(before);
   });
 
-  it('quatre tris, l’identifiant d’abord : c’est le tri par défaut', () => {
-    expect(INVENTORY_SORTS).toEqual(['code', 'site', 'end_of_life', 'name']);
+  it('quatre tris, l’identifiant d’abord : c’est le tri par défaut ; le nom avant l’obsolescence (12/12)', () => {
+    expect(INVENTORY_SORTS).toEqual(['code', 'site', 'name', 'end_of_life']);
   });
 });
 

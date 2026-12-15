@@ -8,6 +8,7 @@
  */
 import {
   ACCESS_MODES,
+  ANOMALY_DECISIONS,
   ANOMALY_NATURES,
   ANOMALY_SEVERITIES,
   DECISION_OUTCOMES,
@@ -131,6 +132,13 @@ export const AnomalyDetailSchema = z.object({
    * l'ensemble d'un composant rattaché (P7, RM-29).
    */
   target: z.object({ id: IdSchema, code: InternalCodeSchema, modelName: z.string() }),
+  /**
+   * Les suites possibles selon l'état (`possibleDecisions`, audit du club du 12/12) : remettre en
+   * service seulement un équipement immobilisé (RM-05), remplacer un composant seulement dans un
+   * ensemble (RM-15), proposer le rebut sauf pour un composant rattaché (H47). Les permissions de
+   * l'utilisateur ne sont pas appliquées ici.
+   */
+  possibleDecisions: z.array(z.enum(ANOMALY_DECISIONS)),
   /** Les contrôles liés à l'anomalie, le plus récent d'abord. */
   inspections: z.array(AnomalyInspectionSchema),
   /** RM-15 : présent pour un ensemble ou un composant rattaché ; « sans objet » sinon. */

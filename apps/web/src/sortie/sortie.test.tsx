@@ -89,7 +89,7 @@ const gestureBack = async (router: ReturnType<typeof renderAt>) => {
 // --- P3 ----------------------------------------------------------------------------------------
 
 async function fillOuting(user: UserEvent, { approved = true } = {}) {
-  await user.type(await screen.findByLabelText('Nom'), 'Sortie grandes voies');
+  await user.type(await screen.findByLabelText('Nom de la sortie'), 'Sortie grandes voies');
   fireEvent.change(screen.getByLabelText('Du'), { target: { value: '2026-12-06' } });
   fireEvent.change(screen.getByLabelText('Au'), { target: { value: '2026-12-07' } });
   await user.type(screen.getByLabelText('Lieu'), 'Falaise (lieu de démonstration)');
@@ -211,7 +211,9 @@ describe('P3 : préparer une sortie officielle', () => {
     await gestureBack(router);
     expect(await screen.findByText('Étape 1 sur 2 · La sortie')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByLabelText<HTMLInputElement>('Nom').value).toBe('Sortie grandes voies');
+    expect(screen.getByLabelText<HTMLInputElement>('Nom de la sortie').value).toBe(
+      'Sortie grandes voies',
+    );
 
     // Depuis l'étape 1, il demande confirmation.
     await gestureBack(router);
@@ -314,6 +316,33 @@ describe('P4 : remettre le matériel de la sortie', () => {
     expect(screen.getByText(new RegExp(`^${refused}, `))).toBeTruthy();
     const loan = store.dataset.loans.at(-1);
     expect(loan).toMatchObject({ kind: 'official_outing', pickedUpByName: 'Sarah Leclerc' });
+  });
+
+  it('audit du 12/12 : « Continuer la remise » revient au scan sans rien perdre', async () => {
+    const user = userEvent.setup();
+    await startHandover(user);
+    const [cord1 = '', cord2 = ''] = units('COR', true);
+    await scanCode(user, cord1);
+    await screen.findByText(`${cord1} · Prêtable`);
+    await user.click(screen.getByRole('button', { name: 'Terminer les scans' }));
+    const who = await screen.findByLabelText<HTMLInputElement>('Personne qui retire');
+    await user.clear(who);
+    await user.type(who, 'Sarah Leclerc');
+
+    await user.click(screen.getByRole('button', { name: 'Continuer la remise' }));
+    expect(await screen.findByRole('button', { name: 'Terminer les scans' })).toBeTruthy();
+    expect(screen.getByText('Matériel remis · 1 sur 30')).toBeTruthy();
+    // La liste défile au-dessus du bouton : une région qu'on atteint au clavier.
+    expect(screen.getByRole('region', { name: 'Avancement de la remise' }).tabIndex).toBe(0);
+    await scanCode(user, cord2);
+    await screen.findByText(`${cord2} · Prêtable`);
+    await user.click(screen.getByRole('button', { name: 'Terminer les scans' }));
+    expect(
+      await screen.findByRole('button', { name: 'Valider la remise de 2 équipements' }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('Personne qui retire').value).toBe(
+      'Sarah Leclerc',
+    );
   });
 
   it('le lieu de retour, facultatif, à la validation ; la remise et la fiche le montrent ([HYPOTHÈSE H90])', async () => {
@@ -614,6 +643,31 @@ describe('Noter la validation par le président (RM-19, [HYPOTHÈSE H53])', () =
     // Le président consulte : il ne remet pas le matériel.
     expect(screen.queryByRole('button', { name: 'Remettre le matériel' })).toBeNull();
     expect(store.dataset.outings.find((o) => o.id === id)?.approvalKind).toBe('president');
+  });
+
+  it('audit du 12/12 : le président trouve la sortie à valider dans le filtre « À accepter »', async () => {
+    const id = unapprovedOuting();
+    asUser('M. Garnier');
+    const user = userEvent.setup();
+    renderAt(['/operations/sorties?a-accepter']);
+    const filtre = await screen.findByRole('button', { name: /À accepter/ });
+    expect(filtre.getAttribute('aria-pressed')).toBe('true');
+    expect(filtre.textContent).toBe('À accepter1');
+    const sorties = await screen.findByRole('list', { name: 'Sorties' });
+    expect(within(sorties).getAllByRole('listitem')).toHaveLength(1);
+    // La ligne ouvre la fiche de la sortie, et sa validation, comme depuis l'onglet.
+    await user.click(within(sorties).getByRole('button', { name: /Sortie bloc/ }));
+    await screen.findByRole('heading', { name: 'Sortie bloc' });
+    await user.click(await screen.findByRole('button', { name: 'Valider la sortie' }));
+    const sheet = screen.getByRole('dialog', { name: 'Valider la sortie' });
+    await user.click(within(sheet).getByRole('button', { name: 'Valider la sortie' }));
+    expect(await screen.findByText('le président, M. Garnier, le 02/12/2026')).toBeTruthy();
+    expect(store.dataset.outings.find((o) => o.id === id)?.approvalKind).toBe('president');
+    cleanup();
+
+    renderAt(['/operations/sorties?a-accepter']);
+    expect(await screen.findByText('Rien à accepter.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /À accepter/ }).textContent).toBe('À accepter0');
   });
 
   it('C. Martin, encadrant : il note la validation, il ne valide pas', async () => {

@@ -234,7 +234,8 @@ describe('OPS-11 : la file des anomalies', () => {
 
 describe('OPS-09 : chaque décision n’apparaît qu’avec sa permission', () => {
   it.each([
-    ['A. Roux', MINOR, ['Remettre en service', 'Envoyer en maintenance', 'Proposer le rebut']],
+    // Audit du club du 12/12 : une anomalie mineure n'immobilise pas, rien à remettre en service.
+    ['A. Roux', MINOR, ['Envoyer en maintenance', 'Proposer le rebut']],
     [
       'A. Roux',
       V8_BOLT,
@@ -444,6 +445,15 @@ describe('Remettre en service : la grille de P7, puis le motif', () => {
     expect(screen.getByRole('region', { name: 'Verdict' })).toBeTruthy();
   });
 
+  it('audit du 12/12 : un équipement qui n’est pas immobilisé n’a rien à remettre en service', async () => {
+    renderAt([decisionPath(MINOR, 'remise')]);
+    expect(await screen.findByText('Remise en service impossible')).toBeTruthy();
+    expect(
+      screen.getByText(`${MINOR} n'est pas immobilisé : il n'y a rien à remettre en service.`),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remettre en service' })).toBeNull();
+  });
+
   it('contrôle non conforme : l’anomalie reste ouverte, la remise n’est pas proposée', async () => {
     const user = userEvent.setup();
     renderAt(['/operations/anomalies', decisionPath(V8_BOLT), decisionPath(V8_BOLT, 'remise')]);
@@ -543,7 +553,7 @@ describe('Envoyer en maintenance, proposer le rebut : un motif obligatoire', () 
     '%s : quitter avec un motif saisi demande confirmation, geste retour compris',
     async (step) => {
       const user = userEvent.setup();
-      const code = step === 'remise' ? MINOR : S5_SET;
+      const code = S5_SET;
       if (step === 'remise') linkCompliantInspection(code);
       const router = renderAt([decisionPath(code), decisionPath(code, step)]);
       const field = await screen.findByRole('textbox', { name: /Motif/ });

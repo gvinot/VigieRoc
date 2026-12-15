@@ -157,7 +157,15 @@ export type OutingCreated = z.infer<typeof OutingCreatedSchema>;
  * l'adhérent n'y est que pour lui-même et pour qui a `borrower.read`.
  */
 export const OutingEntrySchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('official'), outing: OutingSchema }),
+  z.object({
+    kind: z.literal('official'),
+    outing: OutingSchema,
+    /**
+     * Audit du club du 12/12 : une sortie officielle en attente de validation que l'utilisateur
+     * peut valider (`outing.approve`, `isToApprove`).
+     */
+    toApprove: z.boolean(),
+  }),
   z.object({
     kind: z.literal('personal'),
     reservation: PersonalReservationSchema,
@@ -169,8 +177,9 @@ export type OutingEntry = z.infer<typeof OutingEntrySchema>;
 
 /**
  * GET /outings : les sorties qui ne sont pas finies, officielles et perso, la plus proche d'abord.
- * `toApprove` : le nombre de demandes à accepter, pour qui a `reservation.approve` (le filtre « À
- * accepter ») ; absent sinon.
+ * `toApprove` : le nombre de sorties du filtre « À accepter », ce que l'utilisateur peut décider
+ * (audit du club du 12/12) : les sorties officielles à valider avec `outing.approve`, les demandes
+ * perso avec `reservation.approve` ; absent sans l'une ni l'autre (`hasToApproveFilter`).
  */
 export const OutingsSchema = z.object({
   items: z.array(OutingEntrySchema),

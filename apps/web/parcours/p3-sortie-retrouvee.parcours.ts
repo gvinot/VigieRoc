@@ -10,7 +10,7 @@ import { changerDeProfil, demarrer, jourIso, ouvrir } from './outils';
 
 async function creerSortie(page: Page, nom: string): Promise<void> {
   await page.getByRole('button', { name: 'Nouvelle sortie' }).click();
-  await page.getByLabel('Nom', { exact: true }).fill(nom);
+  await page.getByLabel('Nom de la sortie', { exact: true }).fill(nom);
   await page.getByLabel('Du', { exact: true }).fill(jourIso(20));
   await page.getByLabel('Au', { exact: true }).fill(jourIso(21));
   await page.getByLabel('Lieu', { exact: true }).fill('Falaise (lieu de démonstration)');

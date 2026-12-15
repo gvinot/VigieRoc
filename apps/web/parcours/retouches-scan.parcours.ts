@@ -109,6 +109,61 @@ test('Le viseur tient dans l’écran : remise d’une sortie officielle en rafa
   await viseurEntier(page);
 });
 
+/** Quinze équipements prêtables à Aplemont, de neuf types : l'avancement a une ligne par type. */
+const QUINZE = [
+  'COR-00035',
+  'COR-00036',
+  'DEG-00047',
+  'DEG-00051',
+  'BAU-00008',
+  'BAU-00009',
+  'BAU-00010',
+  'CAS-00030',
+  'CAS-00031',
+  'CAS-00032',
+  'LON-00243',
+  'CDL-00244',
+  'DES-00247',
+  'FRE-00249',
+  'MVR-00251',
+];
+
+test('Audit du 12/12 : remise de 15 équipements, « Terminer les scans » reste entier en bas', async ({
+  page,
+}) => {
+  await demarrer(page, 'A. Roux', '/operations/sorties');
+  await page
+    .getByRole('button', { name: /Sortie falaise/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Remettre le matériel' }).click();
+  for (const code of QUINZE) {
+    await saisirCode(page, code, 'Ajouter à la remise');
+    await expect(page.getByText(`${code} · Prêtable`)).toBeVisible();
+  }
+  await expect(page.getByRole('heading', { name: /^Matériel remis · 4 sur 30/ })).toBeAttached();
+  // La liste défile au-dessus du bouton, qui reste entier dans l'écran de 390 × 844.
+  const liste = page.getByRole('region', { name: 'Avancement de la remise' });
+  const defile = await liste.evaluate((e) => e.scrollHeight > e.clientHeight);
+  expect(defile, 'la liste du matériel remis défile').toBe(true);
+  const terminer = page.getByRole('button', { name: 'Terminer les scans' });
+  await expect(terminer).toBeVisible();
+  await entierDansLeViseur(page, terminer, '« Terminer les scans »');
+  await viseurEntier(page);
+
+  // Le récapitulatif : « Continuer la remise » revient au scan sans rien perdre.
+  await terminer.click();
+  await expect(
+    page.getByRole('button', { name: 'Valider la remise de 15 équipements' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Continuer la remise' }).click();
+  await expect(terminer).toBeVisible();
+  await terminer.click();
+  await expect(
+    page.getByRole('button', { name: 'Valider la remise de 15 équipements' }),
+  ).toBeVisible();
+});
+
 /** Le centre de la barre des voisins, et celui de l'écran, en pixels. */
 async function ecartAuCentre(page: Page): Promise<number> {
   const centre = page.locator('.ep-voisins > :nth-child(2)');

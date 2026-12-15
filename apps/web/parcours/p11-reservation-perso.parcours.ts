@@ -65,7 +65,7 @@ test('P11 : un adhérent à jour réserve, le responsable accepte, l’adhérent
   // Terminer revient au filtre, vide ; dans « Toutes », la sortie perso acceptée, avec son
   // matériel réservé, comme une sortie officielle.
   await page.getByRole('button', { name: 'Terminer' }).click();
-  await expect(page.getByText('Aucune demande à accepter.')).toBeVisible();
+  await expect(page.getByText('Rien à accepter.')).toBeVisible();
   await page.getByRole('button', { name: 'Toutes' }).click();
   const perso = page
     .getByRole('list', { name: 'Sorties' })

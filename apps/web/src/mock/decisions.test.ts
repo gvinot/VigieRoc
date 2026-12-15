@@ -267,11 +267,9 @@ describe('Remettre en service : un contrôle conforme lié à l’anomalie, puis
     ['V8, mousqueton immobilisé', () => openAnomaly(V8_BOLT), V8_SET, [V8_BOLT]],
     // S5 : l'ensemble et son mousqueton immobilisés ; le contrôle conforme couvre les deux (H43).
     ['S5, dégaine immobilisée', () => openAnomaly(S5_SET), S5_SET, [S5_SET, S5_ROPE]],
-    // Q39 : une anomalie mineure, sans immobilisation.
-    ['anomalie mineure', minorAnomaly, '', []],
   ] as const)('conforme : %s → autorisé, anomalie close', async (_label, pick, target, lifted) => {
     const anomaly = pick();
-    const inspected = target || codeOf(anomaly);
+    const inspected = target;
     const recorded = await inspectFor(anomaly, inspected);
     const result = await decided(anomaly, {
       decision: 'return_to_service',
@@ -294,6 +292,41 @@ describe('Remettre en service : un contrôle conforme lié à l’anomalie, puis
       expect(e.reason).toBe('Contrôle conforme, défaut écarté.');
       expect(e.actor?.displayName).toBe('A. Roux');
     }
+  });
+
+  it('audit du 12/12 : une anomalie mineure n’immobilise pas, la remise en service est refusée (RM-05)', async () => {
+    // Q39 : une anomalie mineure, sans immobilisation ; même avec un contrôle conforme lié.
+    const anomaly = minorAnomaly();
+    const detail = AnomalyDetailSchema.parse(
+      (await get(route(ROUTES.anomaly, { id: anomaly.id }))).json,
+    );
+    expect(detail.possibleDecisions).toEqual(['send_to_maintenance', 'propose_disposal']);
+    const recorded = await inspectFor(anomaly, codeOf(anomaly));
+    await refused(
+      anomaly,
+      { decision: 'return_to_service', inspectionId: recorded.inspection.id, reason: 'Essai' },
+      422,
+      'anomaly.not_immobilized',
+    );
+    expect(anomaly.status).toBe('open');
+  });
+
+  it.each([
+    [
+      'V8, mousqueton immobilisé',
+      V8_BOLT,
+      ['return_to_service', 'replace_component', 'send_to_maintenance'],
+    ],
+    [
+      'S5, dégaine immobilisée',
+      S5_SET,
+      ['return_to_service', 'replace_component', 'send_to_maintenance', 'propose_disposal'],
+    ],
+  ] as const)('les suites possibles que l’API donne : %s', async (_label, code, expected) => {
+    const detail = AnomalyDetailSchema.parse(
+      (await get(route(ROUTES.anomaly, { id: openAnomaly(code).id }))).json,
+    );
+    expect(detail.possibleDecisions).toEqual(expected);
   });
 
   it('non conforme : l’anomalie reste ouverte, la remise est refusée', async () => {

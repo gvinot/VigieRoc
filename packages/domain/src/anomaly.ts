@@ -38,6 +38,53 @@ export const DECISION_PERMISSION = {
   propose_disposal: 'disposal.propose',
 } as const satisfies Record<AnomalyDecision, Permission>;
 
+// --- Les suites possibles selon l'état -----------------------------------------------------------
+
+/** Ce que les suites d'une anomalie lisent de l'équipement qu'elle touche. */
+export interface DecisionState {
+  /**
+   * [HYPOTHÈSE H177] L'équipement de l'anomalie, ou ce qui se contrôle (l'ensemble d'un composant
+   * rattaché), a le statut enregistré « Immobilisé ».
+   */
+  readonly immobilized: boolean;
+  /** Ce qui se contrôle a des composants : un ensemble (RM-15). */
+  readonly isSet: boolean;
+  /** L'équipement de l'anomalie est un composant rattaché à un ensemble. */
+  readonly attachedComponent: boolean;
+}
+
+export type DecisionRefusal = 'not_immobilized' | 'not_a_set' | 'attached_component';
+
+/**
+ * Pourquoi une suite est sans objet, selon l'état ; `undefined` si elle est possible.
+ *
+ * - Remettre en service : seulement un équipement immobilisé (RM-05, audit du club du 12/12,
+ *   [VALIDÉ le 12/12]).
+ * - Remplacer un composant : seulement un ensemble (RM-15).
+ * - Proposer le rebut : pas un composant rattaché, qui se rebute en le remplaçant ([HYPOTHÈSE H47]).
+ * - Envoyer en maintenance : toujours possible.
+ */
+export function decisionRefusal(
+  decision: AnomalyDecision,
+  state: DecisionState,
+): DecisionRefusal | undefined {
+  switch (decision) {
+    case 'return_to_service':
+      return state.immobilized ? undefined : 'not_immobilized';
+    case 'replace_component':
+      return state.isSet ? undefined : 'not_a_set';
+    case 'propose_disposal':
+      return state.attachedComponent ? 'attached_component' : undefined;
+    case 'send_to_maintenance':
+      return undefined;
+  }
+}
+
+/** Les suites possibles selon l'état, dans l'ordre de `ANOMALY_DECISIONS`. */
+export function possibleDecisions(state: DecisionState): AnomalyDecision[] {
+  return ANOMALY_DECISIONS.filter((d) => decisionRefusal(d, state) === undefined);
+}
+
 // --- Remettre en service -------------------------------------------------------------------------
 
 export type ReturnToServiceRefusal = 'inspection_missing' | 'inspection_non_compliant';

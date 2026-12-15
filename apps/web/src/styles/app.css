@@ -465,6 +465,29 @@ body,
   align-self: stretch;
   overflow-wrap: anywhere;
 }
+/* Audit du club du 12/12 : en rafale, ce qui est sous le viseur rétrécit plutôt que de sortir de
+ * l'écran ; seule la liste (l'avancement de la remise) rétrécit, et défile au-dessus du bouton du
+ * bas, qui reste entier. Le cadre de visée garde sa taille. */
+.viseur__cadre {
+  flex-shrink: 0;
+}
+.viseur__bas {
+  min-height: 0;
+  padding-bottom: var(--espace-4);
+}
+.viseur__bas > * {
+  flex-shrink: 0;
+}
+.viseur__bas > .viseur__defile {
+  flex: 0 1 auto;
+  align-self: stretch;
+  min-height: 0;
+  overflow-y: auto;
+}
+.viseur__defile:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
 
 /* Retour (OPS-04) : un emprunt, ses lignes ; les unités d'un même type se déplient. */
 .retour-emprunt {
@@ -873,6 +896,26 @@ a.tuile,
   color: var(--on-bleu);
   font: 600 12px/20px var(--font-sans);
   text-align: center;
+}
+/* Audit du club du 12/12 (H178) : un pied qui porte une flèche flottante au-dessus de son bouton,
+ * et la flèche, avec son texte : elle mène à ce qui est loin en bas de la zone qui défile. */
+.pied--ancre {
+  position: relative;
+}
+.bouton-flottant--texte {
+  width: auto;
+  height: 44px;
+  gap: var(--espace-2);
+  padding: 0 var(--espace-4);
+  border: 0;
+  font: 600 14px/20px var(--font-sans);
+  cursor: pointer;
+}
+.aller-plus-bas {
+  right: auto;
+  bottom: calc(100% + var(--espace-3));
+  left: 50%;
+  transform: translateX(-50%);
 }
 .bouton-flottant:focus-visible {
   outline: 2px solid var(--focus);

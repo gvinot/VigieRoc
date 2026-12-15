@@ -3,12 +3,17 @@ import { isoDate as d } from './dates';
 import {
   availableQuantity,
   handoverProgress,
+  hasToApproveFilter,
+  isToApprove,
   missingQuantity,
   outingRefusal,
   periodsOverlap,
+  reservationCounts,
   reservedQuantity,
+  type OutingToDecide,
   type ReservationClaim,
 } from './outing';
+import { ROLE_PERMISSIONS, type Permission } from './access';
 
 const period = (startOn: string, endOn: string) => ({ startOn: d(startOn), endOn: d(endOn) });
 const TODAY = d('2026-12-02');
@@ -221,5 +226,107 @@ describe('P4 et Q41 : la remise, type par type', () => {
         times('BAU', 7),
       ),
     ).toEqual([{ typeId: 'BAU', reserved: 8, handedOver: 7, missing: 1 }]);
+  });
+});
+
+describe('Le filtre « À accepter » : chacun y voit ce qu’il peut décider (audit du 12/12)', () => {
+  const official = (approved: boolean): OutingToDecide => ({ kind: 'official', approved });
+  const personal = (status: 'requested' | 'approved' | 'refused'): OutingToDecide => ({
+    kind: 'personal',
+    status,
+  });
+  const PRESIDENT = ROLE_PERMISSIONS.president;
+  const MANAGER = ROLE_PERMISSIONS.equipment_manager;
+  const BOTH: Permission[] = ['outing.approve', 'reservation.approve'];
+
+  it.each([
+    // RM-19 : le président valide une sortie officielle.
+    ['président, officielle pas validée', PRESIDENT, official(false), true],
+    ['président, officielle validée', PRESIDENT, official(true), false],
+    ['président, demande perso', PRESIDENT, personal('requested'), false],
+    // Section 11 : le responsable du matériel accepte une demande perso.
+    ['responsable, demande perso', MANAGER, personal('requested'), true],
+    ['responsable, perso acceptée', MANAGER, personal('approved'), false],
+    ['responsable, perso refusée', MANAGER, personal('refused'), false],
+    ['responsable, officielle pas validée', MANAGER, official(false), false],
+    // [HYPOTHÈSE H143] L'administrateur note la validation, il ne la donne pas.
+    [
+      'administrateur, officielle pas validée',
+      ROLE_PERMISSIONS.administrator,
+      official(false),
+      false,
+    ],
+    ['administrateur, demande perso', ROLE_PERMISSIONS.administrator, personal('requested'), true],
+    ['les deux permissions, officielle', BOTH, official(false), true],
+    ['les deux permissions, perso', BOTH, personal('requested'), true],
+    ['encadrant, officielle pas validée', ROLE_PERMISSIONS.instructor, official(false), false],
+  ] as const)('%s → %s', (_label, permissions, entry, expected) => {
+    expect(isToApprove(entry, permissions)).toBe(expected);
+  });
+
+  it.each([
+    ['président', ROLE_PERMISSIONS.president, true],
+    ['responsable du matériel', ROLE_PERMISSIONS.equipment_manager, true],
+    ['administrateur', ROLE_PERMISSIONS.administrator, true],
+    ['encadrant', ROLE_PERMISSIONS.instructor, false],
+    ['trésorier', ROLE_PERMISSIONS.treasurer, false],
+    ['adhérent', ROLE_PERMISSIONS.member, false],
+  ] as const)('le filtre, %s : %s', (_label, permissions, expected) => {
+    expect(hasToApproveFilter(permissions)).toBe(expected);
+  });
+});
+
+describe('Remise partielle : la réservation ne compte plus, les emprunts comptent (audit du 12/12)', () => {
+  it.each([
+    ['sortie officielle, réservation active', 'active', true],
+    // Une fois la remise validée, les unités remises sont empruntées : la réservation est servie.
+    ['sortie officielle, remise validée', 'fulfilled', false],
+    ['annulée', 'cancelled', false],
+    ['perso acceptée', 'approved', true],
+    ['perso demandée', 'requested', false],
+    ['perso refusée', 'refused', false],
+    ['perso expirée', 'expired', false],
+  ] as const)('%s (%s) → compte : %s', (_label, status, expected) => {
+    expect(reservationCounts(status)).toBe(expected);
+  });
+
+  // 20 cordes prêtables sur le site ; la sortie en réserve 12, une autre sortie demande la même
+  // période. Les unités remises ne sont plus prêtables (le verdict de chacune, compté par
+  // l'appelant) ; la réservation ne compte que si `reservationCounts`.
+  const P = period('2026-12-06', '2026-12-07');
+  const claim = (
+    status: 'active' | 'fulfilled',
+  ): ReservationClaim & { status: 'active' | 'fulfilled' } => ({
+    outingId: 'falaise',
+    siteId: 'aplemont',
+    typeId: 'COR',
+    quantity: 12,
+    period: P,
+    status,
+  });
+  const other = { siteId: 'aplemont', typeId: 'COR', period: P, outingId: 'autre' };
+  const available = (loanable: number, status: 'active' | 'fulfilled') =>
+    availableQuantity(
+      loanable,
+      [claim(status)].filter((c) => reservationCounts(c.status)),
+      other,
+    );
+
+  it.each([
+    // Avant la remise : 20 prêtables, 12 réservées → 8 disponibles.
+    ['avant la remise', 20, 'active', 8],
+    // Remise de 10 sur 12 : 10 empruntées, la réservation servie → 10 disponibles, les 2
+    // restantes comprises.
+    ['remise de 10 sur 12, validée', 10, 'fulfilled', 10],
+    // Remise de 12 sur 12 : 8 disponibles, comme avant.
+    ['remise complète', 8, 'fulfilled', 8],
+    // La remise complémentaire des 2 manquants (Q41) : ce sont encore les emprunts qui comptent.
+    ['remise complémentaire des 2 manquants', 8, 'fulfilled', 8],
+  ] as const)('%s : %i prêtables → %i disponibles', (_label, loanable, status, expected) => {
+    expect(available(loanable, status)).toBe(expected);
+  });
+
+  it('les 2 unités manquantes redeviennent disponibles', () => {
+    expect(available(10, 'fulfilled') - available(20, 'active')).toBe(2);
   });
 });

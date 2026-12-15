@@ -8,8 +8,10 @@ import {
   DECISION_OUTCOMES,
   DECISION_PERMISSION,
   backFromMaintenance,
+  decisionRefusal,
   disposalTransition,
   maintenanceRefusal,
+  possibleDecisions,
   replacementRefusal,
   returnToServiceRefusal,
   setStatusAfterReplacement,
@@ -38,6 +40,66 @@ describe('Les quatre décisions (P8, étape 2)', () => {
   ] as const)('%s : décision notée %s, permission %s', (decision, outcome, permission) => {
     expect(DECISION_OUTCOMES[decision]).toBe(outcome);
     expect(DECISION_PERMISSION[decision]).toBe(permission);
+  });
+});
+
+describe('Les suites possibles selon l’état (audit du club du 12/12)', () => {
+  const state = (immobilized: boolean, isSet = false, attachedComponent = false) => ({
+    immobilized,
+    isSet,
+    attachedComponent,
+  });
+
+  it.each([
+    // RM-05, [VALIDÉ le 12/12] : remettre en service, seulement un équipement immobilisé.
+    ['immobilisé', state(true), 'return_to_service', undefined],
+    ['pas immobilisé (anomalie mineure)', state(false), 'return_to_service', 'not_immobilized'],
+    ['ensemble immobilisé', state(true, true), 'return_to_service', undefined],
+    // RM-15 : remplacer un composant, seulement dans un ensemble.
+    ['ensemble', state(false, true), 'replace_component', undefined],
+    [
+      'composant rattaché, contrôlé avec son ensemble',
+      state(true, true, true),
+      'replace_component',
+      undefined,
+    ],
+    ['pas un ensemble', state(true), 'replace_component', 'not_a_set'],
+    // Section 4 : la maintenance, toujours.
+    ['immobilisé', state(true), 'send_to_maintenance', undefined],
+    ['pas immobilisé', state(false), 'send_to_maintenance', undefined],
+    // [HYPOTHÈSE H47] un composant rattaché se rebute en le remplaçant.
+    ['équipement seul', state(false), 'propose_disposal', undefined],
+    ['ensemble', state(true, true), 'propose_disposal', undefined],
+    ['composant rattaché', state(true, true, true), 'propose_disposal', 'attached_component'],
+  ] as const)('%s : %s → %s', (_label, s, decision, expected) => {
+    expect(decisionRefusal(decision, s)).toBe(expected);
+  });
+
+  it.each([
+    [
+      'baudrier immobilisé',
+      state(true),
+      ['return_to_service', 'send_to_maintenance', 'propose_disposal'],
+    ],
+    // Une anomalie mineure laisse l'équipement utilisable : rien à remettre en service.
+    ['baudrier pas immobilisé', state(false), ['send_to_maintenance', 'propose_disposal']],
+    [
+      'dégaine immobilisée',
+      state(true, true),
+      ['return_to_service', 'replace_component', 'send_to_maintenance', 'propose_disposal'],
+    ],
+    [
+      'mousqueton immobilisé dans sa dégaine',
+      state(true, true, true),
+      ['return_to_service', 'replace_component', 'send_to_maintenance'],
+    ],
+    [
+      'mousqueton pas immobilisé dans sa dégaine',
+      state(false, true, true),
+      ['replace_component', 'send_to_maintenance'],
+    ],
+  ] as const)('%s → %j', (_label, s, expected) => {
+    expect(possibleDecisions(s)).toEqual(expected);
   });
 });
 
