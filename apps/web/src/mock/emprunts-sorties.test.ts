@@ -232,7 +232,7 @@ describe('Tout emprunt est dans une sortie (décision du 12/12)', () => {
     expect(titles).toEqual(['Sortie couenne', 'Sortie falaise', 'Sortie initiation']);
   });
 
-  it('Mon compte ne compte pas la sortie d’un prêt parmi les réservations (H193)', async () => {
+  it('Mon compte montre aussi la sortie d’un prêt, avec son état (Q89, remplace H193)', async () => {
     asUser('N. Girard');
     await post(ROUTES.personalReservations, {
       startOn: '2026-12-19',
@@ -245,10 +245,13 @@ describe('Tout emprunt est dans une sortie (décision du 12/12)', () => {
     await lend('Nina Girard');
     asUser('N. Girard');
     const account = (await get(ROUTES.myAccount)).json as {
-      reservations: { title: string }[];
+      reservations: { title: string; state: string }[];
       loans: unknown[];
     };
-    expect(account.reservations.map((r) => r.title)).toEqual(['Varengeville']);
+    expect(account.reservations.map((r) => [r.title, r.state])).toEqual([
+      ['Sortie perso de N. Girard', 'in_progress'],
+      ['Varengeville', 'requested'],
+    ]);
     expect(account.loans).toHaveLength(1);
   });
 });
@@ -362,7 +365,14 @@ describe('Les pastilles de nombre (décision du 12/12)', () => {
 
   it('sans habilitation EPI : ni anomalies ni contrôles (A. Leroy)', async () => {
     asUser('A. Leroy');
-    expect(await tasks()).toMatchObject({ anomalies: 0, inspections: 0, outings: 2, total: 2 });
+    // Q86 (15/12) : il valide les rebuts, et CAS-00024 attend sa validation (S12).
+    expect(await tasks()).toMatchObject({
+      anomalies: 0,
+      inspections: 0,
+      outings: 2,
+      disposals: 1,
+      total: 3,
+    });
   });
 
   it('le président : les sorties à valider seulement', async () => {
@@ -375,11 +385,23 @@ describe('Les pastilles de nombre (décision du 12/12)', () => {
       leaderBorrowerId: borrower('Paul Lemoine').id,
     });
     asUser('M. Garnier');
-    expect(await tasks()).toEqual({ outings: 1, anomalies: 0, inspections: 0, total: 1 });
+    expect(await tasks()).toEqual({
+      outings: 1,
+      anomalies: 0,
+      inspections: 0,
+      disposals: 0,
+      total: 1,
+    });
   });
 
   it('l’adhérent : rien à traiter', async () => {
     asUser('J. Durand');
-    expect(await tasks()).toEqual({ outings: 0, anomalies: 0, inspections: 0, total: 0 });
+    expect(await tasks()).toEqual({
+      outings: 0,
+      anomalies: 0,
+      inspections: 0,
+      disposals: 0,
+      total: 0,
+    });
   });
 });

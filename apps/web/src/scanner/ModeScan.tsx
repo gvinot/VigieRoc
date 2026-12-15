@@ -1,12 +1,12 @@
-/** Le scan en rafale du prototype : le retour (P6). */
+/** Le retour (P6), depuis Opérations, la fiche ou le panier. */
 export const RETOUR_HREF = '/retour';
 
 /** Les deux modes du scanner (OPS-01) : un équipement à la fois, ou en rafale. */
 export type ScanMode = 'unitaire' | 'rafale';
 
 /**
- * Le choix du mode de scan (design system, Selecteur), sous l'en-tête du scanner. Dans le
- * prototype, le scan en rafale sert le retour (P6), seul parcours en rafale construit.
+ * Le choix du mode de scan (design system, Selecteur), sous l'en-tête du scanner. Décision du
+ * 12/12 : « En rafale » remplit le panier.
  */
 export function ModeScan({
   mode,

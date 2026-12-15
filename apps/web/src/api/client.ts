@@ -121,6 +121,18 @@ export async function putJson<S extends z.ZodType>(
   return read(schema, response);
 }
 
+/**
+ * DELETE d'une ressource, par exemple un équipement retiré du panier (décision du 12/12) :
+ * le renvoyer ne change rien de plus, sans clé d'idempotence.
+ */
+export async function deleteJson<S extends z.ZodType>(
+  schema: S,
+  path: string,
+): Promise<z.output<S>> {
+  const response = await fetch(path, { method: 'DELETE', headers: { Accept: 'application/json' } });
+  return read(schema, response);
+}
+
 /** POST sans corps de réponse (204), par exemple la réinitialisation de la démonstration. */
 export async function postNoContent(path: string): Promise<void> {
   const response = await fetch(path, { method: 'POST', headers: { Accept: 'application/json' } });

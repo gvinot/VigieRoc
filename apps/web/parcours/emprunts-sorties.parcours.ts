@@ -91,6 +91,27 @@ test('12/12 : l’inventaire trié par sortie, puis par emprunteur', async ({ pa
   await expect(section(page, 'Non emprunté')).toBeVisible();
 });
 
+test('15/12 : la carte « Empruntés » de l’Accueil ouvre l’inventaire trié par sortie, ou par emprunteur', async ({
+  page,
+}) => {
+  // Décision de Guillaume du 15/12 : plus d'onglets « Emprunts par sortie / par emprunteur » ;
+  // la carte a deux parties, comme des vues filtrées favorites.
+  await demarrer(page, 'A. Roux', '/accueil');
+  await expect(page.getByRole('tab', { name: /^Emprunts par/ })).toHaveCount(0);
+  await page.getByRole('link', { name: /^Empruntés, \d+, par sortie$/ }).click();
+  await page.waitForURL(
+    (url) => url.pathname === '/inventaire' && url.search === '?availability=on_loan&sort=outing',
+  );
+  await expect(section(page, 'Sortie couenne')).toBeVisible();
+
+  await ouvrir(page, '/accueil');
+  await page.getByRole('link', { name: /^Empruntés, \d+, par emprunteur$/ }).click();
+  await page.waitForURL(
+    (url) => url.pathname === '/inventaire' && url.search === '?availability=on_loan&sort=borrower',
+  );
+  await expect(section(page, 'Léa Bernard')).toBeVisible();
+});
+
 test('12/12 : sans borrower.read, pas de tri Emprunteur', async ({ page }) => {
   await demarrer(page, 'J. Durand', '/inventaire');
   await page.getByRole('button', { name: /^Trier, actuellement/ }).click();

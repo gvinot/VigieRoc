@@ -48,8 +48,9 @@ function fileOf(file: FileTravail) {
  * Onglets). Décision du 12/12 [VALIDÉ le 12/12], qui remplace le nombre de chaque liste (H94) :
  * la pastille de nombre dit ce qui attend une action de l'utilisateur, calculé par l'API
  * (`tasks`) ; rien à 0. Le nombre fait partie du nom de l'onglet (« Contrôles, 4 à traiter »).
- * [HYPOTHÈSE H195] « Rebuts » n'a pas de pastille : la décision ne le compte pas (Q86). Chaque onglet ouvre
- * l'adresse de sa file ; les flèches gauche et droite passent d'un onglet à l'autre.
+ * Décision de Guillaume du 15/12 (Q86, remplace H195) : « Rebuts » compte les rebuts à valider,
+ * pour qui a `disposal.approve`. Chaque onglet ouvre l'adresse de sa file ; les flèches gauche et
+ * droite passent d'un onglet à l'autre.
  * « Rebuts » n'apparaît que pour l'administrateur et le responsable du matériel (validé le 07/12,
  * [HYPOTHÈSE H144], remplace H48) : l'API le dit (`disposalQueue`). « Contrôles » n'apparaît
  * qu'avec une habilitation EPI valide ce jour (décision du 08/12, [HYPOTHÈSE H170]) : l'API le dit
@@ -65,7 +66,7 @@ export function OngletsFiles({ current }: { current: FileTravail }) {
   const counts: Readonly<Record<FileTravail, number | undefined>> = {
     controles: tasks?.inspections,
     anomalies: tasks?.anomalies,
-    rebuts: undefined,
+    rebuts: tasks?.disposals,
     sorties: tasks?.outings,
   };
   const shown = FILES.filter(

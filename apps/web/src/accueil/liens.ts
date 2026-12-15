@@ -18,6 +18,8 @@ export type Indicator =
   | 'notUsable'
   | 'loanable'
   | 'onLoan'
+  | 'onLoanByOuting'
+  | 'onLoanByBorrower'
   | 'reserved'
   | 'inspectionsSoon'
   | 'openAnomalies'
@@ -31,6 +33,10 @@ const FILTERS: Readonly<Record<Indicator, InventoryFilters>> = {
   // [HYPOTHÈSE H33] Prêtable exclut les réservés, comme le décompte.
   loanable: { verdictFilter: 'loanable' },
   onLoan: { availability: ['on_loan'] },
+  // Décision de Guillaume du 15/12 : la carte Empruntés ouvre deux vues filtrées favorites, triées
+  // par sortie, ou par emprunteur avec `borrower.read`, comme l'obsolescence (H93).
+  onLoanByOuting: { availability: ['on_loan'], sort: 'outing' },
+  onLoanByBorrower: { availability: ['on_loan'], sort: 'borrower' },
   // H111 : le total de la tuile est celui du bloc « Quantités réservées », pas celui de la liste.
   reserved: { availability: ['reserved'] },
   inspectionsSoon: { alert: ['inspection_soon'] },

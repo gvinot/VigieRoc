@@ -1,7 +1,7 @@
 /**
  * Référentiels, profil de l'utilisateur et routes propres à la démonstration.
  */
-import { LOAN_MODES, PERMISSIONS, PLACE_COLORS, ROLES } from '@app/domain';
+import { BASKET_ACTIONS, LOAN_MODES, PERMISSIONS, PLACE_COLORS, ROLES } from '@app/domain';
 import { z } from 'zod';
 import { IdSchema } from './common';
 
@@ -108,6 +108,13 @@ export const MeSchema = z.object({
    * habilitation EPI valide ce jour. Calculé par l'API (`seesInspectionQueue`).
    */
   inspectionQueue: z.boolean(),
+  /**
+   * Décision du 12/12 (« Panier ») : les actions groupées de l'utilisateur, chacune selon ses
+   * permissions, « Contrôler » avec une habilitation EPI valide ce jour. Vide : pas de panier ni de
+   * sélecteur « Unitaire / En rafale » au scanner ([HYPOTHÈSE H197]). Calculé par l'API
+   * (`basketActions`).
+   */
+  basketActions: z.array(z.enum(BASKET_ACTIONS)),
   /** La fiche d'emprunteur reliée au compte (phase C, « compte lié »), s'il en a une. */
   borrowerId: IdSchema.optional(),
 });
@@ -116,13 +123,15 @@ export type Me = z.infer<typeof MeSchema>;
 /**
  * GET /me/tasks (décision du 12/12) : les pastilles de nombre, ce qui attend une action de
  * l'utilisateur selon ses permissions (`taskCounts`) : les sorties à accepter, à remettre ou à
- * récupérer, les anomalies ouvertes et les contrôles à faire ; `total` est la pastille de l'entrée
- * Opérations de la barre du bas.
+ * récupérer, les anomalies ouvertes et les contrôles à faire ; depuis le 15/12 (Q86), les rebuts à
+ * valider pour qui a `disposal.approve`. `total` est la pastille de l'entrée Opérations de la
+ * barre du bas.
  */
 export const TaskCountsSchema = z.object({
   outings: z.number().int().nonnegative(),
   anomalies: z.number().int().nonnegative(),
   inspections: z.number().int().nonnegative(),
+  disposals: z.number().int().nonnegative(),
   total: z.number().int().nonnegative(),
 });
 export type TaskCountsDto = z.infer<typeof TaskCountsSchema>;

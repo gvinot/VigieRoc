@@ -41,6 +41,12 @@ export const ROUTES = {
   borrowers: `${API_PREFIX}/borrowers`,
   /** P5, OPS-13 : POST, participation de l'exercice (RM-18). */
   borrowerParticipations: `${API_PREFIX}/borrowers/:id/participations`,
+  /**
+   * OPS-10 : POST, déplacer des équipements vers un site et un emplacement, chacun accepté ou
+   * refusé avec sa raison ; le mouvement groupé du panier (décision du 12/12). Ajoutée au contrat
+   * v0.
+   */
+  movements: `${API_PREFIX}/movements`,
   /** P6 : POST, retour d'une liste de codes scannés (RM-21). */
   returns: `${API_PREFIX}/returns`,
   /**
@@ -138,6 +144,15 @@ export const ROUTES = {
    * selon ses permissions. Ajoutée au contrat v0.
    */
   myTasks: `${API_PREFIX}/me/tasks`,
+  /**
+   * Décision du 12/12 (« Panier ») : GET, le panier de l'utilisateur ; DELETE, le vider. Ajoutée au
+   * contrat v0.
+   */
+  myBasket: `${API_PREFIX}/me/basket`,
+  /** POST : ajouter au panier, depuis la sélection, la fiche ou une rafale du scanner. */
+  myBasketItems: `${API_PREFIX}/me/basket/items`,
+  /** DELETE : retirer un équipement du panier. */
+  myBasketItem: `${API_PREFIX}/me/basket/items/:code`,
   /**
    * P11 (section 11, validée le 07/12) : GET, les demandes à accepter, avec ce qu'il faut pour
    * décider (`reservation.approve`) ; POST, demander une réservation perso (`reservation.request`).

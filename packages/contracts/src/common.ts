@@ -86,3 +86,10 @@ export const QueryBooleanSchema = z
   .enum(['true', 'false'])
   .transform((v) => v === 'true')
   .optional();
+
+/**
+ * Décision du 12/12 (« Panier ») : une opération lancée depuis le panier (prêt, retour, remise,
+ * mouvement, étiquettes, contrôle). L'API retire du panier de l'utilisateur ce qu'elle a traité ;
+ * les refusés y restent ([HYPOTHÈSE H199]). Absent : le panier ne change pas.
+ */
+export const FromBasketSchema = z.literal(true).optional();

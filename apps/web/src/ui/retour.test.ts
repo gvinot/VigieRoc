@@ -23,7 +23,9 @@ describe('parentOf : l’écran parent d’un écran ouvert directement', () => 
     ['/etiquettes', '/inventaire'],
     ['/scanner', '/accueil'],
     ['/pret', '/scanner'],
-    ['/retour', '/scanner'],
+    // Décision du 12/12 : le retour part de l'onglet Sorties ([HYPOTHÈSE H210]).
+    ['/retour', '/operations/sorties'],
+    ['/panier/deplacer', '/panier'],
     ['/controle', '/operations'],
     ['/anomalies/a1', '/operations/anomalies'],
     ['/anomalies/a1/remise', '/anomalies/a1'],

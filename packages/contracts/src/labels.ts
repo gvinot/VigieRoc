@@ -5,7 +5,7 @@
  */
 import { LABEL_STATES } from '@app/domain';
 import { z } from 'zod';
-import { InternalCodeSchema } from './common';
+import { FromBasketSchema, InternalCodeSchema } from './common';
 import { EquipmentDetailSchema } from './equipment';
 import { EventSchema } from './events';
 
@@ -15,6 +15,8 @@ import { EventSchema } from './events';
  */
 export const LabelPrintRequestSchema = z.object({
   codes: z.array(InternalCodeSchema).min(1).max(1000),
+  /** Décision du 12/12 : lancé depuis le panier, qui perd ce qui est traité (H199). */
+  fromBasket: FromBasketSchema,
 });
 export type LabelPrintRequest = z.infer<typeof LabelPrintRequestSchema>;
 

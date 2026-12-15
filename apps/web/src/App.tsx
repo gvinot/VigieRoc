@@ -39,6 +39,10 @@ import { InscriptionScreen } from './adherents/InscriptionScreen';
 import { useMe } from './api/queries';
 import { DecisionReservation } from './reservation/DecisionReservation';
 import { MonCompteScreen } from './reservation/MonCompteScreen';
+import { DeplacerScreen } from './panier/DeplacerScreen';
+import { PanierScreen } from './panier/PanierScreen';
+import { RemettrePanier } from './panier/RemettrePanier';
+import { PANIER_DEPLACER_HREF, PANIER_HREF, PANIER_REMISE_HREF } from './panier/texte';
 import { ReserverScreen } from './reservation/ReserverScreen';
 
 /** Un prêt repart de zéro à chaque navigation, « Nouvel emprunt » compris. */
@@ -125,6 +129,10 @@ export function App() {
         <Route path="/adherents" element={<AdherentsScreen />} />
         <Route path="/adherents/:id" element={<AdherentScreen />} />
         <Route path="/inscription/:token" element={<InscriptionScreen />} />
+        {/* Décision du 12/12 : le panier et ses actions groupées. */}
+        <Route path={PANIER_HREF} element={<PanierScreen />} />
+        <Route path={PANIER_DEPLACER_HREF} element={<DeplacerScreen />} />
+        <Route path={PANIER_REMISE_HREF} element={<RemettrePanier />} />
         <Route path="/plus" element={<PlusScreen />} />
         <Route path={DIAGNOSTIC_CAMERA_HREF} element={<DiagnosticCamera />} />
         <Route path={A_PROPOS_HREF} element={<AProposScreen />} />

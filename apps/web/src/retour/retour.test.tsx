@@ -68,13 +68,23 @@ function renderAt(entries: readonly string[], state?: unknown) {
   return router;
 }
 
-/** Depuis le scanner, le mode « En rafale » ouvre le retour. */
+/**
+ * Décision du 12/12 : le scanner en rafale remplit le panier ; le retour part de l'onglet Sorties
+ * d'Opérations ([HYPOTHÈSE H210]).
+ */
 async function startReturn(user: UserEvent) {
-  const router = renderAt(['/scanner']);
-  await user.click(await screen.findByRole('button', { name: 'En rafale' }));
-  await screen.findByRole('button', { name: 'En rafale', pressed: true });
+  const router = renderAt([SORTIES]);
+  await user.click(await screen.findByRole('button', { name: 'Enregistrer un retour' }));
+  await screen.findByRole('button', { name: /Saisir le code/ });
   return router;
 }
+
+/** L'onglet Sorties, d'où part le retour, et où l'on revient en le quittant. */
+const SORTIES = '/operations/sorties';
+const backInSorties = async (router: ReturnType<typeof renderAt>) => {
+  await screen.findByRole('button', { name: 'Enregistrer un retour' });
+  expect(router.state.location.pathname).toBe(SORTIES);
+};
 
 async function scanCode(user: UserEvent, code: string) {
   await user.click(screen.getByRole('button', { name: /Saisir le code/ }));
@@ -120,11 +130,8 @@ describe('OPS-01 : scan en rafale pour un retour', () => {
   it('chaque scan répond aussitôt avec son emprunt ; la barre du bas est masquée', async () => {
     const user = userEvent.setup();
     await startReturn(user);
-    expect(
-      within(screen.getByRole('group', { name: 'Mode de scan' }))
-        .getByRole('button', { name: 'En rafale' })
-        .getAttribute('aria-pressed'),
-    ).toBe('true');
+    // Le scanner du retour n'a plus de sélecteur de mode (décision du 12/12).
+    expect(screen.queryByRole('group', { name: 'Mode de scan' })).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Navigation principale' })).toBeNull();
 
     const [dégaine] = couenne();
@@ -175,7 +182,7 @@ describe('OPS-01 : scan en rafale pour un retour', () => {
   it('depuis une fiche ouverte par glissement, on scanne d’abord (RM-21)', async () => {
     const code = lea()[0] ?? '';
     renderAt([`/fiche/${code}`, `/equipement/${code}/retour`], { access: 'swipe' });
-    await screen.findByRole('button', { name: 'En rafale', pressed: true });
+    await screen.findByRole('button', { name: /Saisir le code/ });
     expect(screen.queryByText('1 scanné')).toBeNull();
   });
 });
@@ -459,8 +466,7 @@ describe('Quitter une saisie (validé le 02/12), geste retour compris', () => {
 
     await user.click(screen.getByRole('button', { name: 'Retour' }));
     await user.click(await screen.findByRole('button', { name: 'Quitter sans enregistrer' }));
-    await screen.findByRole('button', { name: 'Unitaire', pressed: true });
-    expect(router.state.location.pathname).toBe('/scanner');
+    await backInSorties(router);
   });
 
   it('le geste retour du téléphone demande la même confirmation', async () => {
@@ -480,8 +486,7 @@ describe('Quitter une saisie (validé le 02/12), geste retour compris', () => {
 
     await gestureBack(router);
     await user.click(await screen.findByRole('button', { name: 'Quitter sans enregistrer' }));
-    await screen.findByRole('button', { name: 'Unitaire', pressed: true });
-    expect(router.state.location.pathname).toBe('/scanner');
+    await backInSorties(router);
   });
 
   it('depuis le récapitulatif, le geste retour revient au scan sans rien perdre', async () => {
@@ -509,21 +514,12 @@ describe('Quitter une saisie (validé le 02/12), geste retour compris', () => {
     expect(screen.getByText('1 équipement scanné')).toBeTruthy();
   });
 
-  it('passer en mode unitaire demande confirmation', async () => {
-    const user = userEvent.setup();
-    await startReturn(user);
-    await scanAll(user, [lea()[0] ?? '']);
-    await user.click(screen.getByRole('button', { name: 'Unitaire' }));
-    expect(await screen.findByRole('dialog', { name: 'Quitter le retour ?' })).toBeTruthy();
-  });
-
   it('sans scan, Retour quitte sans demander', async () => {
     const user = userEvent.setup();
     const router = await startReturn(user);
     await user.click(screen.getByRole('button', { name: 'Retour' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    await screen.findByRole('button', { name: 'Unitaire', pressed: true });
-    expect(router.state.location.pathname).toBe('/scanner');
+    await backInSorties(router);
   });
 
   it('une fois le retour enregistré, le geste retour quitte sans demander', async () => {
@@ -535,6 +531,6 @@ describe('Quitter une saisie (validé le 02/12), geste retour compris', () => {
 
     await gestureBack(router);
     expect(screen.queryByRole('dialog')).toBeNull();
-    await screen.findByRole('button', { name: 'Unitaire', pressed: true });
+    await backInSorties(router);
   });
 });

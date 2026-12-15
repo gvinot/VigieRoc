@@ -602,6 +602,15 @@ body,
   top: -8px;
   left: 14px;
 }
+/* Décision du 12/12 : l'icône Panier de l'en-tête et son nombre, comme la barre du bas. */
+.entete__panier {
+  position: relative;
+}
+.entete__nombre {
+  top: -6px;
+  left: auto;
+  right: -6px;
+}
 .panneau-file {
   display: flex;
   flex-direction: column;
@@ -680,6 +689,41 @@ a.tuile,
   outline: 2px solid var(--focus);
   outline-offset: 2px;
   border-radius: var(--rayon-md);
+}
+/*
+ * Décision du 15/12 : la carte Empruntés a deux parties qu'on touche, « Par sortie » et « Par
+ * emprunteur », chacune de la hauteur d'une cible.
+ */
+.tuile__parties {
+  display: flex;
+  flex-direction: column;
+  margin: var(--espace-1) calc(-1 * var(--espace-3)) calc(-1 * var(--espace-3));
+}
+.tuile__partie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-1);
+  min-height: var(--cible-min);
+  padding: 0 var(--espace-2) 0 var(--espace-3);
+  border-top: 1px solid var(--trait);
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tuile__partie .ep-icone {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.tuile__partie:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--rayon-md);
+}
+.tuile__partie-seule {
+  font-weight: 600;
 }
 .tuile__tete {
   display: flex;
@@ -1542,4 +1586,39 @@ a.tuile,
 .quantites-reservees__lien .ep-icone {
   flex: none;
   color: var(--encre-douce);
+}
+
+/* Décision du 12/12 : le panier. Une ligne d'inventaire, puis « Retirer » à droite. */
+.pile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+}
+.ligne-panier {
+  display: flex;
+  align-items: center;
+}
+.ligne-panier > .ep-ligne {
+  flex: 1;
+  min-width: 0;
+}
+.ligne-panier__retirer {
+  flex: none;
+  margin-right: var(--espace-2);
+  padding: 0;
+  width: var(--cible-min);
+}
+.resultat-groupe {
+  margin: 0;
+  padding-left: var(--espace-5);
+}
+
+/* Décision du 12/12 : contrôler en file, la progression et « Passer » sous l'en-tête. */
+.serie-progression {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-3);
+  padding: var(--espace-2) var(--espace-5);
+  border-bottom: 1px solid var(--trait);
 }

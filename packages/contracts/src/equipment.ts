@@ -259,6 +259,11 @@ export const ACTION_CODES = [
    * choisir une parmi les existantes.
    */
   'choose_checklist',
+  /**
+   * Décision du 12/12 (« Panier ») : « Ajouter au panier », ou l'en retirer, pour qui a une action
+   * groupée (`basketActions`, H197).
+   */
+  'add_to_basket',
 ] as const;
 export const ActionCodeSchema = z.enum(ACTION_CODES);
 export type ActionCode = z.infer<typeof ActionCodeSchema>;

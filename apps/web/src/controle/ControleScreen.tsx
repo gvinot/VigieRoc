@@ -28,7 +28,7 @@ import { usePhotos } from '../ui/Photos';
 import { EtapeGrille, type Reponse } from './EtapeGrille';
 import { EtapeResultat, type ErreursResultat } from './EtapeResultat';
 import { FILE_HREF, controleHref } from './FileControles';
-import { readSerie, remainingAfter } from './serie';
+import { progressText, readSerie, remainingAfter, RETURN_LABELS } from './serie';
 import { countPoints } from './texte';
 import { localToday } from '../today';
 
@@ -83,7 +83,7 @@ export function ControleScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const access = readAccess(location.state);
-  /** Une série lancée depuis la sélection de l'inventaire ([HYPOTHÈSE H30]), sinon la file. */
+  /** Une série : sélection de l'inventaire (H30), panier ou file (12/12) ; sinon la file. */
   const series = readSerie(location.state);
   const anomaly = readAnomaly(location.state);
 
@@ -208,6 +208,8 @@ export function ControleScreen() {
       ...(text ? { notes: text } : {}),
       ...(nonCompliant && nature && severity ? { nature, severity } : {}),
       ...(photos.attached.length > 0 ? { photos: photos.attached } : {}),
+      // Décision du 12/12 : contrôlé depuis le panier, l'équipement en sort ([HYPOTHÈSE H199]).
+      ...(series?.source === 'basket' ? { fromBasket: true as const } : {}),
     };
     const serialized = JSON.stringify(body);
     if (attempt.current?.body !== serialized) {
@@ -221,6 +223,7 @@ export function ControleScreen() {
       void queryClient.invalidateQueries({ queryKey: ['scan'] });
       void queryClient.invalidateQueries({ queryKey: ['inspections'] });
       void queryClient.invalidateQueries({ queryKey: ['anomalies'] });
+      void queryClient.invalidateQueries({ queryKey: ['basket'] });
       if (anomaly) {
         // Retour à la remise en service, qui relit l'anomalie et son dernier contrôle.
         garde.leave(() => {
@@ -283,10 +286,24 @@ export function ControleScreen() {
         });
       }
     : undefined;
-  const queueLabel = series ? "Retour à l'inventaire" : 'Retour à la file';
+  const queueLabel = series ? RETURN_LABELS[series.source ?? 'selection'] : 'Retour à la file';
   const goQueue = () => {
     void navigate(series?.returnTo ?? FILE_HREF, { replace: true });
   };
+  /**
+   * Décision du 12/12 : la progression dans la série et « Passer », qui ouvre la fiche suivante
+   * sans rien enregistrer ; l'équipement passé reste dans le panier ou dans la file. Après le
+   * dernier, on revient à l'écran d'où part la série. Une saisie commencée demande confirmation.
+   */
+  const progress = series && step !== 'enregistre' ? progressText(series, code) : undefined;
+  const band = progress && (
+    <div className="serie-progression">
+      <p className="corps-fort sans-marge" aria-live="polite">{`Contrôle ${progress}`}</p>
+      <button type="button" className="ep-bouton corps-fort" onClick={goNext ?? goQueue}>
+        Passer
+      </button>
+    </div>
+  );
 
   // L'équipement, puis sa liste de points : chargement, ou la raison du refus.
   const blocked = scan.error ?? template.error;
@@ -294,6 +311,7 @@ export function ControleScreen() {
     return (
       <div className="ecran">
         {header}
+        {band}
         <main className="ecran__contenu">
           {equipment && (
             <div>
@@ -347,6 +365,7 @@ export function ControleScreen() {
   return (
     <div className="ecran">
       {header}
+      {band}
       {step === 'grille' && (
         <EtapeGrille
           code={equipment.code}

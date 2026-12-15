@@ -31,8 +31,10 @@ const PARENTS: readonly (readonly [RegExp, (match: RegExpMatchArray) => string])
   [/^\/equipement\/([^/]+)\/[^/]+$/, (m) => `/fiche/${m[1] ?? ''}`],
   [/^\/inventaire\/nouveau$/, () => '/inventaire'],
   [/^\/etiquettes$/, () => '/inventaire'],
-  // Le prêt et le retour sans équipement partent du scanner (mode Retour, « Nouvel emprunt »).
-  [/^\/(pret|retour)$/, () => '/scanner'],
+  // Le prêt sans équipement part du scanner (« Nouvel emprunt ») ; le retour, de l'onglet
+  // Sorties d'Opérations depuis le 12/12 ([HYPOTHÈSE H210]).
+  [/^\/pret$/, () => '/scanner'],
+  [/^\/retour$/, () => '/operations/sorties'],
   [/^\/controle$/, () => '/operations'],
   [/^\/anomalies\/([^/]+)\/[^/]+$/, (m) => `/anomalies/${m[1] ?? ''}`],
   [/^\/anomalies\/[^/]+$/, () => '/operations/anomalies'],
@@ -41,6 +43,8 @@ const PARENTS: readonly (readonly [RegExp, (match: RegExpMatchArray) => string])
   [/^\/sorties\/[^/]+$/, () => '/operations/sorties'],
   // Q78 : la fiche d'une sortie perso s'ouvre depuis l'onglet Sorties.
   [/^\/sorties-perso\/[^/]+$/, () => '/operations/sorties'],
+  // Décision du 12/12 : les actions groupées partent du panier.
+  [/^\/panier\/[^/]+$/, () => '/panier'],
   [/^\/demonstration$/, () => '/plus'],
   // Section 11 : une demande s'ouvre depuis le filtre « À accepter » de l'onglet Sorties (08/12) ;
   // une fiche d'adhérent depuis la liste, la liste depuis « Plus ».

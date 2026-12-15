@@ -78,7 +78,7 @@ test('P11 : un adhérent à jour réserve, le responsable accepte, l’adhérent
   // L'adhérent voit l'acceptation et le lieu d'emprunt dans Mon compte.
   await changerDeProfil(page, 'N. Girard');
   await ouvrir(page, '/compte');
-  const reservations = page.getByRole('list', { name: 'Mes réservations' });
+  const reservations = page.getByRole('list', { name: 'Mes sorties' });
   await expect(reservations).toContainText('Acceptée');
   await expect(reservations).toContainText(/Lieu d'emprunt\s: Louis Blanc\./);
 });

@@ -197,15 +197,40 @@ describe('Décision du 12/12 : les pastilles de nombre', () => {
   ] as const;
 
   it.each([
-    // profil, permissions, habilité, voit les contrôles, sorties, anomalies, contrôles, total
-    ['responsable habilité', ROLE_PERMISSIONS.equipment_manager, true, true, 3, 4, 7, 14],
-    ['responsable sans habilitation', ROLE_PERMISSIONS.equipment_manager, false, false, 3, 0, 0, 3],
+    // profil, permissions, habilité, voit les contrôles, sorties, anomalies, contrôles, rebuts,
+    // total
+    ['responsable habilité', ROLE_PERMISSIONS.equipment_manager, true, true, 3, 4, 7, 0, 14],
+    [
+      'responsable sans habilitation',
+      ROLE_PERMISSIONS.equipment_manager,
+      false,
+      false,
+      3,
+      0,
+      0,
+      0,
+      3,
+    ],
     // L'encadrant n'accepte pas les demandes : seulement à remettre et à récupérer.
-    ['encadrant habilité', ROLE_PERMISSIONS.instructor, true, true, 2, 4, 7, 13],
-    ['président habilité', ROLE_PERMISSIONS.president, true, false, 0, 0, 0, 0],
-    ['adhérent', ROLE_PERMISSIONS.member, false, false, 0, 0, 0, 0],
+    ['encadrant habilité', ROLE_PERMISSIONS.instructor, true, true, 2, 4, 7, 0, 13],
+    ['président habilité', ROLE_PERMISSIONS.president, true, false, 0, 0, 0, 0, 0],
+    ['adhérent', ROLE_PERMISSIONS.member, false, false, 0, 0, 0, 0, 0],
+    // Q86, décision du 15/12 : les rebuts à valider, pour qui a `disposal.approve`, et dans le
+    // total ; même sans habilitation EPI, valider un rebut n'en demande pas.
+    ['administrateur habilité', ROLE_PERMISSIONS.administrator, true, true, 3, 4, 7, 2, 16],
+    [
+      'administrateur sans habilitation',
+      ROLE_PERMISSIONS.administrator,
+      false,
+      false,
+      3,
+      0,
+      0,
+      2,
+      5,
+    ],
   ] as const)(
-    '%s : %i sorties, %i anomalies, %i contrôles, %i en tout',
+    '%s : %i sorties, %i anomalies, %i contrôles, %i rebuts, %i en tout',
     (
       _label,
       permissions,
@@ -214,6 +239,7 @@ describe('Décision du 12/12 : les pastilles de nombre', () => {
       nOutings,
       nAnomalies,
       nInspections,
+      nDisposals,
       total,
     ) => {
       // Le président verrait la demande à accepter si l'API la disait décidable pour lui : elle
@@ -230,6 +256,7 @@ describe('Décision du 12/12 : les pastilles de nombre', () => {
             openAnomalies: 4,
             inspectionsDue: 7,
             seesInspections,
+            disposalsToApprove: 2,
           },
           TODAY,
         ),
@@ -237,6 +264,7 @@ describe('Décision du 12/12 : les pastilles de nombre', () => {
         outings: nOutings,
         anomalies: nAnomalies,
         inspections: nInspections,
+        disposals: nDisposals,
         total,
       });
     },
@@ -252,9 +280,10 @@ describe('Décision du 12/12 : les pastilles de nombre', () => {
           openAnomalies: 0,
           inspectionsDue: 0,
           seesInspections: true,
+          disposalsToApprove: 0,
         },
         TODAY,
       ),
-    ).toEqual({ outings: 0, anomalies: 0, inspections: 0, total: 0 });
+    ).toEqual({ outings: 0, anomalies: 0, inspections: 0, disposals: 0, total: 0 });
   });
 });

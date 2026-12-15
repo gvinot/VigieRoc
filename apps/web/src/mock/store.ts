@@ -7,6 +7,11 @@
  * courant et ajoute ses événements au journal ensemble (D-09) : un refus n'écrit rien.
  */
 import type {
+  Basket,
+  BasketAdd,
+  BasketAdded,
+  MovementCreate,
+  MovementRecorded,
   MaintenanceReturned,
   Photo,
   PhotoMimeType,
@@ -178,6 +183,11 @@ import {
   outingDueOn,
   taskCounts,
   decidesAnomalies,
+  basketActions,
+  moveRefusal,
+  remainingInBasket,
+  type BasketAction,
+  type MoveState,
   isLoanSort,
   type OutingLoan,
   isFirmReservation,
@@ -360,6 +370,8 @@ type StoreData = Omit<
   reservationEvents: ReservationEventRow[];
   /** Section 11 : les invitations (phase C, `users.invited_at`, `invited_by`, `activated_at`). */
   invitations: InvitationRow[];
+  /** Décision du 12/12 : le panier de chaque utilisateur, gardé par l'API (H200). */
+  baskets: BasketRow[];
   /** Décision du club du 06/12 : un type et un modèle se créent aussi sur téléphone. */
   types: EquipmentTypeRow[];
   models: ModelRow[];
@@ -399,7 +411,19 @@ function storeData(today: IsoDate): StoreData {
     licences: [...d.licences],
     reservationEvents: [],
     invitations: [],
+    baskets: [],
   };
+}
+
+/**
+ * Décision du 12/12 (« Panier ») : un équipement dans le panier d'un utilisateur, dans l'ordre où
+ * il y est entré. [HYPOTHÈSE H200] Phase C, à ajouter : une table `basket_items` (`user_id`,
+ * `equipment_id`, `added_at`), propre à chaque compte, qui se retrouve sur un autre téléphone.
+ */
+interface BasketRow {
+  readonly userId: string;
+  readonly equipmentId: string;
+  readonly addedAt: string;
 }
 
 /**
@@ -561,6 +585,7 @@ export class MockStore {
       data.licences,
       data.reservationEvents,
       data.invitations,
+      data.baskets,
     ];
     if (!tables.every(Array.isArray) || typeof currentUserId !== 'string') {
       throw new Error('État de la démonstration illisible');
@@ -631,8 +656,17 @@ export class MockStore {
         this.borrowerOfUser(u.id)?.adultConfirmedOn !== undefined,
       ),
       inspectionQueue: seesInspectionQueue(u.roles, u.qualifications, this.today),
+      basketActions: this.basketActionsOf(),
       ...this.linkedBorrowerOf(u),
     };
+  }
+
+  /** Décision du 12/12 : les actions groupées du panier, « Contrôler » avec l'habilitation. */
+  private basketActionsOf(): BasketAction[] {
+    return basketActions(
+      [...this.permissions()],
+      isQualifiedOn(this.user.qualifications, this.today),
+    );
   }
 
   private linkedBorrowerOf(u: UserRow): { borrowerId?: string } {
@@ -862,6 +896,7 @@ export class MockStore {
           printedBy: this.user.id,
         });
       }
+      if (input.fromBasket) this.dropFromBasket(rows);
       return {
         items: rows.map((eq) => ({ code: eq.internalCode, labelState: this.labelStateOf(eq) })),
       };
@@ -1214,7 +1249,7 @@ export class MockStore {
     if (disposalPending && this.can('disposal.approve')) {
       actions.push('approve_disposal');
     }
-    if (active && !component && eq.availability !== 'on_loan' && this.can('movement.write')) {
+    if (moveRefusal(this.moveStateOf(eq)) === undefined && this.can('movement.write')) {
       actions.push('move');
     }
     // Section 4 : le retour de maintenance revient à l'éditeur ([HYPOTHÈSE H46]).
@@ -1233,7 +1268,20 @@ export class MockStore {
     if (!this.disposalProposalRefusal(eq, verdict) && this.can('disposal.propose')) {
       actions.push('propose_disposal');
     }
+    // Décision du 12/12 : « Ajouter au panier », pour qui a une action groupée (H197).
+    if (this.basketActionsOf().length > 0) actions.push('add_to_basket');
     return actions;
+  }
+
+  /** Ce qu'un mouvement lit d'un équipement (OPS-10, `moveRefusal`). */
+  private moveStateOf(eq: EquipmentRow): MoveState {
+    return {
+      safetyStatus: eq.safetyStatus,
+      availability: eq.availability,
+      attached: eq.parentEquipmentId !== undefined,
+      siteId: eq.siteId,
+      locationId: eq.locationId,
+    };
   }
 
   // --- Routes ----------------------------------------------------------------------------
@@ -2727,6 +2775,7 @@ export class MockStore {
           })
         : null;
 
+      if (input.fromBasket) this.dropFromBasket(lines.map((l) => l.eq));
       const handedOverBy = this.person(loan.handedOverBy);
       if (!handedOverBy) throw new Error(`Auteur inconnu : ${loan.id}`);
       return {
@@ -3117,6 +3166,9 @@ export class MockStore {
         }
       }
 
+      if (input.fromBasket) {
+        this.dropFromBasket(input.lines.map((l) => this.equipmentByCode(l.code)));
+      }
       const receivedBy = this.person(this.user.id);
       if (!receivedBy) throw new Error('Utilisateur inconnu');
       return {
@@ -3661,6 +3713,7 @@ export class MockStore {
         }
       }
 
+      if (input.fromBasket) this.dropFromBasket([eq]);
       const inspector = this.person(this.user.id);
       if (!inspector) throw new Error('Utilisateur inconnu');
       return {
@@ -4943,9 +4996,152 @@ export class MockStore {
           : 0,
         inspectionsDue: seesInspections ? this.inspectionsDue().items.length : 0,
         seesInspections,
+        // Q86, décision du 15/12 : les rebuts à valider, pour qui a `disposal.approve`.
+        disposalsToApprove: this.can('disposal.approve') ? this.listDisposals().items.length : 0,
       },
       this.today,
     );
+  }
+
+  // --- Le panier (décision du 12/12) et le mouvement groupé (OPS-10) ----------------------------
+
+  /** Le panier n'existe que pour qui a une action groupée ([HYPOTHÈSE H197]). */
+  private requireBasket(): void {
+    if (this.basketActionsOf().length === 0) {
+      throw new ForbiddenError(
+        'loan.write',
+        'auth.forbidden',
+        'Le panier demande au moins une action groupée : prêter, déplacer, imprimer ou contrôler',
+      );
+    }
+  }
+
+  private basketRows(): BasketRow[] {
+    return this.data.baskets.filter((b) => b.userId === this.user.id);
+  }
+
+  /**
+   * GET /me/basket, décision du 12/12 [VALIDÉ le 12/12] : le panier de l'utilisateur, dans l'ordre
+   * où ses équipements y sont entrés, chacun avec son verdict, comme une ligne de l'Inventaire.
+   */
+  basket(): Basket {
+    this.requireBasket();
+    return {
+      items: this.basketRows().map((b) => this.summaryOf(this.equipmentById(b.equipmentId))),
+    };
+  }
+
+  /**
+   * POST /me/basket/items : ajouter des équipements au panier, depuis la sélection de
+   * l'Inventaire, la fiche ou une rafale du scanner. Un équipement déjà au panier n'y entre pas
+   * deux fois. [HYPOTHÈSE H201] Tout équipement de l'inventaire y entre, quel que soit son
+   * verdict : c'est chaque action qui refuse, avec sa raison.
+   */
+  addToBasket(input: BasketAdd, key: string): BasketAdded {
+    return this.idempotent(key, 'basket-items', input, () => {
+      this.requireBasket();
+      const rows = input.codes.map((code) => this.equipmentByCode(code));
+      const at = this.clock().toISOString();
+      const added: string[] = [];
+      const alreadyIn: string[] = [];
+      for (const eq of rows) {
+        const known =
+          added.includes(eq.internalCode) || this.basketRows().some((b) => b.equipmentId === eq.id);
+        if (known) {
+          if (!alreadyIn.includes(eq.internalCode)) alreadyIn.push(eq.internalCode);
+          continue;
+        }
+        this.data.baskets.push({ userId: this.user.id, equipmentId: eq.id, addedAt: at });
+        added.push(eq.internalCode);
+      }
+      return { basket: this.basket(), added, alreadyIn };
+    });
+  }
+
+  /** DELETE /me/basket/items/{code} : retirer un équipement du panier ; absent, rien ne change. */
+  removeFromBasket(code: string): Basket {
+    this.requireBasket();
+    this.dropFromBasket([this.equipmentByCode(code)]);
+    return this.basket();
+  }
+
+  /** DELETE /me/basket : « Tout vider ». */
+  clearBasket(): Basket {
+    this.requireBasket();
+    this.data.baskets = this.data.baskets.filter((b) => b.userId !== this.user.id);
+    return this.basket();
+  }
+
+  /**
+   * Une opération lancée depuis le panier en retire ce qu'elle a traité ; les refusés y restent
+   * (`remainingInBasket`, [HYPOTHÈSE H199]).
+   */
+  private dropFromBasket(processed: readonly EquipmentRow[]): void {
+    const mine = this.basketRows();
+    const kept = new Set(
+      remainingInBasket(
+        mine.map((b) => b.equipmentId),
+        processed.map((eq) => eq.id),
+      ),
+    );
+    this.data.baskets = this.data.baskets.filter(
+      (b) => b.userId !== this.user.id || kept.has(b.equipmentId),
+    );
+  }
+
+  /**
+   * POST /movements, OPS-10 : déplacer des équipements vers un site, et un emplacement de ce site
+   * si on veut ; le mouvement groupé du panier (décision du 12/12). Chacun est déplacé ou refusé
+   * avec sa raison (`moveRefusal`) : ce n'est pas « tout ou rien », comme une rafale. Le journal
+   * note chaque mouvement (« Mouvement », d'un lieu à l'autre). [HYPOTHÈSE H202] Tout site du
+   * registre peut recevoir du matériel, qu'il prête ou non ; la disponibilité suit le lieu. Les
+   * composants rattachés d'un ensemble déplacé le suivent, avec leur propre mouvement au journal.
+   */
+  recordMovements(input: MovementCreate, key: string): MovementRecorded {
+    return this.idempotent(key, 'movements', input, () => {
+      this.require('movement.write');
+      const to = this.placeOf(input.to);
+      const rows = input.codes.map((code) => this.equipmentByCode(code));
+      const moved: MovementRecorded['moved'] = [];
+      const refused: MovementRecorded['refused'] = [];
+      const done: EquipmentRow[] = [];
+      for (const eq of rows) {
+        const refusal = moveRefusal(this.moveStateOf(eq), input.to);
+        if (refusal) {
+          const set =
+            refusal === 'attached_component' && eq.parentEquipmentId
+              ? this.equipmentById(eq.parentEquipmentId)
+              : undefined;
+          refused.push({
+            code: eq.internalCode,
+            reason: refusal,
+            ...(set ? { setCode: set.internalCode } : {}),
+          });
+          continue;
+        }
+        const from = this.placeOf({ siteId: eq.siteId, locationId: eq.locationId });
+        for (const unit of [eq, ...this.componentsOf(eq)]) {
+          const before = { siteId: unit.siteId, locationId: unit.locationId };
+          unit.siteId = to.siteId;
+          if (to.locationId === undefined) delete unit.locationId;
+          else unit.locationId = to.locationId;
+          unit.version += 1;
+          this.appendEvent(unit, 'moved', {
+            payload: {
+              from: {
+                siteId: before.siteId,
+                ...(before.locationId ? { locationId: before.locationId } : {}),
+              },
+              to: { siteId: to.siteId, ...(to.locationId ? { locationId: to.locationId } : {}) },
+            },
+          });
+        }
+        moved.push({ code: eq.internalCode, from });
+        done.push(eq);
+      }
+      if (input.fromBasket) this.dropFromBasket(done);
+      return { to, moved, refused };
+    });
   }
 
   /**
@@ -5444,6 +5640,7 @@ export class MockStore {
           })
         : null;
 
+      if (input.fromBasket) this.dropFromBasket(lines.map((l) => l.eq));
       const handedOverBy = this.person(loan.handedOverBy);
       if (!handedOverBy) throw new Error(`Auteur inconnu : ${loan.id}`);
       return {
@@ -6607,11 +6804,9 @@ export class MockStore {
         : {}),
       reservations: borrower
         ? this.data.reservations
-            // [HYPOTHÈSE H193] Une sortie créée par un prêt n'est pas une réservation : son
-            // emprunt est déjà dans « Mes emprunts ».
-            .filter(
-              (r) => r.kind === 'personal' && r.borrowerId === borrower.id && !r.createdByLoan,
-            )
+            // Q89, décision du 15/12 (remplace H193) : « Mes sorties » montre aussi les sorties
+            // perso créées par un prêt, avec leur état.
+            .filter((r) => r.kind === 'personal' && r.borrowerId === borrower.id)
             .toSorted((a, b) => ((a.createdAt ?? '') < (b.createdAt ?? '') ? 1 : -1))
             .map((r) => this.personalReservationDto(r))
         : [],

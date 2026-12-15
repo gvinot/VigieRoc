@@ -15,6 +15,7 @@ import {
 } from '@app/domain';
 import { z } from 'zod';
 import {
+  FromBasketSchema,
   DateTimeSchema,
   IdSchema,
   InternalCodeSchema,
@@ -75,6 +76,8 @@ export const ReturnCreateSchema = z.object({
     .array(ReturnLineCreateSchema)
     .min(1)
     .refine((lines) => uniqueCodes(lines.map((l) => l.code)), UNIQUE_MESSAGE),
+  /** Décision du 12/12 : lancé depuis le panier, qui perd ce qui est traité (H199). */
+  fromBasket: FromBasketSchema,
 });
 export type ReturnCreate = z.infer<typeof ReturnCreateSchema>;
 
