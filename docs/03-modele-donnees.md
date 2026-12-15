@@ -1,6 +1,6 @@
 # Phase C — Modèle de données
 
-> Copie du document de référence « Phase C, modèle de données », révision 47, exportée le 15 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase C, modèle de données », révision 49, exportée le 15 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -23,7 +23,7 @@ Tout est PROPOSITION jusqu'au jalon J3. Les cinq décisions de modélisation à 
 
 Le schéma montre les 17 entités qui portent le métier. Le journal d'événements et les utilisateurs, reliés à presque tout, en sont omis pour rester lisibles.
 
-> Schéma « MCD · 17 entités, cardinalités Merise » : à voir dans le document en ligne.
+_Diagram: L’équipement relie le catalogue, la sécurité et les emprunts (MCD · 17 entités, cardinalités Merise)_
 
 L'équipement hérite de son modèle ce qui est commun. Les contrôles, anomalies et lignes d'emprunt racontent ce qui lui arrive ; une ligne d'emprunt le relie à un emprunt, lui-même rattaché à une sortie officielle ou à un adhérent seul.
 
@@ -423,3 +423,15 @@ Questions ouvertes : Q65, Q67 et Q68 de la phase B (Q66 répondue le 07/12 : des
 | `events`                             | Type « anomalie close, reste en service » (Q80, proposition du 15/12), avec le motif et l'auteur ; le statut de sécurité n'est pas modifié.                                                                                                                                                                                                 |
 
 La disponibilité se calcule ainsi : d'abord les réservations fermes (sorties officielles, réservations perso acceptées, réparties par site), puis les demandes en attente dans l'ordre de leur envoi (Q72). Ce calcul reste dans le module TypeScript et dans la vue, sans être stocké.
+
+**Tout emprunt dans une sortie (Q88, 15/12)** [PROPOSITION] : un prêt perso sans réservation crée sa sortie perso (PR #56). Dans `reservations`, `outing_place` devient facultatif et une colonne `created_by_loan` (booléen, faux par défaut) marque une sortie créée par un prêt. Dans `loans`, un CHECK impose `reservation_id` non nul pour un emprunt perso ; un emprunt de sortie officielle porte déjà sa sortie. Le titre « Sortie perso de T. Perrin » et l'état de la sortie (à remettre, en cours, à récupérer, terminée) sont calculés, jamais stockés.
+
+**Panier et mouvement groupé (Q91, 15/12)** [PROPOSITION] : traduction de la PR #57.
+
+| Table                     | Changement                                                                                                                                                                                                                                                                    |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `basket_items` (nouvelle) | Le panier de chaque utilisateur : `user_id`, `equipment_id`, `added_at` ; clé primaire (`user_id`, `equipment_id`), lu dans l'ordre d'entrée. Supprimé en cascade avec l'utilisateur. Pas de permission propre : chaque action groupée demande la permission de son parcours. |
+| `movements`               | Un mouvement groupé n'est qu'une suite de mouvements unitaires, un par équipement, avec lieu de départ et d'arrivée ; un ensemble déplacé emmène ses composants rattachés, chacun avec son mouvement (H202). Aucune table de plus.                                            |
+| `events`                  | Colonne `from_basket` (booléen, faux par défaut) sur les événements des six opérations lancées depuis le panier, pour la traçabilité ; elle ne change aucune règle.                                                                                                           |
+
+Une file de contrôle n'est pas stockée : elle se recalcule depuis le panier ou depuis les contrôles à faire.
