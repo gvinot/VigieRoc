@@ -87,6 +87,7 @@ const LABELS: Readonly<Record<AnomalyDecision, string>> = {
   replace_component: 'Remplacer un composant',
   send_to_maintenance: 'Envoyer en maintenance',
   propose_disposal: 'Proposer le rebut',
+  close_in_service: 'Clore, reste en service',
 };
 
 const PATHS: Readonly<Record<AnomalyDecision, string>> = {
@@ -94,6 +95,7 @@ const PATHS: Readonly<Record<AnomalyDecision, string>> = {
   replace_component: 'composant',
   send_to_maintenance: 'maintenance',
   propose_disposal: 'rebut',
+  close_in_service: 'cloture',
 };
 
 /**
@@ -138,6 +140,8 @@ export function decisionChoices(
       case 'propose_disposal':
         // [HYPOTHÈSE H47] Un composant rattaché se rebute en le remplaçant.
         return `Proposer le rebut : ${code} est un composant de ${equipment.parent?.code ?? target.code} ; remplacez-le, en le rebutant.`;
+      case 'close_in_service':
+        return `Clore, reste en service : sans objet, ${code} est immobilisé.`;
     }
   };
   const help = (d: AnomalyDecision): string => {
@@ -156,12 +160,27 @@ export function decisionChoices(
           : `${code} n'est pas prêtable jusqu'à son retour.`;
       case 'propose_disposal':
         return 'Un administrateur devra valider.';
+      case 'close_in_service':
+        // [PROPOSITION du 15/12] Q80 : rien n'est levé (RM-04).
+        return `L'anomalie est close avec un motif ; le statut de ${code} ne change pas.`;
     }
   };
   const order: AnomalyDecision[] =
     detail.severity === 'critical'
-      ? ['propose_disposal', 'return_to_service', 'replace_component', 'send_to_maintenance']
-      : ['return_to_service', 'replace_component', 'send_to_maintenance', 'propose_disposal'];
+      ? [
+          'propose_disposal',
+          'return_to_service',
+          'close_in_service',
+          'replace_component',
+          'send_to_maintenance',
+        ]
+      : [
+          'return_to_service',
+          'close_in_service',
+          'replace_component',
+          'send_to_maintenance',
+          'propose_disposal',
+        ];
   const choices = order.filter(allowed).flatMap((decision): DecisionChoice[] => {
     if (!detail.possibleDecisions.includes(decision)) {
       notes.push(withoutObject(decision));
@@ -177,6 +196,7 @@ const OUTCOME_LABELS: Readonly<Record<NonNullable<AnomalyDetail['decision']>, st
   component_replaced: 'composant remplacé',
   sent_to_maintenance: 'envoyé en maintenance',
   disposal_proposed: 'rebut proposé',
+  closed_in_service: 'close, reste en service',
 };
 
 /** Une anomalie déjà décidée : « Déjà décidée : rebut proposé, par C. Martin le 18/11/2026. » */
@@ -199,6 +219,8 @@ export function decidedTitle(result: AnomalyDecided): string {
       return `${equipment.code} part en maintenance`;
     case 'disposal_proposed':
       return `Rebut de ${equipment.code} proposé`;
+    case 'closed_in_service':
+      return `Anomalie close, ${equipment.code} reste en service`;
     case undefined:
       return 'Décision enregistrée';
   }

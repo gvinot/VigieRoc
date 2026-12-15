@@ -140,6 +140,8 @@ export const EVENT_TYPE_LABELS: Readonly<Record<EventType, string>> = {
   end_of_life_recalculated: 'Date limite recalculée',
   corrected: 'Correction',
   label_missing: 'Étiquette manquante',
+  // [PROPOSITION du 15/12] Q80 : « Clore, reste en service » (H184).
+  anomaly_closed: 'Anomalie close',
 };
 
 /** La nature d'un contrôle (phase C, table inspections). */

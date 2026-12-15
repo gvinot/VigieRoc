@@ -8,6 +8,7 @@ import { Codes } from './Codes';
 import { DateLimiteAvantRetour, endOfLifeWarnings } from './DateLimiteAvantRetour';
 import { LieuRetour, type LieuChoisi } from './LieuRetour';
 import { ReservationsPendantPret } from './ReservationsPendantPret';
+import { RetraitReservation } from './RetraitReservation';
 
 /**
  * OPS-03, étape 3 : le récapitulatif, la date de retour, obligatoire depuis le 05/12 (RM-20
@@ -90,6 +91,13 @@ export function EtapeValidation({
             )
           )}
         </dl>
+        {borrower.reservationId && (
+          <RetraitReservation
+            equipmentIds={equipment.map((eq) => eq.id)}
+            dueOn={dueOn}
+            reservationId={borrower.reservationId}
+          />
+        )}
         <div className={`ep-champ${dueOnError ? ' ep-champ--erreur' : ''}`}>
           <label className="ep-champ__libelle legende" htmlFor={dateId}>
             Date de retour

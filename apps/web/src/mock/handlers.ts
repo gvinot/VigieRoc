@@ -107,6 +107,8 @@ import {
   PersonalReservationCreateSchema,
   PersonalReservationCreatedSchema,
   PersonalReservationSchema,
+  ReservationCancellationSchema,
+  ReservationCancelledSchema,
   QualificationTypeListSchema,
   ReservationDecidedSchema,
   ReservationDecisionSchema,
@@ -730,6 +732,19 @@ export function createHandlers(store: MockStore) {
         return ok(
           ReservationDecidedSchema,
           store.decidePersonalReservation(param(params['id']), input, key),
+        );
+      });
+    }),
+
+    // Q73 : annuler une réservation perso, par son adhérent ou par le responsable du matériel.
+    http.post(anyOrigin(ROUTES.personalReservationCancellation), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, undefined, () => {
+        const key = idempotencyKey(request);
+        const input = parsed(ReservationCancellationSchema, body);
+        return ok(
+          ReservationCancelledSchema,
+          store.cancelPersonalReservation(param(params['id']), input, key),
         );
       });
     }),

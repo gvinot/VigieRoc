@@ -236,8 +236,8 @@ export interface ReservationRow {
   readonly outingId?: string;
   readonly borrowerId?: string;
   /**
-   * Le site de la réservation (RM-27). Pour une sortie perso, le lieu d'emprunt choisi par le
-   * responsable du matériel à l'acceptation ; avant, le site de retrait demandé.
+   * Le site de la réservation (RM-27). Pour une sortie perso, le lieu d'emprunt (le lieu de
+   * remise) choisi par le responsable du matériel à l'acceptation ; avant, le premier site coché.
    */
   readonly siteId: string;
   readonly startOn: IsoDate;
@@ -253,14 +253,27 @@ export interface ReservationRow {
   readonly kind?: 'personal';
   /** Phase C, `outing_place` : le lieu de la sortie perso. */
   readonly outingPlace?: string;
-  /** Le site de retrait demandé par l'adhérent (P11, étape 2). */
-  readonly requestedSiteId?: string;
+  /** Décision du 12/12 : les sites cochés par l'adhérent (P11, étape 2), dans l'ordre du club. */
+  readonly requestedSiteIds?: readonly string[];
+  /**
+   * Décision du 12/12 : la répartition par site et par type d'une réservation perso acceptée ;
+   * c'est elle qui compte dans le stock de chaque site.
+   */
+  readonly allocation?: readonly {
+    readonly typeId: string;
+    readonly siteId: string;
+    readonly quantity: number;
+  }[];
   /** Q67 : le dernier jour où la demande peut recevoir une réponse (H164). */
   readonly expiresOn?: IsoDate;
   /** Phase C, `decided_by`, `decided_at`, `refusal_reason`. */
   readonly decidedBy?: string;
   readonly decidedAt?: string;
   readonly refusalReason?: string;
+  /** Q73 : l'annulation, par l'adhérent ou par le responsable du matériel, avec son motif. */
+  readonly cancelledBy?: string;
+  readonly cancelledAt?: string;
+  readonly cancellationReason?: string;
   /** L'emprunt rattaché au retrait (P5, H166). */
   readonly loanId?: string;
   readonly lines: readonly {
@@ -347,7 +360,11 @@ export interface AnomalyRow {
   readonly loanId?: string;
   status: 'open' | 'decided';
   decision?:
-    'returned_to_service' | 'component_replaced' | 'sent_to_maintenance' | 'disposal_proposed';
+    | 'returned_to_service'
+    | 'component_replaced'
+    | 'sent_to_maintenance'
+    | 'disposal_proposed'
+    | 'closed_in_service';
   decidedBy?: string;
   decidedOn?: IsoDate;
   note?: string;

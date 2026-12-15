@@ -216,7 +216,8 @@ export type LoanDto = z.infer<typeof LoanSchema>;
  */
 export const LoanPreviewRequestSchema = z.object({
   equipmentIds: z.array(IdSchema).min(1),
-  dueOn: IsoDateSchema,
+  /** Sans date de retour, aucun avertissement : seulement la comparaison au réservé (Q75). */
+  dueOn: IsoDateSchema.optional(),
   /** La réservation perso que ce prêt retire : elle ne s'avertit pas d'elle-même (H166). */
   reservationId: IdSchema.optional(),
 });
@@ -251,6 +252,21 @@ export const LoanPreviewSchema = z.object({
   /** Le paramètre du club « Marge avant une sortie », en jours (H113). */
   marginDays: z.number().int().nonnegative(),
   reservationWarnings: z.array(LoanReservationWarningSchema),
+  /**
+   * Q75 (réponse du club du 12/12) : au retrait d'une réservation perso, le prêté comparé au
+   * réservé, type par type, sans bloquer (`handoverProgress`) ; on peut prêter plus que réservé.
+   */
+  reservationProgress: z
+    .array(
+      z.object({
+        typeId: IdSchema,
+        typeName: z.string(),
+        reserved: z.number().int().nonnegative(),
+        handedOver: z.number().int().nonnegative(),
+        missing: z.number().int().nonnegative(),
+      }),
+    )
+    .optional(),
 });
 export type LoanPreview = z.infer<typeof LoanPreviewSchema>;
 

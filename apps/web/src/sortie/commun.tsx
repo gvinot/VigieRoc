@@ -76,10 +76,13 @@ export function CaseOfficielle({
 export function Avancement({
   label,
   progress,
+  done: doneWord = 'remis',
 }: {
-  /** « Matériel à remettre », « Matériel remis ». */
+  /** « Matériel à remettre », « Matériel remis », « Matériel prêté ». */
   label: string;
   progress: readonly HandoverProgress[];
+  /** Le mot d'un type remis sans être réservé : « 3 remis, non réservés », « 3 prêtés… ». */
+  done?: 'prêtés' | 'remis';
 }) {
   const titleId = useId();
   const done = progress.reduce((n, p) => n + Math.min(p.handedOver, p.reserved), 0);
@@ -102,11 +105,11 @@ export function Avancement({
                 <span className="corps-fort">{name}</span>
                 <span className="ep-avancement__compte corps-fort">
                   {complete && <Check className="ep-icone" aria-hidden="true" />}
-                  {progressCount(p)}
+                  {progressCount(p, doneWord)}
                 </span>
               </div>
               <progress
-                aria-label={`${name} : ${progressCount(p)}`}
+                aria-label={`${name} : ${progressCount(p, doneWord)}`}
                 max={Math.max(p.reserved, 1)}
                 value={Math.min(p.handedOver, Math.max(p.reserved, 1))}
               />

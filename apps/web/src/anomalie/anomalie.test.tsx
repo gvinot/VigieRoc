@@ -235,7 +235,8 @@ describe('OPS-11 : la file des anomalies', () => {
 describe('OPS-09 : chaque décision n’apparaît qu’avec sa permission', () => {
   it.each([
     // Audit du club du 12/12 : une anomalie mineure n'immobilise pas, rien à remettre en service.
-    ['A. Roux', MINOR, ['Envoyer en maintenance', 'Proposer le rebut']],
+    // [PROPOSITION du 15/12] Q80 : elle se clôt, l'équipement reste en service.
+    ['A. Roux', MINOR, ['Clore, reste en service', 'Envoyer en maintenance', 'Proposer le rebut']],
     [
       'A. Roux',
       V8_BOLT,

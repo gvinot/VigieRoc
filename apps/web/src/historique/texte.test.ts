@@ -108,8 +108,9 @@ describe('lienEvenement : la ligne mène à son objet, si son écran existe', ()
 });
 
 describe('familles d’événements : une puce par famille présente (demande du 06/12, H110)', () => {
-  it('chacun des 24 types du journal est dans une famille, une seule', () => {
-    expect(EVENT_TYPES).toHaveLength(24);
+  it('chacun des 25 types du journal est dans une famille, une seule', () => {
+    // [HYPOTHÈSE H184] « Anomalie close » s'ajoute aux 24, avec les anomalies.
+    expect(EVENT_TYPES).toHaveLength(25);
     const ranges = FAMILLES_EVENEMENTS.flatMap((f) => f.types as readonly string[]);
     expect([...ranges].sort()).toEqual([...EVENT_TYPES].sort());
   });

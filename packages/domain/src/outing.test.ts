@@ -4,9 +4,11 @@ import {
   availableQuantity,
   handoverProgress,
   hasToApproveFilter,
+  isFirmReservation,
   isToApprove,
   missingQuantity,
   outingRefusal,
+  pendingCoverage,
   periodsOverlap,
   reservationCounts,
   reservedQuantity,
@@ -283,9 +285,13 @@ describe('Remise partielle : la réservation ne compte plus, les emprunts compte
     ['sortie officielle, remise validée', 'fulfilled', false],
     ['annulée', 'cancelled', false],
     ['perso acceptée', 'approved', true],
-    ['perso demandée', 'requested', false],
+    // Q72 [VALIDÉ le 12/12] : une demande en attente occupe le stock.
+    ['perso demandée', 'requested', true],
     ['perso refusée', 'refused', false],
     ['perso expirée', 'expired', false],
+    ['perso retirée au prêt', 'fulfilled', false],
+    // Q73 : annulée, le stock est libéré.
+    ['perso annulée', 'cancelled', false],
   ] as const)('%s (%s) → compte : %s', (_label, status, expected) => {
     expect(reservationCounts(status)).toBe(expected);
   });
@@ -328,5 +334,119 @@ describe('Remise partielle : la réservation ne compte plus, les emprunts compte
 
   it('les 2 unités manquantes redeviennent disponibles', () => {
     expect(available(10, 'fulfilled') - available(20, 'active')).toBe(2);
+  });
+});
+
+describe('Q72 : une demande en attente occupe le stock, premier arrivé, premier servi (12/12)', () => {
+  it.each([
+    ['sortie officielle active', 'active', true],
+    ['perso acceptée : jamais reprise', 'approved', true],
+    ['perso demandée : une sortie officielle peut la prendre', 'requested', false],
+    ['perso retirée', 'fulfilled', false],
+    ['annulée', 'cancelled', false],
+  ] as const)('%s (%s) → ferme : %s', (_label, status, expected) => {
+    expect(isFirmReservation(status)).toBe(expected);
+  });
+
+  const P = period('2026-12-19', '2026-12-20');
+  const firm = (quantity: number, siteId = 'LB', p = P): ReservationClaim => ({
+    outingId: 'officielle',
+    siteId,
+    typeId: 'COR',
+    quantity,
+    period: p,
+  });
+  /** Une demande de cordes, sur Louis Blanc (6 prêtables) puis Aplemont (4 prêtables). */
+  const ask = (id: string, quantity: number, sites: readonly string[] = ['LB', 'AP']) => ({
+    reservationId: id,
+    lines: [
+      {
+        typeId: 'COR',
+        quantity,
+        sites: sites.map((siteId) => ({ siteId, loanable: siteId === 'LB' ? 6 : 4, period: P })),
+      },
+    ],
+  });
+  /** Ce que chaque demande occupe par site, et son manque. */
+  const covered = (firmClaims: readonly ReservationClaim[], requests: ReturnType<typeof ask>[]) =>
+    pendingCoverage(firmClaims, requests).map((c) => ({
+      id: c.reservationId,
+      occupied: c.lines[0]?.sites.map((s) => s.occupied),
+      missing: c.lines[0]?.missing,
+    }));
+
+  it.each([
+    [
+      'une demande seule, couverte au premier site coché',
+      [],
+      [ask('A', 4)],
+      [{ id: 'A', occupied: [4, 0], missing: 0 }],
+    ],
+    [
+      'une demande sur deux sites : le reste sur le second',
+      [],
+      [ask('A', 8)],
+      [{ id: 'A', occupied: [6, 2], missing: 0 }],
+    ],
+    [
+      'premier arrivé, premier servi : la seconde prend ce qui reste',
+      [],
+      [ask('A', 5), ask('B', 4)],
+      [
+        { id: 'A', occupied: [5, 0], missing: 0 },
+        { id: 'B', occupied: [1, 3], missing: 0 },
+      ],
+    ],
+    [
+      'la seconde demande au-delà du disponible : son manque (Q71)',
+      [],
+      [ask('A', 8), ask('B', 4, ['LB'])],
+      [
+        { id: 'A', occupied: [6, 2], missing: 0 },
+        { id: 'B', occupied: [0], missing: 4 },
+      ],
+    ],
+    [
+      // Une sortie officielle réserve après la demande : elle passe avant (Q72).
+      'une sortie officielle prend du stock à une demande en attente',
+      [firm(4)],
+      [ask('A', 4, ['LB'])],
+      [{ id: 'A', occupied: [2], missing: 2 }],
+    ],
+    [
+      'une réservation perso acceptée passe avant une demande plus ancienne',
+      [{ ...firm(6), outingId: undefined, reservationId: 'acceptée' }],
+      [ask('A', 3)],
+      [{ id: 'A', occupied: [0, 3], missing: 0 }],
+    ],
+    [
+      'une réservation sur une autre période ne prend rien',
+      [firm(6, 'LB', period('2026-12-22', '2026-12-23'))],
+      [ask('A', 6, ['LB'])],
+      [{ id: 'A', occupied: [6], missing: 0 }],
+    ],
+    [
+      // [HYPOTHÈSE H179] Le manque n'ôte rien aux suivantes.
+      'une demande au-delà du disponible n’occupe que le disponible',
+      [],
+      [ask('A', 20, ['LB']), ask('B', 2, ['AP'])],
+      [
+        { id: 'A', occupied: [6], missing: 14 },
+        { id: 'B', occupied: [2], missing: 0 },
+      ],
+    ],
+  ] as const)('%s', (_label, firmClaims, requests, expected) => {
+    expect(covered(firmClaims, [...requests])).toEqual(expected);
+  });
+
+  it('le disponible de chaque site est celui qui reste avant la demande', () => {
+    const [, second] = pendingCoverage([firm(1)], [ask('A', 3), ask('B', 2)]);
+    expect(second?.lines[0]?.sites).toEqual([
+      { siteId: 'LB', available: 2, occupied: 2 },
+      { siteId: 'AP', available: 4, occupied: 0 },
+    ]);
+    expect(second?.claims).toEqual([
+      { reservationId: 'B', siteId: 'LB', typeId: 'COR', quantity: 2, period: P },
+    ]);
   });
 });

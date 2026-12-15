@@ -300,7 +300,11 @@ describe('Remettre en service : un contrôle conforme lié à l’anomalie, puis
     const detail = AnomalyDetailSchema.parse(
       (await get(route(ROUTES.anomaly, { id: anomaly.id }))).json,
     );
-    expect(detail.possibleDecisions).toEqual(['send_to_maintenance', 'propose_disposal']);
+    expect(detail.possibleDecisions).toEqual([
+      'send_to_maintenance',
+      'propose_disposal',
+      'close_in_service',
+    ]);
     const recorded = await inspectFor(anomaly, codeOf(anomaly));
     await refused(
       anomaly,
@@ -327,6 +331,52 @@ describe('Remettre en service : un contrôle conforme lié à l’anomalie, puis
       (await get(route(ROUTES.anomaly, { id: openAnomaly(code).id }))).json,
     );
     expect(detail.possibleDecisions).toEqual(expected);
+  });
+
+  it('Q80 (proposition du 15/12) : BAU-00019 se clôt, reste en service ; le statut ne change pas', async () => {
+    const anomaly = minorAnomaly();
+    const eq = byId(anomaly.equipmentId);
+    const before = eq?.safetyStatus;
+    // Le motif est obligatoire (RM-04).
+    expect((await decide(anomaly, { decision: 'close_in_service', reason: '' })).status).toBe(400);
+    const done = await decided(anomaly, {
+      decision: 'close_in_service',
+      reason: 'Étiquette refaite, rien à signaler sur le baudrier.',
+    });
+    expect(done.anomaly).toMatchObject({
+      status: 'decided',
+      decision: 'closed_in_service',
+      decidedBy: { displayName: 'A. Roux' },
+      note: 'Étiquette refaite, rien à signaler sur le baudrier.',
+    });
+    expect(byId(anomaly.equipmentId)?.safetyStatus).toBe(before);
+    expect(done.events.map((e) => e.eventType)).toEqual(['anomaly_closed']);
+    expect(done.events[0]).toMatchObject({
+      reason: 'Étiquette refaite, rien à signaler sur le baudrier.',
+      actor: { displayName: 'A. Roux' },
+    });
+  });
+
+  it.each([
+    ['V8, mousqueton immobilisé', V8_BOLT, 422, 'anomaly.immobilized'],
+    ['S5, dégaine immobilisée', S5_SET, 422, 'anomaly.immobilized'],
+  ] as const)('Q80 : clore est refusé, %s (RM-05)', async (_label, code, status, expected) => {
+    await refused(
+      openAnomaly(code),
+      { decision: 'close_in_service', reason: 'Essai' },
+      status,
+      expected,
+    );
+  });
+
+  it('Q80 : clore demande une habilitation EPI', async () => {
+    asUser('B. Morel');
+    await refused(
+      minorAnomaly(),
+      { decision: 'close_in_service', reason: 'Essai' },
+      403,
+      'inspection.not_qualified',
+    );
   });
 
   it('non conforme : l’anomalie reste ouverte, la remise est refusée', async () => {

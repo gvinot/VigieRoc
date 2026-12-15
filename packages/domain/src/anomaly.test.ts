@@ -20,13 +20,14 @@ import {
 } from './anomaly';
 import { AVAILABILITIES, SAFETY_STATUSES } from './statuses';
 
-describe('Les quatre décisions (P8, étape 2)', () => {
-  it('remettre en service, remplacer un composant, envoyer en maintenance, proposer le rebut', () => {
+describe('Les décisions (P8, étape 2)', () => {
+  it('les quatre de la phase B, puis « Clore, reste en service » (Q80, proposition du 15/12)', () => {
     expect(ANOMALY_DECISIONS).toEqual([
       'return_to_service',
       'replace_component',
       'send_to_maintenance',
       'propose_disposal',
+      'close_in_service',
     ]);
   });
 
@@ -37,6 +38,8 @@ describe('Les quatre décisions (P8, étape 2)', () => {
     ['send_to_maintenance', 'sent_to_maintenance', 'inspection.record'],
     // Phase B, section 7 : proposer un rebut, permission de l'éditeur.
     ['propose_disposal', 'disposal_proposed', 'disposal.propose'],
+    // [PROPOSITION du 15/12] Q80 : une personne habilitée EPI.
+    ['close_in_service', 'closed_in_service', 'inspection.record'],
   ] as const)('%s : décision notée %s, permission %s', (decision, outcome, permission) => {
     expect(DECISION_OUTCOMES[decision]).toBe(outcome);
     expect(DECISION_PERMISSION[decision]).toBe(permission);
@@ -71,6 +74,12 @@ describe('Les suites possibles selon l’état (audit du club du 12/12)', () => 
     ['équipement seul', state(false), 'propose_disposal', undefined],
     ['ensemble', state(true, true), 'propose_disposal', undefined],
     ['composant rattaché', state(true, true, true), 'propose_disposal', 'attached_component'],
+    // [PROPOSITION du 15/12] Q80 : clore, seulement un équipement non immobilisé (rien ne se lève,
+    // RM-04) ; un équipement immobilisé revient par la remise en service (RM-05).
+    ['pas immobilisé (anomalie mineure)', state(false), 'close_in_service', undefined],
+    ['composant pas immobilisé', state(false, true, true), 'close_in_service', undefined],
+    ['immobilisé', state(true), 'close_in_service', 'immobilized'],
+    ['ensemble immobilisé', state(true, true), 'close_in_service', 'immobilized'],
   ] as const)('%s : %s → %s', (_label, s, decision, expected) => {
     expect(decisionRefusal(decision, s)).toBe(expected);
   });
@@ -82,7 +91,11 @@ describe('Les suites possibles selon l’état (audit du club du 12/12)', () => 
       ['return_to_service', 'send_to_maintenance', 'propose_disposal'],
     ],
     // Une anomalie mineure laisse l'équipement utilisable : rien à remettre en service.
-    ['baudrier pas immobilisé', state(false), ['send_to_maintenance', 'propose_disposal']],
+    [
+      'baudrier pas immobilisé',
+      state(false),
+      ['send_to_maintenance', 'propose_disposal', 'close_in_service'],
+    ],
     [
       'dégaine immobilisée',
       state(true, true),
@@ -96,7 +109,7 @@ describe('Les suites possibles selon l’état (audit du club du 12/12)', () => 
     [
       'mousqueton pas immobilisé dans sa dégaine',
       state(false, true, true),
-      ['replace_component', 'send_to_maintenance'],
+      ['replace_component', 'send_to_maintenance', 'close_in_service'],
     ],
   ] as const)('%s → %j', (_label, s, expected) => {
     expect(possibleDecisions(s)).toEqual(expected);

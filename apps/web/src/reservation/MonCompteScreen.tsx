@@ -6,11 +6,11 @@ import { Link } from 'react-router';
 import { HistoriqueEmprunts } from '../adherents/HistoriqueEmprunts';
 import { myAccountQuery } from '../api/queries';
 import { formatDate, formatFiscalYear } from '../format';
-import { periodText } from '../sortie/texte';
+import { periodText, sortiePersoHref } from '../sortie/texte';
 import { ApercuEmail } from '../ui/ApercuEmail';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
-import { linesText, STATUS_LABELS, statusDetail } from './texte';
+import { linesText, sitesText, STATUS_LABELS, statusDetail } from './texte';
 
 /**
  * Mon compte (phase B, section 11, validée le 07/12 ; [HYPOTHÈSE H167]) : sa situation pour
@@ -129,8 +129,14 @@ function Reservation({ reservation: r }: { reservation: PersonalReservation }) {
         <span className="legende">{STATUS_LABELS[r.status]}</span>
         {detail && <span className="legende texte-doux">{detail}</span>}
         <span className="legende texte-doux">
-          {`${linesText(r.lines)} · retrait demandé à ${r.requestedSite.name}`}
+          {`${linesText(r.lines)} · retrait demandé à ${sitesText(r.requestedSites)}`}
         </span>
+        {/* Q73 : l'annulation se fait depuis la fiche de la sortie perso, que l'API permet. */}
+        {r.cancellation && (
+          <Link className="ep-bouton ep-bouton--pleine corps-fort" to={sortiePersoHref(r.id)}>
+            Voir ou annuler la réservation
+          </Link>
+        )}
         {r.email &&
           (emailOpen ? (
             <ApercuEmail title="Email reçu" email={r.email} />

@@ -13,7 +13,8 @@ import type { Period } from './outing';
 /**
  * Les états d'une réservation perso (phase C, `reservations.status`, statuts ajoutés le 07/12) :
  * demandée, acceptée, refusée, expirée (Q67) ; [HYPOTHÈSE H166] « retirée » une fois l'emprunt
- * rattaché au retrait (P5), comme la réservation d'une sortie remise.
+ * rattaché au retrait (P5), comme la réservation d'une sortie remise ; « annulée » par l'adhérent
+ * ou le responsable du matériel (Q73, réponse du club du 12/12).
  */
 export const PERSONAL_RESERVATION_STATUSES = [
   'requested',
@@ -21,19 +22,21 @@ export const PERSONAL_RESERVATION_STATUSES = [
   'refused',
   'expired',
   'fulfilled',
+  'cancelled',
 ] as const;
 export type PersonalReservationStatus = (typeof PERSONAL_RESERVATION_STATUSES)[number];
 
 /**
  * Les événements d'une réservation (phase C, « réservation demandée, acceptée, refusée », plus
- * « expirée », Q67). [HYPOTHÈSE H165] Ils n'ont pas d'équipement : ils s'écrivent au journal de la
- * réservation, pas dans la fiche de vie d'un équipement (Q70).
+ * « expirée », Q67, et « annulée », Q73). [HYPOTHÈSE H165] Ils n'ont pas d'équipement : ils
+ * s'écrivent au journal de la réservation, pas dans la fiche de vie d'un équipement (Q70).
  */
 export const RESERVATION_EVENT_TYPES = [
   'reservation_requested',
   'reservation_approved',
   'reservation_refused',
   'reservation_expired',
+  'reservation_cancelled',
 ] as const;
 export type ReservationEventType = (typeof RESERVATION_EVENT_TYPES)[number];
 
@@ -174,4 +177,95 @@ export function personalOccupiedPeriod(period: Period, marginDays: number): Peri
     startOn: period.startOn,
     endOn: addDays(period.endOn, Math.max(0, Math.trunc(marginDays))),
   };
+}
+
+// --- Réserver sur plusieurs sites (décision du 12/12) ------------------------------------------
+
+/** Une part de la répartition : une quantité d'un type, sur un site. */
+export interface AllocationPart {
+  readonly typeId: string;
+  readonly siteId: string;
+  readonly quantity: number;
+}
+
+/**
+ * Décision du 12/12 [VALIDÉ le 12/12] : à l'acceptation, la répartition d'un type par site est
+ * préremplie, le lieu de remise d'abord, le reste sur les autres sites cochés, dans leur ordre.
+ * [HYPOTHÈSE H180] Chaque site prend au plus son disponible ; ce que le stock ne couvre pas reste
+ * au lieu de remise, où le responsable du matériel en juge (Q71). Les parts vides sont omises.
+ */
+export function proposedAllocation(
+  quantity: number,
+  pickupSiteId: string,
+  sites: readonly { readonly siteId: string; readonly available: number }[],
+): { readonly siteId: string; readonly quantity: number }[] {
+  const availableAt = (id: string) => sites.find((s) => s.siteId === id)?.available ?? 0;
+  const order = [pickupSiteId, ...sites.map((s) => s.siteId).filter((id) => id !== pickupSiteId)];
+  let remaining = Math.max(0, quantity);
+  const parts = order.map((siteId) => {
+    const taken = Math.min(remaining, Math.max(0, availableAt(siteId)));
+    remaining -= taken;
+    return { siteId, quantity: taken };
+  });
+  return parts
+    .map((p) => (p.siteId === pickupSiteId ? { ...p, quantity: p.quantity + remaining } : p))
+    .filter((p) => p.quantity > 0);
+}
+
+export type AllocationRefusal = 'quantity_mismatch' | 'site_not_allowed';
+
+/**
+ * [HYPOTHÈSE H180] La répartition modifiée par le responsable du matériel : chaque type demandé y
+ * est réparti en entier, ni plus ni moins, et seulement sur les sites cochés ou le lieu de remise.
+ * Pour changer une quantité, il refuse la demande avec un motif.
+ */
+export function allocationRefusal(
+  lines: readonly { readonly typeId: string; readonly quantity: number }[],
+  allocation: readonly AllocationPart[],
+  allowedSiteIds: readonly string[],
+): AllocationRefusal | undefined {
+  if (allocation.some((p) => p.quantity > 0 && !allowedSiteIds.includes(p.siteId))) {
+    return 'site_not_allowed';
+  }
+  const total = (typeId: string) =>
+    allocation.filter((p) => p.typeId === typeId).reduce((n, p) => n + Math.max(0, p.quantity), 0);
+  const typed = new Set(lines.map((l) => l.typeId));
+  if (allocation.some((p) => p.quantity > 0 && !typed.has(p.typeId))) return 'quantity_mismatch';
+  return lines.every((l) => total(l.typeId) === l.quantity) ? undefined : 'quantity_mismatch';
+}
+
+/**
+ * Décision du 12/12 [VALIDÉ le 12/12] : le matériel réparti sur un autre site que le lieu de
+ * remise est à déplacer avant la remise (« 2 cordes d'Aplemont vers Louis Blanc »), type par type,
+ * dans l'ordre de la répartition.
+ */
+export function movesBeforeHandover(
+  allocation: readonly AllocationPart[],
+  pickupSiteId: string,
+): AllocationPart[] {
+  return allocation.filter((p) => p.siteId !== pickupSiteId && p.quantity > 0);
+}
+
+// --- Annuler (Q73) ------------------------------------------------------------------------------
+
+/** Qui annule : l'adhérent de la réservation, ou le responsable du matériel. */
+export type ReservationCanceller = 'member' | 'manager';
+export type CancellationRefusal = 'not_cancellable' | 'reason_required';
+
+/**
+ * Q73 (réponse du club du 12/12) [VALIDÉ le 12/12] : l'adhérent annule sa demande ou sa
+ * réservation acceptée, jusqu'au retrait ; le responsable du matériel annule une réservation
+ * acceptée, avec un motif. [HYPOTHÈSE H182] Une demande en attente, le responsable la refuse
+ * (étape 5) ; refusée, expirée, retirée ou déjà annulée, rien ne s'annule. Le motif de
+ * l'adhérent est facultatif.
+ */
+export function cancellationRefusal(
+  status: PersonalReservationStatus,
+  by: ReservationCanceller,
+  reason: string | undefined,
+): CancellationRefusal | undefined {
+  const open = by === 'member' ? ['requested', 'approved'] : ['approved'];
+  if (!open.includes(status)) return 'not_cancellable';
+  if (by === 'manager' && (reason ?? '').trim() === '') return 'reason_required';
+  return undefined;
 }

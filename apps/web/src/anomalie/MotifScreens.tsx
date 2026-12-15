@@ -23,7 +23,7 @@ import { anomalieHref } from './texte';
 
 /** Ce qui change d'un écran à motif à l'autre : maintenance (section 4) ou rebut (RM-06). */
 interface MotifSpec {
-  readonly decision: 'send_to_maintenance' | 'propose_disposal';
+  readonly decision: 'send_to_maintenance' | 'propose_disposal' | 'close_in_service';
   readonly title: string;
   readonly permission: 'inspection.record' | 'disposal.propose';
   readonly refusal: string;
@@ -35,6 +35,8 @@ interface MotifSpec {
   readonly before: (detail: AnomalyDetail) => ReactNode;
   /** Sous le motif : ce qui se passe ensuite. */
   readonly next: (detail: AnomalyDetail) => string;
+  /** Une suite sans objet selon l'état (`possibleDecisions` de l'API), ouverte par son adresse. */
+  readonly withoutObject?: (detail: AnomalyDetail) => string;
 }
 
 function MotifScreen({ spec }: { spec: MotifSpec }) {
@@ -66,7 +68,9 @@ function MotifScreen({ spec }: { spec: MotifSpec }) {
     );
   }
 
-  const allowed = me.permissions.includes(spec.permission) && detail.status === 'open';
+  // L'API donne les suites possibles selon l'état ; l'écran ne fait que les lire.
+  const possible = detail.possibleDecisions.includes(spec.decision);
+  const allowed = me.permissions.includes(spec.permission) && detail.status === 'open' && possible;
   const submit = () => {
     const text = reason.trim();
     if (!text) {
@@ -88,7 +92,11 @@ function MotifScreen({ spec }: { spec: MotifSpec }) {
         <TitreEquipement code={detail.equipment.code} modelName={detail.equipment.modelName} />
         {!allowed ? (
           <Arret title="Décision impossible">
-            {detail.status === 'open' ? spec.refusal : 'Cette anomalie est déjà décidée.'}
+            {detail.status !== 'open'
+              ? 'Cette anomalie est déjà décidée.'
+              : !possible
+                ? (spec.withoutObject?.(detail) ?? spec.refusal)
+                : spec.refusal}
           </Arret>
         ) : (
           <>
@@ -179,10 +187,36 @@ const REBUT: MotifSpec = {
       historyHref={`/equipement/${d.equipment.code}/historique`}
     />
   ),
+  // [HYPOTHÈSE H47] Un composant rattaché se rebute en le remplaçant.
+  withoutObject: (d) =>
+    `${d.equipment.code} est un composant de ${d.equipment.parent?.code ?? d.target.code} : remplacez-le, en le rebutant.`,
   // RM-14 : la fiche reste consultable au moins 3 ans après le rebut.
   next: (d) =>
     `Le rebut devient effectif quand un administrateur le valide. Jusque-là, ${d.equipment.code} reste ${EFFECTIVE_SAFETY_STATUS_LABELS[d.equipment.safetyStatus.status].toLowerCase()}. Sa fiche reste consultable au moins 3 ans après le rebut.`,
 };
 
+/**
+ * [PROPOSITION du 15/12] Q80 · Clore, reste en service : pour une anomalie qui n'immobilise pas
+ * (une anomalie mineure, Q39). La personne habilitée EPI confirme l'état physique et donne le
+ * motif ; rien n'est levé (RM-04), le statut ne change pas. L'API refuse pour un équipement
+ * immobilisé, qui revient en service par RM-05.
+ */
+const CLOTURE: MotifSpec = {
+  decision: 'close_in_service',
+  title: 'Clore, reste en service',
+  permission: 'inspection.record',
+  refusal: 'Clore une anomalie demande une habilitation EPI valide.',
+  label: 'Motif de la clôture (obligatoire)',
+  missing: 'Saisissez le motif de la clôture.',
+  submitLabel: () => 'Clore l’anomalie',
+  danger: false,
+  before: (d) => <CarteAnomalie detail={d} />,
+  next: (d) =>
+    `L'anomalie est close, et le journal de ${d.equipment.code} note qui l'a close et pourquoi. Son statut ne change pas : ${EFFECTIVE_SAFETY_STATUS_LABELS[d.equipment.safetyStatus.status].toLowerCase()}.`,
+  withoutObject: (d) =>
+    `${d.equipment.code} est immobilisé : il ne revient en service qu'après un contrôle conforme, par « Remettre en service ».`,
+};
+
 export const MaintenanceScreen = () => <MotifScreen spec={MAINTENANCE} />;
+export const ClotureScreen = () => <MotifScreen spec={CLOTURE} />;
 export const RebutScreen = () => <MotifScreen spec={REBUT} />;

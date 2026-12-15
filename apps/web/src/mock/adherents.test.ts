@@ -23,8 +23,11 @@ import {
   ProblemSchema,
   QualificationTypeListSchema,
   ROUTES,
+  ReservationCancelledSchema,
   ReservationDecidedSchema,
   ReservationRequestsSchema,
+  LoanPreviewSchema,
+  OutingSchema,
   ReservedQuantitiesSchema,
   BorrowerSearchResultSchema,
   BorrowerLoansSchema,
@@ -96,7 +99,7 @@ const period = { startOn: isoDate('2026-12-19'), endOn: isoDate('2026-12-20') };
 async function availability(siteName = 'Louis Blanc', dates = period) {
   const { status, json } = await get(ROUTES.personalAvailability, {
     ...dates,
-    siteId: site(siteName),
+    siteIds: site(siteName),
   });
   expect(status).toBe(200);
   return PersonalAvailabilitySchema.parse(json);
@@ -111,7 +114,7 @@ async function requestBody(
   if (!helmet || helmet.available < 2) throw new Error('Casques');
   return {
     ...period,
-    siteId: site('Louis Blanc'),
+    siteIds: [site('Louis Blanc')],
     outingPlace: 'Calanques de Marseille',
     lines: [{ typeId: helmet.typeId, quantity: 2 }],
     ...overrides,
@@ -218,12 +221,12 @@ describe('P11, étapes 1 à 4 : la demande (section 11)', () => {
   it('le réservable : les types des sites qui prêtent, avec leur disponibilité, sans prix', async () => {
     asUser('N. Girard');
     const a = await availability();
-    expect(a.siteName).toBe('Louis Blanc');
+    expect(a.sites.map((x) => x.name)).toEqual(['Louis Blanc']);
     expect(a.items.map((i) => i.typeName)).toContain('Casque');
     expect(Object.keys(a.items[0] ?? {}).sort()).toEqual(['available', 'typeId', 'typeName']);
     const refused = await get(ROUTES.personalAvailability, {
       ...period,
-      siteId: site('Descartes'),
+      siteIds: `${site('Louis Blanc')},${site('Descartes')}`,
     });
     expect(refused.status).toBe(422);
     expect(code(refused.json)).toBe('reservation.site_not_lending');
@@ -252,7 +255,7 @@ describe('P11, étapes 1 à 4 : la demande (section 11)', () => {
       status: 'requested',
       borrower: { displayName: 'Nina Girard' },
       outingPlace: 'Calanques de Marseille',
-      requestedSite: { name: 'Louis Blanc' },
+      requestedSites: [{ name: 'Louis Blanc' }],
       expiresOn: '2026-12-09',
       email: null,
     });
@@ -281,7 +284,6 @@ describe('P11, étapes 1 à 4 : la demande (section 11)', () => {
   });
 
   it.each([
-    ['plus que le disponible', 'reservation.quantity_unavailable'],
     ['un site qui ne prête pas', 'reservation.site_not_lending'],
     ['une sortie déjà commencée', 'reservation.start_in_past'],
     ['un type sans unité réservable en perso', 'reservation.type_not_reservable'],
@@ -292,13 +294,11 @@ describe('P11, étapes 1 à 4 : la demande (section 11)', () => {
     if (!line) throw new Error('ligne');
     const official = store.dataset.types.find((t) => t.code === 'COR');
     const changed: PersonalReservationCreate =
-      label === 'plus que le disponible'
-        ? { ...body, lines: [{ ...line, quantity: 500 }] }
-        : label === 'un site qui ne prête pas'
-          ? { ...body, siteId: site('Descartes') }
-          : label === 'une sortie déjà commencée'
-            ? { ...body, startOn: isoDate('2026-12-01') }
-            : { ...body, lines: [{ typeId: official?.id ?? '', quantity: 1 }] };
+      label === 'un site qui ne prête pas'
+        ? { ...body, siteIds: [site('Louis Blanc'), site('Descartes')] }
+        : label === 'une sortie déjà commencée'
+          ? { ...body, startOn: isoDate('2026-12-01') }
+          : { ...body, lines: [{ typeId: official?.id ?? '', quantity: 1 }] };
     const { status, json } = await post(ROUTES.personalReservations, changed);
     expect(status).toBe(422);
     expect(code(json)).toBe(expected);
@@ -918,7 +918,7 @@ describe('Q78 : la fiche d’une sortie perso (GET /personal-reservations/{id})'
       status: 'requested',
       borrower: { displayName: 'Nina Girard' },
       outingPlace: 'Calanques de Marseille',
-      requestedSite: { name: 'Louis Blanc' },
+      requestedSites: [{ name: 'Louis Blanc' }],
     });
     await post(route(ROUTES.personalReservationDecision, { id }), {
       decision: 'refuse',
@@ -956,5 +956,342 @@ describe('Correction du 08/12 : la liste des contrôles à faire demande une hab
     expect(due.status).toBe(status);
     expect(me.inspectionQueue).toBe(status === 200);
     if (refusal) expect(code(due.json)).toBe(refusal);
+  });
+});
+
+// --- Décisions du 12/12 : plusieurs sites, types proposés, Q71 à Q73, Q75 ------------------------
+
+describe('Décisions du 12/12 : réserver sur plusieurs sites, Q71 et Q72', () => {
+  const both = () => [site('Louis Blanc'), site('Aplemont')];
+  async function availabilityOn(siteIds: readonly string[], as = 'N. Girard') {
+    asUser(as);
+    const { status, json } = await get(ROUTES.personalAvailability, {
+      ...period,
+      siteIds: siteIds.join(','),
+    });
+    expect(status).toBe(200);
+    return PersonalAvailabilitySchema.parse(json);
+  }
+  const availableOf = async (siteIds: readonly string[], typeName: string, as?: string) =>
+    (await availabilityOn(siteIds, as)).items.find((i) => i.typeName === typeName)?.available;
+  const typeIdOf = (name: string) => store.dataset.types.find((t) => t.name === name)?.id ?? '';
+  async function ask(as: string, typeName: string, quantity: number, siteIds = both()) {
+    asUser(as);
+    const { status, json } = await post(ROUTES.personalReservations, {
+      ...period,
+      siteIds,
+      outingPlace: 'Falaise de Saint-Jouin',
+      lines: [{ typeId: typeIdOf(typeName), quantity }],
+    });
+    expect(status, JSON.stringify(json)).toBe(201);
+    return PersonalReservationCreatedSchema.parse(json).reservation;
+  }
+  async function queueItem(id: string) {
+    asUser('A. Roux');
+    const queue = ReservationRequestsSchema.parse((await get(ROUTES.personalReservations)).json);
+    const item = queue.items.find((i) => i.id === id);
+    if (!item) throw new Error(id);
+    return item;
+  }
+  /** Un type prêtable en perso sur les deux sites : une longe, un par site (Q59). */
+  async function typeOnBothSites() {
+    const lb = await availabilityOn([site('Louis Blanc')]);
+    const ap = await availabilityOn([site('Aplemont')]);
+    const item = lb.items.find(
+      (i) => i.available > 0 && (ap.items.find((x) => x.typeId === i.typeId)?.available ?? 0) > 0,
+    );
+    if (!item) throw new Error('aucun type sur les deux sites');
+    const onAp = ap.items.find((x) => x.typeId === item.typeId)?.available ?? 0;
+    return { typeName: item.typeName, lb: item.available, ap: onAp };
+  }
+
+  it('le disponible est la somme sur les sites cochés, rangés dans l’ordre du club', async () => {
+    const lb = await availabilityOn([site('Louis Blanc')]);
+    const ap = await availabilityOn([site('Aplemont')]);
+    const sum = await availabilityOn([site('Louis Blanc'), site('Aplemont')]);
+    expect(sum.sites.map((x) => x.name)).toEqual(['Aplemont', 'Louis Blanc']);
+    for (const item of sum.items) {
+      const on = (a: typeof lb) => a.items.find((i) => i.typeId === item.typeId)?.available ?? 0;
+      expect(item.available, item.typeName).toBe(on(lb) + on(ap));
+    }
+  });
+
+  it('les types prêtables en perso sont proposés même à 0, jamais un type de sortie officielle', async () => {
+    const helmets = (await availableOf([site('Louis Blanc')], 'Casque')) ?? 0;
+    await ask('N. Girard', 'Casque', helmets, [site('Louis Blanc')]);
+    expect(await availableOf([site('Louis Blanc')], 'Casque', 'S. Vidal')).toBe(0);
+    const names = (await availabilityOn([site('Louis Blanc')])).items.map((i) => i.typeName);
+    expect(names).toContain('Casque');
+    expect(names).not.toContain('Corde à simple');
+  });
+
+  it('Q71 : une demande au-delà du disponible part ; le responsable voit l’écart, l’adhérent non', async () => {
+    const helmets = (await availableOf([site('Louis Blanc')], 'Casque')) ?? 0;
+    const r = await ask('N. Girard', 'Casque', helmets + 3, [site('Louis Blanc')]);
+    expect(r.status).toBe('requested');
+    expect(r.stockShortage).toBeUndefined();
+    const item = await queueItem(r.id);
+    expect(item.stockShortage).toEqual([
+      { typeId: typeIdOf('Casque'), typeName: 'Casque', missing: 3 },
+    ]);
+  });
+
+  it('Q72 : une demande en attente occupe le stock, premier arrivé, premier servi', async () => {
+    const helmets = (await availableOf([site('Louis Blanc')], 'Casque')) ?? 0;
+    expect(helmets).toBeGreaterThan(2);
+    const first = await ask('N. Girard', 'Casque', helmets - 1, [site('Louis Blanc')]);
+    expect(await availableOf([site('Louis Blanc')], 'Casque', 'S. Vidal')).toBe(1);
+    const second = await ask('S. Vidal', 'Casque', 2, [site('Louis Blanc')]);
+    expect((await queueItem(first.id)).stockShortage).toBeUndefined();
+    const item = await queueItem(second.id);
+    expect(item.stockShortage?.[0]?.missing).toBe(1);
+    // Ce qui reste pour la seconde, à Louis Blanc : après la première.
+    const lb = item.availability.find((a) => a.siteName === 'Louis Blanc');
+    expect(lb?.lines[0]?.available).toBe(1);
+  });
+
+  it('Q72 : une sortie officielle prend du stock à une demande pas encore acceptée', async () => {
+    const helmets = (await availableOf([site('Louis Blanc')], 'Casque')) ?? 0;
+    const r = await ask('N. Girard', 'Casque', helmets, [site('Louis Blanc')]);
+    expect((await queueItem(r.id)).stockShortage).toBeUndefined();
+    // La sortie officielle ne voit pas la demande : elle reste prioritaire.
+    asUser('A. Roux');
+    const created = await post(ROUTES.outings, {
+      title: 'Sortie école d’escalade',
+      ...period,
+      place: 'Falaise école',
+      leaderBorrowerId: borrowerOf('Claire Fournier').id,
+    });
+    expect(created.status, JSON.stringify(created.json)).toBe(201);
+    const outing = OutingSchema.parse((created.json as { outing: unknown }).outing);
+    const official = AvailabilitySchema.parse(
+      (await get(ROUTES.availability, { ...period, outingId: outing.id })).json,
+    ).items.find((i) => i.typeName === 'Casque' && i.siteName === 'Louis Blanc');
+    expect(official?.available).toBeGreaterThanOrEqual(2);
+    const reserved = await post(ROUTES.reservations, {
+      outingId: outing.id,
+      lines: [{ typeId: typeIdOf('Casque'), siteId: site('Louis Blanc'), quantity: 2 }],
+    });
+    expect(reserved.status, JSON.stringify(reserved.json)).toBe(201);
+    // La demande affiche « Stock insuffisant » au responsable du matériel.
+    expect((await queueItem(r.id)).stockShortage?.[0]?.missing).toBe(2);
+  });
+
+  it('Q72 : une réservation perso acceptée n’est jamais reprise par une sortie officielle', async () => {
+    const r = await ask('N. Girard', 'Casque', 2, [site('Louis Blanc')]);
+    asUser('A. Roux');
+    const before = AvailabilitySchema.parse(
+      (await get(ROUTES.availability, period)).json,
+    ).items.find((i) => i.typeName === 'Casque' && i.siteName === 'Louis Blanc');
+    await post(route(ROUTES.personalReservationDecision, { id: r.id }), {
+      decision: 'approve',
+      pickupSiteId: site('Louis Blanc'),
+    });
+    const after = AvailabilitySchema.parse(
+      (await get(ROUTES.availability, period)).json,
+    ).items.find((i) => i.typeName === 'Casque' && i.siteName === 'Louis Blanc');
+    expect((before?.available ?? 0) - (after?.available ?? 0)).toBe(2);
+  });
+
+  it('à l’acceptation : la répartition préremplie, le lieu de remise d’abord, et ce qui est à déplacer', async () => {
+    const { typeName, lb, ap } = await typeOnBothSites();
+    const r = await ask('N. Girard', typeName, lb + 1);
+    const item = await queueItem(r.id);
+    expect(item.requestedSites.map((x) => x.name)).toEqual(['Aplemont', 'Louis Blanc']);
+    const forLb = item.proposedAllocations.find((p) => p.pickupSiteId === site('Louis Blanc'));
+    expect(forLb?.parts).toEqual([
+      { typeId: typeIdOf(typeName), siteId: site('Louis Blanc'), quantity: lb },
+      { typeId: typeIdOf(typeName), siteId: site('Aplemont'), quantity: 1 },
+    ]);
+    asUser('A. Roux');
+    const decided = ReservationDecidedSchema.parse(
+      (
+        await post(route(ROUTES.personalReservationDecision, { id: r.id }), {
+          decision: 'approve',
+          pickupSiteId: site('Louis Blanc'),
+          allocation: forLb?.parts,
+        })
+      ).json,
+    );
+    expect(decided.reservation.pickupSite?.name).toBe('Louis Blanc');
+    expect(decided.reservation.moves).toEqual([
+      {
+        typeId: typeIdOf(typeName),
+        typeName,
+        quantity: 1,
+        from: { id: site('Aplemont'), name: 'Aplemont' },
+        to: { id: site('Louis Blanc'), name: 'Louis Blanc' },
+      },
+    ]);
+    // La réservation compte sur le stock de chaque site, selon la répartition.
+    expect(await availableOf([site('Aplemont')], typeName)).toBe(ap - 1);
+    expect(await availableOf([site('Louis Blanc')], typeName)).toBe(0);
+  });
+
+  it.each([
+    ['un type réparti en partie', 'reservation.allocation_mismatch'],
+    ['un site ni coché ni lieu de remise', 'reservation.allocation_site'],
+  ] as const)('répartition refusée : %s', async (label, expected) => {
+    const r = await ask('N. Girard', 'Casque', 2, [site('Louis Blanc')]);
+    asUser('A. Roux');
+    const allocation =
+      label === 'un type réparti en partie'
+        ? [{ typeId: typeIdOf('Casque'), siteId: site('Louis Blanc'), quantity: 1 }]
+        : [{ typeId: typeIdOf('Casque'), siteId: site('Aplemont'), quantity: 2 }];
+    const { status, json } = await post(route(ROUTES.personalReservationDecision, { id: r.id }), {
+      decision: 'approve',
+      pickupSiteId: site('Louis Blanc'),
+      allocation,
+    });
+    expect(status).toBe(422);
+    expect(code(json)).toBe(expected);
+  });
+});
+
+describe('Q73 : annuler une réservation perso (réponse du club du 12/12)', () => {
+  const cancel = (id: string, body: unknown = {}) =>
+    post(route(ROUTES.personalReservationCancellation, { id }), body);
+  async function accepted() {
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    asUser('A. Roux');
+    await post(route(ROUTES.personalReservationDecision, { id: r.id }), {
+      decision: 'approve',
+      pickupSiteId: site('Louis Blanc'),
+    });
+    return r;
+  }
+  const helmetsAtLb = async () =>
+    (await availability()).items.find((i) => i.typeName === 'Casque')?.available ?? 0;
+
+  it('l’adhérent annule sa demande : annulée, au journal, le stock est libéré, sans email', async () => {
+    asUser('N. Girard');
+    const before = await helmetsAtLb();
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    expect(r.cancellation).toEqual({ reasonRequired: false });
+    expect(await helmetsAtLb()).toBe(before - 2);
+    const { status, json } = await cancel(r.id);
+    expect(status).toBe(200);
+    const done = ReservationCancelledSchema.parse(json);
+    expect(done.reservation).toMatchObject({
+      status: 'cancelled',
+      cancelledBy: { displayName: 'N. Girard' },
+    });
+    expect(done.reservation.cancellation).toBeUndefined();
+    expect(done.reservation.history.map((e) => e.eventType)).toEqual([
+      'reservation_requested',
+      'reservation_cancelled',
+    ]);
+    expect(done.email).toBeNull();
+    expect(await helmetsAtLb()).toBe(before);
+  });
+
+  it('l’adhérent annule sa réservation acceptée, jusqu’au retrait', async () => {
+    const r = await accepted();
+    asUser('N. Girard');
+    expect(
+      PersonalReservationSchema.parse(
+        (await get(route(ROUTES.personalReservation, { id: r.id }))).json,
+      ).cancellation,
+    ).toEqual({ reasonRequired: false });
+    expect((await cancel(r.id, { reason: 'Sortie reportée' })).status).toBe(200);
+    expect(store.dataset.reservations.find((x) => x.id === r.id)?.status).toBe('cancelled');
+  });
+
+  it('le responsable annule une réservation acceptée, avec un motif ; l’email part à l’adhérent', async () => {
+    const r = await accepted();
+    asUser('A. Roux');
+    const fiche = PersonalReservationSchema.parse(
+      (await get(route(ROUTES.personalReservation, { id: r.id }))).json,
+    );
+    expect(fiche.cancellation).toEqual({ reasonRequired: true });
+    const without = await cancel(r.id);
+    expect(without.status).toBe(422);
+    expect(code(without.json)).toBe('reservation.reason_required');
+    const done = ReservationCancelledSchema.parse(
+      (await cancel(r.id, { reason: 'Casques partis en stage' })).json,
+    );
+    expect(done.reservation).toMatchObject({
+      status: 'cancelled',
+      cancellationReason: 'Casques partis en stage',
+      cancelledBy: { displayName: 'A. Roux' },
+    });
+    expect(done.email?.to).toBe('nina.girard@exemple.invalid');
+    expect(done.email?.subject).toContain('réservation annulée');
+    expect(done.email?.text).toContain('Motif : Casques partis en stage');
+    expect(done.reservation.history.at(-1)).toMatchObject({
+      eventType: 'reservation_cancelled',
+      reason: 'Casques partis en stage',
+    });
+  });
+
+  it.each([
+    ['le responsable, une demande en attente : il la refuse', 'A. Roux', 'requested', 409],
+    ['un autre adhérent : elle n’existe pas pour lui', 'S. Vidal', 'requested', 404],
+    ['un encadrant, sans reservation.approve', 'C. Martin', 'approved', 403],
+  ] as const)('refusé : %s', async (_label, as, state, status) => {
+    const r =
+      state === 'approved'
+        ? await accepted()
+        : PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    asUser(as);
+    expect((await cancel(r.id, { reason: 'Essai' })).status).toBe(status);
+  });
+
+  it('retirée au prêt, elle ne s’annule plus', async () => {
+    const r = await accepted();
+    asUser('A. Roux');
+    const helmet = store.dataset.equipment.find(
+      (eq) =>
+        eq.siteId === site('Louis Blanc') &&
+        store.dataset.models.find((m) => m.id === eq.modelId)?.typeId === r.lines[0]?.typeId &&
+        store.verdictOf(eq, 'personal').loanable,
+    );
+    await post(ROUTES.loans, {
+      kind: 'personal',
+      borrower: { mode: 'existing', id: borrowerOf('Nina Girard').id },
+      lines: [{ equipmentId: helmet?.id, accessMode: 'scan' }],
+      dueOn: '2026-12-20',
+      reservationId: r.id,
+    });
+    asUser('N. Girard');
+    const res = await cancel(r.id);
+    expect(res.status).toBe(409);
+    expect(code(res.json)).toBe('reservation.not_cancellable');
+  });
+});
+
+describe('Q75 : au retrait, le prêté comparé au réservé, sans bloquer', () => {
+  it('2 casques réservés : 3 prêtés, et un baudrier prêté sans être réservé', async () => {
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    asUser('A. Roux');
+    await post(route(ROUTES.personalReservationDecision, { id: r.id }), {
+      decision: 'approve',
+      pickupSiteId: site('Louis Blanc'),
+    });
+    const loanable = (typeName: string) =>
+      store.dataset.equipment.filter(
+        (eq) =>
+          store.dataset.models.find((m) => m.id === eq.modelId)?.typeId ===
+            store.dataset.types.find((t) => t.name === typeName)?.id &&
+          eq.parentEquipmentId === undefined &&
+          store.verdictOf(eq, 'personal').loanable,
+      );
+    const ids = [...loanable('Casque').slice(0, 3), ...loanable('Baudrier').slice(0, 1)].map(
+      (eq) => eq.id,
+    );
+    expect(ids).toHaveLength(4);
+    const { status, json } = await post(ROUTES.loanPreview, {
+      equipmentIds: ids,
+      reservationId: r.id,
+    });
+    expect(status).toBe(200);
+    const preview = LoanPreviewSchema.parse(json);
+    expect(preview.reservationWarnings).toEqual([]);
+    expect(
+      preview.reservationProgress?.map((p) => [p.typeName, p.reserved, p.handedOver, p.missing]),
+    ).toEqual([
+      ['Casque', 2, 3, 0],
+      ['Baudrier', 0, 1, 0],
+    ]);
   });
 });

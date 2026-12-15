@@ -78,10 +78,22 @@ export type ReservationStatus = 'active' | 'cancelled' | PersonalReservationStat
  * réservation perso acceptée (section 11). Audit du club du 12/12 [VALIDÉ le 12/12] : une fois la
  * remise validée, la réservation ne compte plus, ce sont les emprunts qui comptent (les unités
  * remises ne sont plus prêtables) ; les unités manquantes reviennent donc au stock, et le manque
- * reste noté sur la sortie (Q41). De même pour une réservation perso retirée au prêt (H166). Une
- * demande perso ne compte pas encore (section 11, étape 6).
+ * reste noté sur la sortie (Q41). De même pour une réservation perso retirée au prêt (H166).
+ * Q72 (réponse du club du 12/12) [VALIDÉ le 12/12] : une demande perso en attente compte aussi,
+ * premier arrivé, premier servi ; mais elle n'est pas ferme (`isFirmReservation`). Une réservation
+ * annulée (Q73) ne compte plus : le stock est libéré.
  */
 export function reservationCounts(status: ReservationStatus): boolean {
+  return status === 'active' || status === 'approved' || status === 'requested';
+}
+
+/**
+ * Q72 [VALIDÉ le 12/12] : une réservation ferme n'est jamais reprise, celle d'une sortie
+ * officielle et une réservation perso acceptée. Une demande perso en attente occupe le stock, mais
+ * une sortie officielle reste prioritaire et peut le lui prendre : la disponibilité d'une sortie
+ * officielle ne compte que les réservations fermes.
+ */
+export function isFirmReservation(status: ReservationStatus): boolean {
   return status === 'active' || status === 'approved';
 }
 
@@ -113,6 +125,96 @@ export function availableQuantity(
   request: AvailabilityRequest,
 ): number {
   return Math.max(0, loanable - reservedQuantity(claims, request));
+}
+
+// --- Q72 : les demandes perso en attente occupent le stock ---------------------------------------
+
+/**
+ * Un site coché d'une demande en attente, pour un type : ses unités prêtables sur la période (le
+ * verdict de chacune, compté par l'appelant) et la période que la demande y occupe, marge comprise.
+ */
+export interface PendingSite {
+  readonly siteId: string;
+  readonly loanable: number;
+  readonly period: Period;
+}
+
+/** Une ligne d'une demande en attente : un type, sa quantité, ses sites cochés dans l'ordre. */
+export interface PendingLine {
+  readonly typeId: string;
+  readonly quantity: number;
+  readonly sites: readonly PendingSite[];
+}
+
+export interface PendingRequest {
+  readonly reservationId: string;
+  readonly lines: readonly PendingLine[];
+}
+
+/** Ce qu'une demande en attente obtient, type par type. */
+export interface PendingLineCoverage {
+  readonly typeId: string;
+  readonly quantity: number;
+  /** Par site coché, dans l'ordre : le disponible pour cette demande, et ce qu'elle y occupe. */
+  readonly sites: readonly {
+    readonly siteId: string;
+    readonly available: number;
+    readonly occupied: number;
+  }[];
+  /** Ce que le stock ne couvre pas : la demande affiche « Stock insuffisant » au responsable. */
+  readonly missing: number;
+}
+
+export interface PendingCoverage {
+  readonly reservationId: string;
+  readonly lines: readonly PendingLineCoverage[];
+  /** Ce que la demande occupe, à ajouter aux réservations des demandes suivantes. */
+  readonly claims: readonly ReservationClaim[];
+}
+
+/**
+ * Q72 (réponse du club du 12/12) [VALIDÉ le 12/12] : une demande perso en attente occupe le stock,
+ * premier arrivé, premier servi. Les réservations fermes (`isFirmReservation`) se déduisent
+ * d'abord, quelle que soit leur date : une sortie officielle reste prioritaire et peut prendre du
+ * stock à une demande pas encore acceptée. Puis chaque demande, dans l'ordre d'arrivée, occupe ce
+ * qui reste, site coché après site coché, sans jamais plus que le disponible ; ce que le stock ne
+ * couvre plus est son manque (« Stock insuffisant »), qui ne la refuse pas (Q71).
+ * [HYPOTHÈSE H179] Une demande n'occupe que ce qui est disponible pour elle : son manque n'ôte
+ * rien aux demandes suivantes.
+ */
+export function pendingCoverage(
+  firm: readonly ReservationClaim[],
+  requests: readonly PendingRequest[],
+): PendingCoverage[] {
+  const claims: ReservationClaim[] = [...firm];
+  return requests.map((request) => {
+    const own: ReservationClaim[] = [];
+    const lines = request.lines.map((line) => {
+      let remaining = Math.max(0, line.quantity);
+      const sites = line.sites.map((site) => {
+        const available = availableQuantity(site.loanable, claims, {
+          siteId: site.siteId,
+          typeId: line.typeId,
+          period: site.period,
+        });
+        const occupied = Math.min(remaining, available);
+        remaining -= occupied;
+        if (occupied > 0) {
+          own.push({
+            reservationId: request.reservationId,
+            siteId: site.siteId,
+            typeId: line.typeId,
+            quantity: occupied,
+            period: site.period,
+          });
+        }
+        return { siteId: site.siteId, available, occupied };
+      });
+      return { typeId: line.typeId, quantity: line.quantity, sites, missing: remaining };
+    });
+    claims.push(...own);
+    return { reservationId: request.reservationId, lines, claims: own };
+  });
 }
 
 /** P3, étape 3 : ce qui manque pour une quantité demandée. */

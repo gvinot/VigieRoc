@@ -9,22 +9,31 @@ import { z } from 'zod';
 import { DateTimeSchema, IdSchema, IsoDateSchema, PersonRefSchema } from './common';
 import { EmailPreviewSchema } from './emails';
 
+const SiteRefSchema = z.object({ id: IdSchema, name: z.string().min(1) });
+
 /**
- * GET /personal-reservations/availability : ce qui est réservable pour une sortie perso, sur un
- * site qui prête et une période (étape 3). Seules les quantités disponibles : ni prix, ni sortie,
- * ni emprunteur.
+ * GET /personal-reservations/availability : ce qui est réservable pour une sortie perso, sur les
+ * sites cochés, qui prêtent, et une période (étape 3). Seules les quantités disponibles : ni prix,
+ * ni sortie, ni emprunteur. Décision du 12/12 : plusieurs sites, séparés par des virgules.
  */
 export const PersonalAvailabilityQuerySchema = z.object({
   startOn: IsoDateSchema,
   endOn: IsoDateSchema,
-  siteId: IdSchema,
+  siteIds: z
+    .string()
+    .transform((v) => v.split(','))
+    .pipe(z.array(IdSchema).min(1)),
 });
 export type PersonalAvailabilityQuery = z.infer<typeof PersonalAvailabilityQuerySchema>;
 
 export const PersonalAvailabilityItemSchema = z.object({
   typeId: IdSchema,
   typeName: z.string().min(1),
-  /** Les unités prêtables sur toute la période, moins ce que les réservations occupent (RM-27). */
+  /**
+   * Décision du 12/12 : la somme, sur les sites cochés, des unités prêtables sur toute la période,
+   * moins ce que les réservations et les demandes en attente occupent (RM-27, Q72). Un type
+   * prêtable en sortie perso est proposé même à 0, pour que l'adhérent tente sa demande (Q71).
+   */
   available: z.number().int().nonnegative(),
 });
 export type PersonalAvailabilityItem = z.infer<typeof PersonalAvailabilityItemSchema>;
@@ -32,8 +41,7 @@ export type PersonalAvailabilityItem = z.infer<typeof PersonalAvailabilityItemSc
 export const PersonalAvailabilitySchema = z.object({
   startOn: IsoDateSchema,
   endOn: IsoDateSchema,
-  siteId: IdSchema,
-  siteName: z.string().min(1),
+  sites: z.array(SiteRefSchema).min(1),
   items: z.array(PersonalAvailabilityItemSchema),
 });
 export type PersonalAvailability = z.infer<typeof PersonalAvailabilitySchema>;
@@ -46,8 +54,11 @@ export const PersonalReservationCreateSchema = z.object({
   borrowerId: IdSchema.optional(),
   startOn: IsoDateSchema,
   endOn: IsoDateSchema,
-  /** Le site de retrait, parmi ceux qui prêtent (06/12). */
-  siteId: IdSchema,
+  /** Décision du 12/12 : les sites cochés, parmi ceux qui prêtent (06/12). */
+  siteIds: z
+    .array(IdSchema)
+    .min(1)
+    .refine((ids) => new Set(ids).size === ids.length, 'Un site ne figure qu’une fois'),
   /** Le lieu de la sortie. */
   outingPlace: z.string().trim().min(1),
   lines: z
@@ -70,7 +81,13 @@ export const ReservationEventSchema = z.object({
 });
 export type ReservationEvent = z.infer<typeof ReservationEventSchema>;
 
-const SiteRefSchema = z.object({ id: IdSchema, name: z.string().min(1) });
+/** Une part de la répartition par site (décision du 12/12). */
+const AllocationLineSchema = z.object({
+  typeId: IdSchema,
+  typeName: z.string(),
+  site: SiteRefSchema,
+  quantity: z.number().int().positive(),
+});
 
 /** Une réservation perso et son état, telle que la voit son adhérent ou le responsable. */
 export const PersonalReservationSchema = z.object({
@@ -81,10 +98,43 @@ export const PersonalReservationSchema = z.object({
   startOn: IsoDateSchema,
   endOn: IsoDateSchema,
   outingPlace: z.string().min(1),
-  /** Le site de retrait demandé. */
-  requestedSite: SiteRefSchema,
-  /** Acceptée : le lieu d'emprunt choisi par le responsable du matériel (Q68). */
+  /** Décision du 12/12 : les sites cochés par l'adhérent, dans l'ordre du club. */
+  requestedSites: z.array(SiteRefSchema).min(1),
+  /** Acceptée : le lieu d'emprunt (le lieu de remise) choisi par le responsable du matériel (Q68). */
   pickupSite: SiteRefSchema.optional(),
+  /**
+   * Acceptée ou retirée : la répartition par site et par type (décision du 12/12) ; c'est elle qui
+   * compte dans le stock de chaque site.
+   */
+  allocation: z.array(AllocationLineSchema).optional(),
+  /**
+   * Acceptée : ce qui est réparti sur un autre site que le lieu de remise, à déplacer avant la
+   * remise (« 2 cordes d'Aplemont vers Louis Blanc »).
+   */
+  moves: z
+    .array(
+      z.object({
+        typeId: IdSchema,
+        typeName: z.string(),
+        quantity: z.number().int().positive(),
+        from: SiteRefSchema,
+        to: SiteRefSchema,
+      }),
+    )
+    .optional(),
+  /**
+   * Q71, Q72 : une demande que le stock ne couvre pas, ou plus (une sortie officielle a pu lui en
+   * prendre) : « Stock insuffisant », type par type. Seulement pour qui a `reservation.approve`.
+   */
+  stockShortage: z
+    .array(
+      z.object({
+        typeId: IdSchema,
+        typeName: z.string(),
+        missing: z.number().int().positive(),
+      }),
+    )
+    .optional(),
   lines: z
     .array(
       z.object({ typeId: IdSchema, typeName: z.string(), quantity: z.number().int().positive() }),
@@ -98,6 +148,15 @@ export const PersonalReservationSchema = z.object({
   decidedBy: PersonRefSchema.optional(),
   /** Refusée : le motif (Q68). */
   refusalReason: z.string().optional(),
+  /** Annulée (Q73) : qui, quand, et le motif (obligatoire pour le responsable du matériel). */
+  cancelledAt: DateTimeSchema.optional(),
+  cancelledBy: PersonRefSchema.optional(),
+  cancellationReason: z.string().optional(),
+  /**
+   * Q73 : l'utilisateur peut annuler cette réservation ; `reasonRequired` pour le responsable du
+   * matériel, qui annule une réservation acceptée avec un motif. Absent sinon.
+   */
+  cancellation: z.object({ reasonRequired: z.boolean() }).optional(),
   /** Le dernier email envoyé à l'adhérent pour cette réservation, en aperçu ; null sans adresse. */
   email: EmailPreviewSchema.nullable(),
   history: z.array(ReservationEventSchema),
@@ -124,12 +183,27 @@ export type PersonalReservationCreated = z.infer<typeof PersonalReservationCreat
 export const ReservationRequestSchema = PersonalReservationSchema.extend({
   /** La situation de l'adhérent pour l'exercice : il a sa licence, sinon la demande n'existerait pas. */
   contributionPaid: z.boolean(),
-  /** Par site qui prête, la quantité disponible de chaque type demandé sur la période. */
+  /**
+   * Par site qui prête, la quantité disponible pour cette demande de chaque type demandé sur la
+   * période : après les réservations fermes et les demandes arrivées avant elle (Q72).
+   */
   availability: z.array(
     z.object({
       siteId: IdSchema,
       siteName: z.string().min(1),
       lines: z.array(z.object({ typeId: IdSchema, available: z.number().int().nonnegative() })),
+    }),
+  ),
+  /**
+   * Décision du 12/12 : pour chaque lieu de remise possible, la répartition préremplie, le lieu
+   * de remise d'abord, le reste sur les autres sites cochés (`proposedAllocation`).
+   */
+  proposedAllocations: z.array(
+    z.object({
+      pickupSiteId: IdSchema,
+      parts: z.array(
+        z.object({ typeId: IdSchema, siteId: IdSchema, quantity: z.number().int().positive() }),
+      ),
     }),
   ),
 });
@@ -141,10 +215,20 @@ export type ReservationRequests = z.infer<typeof ReservationRequestsSchema>;
 
 /**
  * POST /personal-reservations/{id}/decision (`reservation.approve`) : accepter en choisissant le
- * lieu d'emprunt, parmi les sites qui prêtent, ou refuser avec un motif (étape 5, Q68).
+ * lieu d'emprunt, parmi les sites qui prêtent, ou refuser avec un motif (étape 5, Q68). Décision
+ * du 12/12 : la répartition par site et par type, telle que le responsable l'a laissée ou
+ * modifiée ; absente, c'est la répartition préremplie pour ce lieu de remise.
  */
 export const ReservationDecisionSchema = z.discriminatedUnion('decision', [
-  z.object({ decision: z.literal('approve'), pickupSiteId: IdSchema }),
+  z.object({
+    decision: z.literal('approve'),
+    pickupSiteId: IdSchema,
+    allocation: z
+      .array(
+        z.object({ typeId: IdSchema, siteId: IdSchema, quantity: z.number().int().nonnegative() }),
+      )
+      .optional(),
+  }),
   z.object({ decision: z.literal('refuse'), reason: z.string().trim().min(1) }),
 ]);
 export type ReservationDecision = z.infer<typeof ReservationDecisionSchema>;
@@ -155,3 +239,20 @@ export const ReservationDecidedSchema = z.object({
   email: EmailPreviewSchema.nullable(),
 });
 export type ReservationDecided = z.infer<typeof ReservationDecidedSchema>;
+
+/**
+ * POST /personal-reservations/{id}/cancellation (Q73, réponse du club du 12/12) : l'adhérent
+ * annule sa demande ou sa réservation acceptée, jusqu'au retrait ; le responsable du matériel
+ * (`reservation.approve`) annule une réservation acceptée, avec un motif.
+ */
+export const ReservationCancellationSchema = z.object({
+  reason: z.string().trim().optional(),
+});
+export type ReservationCancellation = z.infer<typeof ReservationCancellationSchema>;
+
+/** → 200 : la réservation annulée ; l'email à l'adhérent, si le responsable l'a annulée. */
+export const ReservationCancelledSchema = z.object({
+  reservation: PersonalReservationSchema,
+  email: EmailPreviewSchema.nullable(),
+});
+export type ReservationCancelled = z.infer<typeof ReservationCancelledSchema>;

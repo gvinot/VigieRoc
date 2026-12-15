@@ -247,7 +247,7 @@ function acceptedReservation() {
   const siteId = store.dataset.sites.find((x) => x.name === 'Louis Blanc')?.id ?? '';
   const dates = { startOn: isoDate('2026-12-19'), endOn: isoDate('2026-12-20') };
   const helmet = store
-    .personalAvailability({ ...dates, siteId })
+    .personalAvailability({ ...dates, siteIds: [siteId] })
     .items.find((i) => i.typeName === 'Casque');
   const girard = store.dataset.borrowers.find((b) => b.lastName === 'Girard');
   if (!helmet || !girard) throw new Error('casque, Girard');
@@ -255,7 +255,7 @@ function acceptedReservation() {
     {
       ...dates,
       borrowerId: girard.id,
-      siteId,
+      siteIds: [siteId],
       outingPlace: 'Calanques',
       lines: [{ typeId: helmet.typeId, quantity: 2 }],
     },

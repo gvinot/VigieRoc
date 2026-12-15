@@ -124,6 +124,8 @@ import type {
   PersonalReservationCreate,
   PersonalReservationCreated,
   QualificationType,
+  ReservationCancellation,
+  ReservationCancelled,
   ReservationDecided,
   ReservationDecision,
   ReservationRequest,
@@ -167,7 +169,14 @@ import {
   decisionRefusal,
   hasToApproveFilter,
   isToApprove,
-  reservationCounts,
+  isFirmReservation,
+  pendingCoverage,
+  proposedAllocation,
+  allocationRefusal,
+  movesBeforeHandover,
+  cancellationRefusal,
+  type PendingCoverage,
+  type PendingRequest,
   possibleDecisions,
   type DecisionRefusal,
   type DecisionState,
@@ -1654,16 +1663,18 @@ export class MockStore {
     const lines = new Map<string, ReservedQuantityLine>();
     for (const r of this.data.reservations) {
       // Section 11 : une réservation perso acceptée compte aussi (RM-27) ; servie, elle ne compte
-      // plus (audit du 12/12).
-      if (!reservationCounts(r.status)) continue;
-      if (scope.siteId && !scope.siteId.includes(r.siteId)) continue;
+      // plus (audit du 12/12). [HYPOTHÈSE H185] Une demande en attente occupe le stock (Q72), mais
+      // n'est pas encore réservée : la tuile Réservés ne compte que les réservations fermes.
+      if (!isFirmReservation(r.status)) continue;
       if (!periodsOverlap({ startOn: r.startOn, endOn: r.endOn }, period)) continue;
       const outing = this.data.outings.find((o) => o.id === r.outingId);
-      for (const l of r.lines) {
+      // Décision du 12/12 : une réservation perso acceptée compte selon sa répartition par site.
+      for (const l of this.reservationParts(r)) {
+        if (scope.siteId && !scope.siteId.includes(l.siteId)) continue;
         if (scope.typeId && !scope.typeId.includes(l.typeId)) continue;
         const type = this.data.types.find((t) => t.id === l.typeId);
         if (!type || (scope.categoryId && type.categoryId !== scope.categoryId)) continue;
-        const key = [r.outingId ?? r.id, r.siteId, l.typeId, r.startOn, r.endOn].join('|');
+        const key = [r.outingId ?? r.id, l.siteId, l.typeId, r.startOn, r.endOn].join('|');
         const previous = lines.get(key);
         lines.set(key, {
           ...(outing ? { outingId: outing.id } : {}),
@@ -1673,8 +1684,8 @@ export class MockStore {
           endOn: r.endOn,
           typeId: type.id,
           typeName: type.name,
-          siteId: r.siteId,
-          siteName: this.siteName(r.siteId),
+          siteId: l.siteId,
+          siteName: this.siteName(l.siteId),
           quantity: (previous?.quantity ?? 0) + l.quantity,
         });
       }
@@ -2479,10 +2490,24 @@ export class MockStore {
     this.require('loan.write');
     const marginDays = this.data.settings.outingMarginDays;
     const units = input.equipmentIds.map((id) => this.equipmentById(id));
-    // Une date déjà refusée par le prêt (RM-20, H9) ne donne aucun avertissement.
-    if (dueOnRefusal('personal', input.dueOn, this.today)) {
-      return { marginDays, reservationWarnings: [] };
+    // Q75 (réponse du club du 12/12) [VALIDÉ le 12/12] : au retrait, le prêté comparé au réservé,
+    // type par type, sans bloquer ; on peut prêter plus que réservé.
+    const reservation = this.data.reservations.find(
+      (r) => r.id === input.reservationId && r.kind === 'personal',
+    );
+    const progress = reservation
+      ? {
+          reservationProgress: handoverProgress(
+            reservation.lines,
+            units.map((eq) => this.typeOf(eq).id),
+          ).map((p) => ({ ...p, typeName: this.typeName(p.typeId) })),
+        }
+      : {};
+    // Sans date, ou une date déjà refusée par le prêt (RM-20, H9) : aucun avertissement.
+    if (input.dueOn === undefined || dueOnRefusal('personal', input.dueOn, this.today)) {
+      return { marginDays, reservationWarnings: [], ...progress };
     }
+    const dueOn = input.dueOn;
     const pairs = new Map<string, { siteId: string; typeId: string }>();
     for (const eq of units) {
       const typeId = this.typeOf(eq).id;
@@ -2494,7 +2519,7 @@ export class MockStore {
     }));
     const risks = reservationsAtRisk({
       loanedOn: this.today,
-      dueOn: input.dueOn,
+      dueOn,
       marginDays,
       // Décision du 06/12 : la marge du modèle, sinon celle du club (H120).
       units: units.map((eq) => ({
@@ -2510,6 +2535,7 @@ export class MockStore {
     });
     return {
       marginDays,
+      ...progress,
       reservationWarnings: risks.map((r) => ({
         siteId: r.siteId,
         siteName: this.siteName(r.siteId),
@@ -3663,6 +3689,12 @@ export class MockStore {
           'anomaly.not_immobilized',
           `${eq.internalCode} n'est pas immobilisé : il n'y a rien à remettre en service`,
         );
+      case 'immobilized':
+        return new RefusedError(
+          422,
+          'anomaly.immobilized',
+          `${eq.internalCode} est immobilisé : il ne revient en service qu'après un contrôle conforme (RM-05)`,
+        );
       case 'not_a_set':
         return new RefusedError(
           422,
@@ -3913,6 +3945,8 @@ export class MockStore {
             return this.sendToMaintenance(anomaly, input.reason);
           case 'propose_disposal':
             return this.proposeDisposal(anomaly, input.reason);
+          case 'close_in_service':
+            return this.closeInService(anomaly, input.reason);
         }
       })();
       // [VALIDÉ le 07/12] L'état physique confirmé ou corrigé par la personne habilitée
@@ -4118,6 +4152,24 @@ export class MockStore {
       events,
       note: `${removed.internalCode} remplacé par ${added.internalCode}`,
     };
+  }
+
+  /**
+   * [PROPOSITION du 15/12] Q80 · Clore, reste en service : seulement un équipement non immobilisé
+   * (`decisionRefusal`). Rien n'est levé (RM-04) : le statut de sécurité ne change pas. L'anomalie
+   * est close ; le journal de l'équipement note qui et pourquoi ([HYPOTHÈSE H184], « anomalie
+   * close »).
+   */
+  private closeInService(anomaly: AnomalyRow, reason: string) {
+    const eq = this.equipmentById(anomaly.equipmentId);
+    const events = [
+      this.appendEvent(eq, 'anomaly_closed', {
+        anomalyId: anomaly.id,
+        reason,
+        payload: { status: eq.safetyStatus },
+      }),
+    ];
+    return { equipment: eq, events, note: reason };
   }
 
   /** Section 4 : « Disponible → En maintenance », avec l'ensemble d'un composant (RM-29). */
@@ -4440,30 +4492,122 @@ export class MockStore {
   }
 
   /**
-   * RM-27 : les réservations qui comptent (`reservationCounts`), comme le domaine les compte.
-   * Section 11 : une réservation perso acceptée compte comme les autres (P11, étape 6), sur la
-   * période qu'elle occupe, marge comprise (H162) ; une demande ne compte pas encore. Audit du
-   * 12/12 : une réservation servie (remise validée, retirée au prêt) ne compte plus.
+   * Les parts d'une réservation, par site et par type : la répartition d'une réservation perso
+   * acceptée (décision du 12/12), sinon ses lignes, sur son site.
    */
-  private reservationClaims(): ReservationClaim[] {
+  private reservationParts(
+    r: ReservationRow,
+  ): readonly { typeId: string; siteId: string; quantity: number }[] {
+    return (
+      r.allocation ??
+      r.lines.map((l) => ({ typeId: l.typeId, siteId: r.siteId, quantity: l.quantity }))
+    );
+  }
+
+  /** La période qu'occupe une réservation, sur un site, pour un type (marge perso, H162). */
+  private occupiedPeriod(r: ReservationRow, siteId: string, typeId: string): Period {
+    const period = { startOn: r.startOn, endOn: r.endOn };
+    return r.kind === 'personal'
+      ? personalOccupiedPeriod(period, this.typeMargin(siteId, typeId))
+      : period;
+  }
+
+  /**
+   * RM-27 et Q72 : les réservations fermes (`isFirmReservation`), celles des sorties officielles
+   * et les réservations perso acceptées, selon leur répartition par site (décision du 12/12). Une
+   * sortie officielle ne compte qu'elles : elle reste prioritaire sur une demande perso.
+   */
+  private firmClaims(): ReservationClaim[] {
     return this.data.reservations
-      .filter((r) => reservationCounts(r.status))
+      .filter((r) => isFirmReservation(r.status))
       .flatMap((r) =>
-        r.lines.map((l) => ({
+        this.reservationParts(r).map((l) => ({
           outingId: r.outingId,
           reservationId: r.id,
-          siteId: r.siteId,
+          siteId: l.siteId,
           typeId: l.typeId,
           quantity: l.quantity,
-          period:
-            r.kind === 'personal'
-              ? personalOccupiedPeriod(
-                  { startOn: r.startOn, endOn: r.endOn },
-                  this.typeMargin(r.siteId, l.typeId),
-                )
-              : { startOn: r.startOn, endOn: r.endOn },
+          period: this.occupiedPeriod(r, l.siteId, l.typeId),
         })),
       );
+  }
+
+  /** Les sites cochés d'une demande, dans l'ordre du club (décision du 12/12, H180). */
+  private requestedSiteIdsOf(r: ReservationRow): string[] {
+    const ids = r.requestedSiteIds ?? [r.siteId];
+    return this.data.sites.filter((x) => ids.includes(x.id)).map((x) => x.id);
+  }
+
+  /** Les demandes perso en attente, dans leur ordre d'arrivée (Q72). */
+  private pendingRequests(): ReservationRow[] {
+    return this.data.reservations
+      .filter((r) => r.kind === 'personal' && r.status === 'requested')
+      .toSorted(
+        (a, b) =>
+          (a.createdAt ?? '').localeCompare(b.createdAt ?? '') ||
+          this.data.reservations.indexOf(a) - this.data.reservations.indexOf(b),
+      );
+  }
+
+  /** Une demande en attente, comme le domaine la lit : ses types et ses sites cochés. */
+  private pendingRequestOf(r: ReservationRow): PendingRequest {
+    const period = { startOn: r.startOn, endOn: r.endOn };
+    return {
+      reservationId: r.id,
+      lines: r.lines.map((l) => ({
+        typeId: l.typeId,
+        quantity: l.quantity,
+        sites: this.requestedSiteIdsOf(r).map((siteId) => ({
+          siteId,
+          loanable: this.personalUnits(siteId, l.typeId).filter((eq) =>
+            this.personallyLoanableOver(eq, period),
+          ).length,
+          period: this.occupiedPeriod(r, siteId, l.typeId),
+        })),
+      })),
+    };
+  }
+
+  /**
+   * Q72 [VALIDÉ le 12/12] : ce que chaque demande en attente occupe, premier arrivé, premier
+   * servi, après les réservations fermes (`pendingCoverage`).
+   */
+  private pendingCoverages(firm: readonly ReservationClaim[] = this.firmClaims()) {
+    const requests = this.pendingRequests();
+    return {
+      firm,
+      requests,
+      coverages: pendingCoverage(
+        firm,
+        requests.map((r) => this.pendingRequestOf(r)),
+      ),
+    };
+  }
+
+  /**
+   * RM-27 : tout ce qui occupe le stock (`reservationCounts`) : les réservations fermes, puis ce
+   * qu'occupent les demandes en attente (Q72). Audit du 12/12 : une réservation servie (remise
+   * validée, retirée au prêt) ne compte plus ; annulée (Q73), non plus.
+   */
+  private reservationClaims(): ReservationClaim[] {
+    const { firm, coverages } = this.pendingCoverages();
+    return [...firm, ...coverages.flatMap((c) => c.claims)];
+  }
+
+  /**
+   * Q72 : ce qui occupe le stock avant une demande en attente, pour dire ce qui reste pour elle :
+   * les réservations fermes et les demandes arrivées avant elle.
+   */
+  private claimsBefore(
+    reservationId: string,
+    state: ReturnType<MockStore['pendingCoverages']> = this.pendingCoverages(),
+  ): { claims: ReservationClaim[]; coverage?: PendingCoverage } {
+    const index = state.coverages.findIndex((c) => c.reservationId === reservationId);
+    const before = index < 0 ? state.coverages : state.coverages.slice(0, index);
+    return {
+      claims: [...state.firm, ...before.flatMap((c) => c.claims)],
+      ...(index >= 0 ? { coverage: state.coverages[index] } : {}),
+    };
   }
 
   /** La validation d'une sortie : par le président lui-même, ou notée (07/12, H145). */
@@ -4757,7 +4901,9 @@ export class MockStore {
   }
 
   private availabilityItems(period: Period, outingId: string | undefined): AvailabilityItem[] {
-    const claims = this.reservationClaims();
+    // Q72 : une sortie officielle reste prioritaire ; les demandes perso en attente ne lui ôtent
+    // rien.
+    const claims = this.firmClaims();
     const items: AvailabilityItem[] = [];
     // Décision du club du 06/12 : un site qui ne prête pas n'est pas proposé (H119).
     for (const site of this.data.sites.filter((x) => x.lendsEquipment)) {
@@ -4912,7 +5058,8 @@ export class MockStore {
     });
     const accepted = scanned.filter((s) => s.verdict.loanable);
     const acceptedIds = new Set(accepted.map((s) => s.eq.id));
-    const claims = this.reservationClaims();
+    // Q72 : une sortie officielle reste prioritaire sur une demande perso en attente.
+    const claims = this.firmClaims();
     const period = { startOn: outing.startOn, endOn: outing.endOn };
 
     const remainingOnSite = (eq: EquipmentRow, typeId: string) => {
@@ -5523,18 +5670,51 @@ export class MockStore {
     }
   }
 
-  /** GET /personal-reservations/availability (P11, étape 3). */
+  /**
+   * Décision du 12/12 [VALIDÉ le 12/12] : les types proposés à la réservation sont les types
+   * prêtables en sortie perso, selon la modalité d'emprunt actuelle (RM-17), même sans unité
+   * disponible. [HYPOTHÈSE H181] Un type l'est s'il a au moins une unité, hors rebut, dont la
+   * modalité autorise la sortie perso, sur un site qui prête : le réglage par modèle viendra sur
+   * ordinateur.
+   */
+  private personalTypes(): EquipmentTypeRow[] {
+    const lending = new Set(this.data.sites.filter((x) => x.lendsEquipment).map((x) => x.id));
+    const typeIds = new Set(
+      this.browsable(false)
+        .filter(
+          (eq) => lending.has(eq.siteId) && isLoanModeCompatible(this.loanModeOf(eq), 'personal'),
+        )
+        .map((eq) => this.typeOf(eq).id),
+    );
+    return this.data.types.filter((t) => typeIds.has(t.id));
+  }
+
+  /** Les sites cochés : chacun prête du matériel, et ils sont rangés dans l'ordre du club. */
+  private lendingSites(siteIds: readonly string[]) {
+    for (const id of siteIds) this.lendingSite(id, 'reservation.site_not_lending');
+    return this.data.sites.filter((x) => siteIds.includes(x.id));
+  }
+
+  /**
+   * GET /personal-reservations/availability (P11, étape 3). Décision du 12/12 : sur les sites
+   * cochés, le disponible affiché est la somme sur ces sites ; tous les types prêtables en perso
+   * sont proposés, même à 0. Q72 : les demandes en attente occupent déjà le stock.
+   */
   personalAvailability(query: PersonalAvailabilityQuery): PersonalAvailability {
     this.require('reservation.request');
     const period = { startOn: query.startOn, endOn: query.endOn };
     this.checkPersonalPeriod(period);
-    const site = this.lendingSite(query.siteId, 'reservation.site_not_lending');
+    const sites = this.lendingSites(query.siteIds);
     const claims = this.reservationClaims();
-    const items = this.data.types.flatMap((type) => {
-      const available = this.personalAvailableOf(site.id, type.id, period, claims);
-      return available === undefined ? [] : [{ typeId: type.id, typeName: type.name, available }];
-    });
-    return { ...period, siteId: site.id, siteName: site.name, items };
+    const items = this.personalTypes().map((type) => ({
+      typeId: type.id,
+      typeName: type.name,
+      available: sites.reduce(
+        (sum, site) => sum + (this.personalAvailableOf(site.id, type.id, period, claims) ?? 0),
+        0,
+      ),
+    }));
+    return { ...period, sites: sites.map((x) => ({ id: x.id, name: x.name })), items };
   }
 
   /**
@@ -5613,15 +5793,77 @@ export class MockStore {
   }
 
   /**
+   * Décision du 12/12 : le matériel réparti hors du lieu de remise, à déplacer avant la remise
+   * (`movesBeforeHandover`).
+   */
+  private movesOf(r: ReservationRow): Pick<PersonalReservation, 'moves'> {
+    const moves = movesBeforeHandover(this.reservationParts(r), r.siteId);
+    return moves.length === 0
+      ? {}
+      : {
+          moves: moves.map((m) => ({
+            typeId: m.typeId,
+            typeName: this.typeName(m.typeId),
+            quantity: m.quantity,
+            from: this.siteRef(m.siteId),
+            to: this.siteRef(r.siteId),
+          })),
+        };
+  }
+
+  /** Q71, Q72 : ce que le stock ne couvre pas, ou plus, d'une demande en attente. */
+  private stockShortageOf(
+    r: ReservationRow,
+    coverage: PendingCoverage | undefined = this.claimsBefore(r.id).coverage,
+  ): Pick<PersonalReservation, 'stockShortage'> {
+    const short = (coverage?.lines ?? []).filter((l) => l.missing > 0);
+    return short.length === 0
+      ? {}
+      : {
+          stockShortage: short.map((l) => ({
+            typeId: l.typeId,
+            typeName: this.typeName(l.typeId),
+            missing: l.missing,
+          })),
+        };
+  }
+
+  /**
+   * Q73 : ce que l'utilisateur peut annuler (`cancellationRefusal`) : l'adhérent, sa demande ou sa
+   * réservation acceptée ; le responsable du matériel, une réservation acceptée, avec un motif.
+   */
+  private cancellerOf(r: ReservationRow, own: boolean) {
+    if (own) return 'member' as const;
+    return this.can('reservation.approve') ? ('manager' as const) : undefined;
+  }
+
+  private cancellationOf(
+    r: ReservationRow,
+    own: boolean,
+  ): Pick<PersonalReservation, 'cancellation'> {
+    const by = this.cancellerOf(r, own);
+    if (!by) return {};
+    const status = r.status as PersonalReservation['status'];
+    // Le motif se vérifie à l'envoi : ici, seulement l'état.
+    return cancellationRefusal(status, by, 'motif') === undefined
+      ? { cancellation: { reasonRequired: by === 'manager' } }
+      : {};
+  }
+
+  /**
    * Une réservation perso, vue par son adhérent ou par qui a `borrower.read` : seuls ceux-là
    * reçoivent le nom de l'emprunteur (section 7, minimisation).
    */
-  private personalReservationDto(r: ReservationRow): PersonalReservation {
+  private personalReservationDto(
+    r: ReservationRow,
+    coverage?: PendingCoverage,
+  ): PersonalReservation {
     const borrower = r.borrowerId ? this.borrowerById(r.borrowerId) : undefined;
     if (!borrower) throw new Error(`Réservation perso sans emprunteur : ${r.id}`);
     const own = borrower.userId === this.user.id;
     const requestedBy = this.person(r.createdBy);
     const decidedBy = this.person(r.decidedBy);
+    const cancelledBy = this.person(r.cancelledBy);
     if (!requestedBy) throw new Error(`Auteur inconnu : ${r.id}`);
     const email = this.messages.filter((m) => m.reservationId === r.id).at(-1);
     return {
@@ -5637,9 +5879,21 @@ export class MockStore {
       startOn: r.startOn,
       endOn: r.endOn,
       outingPlace: r.outingPlace ?? '',
-      requestedSite: this.siteRef(r.requestedSiteId ?? r.siteId),
+      requestedSites: this.requestedSiteIdsOf(r).map((id) => this.siteRef(id)),
       ...(r.status === 'approved' || r.status === 'fulfilled'
-        ? { pickupSite: this.siteRef(r.siteId) }
+        ? {
+            pickupSite: this.siteRef(r.siteId),
+            allocation: this.reservationParts(r).map((p) => ({
+              typeId: p.typeId,
+              typeName: this.typeName(p.typeId),
+              site: this.siteRef(p.siteId),
+              quantity: p.quantity,
+            })),
+          }
+        : {}),
+      ...(r.status === 'approved' ? this.movesOf(r) : {}),
+      ...(r.status === 'requested' && this.can('reservation.approve')
+        ? this.stockShortageOf(r, coverage)
         : {}),
       lines: r.lines.map((l) => ({
         typeId: l.typeId,
@@ -5652,6 +5906,10 @@ export class MockStore {
       ...(r.decidedAt ? { decidedAt: r.decidedAt } : {}),
       ...(decidedBy ? { decidedBy } : {}),
       ...(r.refusalReason ? { refusalReason: r.refusalReason } : {}),
+      ...(r.cancelledAt ? { cancelledAt: r.cancelledAt } : {}),
+      ...(cancelledBy ? { cancelledBy } : {}),
+      ...(r.cancellationReason ? { cancellationReason: r.cancellationReason } : {}),
+      ...this.cancellationOf(r, own),
       email: email
         ? { to: email.to, subject: email.subject, text: email.text, items: email.items }
         : null,
@@ -5731,23 +5989,18 @@ export class MockStore {
 
       const period = { startOn: input.startOn, endOn: input.endOn };
       this.checkPersonalPeriod(period);
-      const site = this.lendingSite(input.siteId, 'reservation.site_not_lending');
-      const claims = this.reservationClaims();
+      const sites = this.lendingSites(input.siteIds);
+      const [site] = sites;
+      if (!site) throw new NotFoundError('site.not_found', 'Ce site n’existe pas');
+      // Décision du 12/12 : les types prêtables en sortie perso, même à 0. Q71 [VALIDÉ le 12/12] :
+      // une quantité au-delà du disponible n'est pas refusée ; le responsable du matériel en juge.
+      const reservable = new Set(this.personalTypes().map((t) => t.id));
       for (const line of input.lines) {
-        const available = this.personalAvailableOf(site.id, line.typeId, period, claims);
-        const name = this.typeName(line.typeId) || 'Ce type';
-        if (available === undefined) {
+        if (!reservable.has(line.typeId)) {
           throw new RefusedError(
             422,
             'reservation.type_not_reservable',
-            `${name} : rien à réserver pour une sortie perso à ${site.name} sur ces dates`,
-          );
-        }
-        if (line.quantity > available) {
-          throw new RefusedError(
-            422,
-            'reservation.quantity_unavailable',
-            `${name} : ${String(available)} disponible${available > 1 ? 's' : ''} à ${site.name} sur ces dates, ${String(line.quantity)} demandé${line.quantity > 1 ? 's' : ''}`,
+            `${this.typeName(line.typeId) || 'Ce type'} ne se prête pas en sortie perso`,
           );
         }
       }
@@ -5755,12 +6008,25 @@ export class MockStore {
       // Tout est vérifié : on écrit.
       const direct = this.can('reservation.write');
       const now = this.clock().toISOString();
+      const requestedSiteIds = sites.map((x) => x.id);
+      // Qui a `reservation.write` réserve d'office : au premier site coché, avec la répartition
+      // préremplie (décision du 12/12), comme s'il acceptait lui-même.
+      const allocation = direct
+        ? this.defaultAllocation(
+            input.lines,
+            site.id,
+            requestedSiteIds,
+            (siteId, typeId) =>
+              this.personalAvailableOf(siteId, typeId, period, this.reservationClaims()) ?? 0,
+          )
+        : undefined;
       const row: ReservationRow = {
         id: this.newId(),
         kind: 'personal',
         borrowerId: borrower.id,
         siteId: site.id,
-        requestedSiteId: site.id,
+        requestedSiteIds,
+        ...(allocation ? { allocation } : {}),
         startOn: input.startOn,
         endOn: input.endOn,
         outingPlace: input.outingPlace.trim(),
@@ -5779,10 +6045,12 @@ export class MockStore {
         lines: input.lines.map((l) => ({ typeId: l.typeId, quantity: l.quantity })),
       };
       this.data.reservations.push(row);
-      this.appendReservationEvent(row, 'reservation_requested', { payload: { siteId: site.id } });
+      this.appendReservationEvent(row, 'reservation_requested', {
+        payload: { siteIds: requestedSiteIds },
+      });
       if (direct) {
         this.appendReservationEvent(row, 'reservation_approved', {
-          payload: { pickupSiteId: site.id },
+          payload: { pickupSiteId: site.id, allocation },
         });
         this.queueAcceptance(row, borrower);
       }
@@ -5803,26 +6071,70 @@ export class MockStore {
     });
   }
 
+  /**
+   * Décision du 12/12 : la répartition préremplie d'une demande pour un lieu de remise, type par
+   * type (`proposedAllocation`) : le lieu de remise d'abord, le reste sur les autres sites cochés.
+   */
+  private defaultAllocation(
+    lines: readonly { typeId: string; quantity: number }[],
+    pickupSiteId: string,
+    requestedSiteIds: readonly string[],
+    availableAt: (siteId: string, typeId: string) => number,
+  ): { typeId: string; siteId: string; quantity: number }[] {
+    return lines.flatMap((l) =>
+      proposedAllocation(
+        l.quantity,
+        pickupSiteId,
+        [pickupSiteId, ...requestedSiteIds.filter((id) => id !== pickupSiteId)].map((siteId) => ({
+          siteId,
+          available: availableAt(siteId, l.typeId),
+        })),
+      ).map((p) => ({ typeId: l.typeId, siteId: p.siteId, quantity: p.quantity })),
+    );
+  }
+
+  /**
+   * La demande dans la file : la situation de l'adhérent, ce qui reste pour elle sur chaque site
+   * qui prête (Q72 : après les réservations fermes et les demandes arrivées avant elle), son
+   * manque (« Stock insuffisant ») et la répartition préremplie pour chaque lieu de remise.
+   */
   private reservationRequestDto(
     r: ReservationRow,
-    claims: readonly ReservationClaim[],
+    state: ReturnType<MockStore['pendingCoverages']>,
   ): ReservationRequest {
     const borrower = r.borrowerId ? this.borrowerById(r.borrowerId) : undefined;
     if (!borrower) throw new Error(`Réservation perso sans emprunteur : ${r.id}`);
     const period = { startOn: r.startOn, endOn: r.endOn };
+    const { claims, coverage } = this.claimsBefore(r.id, state);
+    const lending = this.data.sites.filter((x) => x.lendsEquipment);
+    const available = new Map(
+      lending.flatMap((site) =>
+        r.lines.map(
+          (l) =>
+            [
+              `${site.id}|${l.typeId}`,
+              this.personalAvailableOf(site.id, l.typeId, period, claims) ?? 0,
+            ] as const,
+        ),
+      ),
+    );
+    const availableAt = (siteId: string, typeId: string) =>
+      available.get(`${siteId}|${typeId}`) ?? 0;
     return {
-      ...this.personalReservationDto(r),
+      ...this.personalReservationDto(r, coverage),
       contributionPaid: this.membershipOf(borrower).contributionPaidOn !== undefined,
-      availability: this.data.sites
-        .filter((x) => x.lendsEquipment)
-        .map((site) => ({
-          siteId: site.id,
-          siteName: site.name,
-          lines: r.lines.map((l) => ({
-            typeId: l.typeId,
-            available: this.personalAvailableOf(site.id, l.typeId, period, claims) ?? 0,
-          })),
+      availability: lending.map((site) => ({
+        siteId: site.id,
+        siteName: site.name,
+        lines: r.lines.map((l) => ({
+          typeId: l.typeId,
+          available: availableAt(site.id, l.typeId),
         })),
+      })),
+      proposedAllocations: lending.map((site) => ({
+        pickupSiteId: site.id,
+        parts: this.defaultAllocation(r.lines, site.id, this.requestedSiteIdsOf(r), availableAt),
+      })),
     };
   }
 
@@ -5845,12 +6157,11 @@ export class MockStore {
   reservationRequests(): ReservationRequests {
     this.require('reservation.approve');
     this.expireRequests();
-    const claims = this.reservationClaims();
+    const state = this.pendingCoverages();
     return {
-      items: this.data.reservations
-        .filter((r) => r.kind === 'personal' && r.status === 'requested')
+      items: state.requests
         .toSorted((a, b) => compareDates(a.startOn, b.startOn))
-        .map((r) => this.reservationRequestDto(r, claims)),
+        .map((r) => this.reservationRequestDto(r, state)),
     };
   }
 
@@ -5886,15 +6197,47 @@ export class MockStore {
       let email: EmailPreview | null;
       if (input.decision === 'approve') {
         const site = this.lendingSite(input.pickupSiteId, 'reservation.site_not_lending');
+        const requestedSiteIds = this.requestedSiteIdsOf(r);
+        const allocation = (
+          input.allocation ??
+          (() => {
+            const period = { startOn: r.startOn, endOn: r.endOn };
+            const { claims } = this.claimsBefore(r.id);
+            return this.defaultAllocation(
+              r.lines,
+              site.id,
+              requestedSiteIds,
+              (siteId, typeId) => this.personalAvailableOf(siteId, typeId, period, claims) ?? 0,
+            );
+          })()
+        ).filter((p) => p.quantity > 0);
+        // [HYPOTHÈSE H180] Chaque type est réparti en entier, sur les sites cochés ou le lieu de
+        // remise. Un manque ne bloque pas l'acceptation (H163, Q71).
+        const refusal = allocationRefusal(r.lines, allocation, [...requestedSiteIds, site.id]);
+        if (refusal === 'site_not_allowed') {
+          throw new RefusedError(
+            422,
+            'reservation.allocation_site',
+            'La répartition ne peut porter que sur les sites cochés par l’adhérent ou le lieu de remise',
+          );
+        }
+        if (refusal === 'quantity_mismatch') {
+          throw new RefusedError(
+            422,
+            'reservation.allocation_mismatch',
+            'Répartissez chaque type demandé en entier, ni plus ni moins',
+          );
+        }
         row = this.replaceReservation({
           ...r,
           status: 'approved',
           siteId: site.id,
+          allocation,
           decidedBy: this.user.id,
           decidedAt: now,
         });
         this.appendReservationEvent(row, 'reservation_approved', {
-          payload: { pickupSiteId: site.id },
+          payload: { pickupSiteId: site.id, allocation },
         });
         email = this.queueAcceptance(row, borrower);
       } else {
@@ -5913,6 +6256,73 @@ export class MockStore {
           outro: `Motif : ${reason}`,
         });
       }
+      return { reservation: this.personalReservationDto(row), email };
+    });
+  }
+
+  /**
+   * POST /personal-reservations/{id}/cancellation, Q73 (réponse du club du 12/12) [VALIDÉ le
+   * 12/12] : l'adhérent annule sa demande ou sa réservation acceptée, jusqu'au retrait ; le
+   * responsable du matériel annule une réservation acceptée, avec un motif, et l'adhérent reçoit
+   * un email. L'événement « réservation annulée » est noté au journal de la réservation ; le stock
+   * est libéré (`reservationCounts`).
+   */
+  cancelPersonalReservation(
+    id: string,
+    input: ReservationCancellation,
+    key: string,
+  ): ReservationCancelled {
+    return this.idempotent(key, `reservation-cancellation:${id}`, input, () => {
+      this.expireRequests();
+      const r = this.data.reservations.find((x) => x.id === id && x.kind === 'personal');
+      const borrower = r?.borrowerId ? this.borrowerById(r.borrowerId) : undefined;
+      const own = borrower !== undefined && borrower.userId === this.user.id;
+      // Minimisation (H157) : la réservation d'un autre n'existe pas pour un adhérent.
+      if (!r || !borrower || !(own || this.can('borrower.read'))) {
+        throw new NotFoundError('reservation.not_found', `Aucune réservation ${id}`);
+      }
+      const by = this.cancellerOf(r, own);
+      if (!by) throw new ForbiddenError('reservation.approve');
+      const reason = input.reason?.trim() ?? '';
+      const refusal = cancellationRefusal(r.status as PersonalReservation['status'], by, reason);
+      if (refusal === 'not_cancellable') {
+        throw new RefusedError(
+          409,
+          'reservation.not_cancellable',
+          r.status === 'fulfilled'
+            ? 'Le matériel est déjà retiré : la réservation ne s’annule plus'
+            : r.status === 'requested'
+              ? 'Une demande en attente se refuse, avec un motif'
+              : 'Cette réservation n’est plus en cours : rien à annuler',
+        );
+      }
+      if (refusal === 'reason_required') {
+        throw new RefusedError(
+          422,
+          'reservation.reason_required',
+          'Donnez le motif de l’annulation : il part à l’adhérent',
+        );
+      }
+      const row = this.replaceReservation({
+        ...r,
+        status: 'cancelled',
+        cancelledBy: this.user.id,
+        cancelledAt: this.clock().toISOString(),
+        ...(reason ? { cancellationReason: reason } : {}),
+      });
+      this.appendReservationEvent(row, 'reservation_cancelled', {
+        ...(reason ? { reason } : {}),
+        payload: { by },
+      });
+      // [HYPOTHÈSE H182] Seule l'annulation par le responsable part à l'adhérent, par email.
+      const email =
+        by === 'manager'
+          ? this.queueReservationEmail(row, borrower, {
+              subject: 'réservation annulée',
+              intro: `Votre réservation pour votre sortie perso ${this.reservationPeriodText(row)} est annulée par le responsable du matériel :`,
+              outro: `Motif : ${reason}`,
+            })
+          : null;
       return { reservation: this.personalReservationDto(row), email };
     });
   }

@@ -8,6 +8,7 @@ import { OngletsFiles, PanneauFile } from '../anomalie/OngletsFiles';
 import {
   personalLinesText,
   reservationHref,
+  shortageText,
   STATUS_LABELS,
   statusDetail,
 } from '../reservation/texte';
@@ -205,6 +206,7 @@ function Perso({
   seesName: boolean;
 }) {
   const detail = statusDetail(r);
+  const shortage = shortageText(r.stockShortage);
   const period = periodText(r.startOn, r.endOn);
   return (
     <span className="ep-ligne__textes">
@@ -216,6 +218,8 @@ function Perso({
       <span className="legende texte-doux">{personalLinesText(r)}</span>
       <span className="legende">{STATUS_LABELS[r.status]}</span>
       {detail && <span className="legende texte-doux">{detail}</span>}
+      {/* Q71, Q72 : l'API ne le donne qu'au responsable du matériel. */}
+      {shortage && <span className="legende sortie-manque__texte">{shortage}</span>}
     </span>
   );
 }

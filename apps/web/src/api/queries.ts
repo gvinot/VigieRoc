@@ -62,6 +62,7 @@ import {
   PersonalAvailabilitySchema,
   PersonalReservationCreatedSchema,
   PersonalReservationSchema,
+  ReservationCancelledSchema,
   QualificationTypeListSchema,
   ReservationDecidedSchema,
   ReservationRequestsSchema,
@@ -70,6 +71,7 @@ import {
   type InvitationCreate,
   type MembershipPaymentCreate,
   type PersonalReservationCreate,
+  type ReservationCancellation,
   type ReservationDecision,
   type AnomalyDecisionRequest,
   type AnomalyReport,
@@ -298,7 +300,8 @@ export const createOfficialLoan = (body: OfficialLoanCreate, idempotencyKey: str
  */
 export const loanPreviewQuery = (
   equipmentIds: readonly string[],
-  dueOn: string,
+  /** Vide : pas d'avertissement, seulement la comparaison au réservé (Q75). */
+  dueOn: string | undefined,
   /** P11, étape 6 : la réservation perso que le prêt retire ne compte pas contre lui (H166). */
   reservationId?: string,
 ) =>
@@ -307,7 +310,7 @@ export const loanPreviewQuery = (
     queryFn: () =>
       postForRead(LoanPreviewSchema, ROUTES.loanPreview, {
         equipmentIds,
-        dueOn,
+        ...(dueOn ? { dueOn } : {}),
         ...(reservationId ? { reservationId } : {}),
       }),
     staleTime: 0,
@@ -679,11 +682,19 @@ export const myAccountQuery = () =>
   });
 
 /** P11, étape 3 : le réservable en perso sur un site qui prête et une période (RM-17, RM-27). */
-export const personalAvailabilityQuery = (startOn: string, endOn: string, siteId: string) =>
+export const personalAvailabilityQuery = (
+  startOn: string,
+  endOn: string,
+  siteIds: readonly string[],
+) =>
   queryOptions({
-    queryKey: ['availability', 'personal', startOn, endOn, siteId],
+    queryKey: ['availability', 'personal', startOn, endOn, siteIds],
     queryFn: () =>
-      getJson(PersonalAvailabilitySchema, ROUTES.personalAvailability, { startOn, endOn, siteId }),
+      getJson(PersonalAvailabilitySchema, ROUTES.personalAvailability, {
+        startOn,
+        endOn,
+        siteIds,
+      }),
     staleTime: 0,
   });
 
@@ -710,6 +721,15 @@ export const personalReservationQuery = (id: string) =>
 /** POST /personal-reservations/{id}/decision : accepter avec le lieu d'emprunt, ou refuser. */
 export const decidePersonalReservation = (id: string, body: ReservationDecision, key: string) =>
   postJson(ReservationDecidedSchema, route(ROUTES.personalReservationDecision, { id }), body, key);
+
+/** POST /personal-reservations/{id}/cancellation (Q73) : annuler, avec un motif s'il le faut. */
+export const cancelPersonalReservation = (id: string, body: ReservationCancellation, key: string) =>
+  postJson(
+    ReservationCancelledSchema,
+    route(ROUTES.personalReservationCancellation, { id }),
+    body,
+    key,
+  );
 
 /** Les adhérents et leur situation de l'exercice (`membership.write` ou `users.manage`). */
 export const membersQuery = () =>

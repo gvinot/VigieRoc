@@ -157,9 +157,20 @@ export function progressTitle(label: string, done: number, total: number): strin
   return `${label} · ${String(done)} sur ${String(total)}`;
 }
 
-/** « 4 sur 6 ». */
-export const progressCount = (p: Pick<HandoverProgress, 'handedOver' | 'reserved'>) =>
-  `${String(p.handedOver)} sur ${String(p.reserved)}`;
+/**
+ * « 4 sur 6 ». Q75 (12/12) : un type prêté sans être réservé ne se compte pas « 3 sur 0 », mais
+ * « 3 prêtés, non réservés » ; à la remise d'une sortie officielle, « 3 remis, non réservés »
+ * ([HYPOTHÈSE H183]).
+ */
+export const progressCount = (
+  p: Pick<HandoverProgress, 'handedOver' | 'reserved'>,
+  done: 'prêtés' | 'remis' = 'remis',
+) =>
+  p.reserved === 0
+    ? p.handedOver > 1
+      ? `${String(p.handedOver)} ${done}, non réservés`
+      : `${String(p.handedOver)} ${done === 'prêtés' ? 'prêté' : 'remis'}, non réservé`
+    : `${String(p.handedOver)} sur ${String(p.reserved)}`;
 
 /**
  * Ce qui manque à la remise (Q41), et si c'est ce qui manquait déjà à la réservation : « 2

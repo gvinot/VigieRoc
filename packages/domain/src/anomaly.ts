@@ -7,12 +7,16 @@ import type { Permission } from './access';
 import type { InspectionResult } from './inspection';
 import type { Availability, SafetyStatus } from './statuses';
 
-/** P8, étape 2 : les quatre suites possibles d'une anomalie ouverte. */
+/**
+ * P8, étape 2 : les suites possibles d'une anomalie ouverte. Les quatre de la phase B, et
+ * « Clore, reste en service » ([PROPOSITION du 15/12], Q80) pour un équipement non immobilisé.
+ */
 export const ANOMALY_DECISIONS = [
   'return_to_service',
   'replace_component',
   'send_to_maintenance',
   'propose_disposal',
+  'close_in_service',
 ] as const;
 export type AnomalyDecision = (typeof ANOMALY_DECISIONS)[number];
 
@@ -22,6 +26,7 @@ export const DECISION_OUTCOMES = {
   replace_component: 'component_replaced',
   send_to_maintenance: 'sent_to_maintenance',
   propose_disposal: 'disposal_proposed',
+  close_in_service: 'closed_in_service',
 } as const satisfies Record<AnomalyDecision, string>;
 export type AnomalyOutcome = (typeof DECISION_OUTCOMES)[AnomalyDecision];
 
@@ -29,13 +34,15 @@ export type AnomalyOutcome = (typeof DECISION_OUTCOMES)[AnomalyDecision];
  * La permission de chaque décision. Phase B, section 7 : `inspection.record` permet de remettre en
  * service, `disposal.propose` de proposer un rebut. [HYPOTHÈSE H45] Remplacer un composant et
  * envoyer en maintenance demandent aussi `inspection.record`, avec une habilitation EPI valide :
- * l'acteur de P8 est la personne habilitée.
+ * l'acteur de P8 est la personne habilitée. [PROPOSITION du 15/12] Clore une anomalie qui laisse
+ * l'équipement en service : une personne habilitée EPI, comme la remise en service.
  */
 export const DECISION_PERMISSION = {
   return_to_service: 'inspection.record',
   replace_component: 'inspection.record',
   send_to_maintenance: 'inspection.record',
   propose_disposal: 'disposal.propose',
+  close_in_service: 'inspection.record',
 } as const satisfies Record<AnomalyDecision, Permission>;
 
 // --- Les suites possibles selon l'état -----------------------------------------------------------
@@ -53,7 +60,8 @@ export interface DecisionState {
   readonly attachedComponent: boolean;
 }
 
-export type DecisionRefusal = 'not_immobilized' | 'not_a_set' | 'attached_component';
+export type DecisionRefusal =
+  'not_immobilized' | 'immobilized' | 'not_a_set' | 'attached_component';
 
 /**
  * Pourquoi une suite est sans objet, selon l'état ; `undefined` si elle est possible.
@@ -63,6 +71,9 @@ export type DecisionRefusal = 'not_immobilized' | 'not_a_set' | 'attached_compon
  * - Remplacer un composant : seulement un ensemble (RM-15).
  * - Proposer le rebut : pas un composant rattaché, qui se rebute en le remplaçant ([HYPOTHÈSE H47]).
  * - Envoyer en maintenance : toujours possible.
+ * - Clore, reste en service ([PROPOSITION du 15/12], Q80) : seulement un équipement non
+ *   immobilisé. Rien n'est levé (RM-04) : le statut de sécurité ne change pas, l'anomalie est
+ *   close. Un équipement immobilisé ne revient en service que par RM-05.
  */
 export function decisionRefusal(
   decision: AnomalyDecision,
@@ -77,6 +88,8 @@ export function decisionRefusal(
       return state.attachedComponent ? 'attached_component' : undefined;
     case 'send_to_maintenance':
       return undefined;
+    case 'close_in_service':
+      return state.immobilized ? 'immobilized' : undefined;
   }
 }
 
