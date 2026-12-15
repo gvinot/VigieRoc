@@ -4,7 +4,14 @@
  */
 import { isoDate } from '@app/domain';
 import { describe, expect, it } from 'vitest';
-import { linesText, STATUS_LABELS, statusDetail } from './texte';
+import {
+  linesText,
+  movesText,
+  shortageText,
+  sitesText,
+  STATUS_LABELS,
+  statusDetail,
+} from './texte';
 
 const site = { id: '01938ddd-0000-7000-8000-000000000001', name: 'Louis Blanc' };
 
@@ -24,6 +31,21 @@ describe('statusDetail : ce qui précise l’état', () => {
     ['expirée', { status: 'expired' }, 'Le responsable du matériel n’a pas répondu à temps.'],
     ['retirée', { status: 'fulfilled', pickupSite: site }, 'Matériel retiré à Louis Blanc.'],
     ['demandée, sans date', { status: 'requested' }, undefined],
+    // Q73 (12/12) : annulée, par qui, et le motif s'il y en a un.
+    [
+      'annulée par le responsable',
+      {
+        status: 'cancelled',
+        cancelledBy: { id: site.id, displayName: 'A. Roux' },
+        cancellationReason: 'Casques partis en stage',
+      },
+      'Annulée par A. Roux : Casques partis en stage',
+    ],
+    [
+      'annulée par l’adhérent, sans motif',
+      { status: 'cancelled', cancelledBy: { id: site.id, displayName: 'N. Girard' } },
+      'Annulée par N. Girard.',
+    ],
   ] as const)('%s', (_label, reservation, expected) => {
     expect(statusDetail(reservation)).toBe(expected);
   });
@@ -45,5 +67,37 @@ describe('linesText', () => {
     ],
   ])('%j → %s', (lines, expected) => {
     expect(linesText(lines.map((l) => ({ ...l, typeId: site.id })))).toBe(expected);
+  });
+});
+
+describe('Décisions du 12/12 : sites, déplacements, stock insuffisant', () => {
+  const aplemont = { id: '01938ddd-0000-7000-8000-000000000002', name: 'Aplemont' };
+  it('les sites cochés', () => {
+    expect(sitesText([aplemont, site])).toBe('Aplemont, Louis Blanc');
+  });
+
+  it.each([
+    [undefined, undefined],
+    [[], undefined],
+    [
+      [{ typeId: site.id, typeName: 'Corde à simple', quantity: 2, from: aplemont, to: site }],
+      "À déplacer avant la remise : 2 cordes à simple d'Aplemont vers Louis Blanc.",
+    ],
+    [
+      [{ typeId: site.id, typeName: 'Casque', quantity: 1, from: site, to: aplemont }],
+      'À déplacer avant la remise : 1 casque de Louis Blanc vers Aplemont.',
+    ],
+  ] as const)('%j → %s', (moves, expected) => {
+    expect(movesText(moves)).toBe(expected);
+  });
+
+  it.each([
+    [undefined, undefined],
+    [
+      [{ typeId: site.id, typeName: 'Casque', missing: 2 }],
+      'Stock insuffisant : il manque 2 casques.',
+    ],
+  ] as const)('%j → %s', (shortage, expected) => {
+    expect(shortageText(shortage)).toBe(expected);
   });
 });

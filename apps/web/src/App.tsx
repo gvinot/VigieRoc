@@ -3,7 +3,7 @@ import { AVenir } from './AVenir';
 import { AnomalieDepuisFiche, AnomalieScreen } from './anomalie/AnomalieScreen';
 import { ComposantScreen } from './anomalie/ComposantScreen';
 import { FileAnomalies, FileRebuts } from './anomalie/FileAnomalies';
-import { MaintenanceScreen, RebutScreen } from './anomalie/MotifScreens';
+import { ClotureScreen, MaintenanceScreen, RebutScreen } from './anomalie/MotifScreens';
 import { RetourMaintenanceScreen } from './anomalie/RetourMaintenanceScreen';
 import { SignalementScreen } from './anomalie/SignalementScreen';
 import { RebutValidation } from './anomalie/RebutValidation';
@@ -99,6 +99,7 @@ export function App() {
         <Route path="/anomalies/:id/remise" element={<RemiseScreen />} />
         <Route path="/anomalies/:id/composant" element={<ComposantScreen />} />
         <Route path="/anomalies/:id/maintenance" element={<MaintenanceScreen />} />
+        <Route path="/anomalies/:id/cloture" element={<ClotureScreen />} />
         <Route path="/anomalies/:id/rebut" element={<RebutScreen />} />
         <Route path="/equipement/:code/anomalie" element={<AnomalieDepuisFiche />} />
         <Route path="/equipement/:code/retour-maintenance" element={<RetourMaintenanceScreen />} />

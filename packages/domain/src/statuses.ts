@@ -110,7 +110,8 @@ export function isLoanModeCompatible(mode: LoanMode, kind?: LoanKind): boolean {
 
 /**
  * Les types d'événements du journal (phase C, table events) : les 23 de la phase C, plus
- * « étiquette manquante », ajouté le 06/12 (phase C, révision 38 ; H102, H104).
+ * « étiquette manquante », ajouté le 06/12 (phase C, révision 38 ; H102, H104), et [HYPOTHÈSE
+ * H184] « anomalie close », pour « Clore, reste en service » (Q80), à reporter en phase C.
  */
 export const EVENT_TYPES = [
   'created', // création
@@ -137,6 +138,7 @@ export const EVENT_TYPES = [
   'end_of_life_recalculated', // date limite recalculée
   'corrected', // correction
   'label_missing', // étiquette manquante (06/12), sans effet sur le verdict
+  'anomaly_closed', // anomalie close, l'équipement reste en service ([PROPOSITION du 15/12], Q80)
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

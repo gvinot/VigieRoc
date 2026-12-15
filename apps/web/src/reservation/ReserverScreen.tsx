@@ -43,9 +43,11 @@ import { useRetour } from '../ui/retour';
 import { useGardeSaisie } from '../ui/useGardeSaisie';
 import {
   AWAITING_APPROVAL,
+  BEYOND_AVAILABLE,
   COMPTE_HREF,
   CONTRIBUTION_REMINDER,
   linesText,
+  sitesText,
   statusDetail,
 } from './texte';
 
@@ -53,11 +55,12 @@ interface Draft {
   readonly borrowerId: string;
   readonly startOn: string;
   readonly endOn: string;
-  readonly siteId: string;
+  /** Décision du 12/12 : un ou plusieurs sites qui prêtent, cochés. */
+  readonly siteIds: readonly string[];
   readonly outingPlace: string;
 }
 
-const EMPTY: Draft = { borrowerId: '', startOn: '', endOn: '', siteId: '', outingPlace: '' };
+const EMPTY: Draft = { borrowerId: '', startOn: '', endOn: '', siteIds: [], outingPlace: '' };
 
 type Errors = Partial<Record<keyof Draft | 'quantities', string | undefined>>;
 
@@ -77,10 +80,12 @@ export function ReserverScreen() {
 
 /**
  * P11 · Réserver pour une sortie perso (phase B, section 11, validée le 07/12), étapes 1 à 4. Le
- * nom vient du compte ; l'adhérent donne les dates, le site de retrait parmi ceux qui prêtent, le
- * lieu de la sortie et des quantités par type, parmi ce que l'API dit réservable en perso (RM-17,
- * RM-27, marge par modèle). L'API décide : la demande part, ou elle est refusée avec la raison
- * (majorité non confirmée, Q65 ; licence non payée).
+ * nom vient du compte ; l'adhérent donne les dates, un ou plusieurs sites qui prêtent (décision
+ * du 12/12), le lieu de la sortie et des quantités par type, parmi les types prêtables en perso,
+ * même à 0 (décision du 12/12). Le disponible est la somme sur les sites cochés, calculée par
+ * l'API (RM-17, RM-27, Q72). Au-delà, un avertissement, sans blocage (Q71). L'API décide : la
+ * demande part, ou elle est refusée avec la raison (majorité non confirmée, Q65 ; licence non
+ * payée).
  *
  * Qui a `reservation.write` réserve aussi pour une sortie perso, pour un adhérent qu'il choisit,
  * sans passer par l'acceptation [VALIDÉ le 07/12]. Décision du 08/12 : il y vient par « Nouvelle
@@ -101,17 +106,26 @@ export function SortiePerso({ officielle }: { officielle?: ReactNode }) {
     requestPersonalReservation,
     "La demande n'a pas pu être envoyée. Vérifiez la connexion, puis recommencez.",
   );
-  const siteId = draft.siteId || (sites.length === 1 ? (sites[0]?.id ?? '') : '');
-  const ready = isIsoDate(draft.startOn) && isIsoDate(draft.endOn) && siteId !== '';
+  const siteIds =
+    draft.siteIds.length > 0 ? draft.siteIds : sites.length === 1 ? sites.map((x) => x.id) : [];
+  const ready = isIsoDate(draft.startOn) && isIsoDate(draft.endOn) && siteIds.length > 0;
   const availability = useQuery({
-    ...personalAvailabilityQuery(draft.startOn, draft.endOn, siteId),
+    ...personalAvailabilityQuery(draft.startOn, draft.endOn, siteIds),
     enabled: ready,
   });
 
   const total = Object.values(quantities).reduce((n, q) => n + q, 0);
+  // Q71 : au-delà du disponible que l'API a compté, un avertissement avant d'envoyer.
+  const beyond =
+    availability.data?.items.some((i) => (quantities[i.typeId] ?? 0) > i.available) === true;
   const dirty =
     result === undefined &&
-    (Object.values(draft).some((v) => v !== '') || Object.values(quantities).some((q) => q > 0));
+    (draft.borrowerId !== '' ||
+      draft.startOn !== '' ||
+      draft.endOn !== '' ||
+      draft.siteIds.length > 0 ||
+      draft.outingPlace !== '' ||
+      Object.values(quantities).some((q) => q > 0));
   const leave = useRetour();
   const garde = useGardeSaisie(dirty, () => {
     setQuitOpen(true);
@@ -158,8 +172,9 @@ export function SortiePerso({ officielle }: { officielle?: ReactNode }) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
     setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
-    // Une autre période ou un autre site : d'autres disponibilités, les quantités repartent de zéro.
-    if (key === 'startOn' || key === 'endOn' || key === 'siteId') setQuantities({});
+    // Une autre période ou d'autres sites : d'autres disponibilités ; les quantités restent, et
+    // l'écran dit ce qui dépasse le nouveau disponible.
+    if (key === 'startOn' || key === 'endOn') setQuantities({});
   };
 
   const submit = async () => {
@@ -167,7 +182,7 @@ export function SortiePerso({ officielle }: { officielle?: ReactNode }) {
       ...(staff && !draft.borrowerId ? { borrowerId: 'Choisissez l’adhérent.' } : {}),
       ...(draft.startOn ? {} : { startOn: 'Choisissez le premier jour.' }),
       ...(draft.endOn ? {} : { endOn: 'Choisissez le dernier jour.' }),
-      ...(siteId ? {} : { siteId: 'Choisissez le site de retrait.' }),
+      ...(siteIds.length > 0 ? {} : { siteIds: 'Cochez au moins un site.' }),
       ...(draft.outingPlace.trim() ? {} : { outingPlace: 'Saisissez le lieu de la sortie.' }),
       ...(total === 0 && ready ? { quantities: 'Indiquez au moins une quantité.' } : {}),
     };
@@ -177,7 +192,7 @@ export function SortiePerso({ officielle }: { officielle?: ReactNode }) {
       ...(staff ? { borrowerId: draft.borrowerId } : {}),
       startOn: draft.startOn as PersonalReservationCreate['startOn'],
       endOn: draft.endOn as PersonalReservationCreate['endOn'],
-      siteId,
+      siteIds: [...siteIds],
       outingPlace: draft.outingPlace.trim(),
       lines: Object.entries(quantities)
         .filter(([, q]) => q > 0)
@@ -198,7 +213,7 @@ export function SortiePerso({ officielle }: { officielle?: ReactNode }) {
           staff={staff}
           borrowers={borrowers.data?.items ?? []}
           sites={sites}
-          siteId={siteId}
+          siteIds={siteIds}
           set={set}
         />
         {ready &&
@@ -229,6 +244,11 @@ export function SortiePerso({ officielle }: { officielle?: ReactNode }) {
           ))}
       </main>
       <footer className="ecran__pied">
+        {beyond && !errors.quantities && !send.failure && (
+          <div className="ep-message ep-message--attente" role="status">
+            <p className="corps sans-marge">{BEYOND_AVAILABLE}</p>
+          </div>
+        )}
         {(errors.quantities ?? send.failure) && (
           <div className="ep-message ep-message--stop" role="alert">
             <p className="corps sans-marge">{errors.quantities ?? send.failure}</p>
@@ -272,7 +292,7 @@ function Formulaire({
   staff,
   borrowers,
   sites,
-  siteId,
+  siteIds,
   set,
 }: {
   draft: Draft;
@@ -280,11 +300,11 @@ function Formulaire({
   staff: boolean;
   borrowers: readonly { id: string; firstName: string; lastName: string }[];
   sites: readonly { id: string; name: string }[];
-  siteId: string;
+  siteIds: readonly string[];
   set: <K extends keyof Draft>(key: K, value: Draft[K]) => void;
 }) {
   const base = useId();
-  const id = (key: keyof Draft) => `${base}-${key}`;
+  const id = (key: keyof Draft | 'siteIdsAide') => `${base}-${key}`;
   const described = (key: keyof Draft) =>
     errors[key] ? { 'aria-invalid': true, 'aria-describedby': `${id(key)}-aide` } : {};
   const date = (key: 'startOn' | 'endOn') => ({
@@ -335,32 +355,41 @@ function Formulaire({
           </div>
         </Champ>
       </div>
-      <div className={`ep-champ${errors.siteId ? ' ep-champ--erreur' : ''}`}>
-        <p className="ep-champ__libelle legende sans-marge" id={id('siteId')}>
-          Site de retrait
+      <div className={`ep-champ${errors.siteIds ? ' ep-champ--erreur' : ''}`}>
+        <p className="ep-champ__libelle legende sans-marge" id={id('siteIds')}>
+          Sites de retrait
         </p>
         <div
           className="ep-puces ep-puces--defilement sortie-sites"
           role="group"
-          aria-labelledby={id('siteId')}
+          aria-labelledby={id('siteIds')}
+          aria-describedby={id('siteIdsAide')}
         >
           {sites.map((s) => (
             <button
               key={s.id}
               type="button"
               className="ep-puce"
-              aria-pressed={s.id === siteId}
+              aria-pressed={siteIds.includes(s.id)}
               onClick={() => {
-                set('siteId', s.id);
+                set(
+                  'siteIds',
+                  siteIds.includes(s.id)
+                    ? siteIds.filter((x) => x !== s.id)
+                    : sites.filter((x) => x.id === s.id || siteIds.includes(x.id)).map((x) => x.id),
+                );
               }}
             >
               {s.name}
             </button>
           ))}
         </div>
-        {errors.siteId && (
+        <p className="ep-champ__aide legende texte-doux sans-marge" id={id('siteIdsAide')}>
+          Un ou plusieurs : le disponible est la somme sur les sites cochés.
+        </p>
+        {errors.siteIds && (
           <p className="ep-champ__aide legende sans-marge" role="alert">
-            {errors.siteId}
+            {errors.siteIds}
           </p>
         )}
       </div>
@@ -384,9 +413,9 @@ function Formulaire({
 }
 
 /**
- * Étape 3 : un compteur par type réservable en perso, avec ce qui est disponible sur la période.
- * Le compteur ne bloque pas au-delà : la ligne signale le manque, et l'API refuse la demande
- * (design system, Compteur).
+ * Étape 3 : un compteur par type prêtable en perso, avec ce qui est disponible sur la période et
+ * les sites cochés, même 0 (décision du 12/12). Le compteur ne bloque pas au-delà : la ligne
+ * signale le manque (design system, Compteur), et la demande part (Q71).
  */
 function Quantites({
   items,
@@ -498,8 +527,10 @@ function ReservationEnvoyee({
             <dd className="ep-liste__valeur etiquette">{linesText(reservation.lines)}</dd>
           </div>
           <div className="ep-liste__ligne">
-            <dt className="ep-liste__libelle legende">Site de retrait</dt>
-            <dd className="ep-liste__valeur etiquette">{reservation.requestedSite.name}</dd>
+            <dt className="ep-liste__libelle legende">
+              {reservation.requestedSites.length > 1 ? 'Sites de retrait' : 'Site de retrait'}
+            </dt>
+            <dd className="ep-liste__valeur etiquette">{sitesText(reservation.requestedSites)}</dd>
           </div>
         </dl>
         {detail && <p className="corps sans-marge">{detail}</p>}

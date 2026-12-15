@@ -171,6 +171,7 @@ const EVENT_PHRASES: Readonly<Record<EventType, string>> = {
   end_of_life_recalculated: 'date limite recalculée',
   corrected: 'fiche corrigée',
   label_missing: 'étiquette notée manquante',
+  anomaly_closed: 'anomalie close',
 };
 
 /** Actes dont la précision (description, motif) aide à comprendre le verdict. */

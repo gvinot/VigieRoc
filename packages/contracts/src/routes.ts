@@ -142,6 +142,11 @@ export const ROUTES = {
   personalReservation: `${API_PREFIX}/personal-reservations/:id`,
   /** P11, étape 5 : POST, accepter avec le lieu d'emprunt, ou refuser avec un motif. */
   personalReservationDecision: `${API_PREFIX}/personal-reservations/:id/decision`,
+  /**
+   * Q73 (réponse du club du 12/12) : POST, annuler une réservation perso, par son adhérent ou par
+   * le responsable du matériel, avec un motif. Ajoutée au contrat v0.
+   */
+  personalReservationCancellation: `${API_PREFIX}/personal-reservations/:id/cancellation`,
   /** Section 11 : POST, inviter un adhérent par son email (`users.manage`). */
   invitations: `${API_PREFIX}/invitations`,
   /** Section 11 : GET, l'invitation ouverte par son lien, sans compte. */

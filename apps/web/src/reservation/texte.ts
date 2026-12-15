@@ -27,7 +27,47 @@ export const STATUS_LABELS: Readonly<Record<PersonalReservationStatus, string>> 
   expired: 'Expirée',
   // [HYPOTHÈSE H166] Le matériel est parti : l'emprunt est rattaché à la réservation.
   fulfilled: 'Retirée',
+  // Q73 (réponse du club du 12/12).
+  cancelled: 'Annulée',
 };
+
+/**
+ * Q71 [VALIDÉ le 12/12] : l'avertissement avant d'envoyer une demande au-delà du disponible ; la
+ * demande part quand même.
+ */
+export const BEYOND_AVAILABLE =
+  'Le stock disponible ne suffit pas ; le responsable du matériel décidera.';
+
+/** Q72 : une demande que le stock ne couvre pas, ou plus, vue par le responsable du matériel. */
+export const STOCK_SHORTAGE = 'Stock insuffisant';
+
+/** « Aplemont, Louis Blanc » : les sites cochés par l'adhérent. */
+export function sitesText(sites: readonly { name: string }[]): string {
+  return sites.map((x) => x.name).join(', ');
+}
+
+/** « 2 cordes à simple d'Aplemont vers Louis Blanc » (décision du 12/12). */
+export function moveText(m: NonNullable<PersonalReservation['moves']>[number]): string {
+  const from = /^[aeiouyéèêh]/i.test(m.from.name) ? `d'${m.from.name}` : `de ${m.from.name}`;
+  return `${inSentence(m.typeName, m.quantity)} ${from} vers ${m.to.name}`;
+}
+
+/** « À déplacer avant la remise : 2 cordes d'Aplemont vers Louis Blanc. » */
+export function movesText(
+  moves: readonly NonNullable<PersonalReservation['moves']>[number][] | undefined,
+): string | undefined {
+  if (!moves || moves.length === 0) return undefined;
+  return `À déplacer avant la remise${COLON} ${moves.map(moveText).join(', ')}.`;
+}
+
+/** « Stock insuffisant : il manque 2 cordes à simple. » */
+export function shortageText(
+  shortage: readonly NonNullable<PersonalReservation['stockShortage']>[number][] | undefined,
+): string | undefined {
+  if (!shortage || shortage.length === 0) return undefined;
+  const parts = shortage.map((x) => inSentence(x.typeName, x.missing));
+  return `${STOCK_SHORTAGE}${COLON} il manque ${parts.join(', ')}.`;
+}
 
 /** « 2 casques, 1 corde à simple ». */
 export function linesText(lines: PersonalReservation['lines']): string {
@@ -50,7 +90,10 @@ export function personalLinesText(r: Pick<PersonalReservation, 'status' | 'lines
  * le motif du refus (Q68).
  */
 export function statusDetail(
-  r: Pick<PersonalReservation, 'status' | 'expiresOn' | 'pickupSite' | 'refusalReason'>,
+  r: Pick<
+    PersonalReservation,
+    'status' | 'expiresOn' | 'pickupSite' | 'refusalReason' | 'cancelledBy' | 'cancellationReason'
+  >,
 ): string | undefined {
   switch (r.status) {
     case 'requested':
@@ -65,5 +108,11 @@ export function statusDetail(
       return 'Le responsable du matériel n’a pas répondu à temps.';
     case 'fulfilled':
       return r.pickupSite ? `Matériel retiré à ${r.pickupSite.name}.` : undefined;
+    case 'cancelled': {
+      const by = r.cancelledBy ? ` par ${r.cancelledBy.displayName}` : '';
+      return r.cancellationReason
+        ? `Annulée${by}${COLON} ${r.cancellationReason}`
+        : `Annulée${by}.`;
+    }
   }
 }

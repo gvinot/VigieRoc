@@ -10,6 +10,7 @@ import {
   elsewhereText,
   handoverShortageText,
   periodText,
+  progressCount,
   remainingText,
   reservationPeriodsText,
   reservedText,
@@ -197,5 +198,18 @@ describe('Remise (maquettes RemiseRefus, RemiseValider, RemiseEnregistree)', () 
         { typeName: 'Casque', quantity: 1 },
       ]),
     ).toBe('2 baudriers, 1 casque');
+  });
+});
+
+describe('Q75 (12/12) : un type prêté ou remis sans être réservé', () => {
+  it.each([
+    [{ handedOver: 4, reserved: 6 }, 'remis', '4 sur 6'],
+    [{ handedOver: 3, reserved: 0 }, 'prêtés', '3 prêtés, non réservés'],
+    [{ handedOver: 1, reserved: 0 }, 'prêtés', '1 prêté, non réservé'],
+    [{ handedOver: 3, reserved: 0 }, 'remis', '3 remis, non réservés'],
+    [{ handedOver: 1, reserved: 0 }, 'remis', '1 remis, non réservé'],
+    [{ handedOver: 5, reserved: 2 }, 'prêtés', '5 sur 2'],
+  ] as const)('%j, %s → %s', (p, done, expected) => {
+    expect(progressCount(p, done)).toBe(expected);
   });
 });

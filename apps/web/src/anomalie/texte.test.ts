@@ -67,7 +67,8 @@ describe('decisionChoices : les suites que l’utilisateur peut choisir', () => 
       'baudrier, anomalie mineure : pas immobilisé, pas un ensemble',
       'BAU-00019',
       QUALIFIED,
-      ['Envoyer en maintenance', 'Proposer le rebut'],
+      // [PROPOSITION du 15/12] Q80 : clore, l'équipement reste en service.
+      ['Clore, reste en service', 'Envoyer en maintenance', 'Proposer le rebut'],
       [
         "Remettre en service : sans objet, BAU-00019 n'est pas immobilisé.",
         "Remplacer un composant : sans objet, BAU-00019 n'est pas un ensemble.",
@@ -79,6 +80,7 @@ describe('decisionChoices : les suites que l’utilisateur peut choisir', () => 
       QUALIFIED,
       ['Remettre en service', 'Remplacer un composant', 'Envoyer en maintenance'],
       [
+        'Clore, reste en service : sans objet, MOU-00064 est immobilisé.',
         'Proposer le rebut : MOU-00064 est un composant de DEG-00063 ; remplacez-le, en le rebutant.',
       ],
     ],
@@ -92,7 +94,7 @@ describe('decisionChoices : les suites que l’utilisateur peut choisir', () => 
         'Envoyer en maintenance',
         'Proposer le rebut',
       ],
-      [],
+      ['Clore, reste en service : sans objet, DEG-00059 est immobilisé.'],
     ],
     // H45 : sans habilitation EPI, seul le rebut se propose.
     ['éditeur non habilité', 'BAU-00019', NOT_QUALIFIED, ['Proposer le rebut'], []],

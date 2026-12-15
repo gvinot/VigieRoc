@@ -54,6 +54,7 @@ export const FAMILLES_EVENEMENTS = [
       'disposal_proposed',
       'disposal_approved',
       'disposal_cancelled',
+      'anomaly_closed',
     ],
   },
   { id: 'emprunts', label: 'Emprunts', types: ['loaned', 'returned'] },
@@ -131,6 +132,7 @@ export const EVENT_ICONS: Readonly<Record<EventType, LucideIcon>> = {
   end_of_life_recalculated: CalendarX,
   corrected: RotateCcw,
   label_missing: QrCode,
+  anomaly_closed: Check,
 };
 
 /** L'auteur de la ligne : la personne, ou « Automatique » pour un recalcul (composant Verdict). */

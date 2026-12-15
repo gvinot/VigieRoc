@@ -172,7 +172,7 @@ export type AnomalyDetail = z.infer<typeof AnomalyDetailSchema>;
 // --- Décider (POST /anomalies/{id}/decision) -------------------------------------------------------
 
 /**
- * Les quatre décisions de P8. RM-04 : la levée d'une restriction est motivée ; RM-05 : la remise
+ * Les décisions de P8. RM-04 : la levée d'une restriction est motivée ; RM-05 : la remise
  * en service cite le contrôle conforme lié à l'anomalie. [VALIDÉ le 07/12] Chacune porte
  * l'état physique de l'équipement de l'anomalie, confirmé ou corrigé (obligatoire).
  */
@@ -198,6 +198,12 @@ export const AnomalyDecisionSchema = z.discriminatedUnion('decision', [
     ...DecidedCondition,
   }),
   z.object({ decision: z.literal('propose_disposal'), reason: ReasonSchema, ...DecidedCondition }),
+  /**
+   * [PROPOSITION du 15/12] Q80 : clore l'anomalie, l'équipement reste en service. Seulement un
+   * équipement non immobilisé ; le statut de sécurité ne change pas (RM-04), le motif est
+   * obligatoire.
+   */
+  z.object({ decision: z.literal('close_in_service'), reason: ReasonSchema, ...DecidedCondition }),
 ]);
 export type AnomalyDecisionRequest = z.infer<typeof AnomalyDecisionSchema>;
 

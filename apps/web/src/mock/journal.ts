@@ -349,6 +349,11 @@ function baseSummary(e: EventRow, ctx: JournalContext): string | undefined {
     }
     case 'updated':
       return completionText(p);
+    case 'anomaly_closed': {
+      // [PROPOSITION du 15/12] Q80 : rien n'est levé (RM-04).
+      const kept = status(p['status']);
+      return kept ? `L'équipement reste en service : ${kept}, inchangé.` : undefined;
+    }
     case 'sent_to_maintenance':
     case 'declared_missing':
     case 'found':

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { isoDate as d } from './dates';
 import {
+  allocationRefusal,
+  cancellationRefusal,
   contributionRefusal,
+  movesBeforeHandover,
+  proposedAllocation,
   DEFAULT_REQUEST_EXPIRY_DAYS,
   isRequestExpired,
   personalOccupiedPeriod,
@@ -138,5 +142,126 @@ describe('P11, étape 3 : le réservable (RM-17, RM-27, marge, H162)', () => {
     expect(
       personalOccupiedPeriod({ startOn: d('2026-12-12'), endOn: d('2026-12-14') }, margin),
     ).toEqual({ startOn: d('2026-12-12'), endOn: d(endOn) });
+  });
+});
+
+describe('Réserver sur plusieurs sites : la répartition préremplie (décision du 12/12)', () => {
+  // Aplemont (AP) et Louis Blanc (LB), les deux sites qui prêtent.
+  const at = (ap: number, lb: number) => [
+    { siteId: 'AP', available: ap },
+    { siteId: 'LB', available: lb },
+  ];
+
+  it.each([
+    // quantité, lieu de remise, disponibles AP et LB, répartition
+    ['tout au lieu de remise', 3, 'LB', at(5, 4), [{ siteId: 'LB', quantity: 3 }]],
+    [
+      'le lieu de remise d’abord, le reste sur l’autre site coché',
+      4,
+      'LB',
+      at(5, 2),
+      [
+        { siteId: 'LB', quantity: 2 },
+        { siteId: 'AP', quantity: 2 },
+      ],
+    ],
+    ['rien au lieu de remise', 2, 'LB', at(5, 0), [{ siteId: 'AP', quantity: 2 }]],
+    // [HYPOTHÈSE H180] Ce que le stock ne couvre pas reste au lieu de remise (Q71).
+    [
+      'au-delà du disponible : le manque au lieu de remise',
+      6,
+      'AP',
+      at(1, 2),
+      [
+        { siteId: 'AP', quantity: 4 },
+        { siteId: 'LB', quantity: 2 },
+      ],
+    ],
+    ['rien de disponible', 2, 'AP', at(0, 0), [{ siteId: 'AP', quantity: 2 }]],
+    [
+      'un lieu de remise que l’adhérent n’a pas coché',
+      3,
+      'AP',
+      [{ siteId: 'LB', available: 2 }],
+      [
+        { siteId: 'AP', quantity: 1 },
+        { siteId: 'LB', quantity: 2 },
+      ],
+    ],
+  ] as const)('%s', (_label, quantity, pickup, sites, expected) => {
+    expect(proposedAllocation(quantity, pickup, sites)).toEqual(expected);
+  });
+
+  const lines = [
+    { typeId: 'COR', quantity: 4 },
+    { typeId: 'CAS', quantity: 2 },
+  ];
+  const part = (typeId: string, siteId: string, quantity: number) => ({ typeId, siteId, quantity });
+
+  it.each([
+    [
+      'chaque type en entier',
+      [part('COR', 'LB', 2), part('COR', 'AP', 2), part('CAS', 'LB', 2)],
+      undefined,
+    ],
+    [
+      'une part vide ne compte pas',
+      [part('COR', 'LB', 4), part('CAS', 'LB', 2), part('CAS', 'AP', 0)],
+      undefined,
+    ],
+    [
+      'un type réparti en partie',
+      [part('COR', 'LB', 3), part('CAS', 'LB', 2)],
+      'quantity_mismatch',
+    ],
+    ['un type réparti au-delà', [part('COR', 'LB', 5), part('CAS', 'LB', 2)], 'quantity_mismatch'],
+    ['un type oublié', [part('COR', 'LB', 4)], 'quantity_mismatch'],
+    [
+      'un type pas demandé',
+      [part('COR', 'LB', 4), part('CAS', 'LB', 2), part('BAU', 'LB', 1)],
+      'quantity_mismatch',
+    ],
+    [
+      'un site ni coché ni lieu de remise',
+      [part('COR', 'DES', 4), part('CAS', 'LB', 2)],
+      'site_not_allowed',
+    ],
+  ] as const)('répartition modifiée, %s → %s', (_label, allocation, expected) => {
+    expect(allocationRefusal(lines, allocation, ['LB', 'AP'])).toBe(expected);
+  });
+
+  it.each([
+    ['tout au lieu de remise : rien à déplacer', [part('COR', 'LB', 4)], []],
+    [
+      '2 cordes d’Aplemont vers Louis Blanc',
+      [part('COR', 'LB', 2), part('COR', 'AP', 2), part('CAS', 'LB', 1)],
+      [part('COR', 'AP', 2)],
+    ],
+    ['une part vide ne se déplace pas', [part('COR', 'LB', 4), part('COR', 'AP', 0)], []],
+  ] as const)('à déplacer avant la remise, %s', (_label, allocation, expected) => {
+    expect(movesBeforeHandover(allocation, 'LB')).toEqual(expected);
+  });
+});
+
+describe('Q73 : annuler une réservation perso (réponse du club du 12/12)', () => {
+  it.each([
+    // état, qui annule, motif, refus
+    ['requested', 'member', undefined, undefined],
+    ['approved', 'member', undefined, undefined],
+    ['approved', 'member', 'Sortie reportée', undefined],
+    // Jusqu'au retrait : retirée, elle ne s'annule plus.
+    ['fulfilled', 'member', undefined, 'not_cancellable'],
+    ['refused', 'member', undefined, 'not_cancellable'],
+    ['expired', 'member', undefined, 'not_cancellable'],
+    ['cancelled', 'member', undefined, 'not_cancellable'],
+    // Le responsable annule une réservation acceptée, avec un motif.
+    ['approved', 'manager', 'Cordes parties en stage', undefined],
+    ['approved', 'manager', undefined, 'reason_required'],
+    ['approved', 'manager', '   ', 'reason_required'],
+    // [HYPOTHÈSE H182] Une demande en attente, il la refuse.
+    ['requested', 'manager', 'Motif', 'not_cancellable'],
+    ['fulfilled', 'manager', 'Motif', 'not_cancellable'],
+  ] as const)('%s, par %s, motif %j → %s', (status, by, reason, expected) => {
+    expect(cancellationRefusal(status, by, reason)).toBe(expected);
   });
 });
