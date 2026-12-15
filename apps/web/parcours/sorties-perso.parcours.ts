@@ -52,7 +52,9 @@ test('Une sortie perso créée par « Nouvelle sortie » apparaît, acceptée, d
 
   // Q78 : la ligne ouvre la fiche de la sortie perso ; « Prêter » ouvre le prêt perso (P5).
   await perso.getByRole('button').click();
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText('Falaise de Saint-Jouin');
+  await expect(
+    page.getByRole('heading', { name: 'Falaise de Saint-Jouin', level: 2 }),
+  ).toBeVisible();
   await expect(page.getByText('Acceptée', { exact: true })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Matériel réservé' })).toHaveText('1 casque');
   await page.getByRole('button', { name: 'Prêter' }).click();
@@ -72,6 +74,9 @@ test('Une sortie perso créée par « Nouvelle sortie » apparaît, acceptée, d
 
   // La sortie perso est retirée : l'emprunt s'y rattache (H166).
   await page.getByRole('button', { name: 'Retour' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Falaise de Saint-Jouin', level: 2 }),
+  ).toBeVisible();
   await expect(page.getByText('Retirée', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Prêter' })).toHaveCount(0);
 });

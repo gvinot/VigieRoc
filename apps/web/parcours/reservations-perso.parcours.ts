@@ -85,7 +85,9 @@ test('12/12 : une demande sur deux sites, acceptée avec sa répartition par sit
     .filter({ hasText: 'Falaise de Saint-Jouin' })
     .getByRole('button')
     .click();
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText('Falaise de Saint-Jouin');
+  await expect(
+    page.getByRole('heading', { name: 'Falaise de Saint-Jouin', level: 2 }),
+  ).toBeVisible();
   await expect(page.getByText(deplacer)).toBeVisible();
 });
 
@@ -164,7 +166,9 @@ test('Q73 : l’adhérente annule sa demande, le stock est libéré', async ({ p
 
   await ouvrir(page, '/compte');
   await page.getByRole('link', { name: 'Voir ou annuler la réservation' }).click();
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText('Falaise de Saint-Jouin');
+  await expect(
+    page.getByRole('heading', { name: 'Falaise de Saint-Jouin', level: 2 }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Annuler la demande…' }).click();
   // Le motif est facultatif pour l'adhérente ; elle peut encore garder sa demande.
   await expect(page.getByLabel("Motif de l'annulation (facultatif)")).toBeVisible();
