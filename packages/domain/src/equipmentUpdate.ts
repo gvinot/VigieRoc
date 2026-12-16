@@ -133,28 +133,53 @@ export function referenceLifespan(
 }
 
 /**
- * [HYPOTHÈSE H217] La durée saisie d'après la notice : un nombre entier d'années depuis la
- * fabrication, de 1 à 50. Écrire une règle complète (stockage, première utilisation, portée,
- * versions) reste sur ordinateur (PAR-05).
+ * [HYPOTHÈSE H217] La durée saisie d'après la notice : un nombre entier d'années, de 1 à 50.
+ * [VALIDÉ le 16/12, Q99] Depuis la fabrication, depuis la première utilisation, ou les deux, comme
+ * sur les notices (« 15 ans après la fabrication et 10 ans d'utilisation ») ; avec les deux, la
+ * date limite est la plus proche (RM-08, `computeEndOfLife`). Le stockage avant usage, une portée
+ * plus fine et les versions restent sur ordinateur (PAR-05).
  */
 export const TYPE_LIFESPAN_MAX_YEARS = 50;
 
-export type TypeLifespanRefusal = 'not_ppe' | 'has_rule' | 'years_invalid';
+/** Les années lues sur la notice : l'une, l'autre ou les deux. */
+export interface NoticeLifespanYears {
+  readonly fromManufactureYears?: number | undefined;
+  readonly fromFirstUseYears?: number | undefined;
+}
+
+export type TypeLifespanRefusal = 'not_ppe' | 'has_rule' | 'years_missing' | 'years_invalid';
+
+const validYears = (years: number | undefined) =>
+  years === undefined ||
+  (Number.isInteger(years) && years >= 1 && years <= TYPE_LIFESPAN_MAX_YEARS);
 
 export function typeLifespanRefusal(input: {
   readonly isPpe: boolean;
   readonly typeHasRule: boolean;
   /** Absente quand la durée vient d'un type existant. */
-  readonly years?: number | undefined;
+  readonly notice?: NoticeLifespanYears | undefined;
 }): TypeLifespanRefusal | undefined {
   if (!input.isPpe) return 'not_ppe';
   if (input.typeHasRule) return 'has_rule';
-  const { years } = input;
-  if (
-    years !== undefined &&
-    (!Number.isInteger(years) || years < 1 || years > TYPE_LIFESPAN_MAX_YEARS)
-  ) {
+  const { notice } = input;
+  if (notice === undefined) return undefined;
+  if (notice.fromManufactureYears === undefined && notice.fromFirstUseYears === undefined) {
+    return 'years_missing';
+  }
+  if (!validYears(notice.fromManufactureYears) || !validYears(notice.fromFirstUseYears)) {
     return 'years_invalid';
   }
   return undefined;
+}
+
+/** Les durées de la règle écrite d'après la notice, en mois comme toute règle (phase C). */
+export function noticeLifespanDurations(notice: NoticeLifespanYears): LifespanDurations {
+  return {
+    ...(notice.fromManufactureYears === undefined
+      ? {}
+      : { fromManufactureMonths: notice.fromManufactureYears * 12 }),
+    ...(notice.fromFirstUseYears === undefined
+      ? {}
+      : { fromFirstUseMonths: notice.fromFirstUseYears * 12 }),
+  };
 }

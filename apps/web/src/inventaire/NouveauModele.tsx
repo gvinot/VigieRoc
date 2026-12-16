@@ -12,6 +12,13 @@ import {
   useInspectionTemplates,
 } from '../api/queries';
 import { NBSP } from '../controle/texte';
+import { ChampsDureeDeVie } from '../fiche/ChampsDureeDeVie';
+import {
+  EMPTY_LIFESPAN,
+  lifespanBody,
+  withoutErrors,
+  type LifespanErrors,
+} from '../fiche/dureeDeVie';
 import { LOAN_MODE_LABELS } from '../labels';
 import { Champ, useEnvoi } from '../sortie/commun';
 import { Feuille } from '../ui/Feuille';
@@ -276,7 +283,9 @@ export function NouveauModele({
  * Un type absent (décision du club du 06/12) : nom, catégorie, code de 3 lettres choisi (D-24),
  * EPI oui ou non (obligatoire), modalité d'emprunt (RM-17) et liste de contrôle parmi les
  * existantes. [PROPOSITION de Guillaume, H118] Un EPI sans liste : ses équipements sont
- * « À compléter » jusqu'à ce qu'une liste lui soit donnée.
+ * « À compléter » jusqu'à ce qu'une liste lui soit donnée. [VALIDÉ le 16/12, Q99] Un EPI reçoit
+ * aussi sa durée de vie, comme « Donner une durée de vie » sur la fiche ; [HYPOTHÈSE H221]
+ * facultative, ses équipements restent alors « Non autorisé », date limite inconnue.
  */
 function NouveauType({
   onCreated,
@@ -290,6 +299,11 @@ function NouveauType({
   const queryClient = useQueryClient();
   const categories = useCategories().data ?? [];
   const templates = useInspectionTemplates().data ?? [];
+  const references = (useEquipmentTypes().data ?? []).filter(
+    (t) => t.referenceLifespan !== undefined,
+  );
+  const [lifespan, setLifespan] = useState(EMPTY_LIFESPAN);
+  const [lifespanErrors, setLifespanErrors] = useState<LifespanErrors>({});
   const [draft, setDraft] = useState({
     name: '',
     categoryId: '',
@@ -325,7 +339,10 @@ function NouveauType({
       ...(draft.isPpe === undefined ? { isPpe: 'Dites si le type est un EPI.' } : {}),
     };
     setErrors(next);
-    if (Object.values(next).some(Boolean) || draft.isPpe === undefined) return;
+    // Un type qui n'est pas un EPI n'a pas de durée de vie à donner (Q42).
+    const life = draft.isPpe ? lifespanBody(lifespan, true) : { body: undefined };
+    setLifespanErrors('errors' in life ? life.errors : {});
+    if (Object.values(next).some(Boolean) || draft.isPpe === undefined || 'errors' in life) return;
     const body: EquipmentTypeCreate = {
       name: draft.name.trim(),
       categoryId: draft.categoryId,
@@ -335,6 +352,7 @@ function NouveauType({
       // équipements du type.
       ...(draft.loanMode ? { loanMode: draft.loanMode } : {}),
       ...(draft.templateId ? { inspectionTemplateId: draft.templateId } : {}),
+      ...(life.body ? { lifespan: life.body } : {}),
     };
     const result = await envoi.submit(body, (error) => {
       const field = error instanceof ApiError ? TYPE_FIELD_OF_PROBLEM[error.code] : undefined;
@@ -485,6 +503,24 @@ function NouveauType({
               </select>
             </div>
           </Champ>
+          {draft.isPpe && (
+            <fieldset className="ep-champ champ-groupe">
+              <legend className="ep-champ__libelle legende">Durée de vie (facultatif)</legend>
+              <ChampsDureeDeVie
+                idBase={`${base}-duree`}
+                draft={lifespan}
+                errors={lifespanErrors}
+                references={references}
+                onChange={(next, touched) => {
+                  setLifespan(next);
+                  setLifespanErrors((e) => withoutErrors(e, touched));
+                }}
+              />
+              <p className="legende texte-doux sans-marge">
+                {`Sans durée de vie, ses équipements restent «${NBSP}Non autorisé${NBSP}», date limite inconnue, jusqu'à ce que leur fiche la donne.`}
+              </p>
+            </fieldset>
+          )}
           {envoi.failure && (
             <div className="ep-message ep-message--stop" role="alert">
               <p className="corps sans-marge">{envoi.failure}</p>

@@ -59,6 +59,32 @@ export const ModelCreatedSchema = z.object({ model: ModelSchema });
 export type ModelCreated = z.infer<typeof ModelCreatedSchema>;
 
 /**
+ * POST /equipment-types/{id}/lifespan-rule (décision du 16/12, [HYPOTHÈSE H217]) : un type EPI
+ * créé sur téléphone, sans aucune règle de durée de vie, en reçoit une, à sa portée « type »
+ * (RM-09) : comme un type existant (ses durées et sa source), ou d'après la notice du fabricant.
+ * [VALIDÉ le 16/12, Q99] La notice donne des années depuis la fabrication, depuis la première
+ * utilisation, ou les deux ; avec les deux, la date limite est la plus proche (RM-08). Modifier
+ * une durée déjà donnée, ou écrire une règle complète, reste sur ordinateur (PAR-05). Ajoutée au
+ * contrat v0.
+ */
+const YearsSchema = z.number().int().min(1).max(TYPE_LIFESPAN_MAX_YEARS);
+export const TypeLifespanCreateSchema = z.union([
+  z.object({ likeTypeId: IdSchema }),
+  z
+    .object({
+      fromManufactureYears: YearsSchema.optional(),
+      fromFirstUseYears: YearsSchema.optional(),
+      /** La source, en clair : la notice du fabricant. */
+      source: z.literal('manufacturer_notice'),
+    })
+    .refine((b) => b.fromManufactureYears !== undefined || b.fromFirstUseYears !== undefined, {
+      error: 'Une durée depuis la fabrication, depuis la première utilisation, ou les deux',
+      path: ['fromManufactureYears'],
+    }),
+]);
+export type TypeLifespanCreate = z.infer<typeof TypeLifespanCreateSchema>;
+
+/**
  * POST /equipment-types : un type créé sur téléphone, quand il manque (décision du club du 06/12).
  * Le code de 3 lettres est choisi (D-24) : majuscules, unique, immuable ensuite.
  */
@@ -75,6 +101,12 @@ export const EquipmentTypeCreateSchema = z.object({
   loanMode: z.enum(LOAN_MODES).optional(),
   /** Une liste parmi les existantes ; sans liste, un EPI est « à compléter » (H118). */
   inspectionTemplateId: IdSchema.optional(),
+  /**
+   * [VALIDÉ le 16/12, Q99] La durée de vie d'un type EPI, donnée à sa création, comme « Donner une
+   * durée de vie » (`TypeLifespanCreateSchema`). [HYPOTHÈSE H221] Facultative : sans elle, ses
+   * équipements restent « Non autorisé », date limite inconnue, jusqu'à ce que la fiche la donne.
+   */
+  lifespan: TypeLifespanCreateSchema.optional(),
 });
 export type EquipmentTypeCreate = z.infer<typeof EquipmentTypeCreateSchema>;
 export const EquipmentTypeCreatedSchema = z.object({ type: EquipmentTypeSchema });
@@ -88,23 +120,6 @@ export const EquipmentTypeChecklistSchema = z.object({ inspectionTemplateId: IdS
 export type EquipmentTypeChecklist = z.infer<typeof EquipmentTypeChecklistSchema>;
 export const EquipmentTypeUpdatedSchema = z.object({ type: EquipmentTypeSchema });
 export type EquipmentTypeUpdated = z.infer<typeof EquipmentTypeUpdatedSchema>;
-
-/**
- * POST /equipment-types/{id}/lifespan-rule (décision du 16/12, [HYPOTHÈSE H217]) : un type EPI
- * créé sur téléphone, sans aucune règle de durée de vie, en reçoit une, à sa portée « type »
- * (RM-09) : comme un type existant (ses durées et sa source), ou un nombre d'années depuis la
- * fabrication, d'après la notice du fabricant. Écrire une règle complète reste sur ordinateur
- * (PAR-05). Ajoutée au contrat v0.
- */
-export const TypeLifespanCreateSchema = z.union([
-  z.object({ likeTypeId: IdSchema }),
-  z.object({
-    fromManufactureYears: z.number().int().min(1).max(TYPE_LIFESPAN_MAX_YEARS),
-    /** La source, en clair : la notice du fabricant. */
-    source: z.literal('manufacturer_notice'),
-  }),
-]);
-export type TypeLifespanCreate = z.infer<typeof TypeLifespanCreateSchema>;
 
 /** → 201 : le type, et le nombre de ses équipements dont la date limite est recalculée. */
 export const TypeLifespanCreatedSchema = z.object({

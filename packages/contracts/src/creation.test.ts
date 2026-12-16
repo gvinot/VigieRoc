@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { EquipmentCreateSchema } from './index';
+import {
+  EquipmentCreateSchema,
+  EquipmentTypeCreateSchema,
+  TypeLifespanCreateSchema,
+} from './index';
 
 const MODEL = '01938aaa-0000-7000-8000-000000000001';
 const SITE = '01938aaa-0000-7000-8000-000000000002';
@@ -43,5 +47,40 @@ describe('Création (INV-03) : corps de POST /v1/equipment', () => {
     ['sans modèle', body({ modelId: undefined })],
   ])('refuse : %s', (_case, input) => {
     expect(EquipmentCreateSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('[VALIDÉ le 16/12, Q99] Durée de vie d’un type : POST /v1/equipment-types/{id}/lifespan-rule', () => {
+  const notice = (over: Record<string, unknown>) => ({ source: 'manufacturer_notice', ...over });
+  it.each([
+    ['depuis la fabrication', notice({ fromManufactureYears: 10 })],
+    ['depuis la première utilisation', notice({ fromFirstUseYears: 10 })],
+    ['les deux', notice({ fromManufactureYears: 15, fromFirstUseYears: 10 })],
+    ['comme un type existant', { likeTypeId: MODEL }],
+  ])('accepte : %s', (_case, input) => {
+    expect(TypeLifespanCreateSchema.safeParse(input).success).toBe(true);
+  });
+
+  it.each([
+    ['aucune durée', notice({})],
+    ['0 an', notice({ fromFirstUseYears: 0 })],
+    ['51 ans', notice({ fromManufactureYears: 51 })],
+    ['sans sa source', { fromManufactureYears: 10 }],
+  ])('refuse : %s', (_case, input) => {
+    expect(TypeLifespanCreateSchema.safeParse(input).success).toBe(false);
+  });
+
+  it('se donne aussi à la création du type, facultative', () => {
+    const type = { name: 'Piolet traction', categoryId: SITE, code: 'PIT', isPpe: true };
+    expect(EquipmentTypeCreateSchema.safeParse(type).success).toBe(true);
+    expect(
+      EquipmentTypeCreateSchema.safeParse({
+        ...type,
+        lifespan: notice({ fromManufactureYears: 15, fromFirstUseYears: 10 }),
+      }).success,
+    ).toBe(true);
+    expect(EquipmentTypeCreateSchema.safeParse({ ...type, lifespan: notice({}) }).success).toBe(
+      false,
+    );
   });
 });

@@ -7,6 +7,7 @@
 import {
   EquipmentBatchCreatedSchema,
   EquipmentCreatedSchema,
+  EquipmentPageSchema,
   EquipmentTypeCreatedSchema,
   EquipmentTypeListSchema,
   EquipmentUpdatedSchema,
@@ -242,6 +243,40 @@ describe('Modifier l’équipement : chaque champ, avant et après, au journal',
   });
 });
 
+describe('[VALIDÉ le 16/12, Q97] Le nom interne : dans la ligne et dans la recherche', () => {
+  const search = async (q: string) =>
+    EquipmentPageSchema.parse(
+      (await get(`${ROUTES.equipmentList}?${new URLSearchParams({ q, limit: '200' }).toString()}`))
+        .json,
+    ).items;
+
+  it('la recherche le trouve, sans tenir compte des majuscules, et la ligne le porte', async () => {
+    const target = store.dataset.equipment.find(
+      (e) => e.safetyStatus !== 'disposed' && !e.parentEquipmentId,
+    );
+    if (!target) throw new Error('équipement');
+    expect(await search('corde rouge du mur')).toEqual([]);
+    expect((await patch(target.internalCode, { internalName: 'Corde rouge du mur' })).status).toBe(
+      200,
+    );
+    const found = await search('rouge du MUR');
+    expect(found.map((e) => e.code)).toEqual([target.internalCode]);
+    expect(found[0]?.internalName).toBe('Corde rouge du mur');
+  });
+
+  it('pas unique : deux équipements du même nom sortent tous les deux', async () => {
+    const [a, b] = store.dataset.equipment.filter(
+      (e) => e.safetyStatus !== 'disposed' && !e.parentEquipmentId,
+    );
+    if (!a || !b) throw new Error('équipements');
+    await patch(a.internalCode, { internalName: 'Sac du mur' });
+    await patch(b.internalCode, { internalName: 'Sac du mur' });
+    expect((await search('Sac du mur')).map((e) => e.code).sort()).toEqual(
+      [a.internalCode, b.internalCode].sort(),
+    );
+  });
+});
+
 describe('[VALIDÉ le 07/12] RM-34 : une date modifiée qui lève une fin de vie', () => {
   it('V7 : la fabrication corrigée, « à contrôler » et son motif dans la même opération', async () => {
     // V7 : BAU-00002, en Fin de vie, seule l'année de fabrication connue ; statut enregistré
@@ -279,7 +314,7 @@ describe('[VALIDÉ le 07/12] RM-34 : une date modifiée qui lève une fin de vie
 
 describe('[HYPOTHÈSE H217] La durée de vie d’un type EPI créé sur téléphone', () => {
   /** Un type EPI créé sur téléphone, avec sa liste, un modèle et un équipement fabriqué en 2025. */
-  const phoneType = async () => {
+  const phoneType = async (typeExtra: Record<string, unknown> = {}) => {
     const checklist = store.dataset.inspectionTemplates[0];
     if (!checklist) throw new Error('liste');
     const category = store.dataset.categories[0];
@@ -293,6 +328,7 @@ describe('[HYPOTHÈSE H217] La durée de vie d’un type EPI créé sur téléph
           isPpe: true,
           loanMode: 'personal_allowed',
           inspectionTemplateId: checklist.id,
+          ...typeExtra,
         })
       ).json,
     );
@@ -436,6 +472,92 @@ describe('[HYPOTHÈSE H217] La durée de vie d’un type EPI créé sur téléph
       source: 'manufacturer_notice',
     });
     expect(status).toBe(403);
+  });
+  // [VALIDÉ le 16/12, Q99] La notice : depuis la fabrication, la première utilisation, ou les deux.
+  const both = { fromManufactureYears: 15, fromFirstUseYears: 10, source: 'manufacturer_notice' };
+
+  it('les deux durées : la plus proche, recalculée quand la première utilisation est saisie', async () => {
+    const { type, equipment } = await phoneType();
+    const { status } = await send(
+      'POST',
+      route(ROUTES.equipmentTypeLifespan, { id: type.id }),
+      both,
+    );
+    expect(status).toBe(201);
+    expect(store.dataset.lifespanRules.at(-1)).toMatchObject({
+      source: 'manufacturer',
+      sourceLabel: 'Notice du fabricant, saisie sur téléphone',
+      durations: { fromManufactureMonths: 180, fromFirstUseMonths: 120 },
+    });
+    // Jamais utilisé : seule la fabrication compte, 03/2025 + 15 ans.
+    expect((await fiche(equipment.code)).equipment.endOfLife).toMatchObject({
+      kind: 'known',
+      date: '2040-03-01',
+    });
+    // La première utilisation saisie : 06/2026 + 10 ans, plus proche.
+    const { status: patched } = await patch(equipment.code, {
+      firstUsedOn: '2026-06-01',
+      firstUsedOnPrecision: 'month',
+    });
+    expect(patched).toBe(200);
+    expect((await fiche(equipment.code)).equipment.endOfLife).toMatchObject({
+      kind: 'known',
+      date: '2036-06-01',
+    });
+  });
+
+  it('depuis la première utilisation seulement : pas de date limite avant elle', async () => {
+    const { type, equipment } = await phoneType();
+    await send('POST', route(ROUTES.equipmentTypeLifespan, { id: type.id }), {
+      fromFirstUseYears: 10,
+      source: 'manufacturer_notice',
+    });
+    const after = await fiche(equipment.code);
+    expect(after.equipment.endOfLife).toMatchObject({ kind: 'none', reason: 'not_in_service' });
+    expect(after.actions).not.toContain('set_lifespan');
+  });
+
+  it('à la création du type : la règle est écrite avec lui, la fiche n’a rien à donner', async () => {
+    const { type, equipment } = await phoneType({ lifespan: both });
+    expect(store.dataset.lifespanRules.at(-1)).toMatchObject({
+      scope: { level: 'type', typeId: type.id },
+      durations: { fromManufactureMonths: 180, fromFirstUseMonths: 120 },
+      validFrom: today,
+    });
+    const after = await fiche(equipment.code);
+    expect(after.equipment.endOfLife).toMatchObject({ kind: 'known', date: '2040-03-01' });
+    expect(after.actions).not.toContain('set_lifespan');
+    // Le type prête maintenant sa durée de vie, « comme un type existant ».
+    expect((await types()).find((t) => t.id === type.id)?.referenceLifespan).toEqual({
+      source: 'manufacturer',
+      durations: { fromManufactureMonths: 180, fromFirstUseMonths: 120 },
+    });
+  });
+
+  it.each<[string, Record<string, unknown>, number, string]>([
+    [
+      'un type qui n’est pas un EPI',
+      { isPpe: false, lifespan: { fromManufactureYears: 10, source: 'manufacturer_notice' } },
+      422,
+      'type.not_ppe',
+    ],
+    ['aucune durée', { lifespan: { source: 'manufacturer_notice' } }, 400, 'request.invalid'],
+  ])('refus à la création du type : %s, rien n’est écrit', async (_l, extra, status, problem) => {
+    const category = store.dataset.categories[0];
+    if (!category) throw new Error('catégorie');
+    const types = store.dataset.types.length;
+    const before = written();
+    const { status: got, json } = await send('POST', ROUTES.equipmentTypes, {
+      name: 'Piolet traction',
+      categoryId: category.id,
+      code: 'PTR',
+      isPpe: true,
+      ...extra,
+    });
+    expect(got).toBe(status);
+    expect(code(json)).toBe(problem);
+    expect(store.dataset.types.length).toBe(types);
+    expect(written()).toEqual(before);
   });
 });
 

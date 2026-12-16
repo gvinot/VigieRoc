@@ -264,6 +264,93 @@ describe('RM-08 et RM-32 : calcul de la date limite selon une règle', () => {
   });
 });
 
+describe('[VALIDÉ le 16/12, Q99] Les deux durées d’une notice : la plus proche', () => {
+  const scope = { level: 'type', typeId: 'type-pio' } as const;
+  // « 15 ans après la fabrication et 10 ans d'utilisation », donnés sur téléphone.
+  const both = rule('n', scope, {
+    durations: { fromManufactureMonths: 180, fromFirstUseMonths: 120 },
+  });
+  const useOnly = rule('n', scope, { durations: { fromFirstUseMonths: 120 } });
+  const made = { manufacturedOn: d('2020-03-15') } as const;
+
+  it.each<[string, LifespanRule, LifespanDates, EndOfLife]>([
+    [
+      'les deux, jamais utilisé : seule la fabrication compte',
+      both,
+      { ...made, firstUseStatus: 'never_used' },
+      { kind: 'known', date: d('2035-03-15'), boundBy: 'manufacture', ruleId: 'n' },
+    ],
+    [
+      'les deux, en service tôt : l’utilisation est la plus proche',
+      both,
+      { ...made, firstUseStatus: 'in_service', firstUsedOn: d('2021-05-01') },
+      { kind: 'known', date: d('2031-05-01'), boundBy: 'first_use', ruleId: 'n' },
+    ],
+    [
+      'les deux, en service tard : la fabrication est la plus proche',
+      both,
+      { ...made, firstUseStatus: 'in_service', firstUsedOn: d('2026-06-01') },
+      { kind: 'known', date: d('2035-03-15'), boundBy: 'manufacture', ruleId: 'n' },
+    ],
+    [
+      'les deux, première utilisation au mois près (RM-32)',
+      both,
+      {
+        ...made,
+        firstUseStatus: 'in_service',
+        firstUsedOn: d('2021-05-01'),
+        firstUsedOnPrecision: 'month',
+      },
+      {
+        kind: 'known',
+        date: d('2031-05-01'),
+        boundBy: 'first_use',
+        ruleId: 'n',
+        earliestAssumed: 'month',
+      },
+    ],
+    [
+      'les deux, en service sans date de première utilisation : indéterminée (RM-08)',
+      both,
+      { ...made, firstUseStatus: 'in_service' },
+      { kind: 'undetermined', missing: ['first_use_date'], ruleId: 'n' },
+    ],
+    [
+      'utilisation seule, jamais utilisé : pas encore de date limite',
+      useOnly,
+      { ...made, firstUseStatus: 'never_used' },
+      { kind: 'none', reason: 'not_in_service', ruleId: 'n' },
+    ],
+    [
+      'utilisation seule, en service',
+      useOnly,
+      { ...made, firstUseStatus: 'in_service', firstUsedOn: d('2021-05-01') },
+      { kind: 'known', date: d('2031-05-01'), boundBy: 'first_use', ruleId: 'n' },
+    ],
+    [
+      'utilisation seule, date de fabrication inconnue : indéterminée (phase C)',
+      useOnly,
+      { firstUseStatus: 'in_service', firstUsedOn: d('2021-05-01') },
+      { kind: 'undetermined', missing: ['manufacture_date'], ruleId: 'n' },
+    ],
+  ])('%s', (_label, r, dates, expected) => {
+    expect(computeEndOfLife(dates, [r], { isPpe: true })).toEqual(expected);
+  });
+
+  it('la date limite se recalcule quand la première utilisation est saisie', () => {
+    const before = computeEndOfLife({ ...made, firstUseStatus: 'never_used' }, [both], {
+      isPpe: true,
+    });
+    const after = computeEndOfLife(
+      { ...made, firstUseStatus: 'in_service', firstUsedOn: d('2024-09-01') },
+      [both],
+      { isPpe: true },
+    );
+    expect(before).toMatchObject({ date: '2035-03-15', boundBy: 'manufacture' });
+    expect(after).toMatchObject({ date: '2034-09-01', boundBy: 'first_use' });
+  });
+});
+
 describe('Q43 : entre norme et fabricant, la date la plus proche', () => {
   const dates: LifespanDates = {
     manufacturedOn: d('2020-03-15'),

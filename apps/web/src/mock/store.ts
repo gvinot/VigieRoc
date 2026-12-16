@@ -243,6 +243,7 @@ import {
   lifespanToChoose,
   modelChangeRefusal,
   referenceLifespan,
+  noticeLifespanDurations,
   typeLifespanRefusal,
   typeLifespanRules,
   type ReferenceLifespan,
@@ -1005,6 +1006,7 @@ export class MockStore {
       typeCode: type.code,
       typeName: type.name,
       modelName: this.modelOf(eq).name,
+      ...(eq.internalName ? { internalName: eq.internalName } : {}),
       siteId: eq.siteId,
       siteName: this.siteName(eq.siteId),
       ...(location ? { locationId: location.id, locationName: location.name } : {}),
@@ -1044,7 +1046,6 @@ export class MockStore {
       manufacturerName: manufacturer?.name ?? '',
       modelId: model.id,
       modelReference: model.reference,
-      ...(eq.internalName ? { internalName: eq.internalName } : {}),
       ...(eq.serialNumber ? { serialNumber: eq.serialNumber } : {}),
       ...(eq.serialMissingReason ? { serialMissingReason: eq.serialMissingReason } : {}),
       ...(eq.lotNumber ? { lotNumber: eq.lotNumber } : {}),
@@ -1372,6 +1373,8 @@ export class MockStore {
           eq.serialNumber ?? '',
           this.modelOf(eq).name,
           this.typeOf(eq).name,
+          // [VALIDÉ le 16/12, Q97] La recherche trouve aussi le nom interne.
+          eq.internalName ?? '',
         ]
           .join(' ')
           .toLowerCase();
@@ -2092,7 +2095,19 @@ export class MockStore {
         tracksLength: false,
         ...(input.inspectionTemplateId ? { inspectionTemplateId: input.inspectionTemplateId } : {}),
       };
+      // [VALIDÉ le 16/12, Q99] La durée de vie donnée à la création : vérifiée avant d'écrire, pour
+      // qu'un refus ne laisse pas un type sans elle. Le type est neuf : aucun équipement à
+      // recalculer.
+      const rule = input.lifespan ? this.lifespanRuleOf(row, input.lifespan, false) : undefined;
       this.data.types.push(row);
+      if (rule) {
+        this.data.lifespanRules.push({
+          ...rule,
+          id: this.newId(),
+          scope: { level: 'type', typeId: row.id },
+          validFrom: this.today,
+        });
+      }
       return { type: this.typeDto(row) };
     });
   }
@@ -2339,9 +2354,62 @@ export class MockStore {
   // --- Écritures : la durée de vie d'un type créé sur téléphone (décision du 16/12, H217) ------
 
   /**
+   * La règle demandée pour un type, sans l'écrire : comme un type existant (`referenceLifespan`),
+   * ou d'après la notice du fabricant, depuis la fabrication, depuis la première utilisation, ou
+   * les deux ([VALIDÉ le 16/12, Q99], `noticeLifespanDurations`). Les refus sont ceux du domaine
+   * (`typeLifespanRefusal`).
+   */
+  private lifespanRuleOf(
+    type: Pick<EquipmentTypeRow, 'id' | 'name' | 'isPpe'>,
+    input: TypeLifespanCreate,
+    typeHasRule: boolean,
+  ): Omit<LifespanRuleRow, 'id' | 'scope' | 'validFrom'> {
+    const refusal = typeLifespanRefusal({
+      isPpe: type.isPpe,
+      typeHasRule,
+      notice: 'likeTypeId' in input ? undefined : input,
+    });
+    if (refusal === 'not_ppe') {
+      throw new RefusedError(
+        422,
+        'type.not_ppe',
+        `${type.name} n'est pas un EPI : sans règle, il n'a pas de date limite`,
+      );
+    }
+    if (refusal === 'has_rule') {
+      throw new RefusedError(
+        409,
+        'type.lifespan_present',
+        `${type.name} a déjà une règle de durée de vie : la changer se fait sur ordinateur`,
+      );
+    }
+    if (refusal === 'years_missing' || refusal === 'years_invalid') {
+      throw new RefusedError(422, 'type.lifespan_years_invalid', 'Une durée de 1 à 50 ans');
+    }
+    if (!('likeTypeId' in input)) {
+      return {
+        source: 'manufacturer',
+        sourceLabel: 'Notice du fabricant, saisie sur téléphone',
+        durations: noticeLifespanDurations(input),
+      };
+    }
+    const like = this.data.types.find((t) => t.id === input.likeTypeId);
+    if (!like) throw new NotFoundError('type.not_found', 'Ce type n’existe pas');
+    const reference = like.id === type.id ? undefined : this.referenceOf(like);
+    if (!reference) {
+      throw new RefusedError(
+        422,
+        'type.lifespan_reference_missing',
+        `Le type ${like.name} n'a pas une durée de vie unique à reprendre`,
+      );
+    }
+    return { ...reference, sourceLabel: `Comme le type ${like.name}` };
+  }
+
+  /**
    * POST /equipment-types/{id}/lifespan-rule : un type EPI qu'aucune règle ne touche (H117) en
    * reçoit une, à la portée « type » (RM-09), valide dès aujourd'hui : comme un type existant
-   * (`referenceLifespan`), ou un nombre d'années depuis la fabrication d'après la notice. La date
+   * (`referenceLifespan`), ou d'après la notice (`lifespanRuleOf`). La date
    * limite de ses équipements est recalculée, et celle de leurs ensembles (RM-10) ; chacun reçoit
    * une « date limite recalculée » au journal. RM-34 s'y applique comme à toute modification.
    */
@@ -2350,51 +2418,7 @@ export class MockStore {
       this.require('equipment.write');
       const type = this.data.types.find((t) => t.id === typeId);
       if (!type) throw new NotFoundError('type.not_found', 'Ce type n’existe pas');
-      let rule: Omit<LifespanRuleRow, 'id' | 'scope' | 'validFrom'>;
-      if ('likeTypeId' in input) {
-        const like = this.data.types.find((t) => t.id === input.likeTypeId);
-        if (!like) throw new NotFoundError('type.not_found', 'Ce type n’existe pas');
-        const reference = like.id === type.id ? undefined : this.referenceOf(like);
-        if (!reference) {
-          throw new RefusedError(
-            422,
-            'type.lifespan_reference_missing',
-            `Le type ${like.name} n'a pas une durée de vie unique à reprendre`,
-          );
-        }
-        rule = {
-          ...reference,
-          sourceLabel: `Comme le type ${like.name}`,
-        };
-      } else {
-        rule = {
-          source: 'manufacturer',
-          sourceLabel: 'Notice du fabricant, saisie sur téléphone',
-          durations: { fromManufactureMonths: input.fromManufactureYears * 12 },
-        };
-      }
-      const refusal = typeLifespanRefusal({
-        isPpe: type.isPpe,
-        typeHasRule: this.lifespanRulesOfType(type).length > 0,
-        years: 'fromManufactureYears' in input ? input.fromManufactureYears : undefined,
-      });
-      if (refusal === 'not_ppe') {
-        throw new RefusedError(
-          422,
-          'type.not_ppe',
-          `${type.name} n'est pas un EPI : sans règle, il n'a pas de date limite`,
-        );
-      }
-      if (refusal === 'has_rule') {
-        throw new RefusedError(
-          409,
-          'type.lifespan_present',
-          `${type.name} a déjà une règle de durée de vie : la changer se fait sur ordinateur`,
-        );
-      }
-      if (refusal === 'years_invalid') {
-        throw new RefusedError(422, 'type.lifespan_years_invalid', 'Une durée de 1 à 50 ans');
-      }
+      const rule = this.lifespanRuleOf(type, input, this.lifespanRulesOfType(type).length > 0);
       this.data.lifespanRules.push({
         ...rule,
         id: this.newId(),

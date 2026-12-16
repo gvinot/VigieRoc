@@ -7,7 +7,13 @@
 import { isoDate } from '@app/domain';
 import { describe, expect, it } from 'vitest';
 import { MockStore } from '../mock/store';
-import { lifespanText, parseYears } from './dureeDeVie';
+import {
+  EMPTY_LIFESPAN,
+  lifespanBody,
+  lifespanText,
+  parseYears,
+  type LifespanDraft,
+} from './dureeDeVie';
 import { MODIF_ERRORS, draftOf, toUpdateBody, type ModifDraft } from './modifier';
 
 const store = new MockStore(isoDate('2026-12-16'));
@@ -108,5 +114,69 @@ describe('[HYPOTHÈSE H217] la durée de vie d’un type, en clair', () => {
     ['', { error: "Écrivez un nombre entier d'années, de 1 à 50." }],
   ])('« %s »', (text, parsed) => {
     expect(parseYears(text)).toEqual(parsed);
+  });
+});
+
+describe('[VALIDÉ le 16/12, Q99] La saisie de la durée de vie : fabrication, utilisation, ou les deux', () => {
+  const YEARS = "Écrivez un nombre entier d'années, de 1 à 50.";
+  const notice = (over: Partial<LifespanDraft>): LifespanDraft => ({
+    ...EMPTY_LIFESPAN,
+    mode: 'notice',
+    ...over,
+  });
+  it.each<[string, LifespanDraft, boolean, ReturnType<typeof lifespanBody>]>([
+    [
+      'depuis la fabrication',
+      notice({ manufactureYears: '10' }),
+      false,
+      { body: { source: 'manufacturer_notice', fromManufactureYears: 10 } },
+    ],
+    [
+      'depuis la première utilisation',
+      notice({ count: 'first_use', firstUseYears: '10' }),
+      false,
+      { body: { source: 'manufacturer_notice', fromFirstUseYears: 10 } },
+    ],
+    [
+      'les deux',
+      notice({ count: 'both', manufactureYears: '15', firstUseYears: '10' }),
+      false,
+      { body: { source: 'manufacturer_notice', fromManufactureYears: 15, fromFirstUseYears: 10 } },
+    ],
+    [
+      'un champ caché ne compte pas',
+      notice({ count: 'first_use', manufactureYears: '15', firstUseYears: '10' }),
+      false,
+      { body: { source: 'manufacturer_notice', fromFirstUseYears: 10 } },
+    ],
+    [
+      'les deux, une seule saisie',
+      notice({ count: 'both', manufactureYears: '15' }),
+      false,
+      { errors: { firstUseYears: YEARS } },
+    ],
+    ['sur la fiche, rien de saisi', notice({}), false, { errors: { manufactureYears: YEARS } }],
+    ['à la création du type, rien de saisi', notice({ count: 'both' }), true, { body: undefined }],
+    [
+      'à la création du type, une durée à moitié saisie',
+      notice({ count: 'both', firstUseYears: '0' }),
+      true,
+      { errors: { manufactureYears: YEARS, firstUseYears: YEARS } },
+    ],
+    [
+      'comme un type existant',
+      { ...EMPTY_LIFESPAN, likeTypeId: 't' },
+      false,
+      { body: { likeTypeId: 't' } },
+    ],
+    [
+      'comme un type, aucun choisi',
+      EMPTY_LIFESPAN,
+      false,
+      { errors: { likeTypeId: 'Choisissez un type.' } },
+    ],
+    ['comme un type, à la création, aucun choisi', EMPTY_LIFESPAN, true, { body: undefined }],
+  ])('%s', (_label, draft, optional, expected) => {
+    expect(lifespanBody(draft, optional)).toEqual(expected);
   });
 });

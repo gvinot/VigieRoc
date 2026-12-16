@@ -435,6 +435,38 @@ describe('Décision du 12/12 : la quantité à la création', () => {
     expect(within(again).getAllByText('N° de série à saisir')).toHaveLength(2);
   });
 
+  /** Trois baudriers créés d'un coup ; leurs codes. */
+  async function createThree(user: UserEvent) {
+    await fill(user, '');
+    const quantity = screen.getByLabelText('Quantité');
+    await user.clear(quantity);
+    await user.type(quantity, '3');
+    await user.click(screen.getByRole('button', { name: 'Créer les 3 équipements' }));
+    await screen.findByRole('heading', { name: '3 équipements créés' });
+    return store.dataset.equipment.slice(-3).map((e) => e.internalCode);
+  }
+
+  it('[VALIDÉ le 16/12, Q101] « Contrôler les 3 » ouvre la file, la première unité', async () => {
+    const user = userEvent.setup();
+    const router = renderAt([...NEW]);
+    const created = await createThree(user);
+    await user.click(screen.getByRole('button', { name: 'Contrôler les 3' }));
+    expect(router.state.location.pathname).toBe(`/equipement/${created[0] ?? ''}/controle`);
+    expect(router.state.location.state).toMatchObject({
+      series: { codes: created, returnTo: '/inventaire' },
+    });
+    expect(await screen.findByText('Contrôle 1 sur 3')).toBeTruthy();
+  });
+
+  it('sans habilitation EPI valide, pas de « Contrôler les 3 »', async () => {
+    asUser('A. Leroy');
+    const user = userEvent.setup();
+    renderAt([...NEW]);
+    await createThree(user);
+    expect(screen.queryByRole('button', { name: /^Contrôler/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Créer un autre, identique' })).toBeTruthy();
+  });
+
   it('« Créer un autre, identique » reste, avec la saisie et sa quantité', async () => {
     const user = userEvent.setup();
     renderAt([...NEW]);
@@ -606,5 +638,43 @@ describe('Décision du club du 06/12 : créer un modèle, et son type, sur tél�
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/sera « À contrôler »/)).toBeNull();
+  });
+  it('[VALIDÉ le 16/12, Q99] un type EPI reçoit sa durée de vie à sa création, les deux durées', async () => {
+    const user = userEvent.setup();
+    const sheet = await openNewModel(user, 'Piolet Nord');
+    await user.click(within(sheet).getByRole('button', { name: 'Nouveau type' }));
+    const typeSheet = screen.getByRole('dialog', { name: 'Nouveau type' });
+    // Pas un EPI : pas de durée de vie à donner.
+    expect(within(typeSheet).queryByText('Durée de vie (facultatif)')).toBeNull();
+    await user.click(within(typeSheet).getByRole('button', { name: 'Non' }));
+    expect(within(typeSheet).queryByText('Durée de vie (facultatif)')).toBeNull();
+    await user.click(within(typeSheet).getByRole('button', { name: 'Oui' }));
+    expect(within(typeSheet).getByText('Durée de vie (facultatif)')).toBeTruthy();
+    await user.type(within(typeSheet).getByLabelText('Nom'), 'Piolet');
+    await user.selectOptions(within(typeSheet).getByLabelText('Catégorie'), 'Neige et avalanche');
+    await user.type(within(typeSheet).getByLabelText('Code'), 'PIO');
+    await user.click(within(typeSheet).getByRole('button', { name: "D'après la notice" }));
+    await user.click(within(typeSheet).getByRole('button', { name: 'Les deux' }));
+    await user.type(within(typeSheet).getByLabelText('Années depuis la fabrication'), '15');
+    // Une durée à moitié saisie : rien ne part.
+    const rules = store.dataset.lifespanRules.length;
+    await user.click(within(typeSheet).getByRole('button', { name: 'Créer le type' }));
+    expect(
+      within(typeSheet)
+        .getByLabelText('Années depuis la première utilisation')
+        .getAttribute('aria-invalid'),
+    ).toBe('true');
+    expect(store.dataset.lifespanRules).toHaveLength(rules);
+    await user.type(
+      within(typeSheet).getByLabelText('Années depuis la première utilisation'),
+      '10',
+    );
+    await user.click(within(typeSheet).getByRole('button', { name: 'Créer le type' }));
+    await screen.findByRole('dialog', { name: 'Nouveau modèle' });
+    const type = store.dataset.types.find((t) => t.code === 'PIO');
+    expect(store.dataset.lifespanRules.at(-1)).toMatchObject({
+      scope: { level: 'type', typeId: type?.id },
+      durations: { fromManufactureMonths: 180, fromFirstUseMonths: 120 },
+    });
   });
 });
