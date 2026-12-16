@@ -20,8 +20,8 @@ export function RefusesPanier({ refused }: { refused: readonly RefusPanier[] }) 
       <p className="ep-message__titre corps-fort sans-marge">
         <OctagonX className="ep-icone" />
         {refused.length > 1
-          ? `${countItems(refused.length)} refusés, restés dans le panier`
-          : `${refused[0]?.code ?? ''} refusé, resté dans le panier`}
+          ? `${countItems(refused.length)} refusés, restés dans le sac`
+          : `${refused[0]?.code ?? ''} refusé, resté dans le sac`}
       </p>
       <ul className="resultat-groupe corps">
         {refused.map((r) => (

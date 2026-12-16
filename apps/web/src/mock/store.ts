@@ -5011,7 +5011,7 @@ export class MockStore {
       throw new ForbiddenError(
         'loan.write',
         'auth.forbidden',
-        'Le panier demande au moins une action groupée : prêter, déplacer, imprimer ou contrôler',
+        'Le sac demande au moins une action groupée : prêter, déplacer, imprimer ou contrôler',
       );
     }
   }

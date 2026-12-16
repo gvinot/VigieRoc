@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, OctagonX } from 'lucide-react';
+import { Backpack, Check, OctagonX } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
@@ -90,7 +90,7 @@ export function ScannerScreen() {
         kind: 'accepted',
         title: `${eq.code} · ${VERDICT_LABELS[eq.verdict.title]}`,
         text: added.alreadyIn.includes(eq.code)
-          ? `${eq.modelName} · déjà dans le panier`
+          ? `${eq.modelName} · déjà dans le sac`
           : eq.modelName,
       });
       return undefined;
@@ -128,12 +128,12 @@ export function ScannerScreen() {
         <VueScan
           onBack={back}
           resolve={addScanned}
-          pendingText="Ajout au panier…"
+          pendingText="Ajout au sac…"
           failureTitle="Équipement non ajouté"
-          submitLabel="Ajouter au panier"
+          submitLabel="Ajouter au sac"
           mode={selector}
           burst={{
-            counter: count > 0 ? `${countItems(count)} dans le panier` : undefined,
+            counter: count > 0 ? `${countItems(count)} dans le sac` : undefined,
             feedback: feedback && (
               <div
                 className={`ep-retour-scan${feedback.kind === 'refused' ? ' ep-retour-scan--refus' : ''}`}
@@ -156,7 +156,8 @@ export function ScannerScreen() {
                 className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
                 onClick={() => void navigate(PANIER_HREF)}
               >
-                {`Voir le panier (${String(count)})`}
+                <Backpack className="ep-icone" />
+                {`Voir le sac (${String(count)})`}
               </button>
             ),
           }}

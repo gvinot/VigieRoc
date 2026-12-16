@@ -2,7 +2,7 @@ import type { MovementRecorded } from '@app/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRightLeft, CircleCheckBig } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
 import { basketQuery, recordMovements, useMe, useSites } from '../api/queries';
 import { placeLabel } from '../format';
@@ -11,13 +11,14 @@ import { CarreLieu, Lieu } from '../ui/Lieu';
 import { COLON } from '../controle/texte';
 import { useRetour } from '../ui/retour';
 import { RefusesPanier } from './RefusesPanier';
-import { countItems, moveRefusalText, PANIER_HREF } from './texte';
+import { basketSubset, countItems, moveRefusalText, PANIER_HREF } from './texte';
 
 /**
  * OPS-10 · Déplacer, l'action groupée du panier (décision du 12/12) : le site, et un emplacement
  * de ce site si on veut, puis « Déplacer ». L'API déplace chaque équipement ou le refuse avec sa
  * raison (`moveRefusal`) ; les déplacés sortent du panier, les refusés y restent (H199). L'écran
- * affiche ce qu'elle répond. Avec `movement.write`.
+ * affiche ce qu'elle répond. Avec `movement.write`. Depuis une sélection du sac (décision du
+ * 16/12), seulement les équipements sélectionnés.
  */
 export function DeplacerScreen() {
   const navigate = useNavigate();
@@ -25,7 +26,8 @@ export function DeplacerScreen() {
   const me = useMe().data;
   const canMove = me?.basketActions.includes('move') === true;
   const basket = useQuery({ ...basketQuery(), enabled: canMove });
-  const codes = basket.data?.items.map((i) => i.code) ?? [];
+  // Décision du 16/12 : seulement la sélection du sac, si elle est portée par la navigation.
+  const codes = basketSubset(useLocation().state, basket.data?.items.map((i) => i.code) ?? []);
   const sites = useSites().data ?? [];
   const [siteId, setSiteId] = useState('');
   const [locationId, setLocationId] = useState('');
@@ -44,7 +46,7 @@ export function DeplacerScreen() {
       return;
     }
     const body = {
-      codes,
+      codes: [...codes],
       to: { siteId, ...(locationId ? { locationId } : {}) },
       fromBasket: true as const,
     };
@@ -98,7 +100,7 @@ export function DeplacerScreen() {
             className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
             onClick={() => void navigate(PANIER_HREF, { replace: true })}
           >
-            Retour au panier
+            Retour au sac
           </button>
         </footer>
       </div>
@@ -117,8 +119,8 @@ export function DeplacerScreen() {
           <>
             <p className="corps sans-marge">
               {codes.length > 0
-                ? `Les ${countItems(codes.length)} du panier, chacun avec son verdict${COLON} un équipement emprunté, rebuté ou rattaché à un ensemble n'est pas déplacé.`
-                : 'Le panier est vide.'}
+                ? `Les ${countItems(codes.length)} du sac, chacun avec son verdict${COLON} un équipement emprunté, rebuté ou rattaché à un ensemble n'est pas déplacé.`
+                : 'Le sac est vide.'}
             </p>
             <div className={`ep-champ${error ? ' ep-champ--erreur' : ''}`}>
               <label htmlFor={ids.site} className="ep-champ__libelle legende">

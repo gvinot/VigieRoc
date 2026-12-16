@@ -63,8 +63,8 @@ export function EtapeMateriel({
         {refused.length > 0 && (
           <p className="legende texte-doux sans-marge pied__note">
             {refused.length === 1
-              ? `${refused[0]?.code ?? ''} ne sera pas prêté.${fromBasket ? ' Il reste dans le panier.' : ''}`
-              : `Les ${String(refused.length)} équipements refusés ne seront pas prêtés.${fromBasket ? ' Ils restent dans le panier.' : ''}`}
+              ? `${refused[0]?.code ?? ''} ne sera pas prêté.${fromBasket ? ' Il reste dans le sac.' : ''}`
+              : `Les ${String(refused.length)} équipements refusés ne seront pas prêtés.${fromBasket ? ' Ils restent dans le sac.' : ''}`}
           </p>
         )}
         {accepted.length === 0 && lines.length > 0 && !loading && (

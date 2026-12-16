@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShoppingBasket } from 'lucide-react';
+import { Backpack } from 'lucide-react';
 import { useState } from 'react';
 import { newIdempotencyKey } from '../api/client';
 import { addToBasket, basketQuery, removeFromBasket } from '../api/queries';
@@ -24,7 +24,7 @@ export function AjoutPanier({ code }: { code: string }) {
         : (await addToBasket([code], newIdempotencyKey())).basket;
       queryClient.setQueryData(basketQuery().queryKey, next);
     } catch {
-      setFailure("Le panier n'a pas pu être mis à jour. Réessayez dans un instant.");
+      setFailure("Le sac n'a pas pu être mis à jour. Réessayez dans un instant.");
     } finally {
       setPending(false);
     }
@@ -38,8 +38,8 @@ export function AjoutPanier({ code }: { code: string }) {
         disabled={pending || basket === undefined}
         onClick={() => void toggle()}
       >
-        <ShoppingBasket className="ep-icone" />
-        {inBasket ? 'Retirer du panier' : 'Ajouter au panier'}
+        <Backpack className="ep-icone" />
+        {inBasket ? 'Retirer du sac' : 'Ajouter au sac'}
       </button>
       {failure && (
         <div className="ep-message ep-message--stop" role="alert">

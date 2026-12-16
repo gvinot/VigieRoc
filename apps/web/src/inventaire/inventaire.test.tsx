@@ -681,20 +681,20 @@ describe('Droits : une action sans permission n’apparaît pas', () => {
       'A. Roux',
       'responsable du matériel habilité EPI',
       true,
-      ['Ajouter au panier', 'Imprimer les étiquettes', 'Contrôler'],
+      ['Ajouter au sac', 'Imprimer les étiquettes', 'Contrôler'],
     ],
     // Validé le 07/12 : l'encadrant ne crée pas d'équipement et n'imprime pas d'étiquettes.
-    ['C. Martin', 'encadrant habilité EPI', false, ['Ajouter au panier', 'Contrôler']],
+    ['C. Martin', 'encadrant habilité EPI', false, ['Ajouter au sac', 'Contrôler']],
     ['M. Garnier', 'président', false, []],
     [
       'A. Leroy',
       'administrateur, sans habilitation EPI',
       true,
-      ['Ajouter au panier', 'Imprimer les étiquettes'],
+      ['Ajouter au sac', 'Imprimer les étiquettes'],
     ],
     ['J. Durand', 'adhérent', false, []],
     // Décision du 12/12 : il prête et déplace, il a donc un panier (H197).
-    ['B. Morel', 'trésorier et encadrant, sans habilitation EPI', false, ['Ajouter au panier']],
+    ['B. Morel', 'trésorier et encadrant, sans habilitation EPI', false, ['Ajouter au sac']],
   ] as const)('%s (%s) : + %s, sélection %j', async (name, _role, canCreate, actions) => {
     const user = userEvent.setup();
     asUser(name);
@@ -748,7 +748,7 @@ describe('La sélection, pour contrôler (P7)', () => {
       within(footer)
         .getAllByRole('button')
         .map((x) => x.textContent),
-    ).toEqual(['Ajouter au panier', 'Imprimer les étiquettes', 'Contrôler 2']);
+    ).toEqual(['Ajouter au sac', 'Imprimer les étiquettes', 'Contrôler 2']);
     expect(screen.queryByRole('navigation', { name: 'Navigation principale' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Nouvel équipement' })).toBeNull();
 

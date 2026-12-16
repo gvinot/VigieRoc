@@ -589,7 +589,7 @@ function RemiseEnregistree({
           {refused.length > 0 && (
             <div className="ep-liste__ligne">
               <dt className="ep-liste__libelle legende">
-                {fromBasket ? 'Resté dans le panier' : 'Refusé au scan'}
+                {fromBasket ? 'Resté dans le sac' : 'Refusé au scan'}
               </dt>
               <dd className="ep-liste__valeur etiquette">
                 {refused.map((r) => `${r.code}, ${r.label}`).join(' ; ')}

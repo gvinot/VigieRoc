@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { useId } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { basketQuery, outingsQuery, useMe } from '../api/queries';
 import { COLON } from '../controle/texte';
 import { formatDate } from '../format';
 import { PastilleEtat } from '../sortie/commun';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
-import { countItems, PANIER_HREF, type PanierState } from './texte';
+import { basketSubset, countItems, PANIER_HREF, type PanierState } from './texte';
 
 /**
  * P4 depuis le panier (décision du 12/12) : « Remettre pour une sortie », la sortie à choisir.
@@ -22,7 +22,8 @@ export function RemettrePanier() {
   const me = useMe().data;
   const allowed = me?.basketActions.includes('hand_over') === true;
   const basket = useQuery({ ...basketQuery(), enabled: allowed });
-  const codes = basket.data?.items.map((i) => i.code) ?? [];
+  // Décision du 16/12 : seulement la sélection du sac, si elle est portée par la navigation.
+  const codes = basketSubset(useLocation().state, basket.data?.items.map((i) => i.code) ?? []);
   const outings = useQuery({ ...outingsQuery(), enabled: allowed });
   const titleId = useId();
   const leave = useRetour(PANIER_HREF);
@@ -39,7 +40,7 @@ export function RemettrePanier() {
       <EnTete title="Remettre pour une sortie" onBack={leave} />
       <main className="ecran__contenu">
         <p className="corps sans-marge">
-          {`Les ${countItems(codes.length)} du panier, vérifiés pour la sortie choisie${COLON} un équipement refusé reste dans le panier, avec sa raison.`}
+          {`Les ${countItems(codes.length)} du sac, vérifiés pour la sortie choisie${COLON} un équipement refusé reste dans le sac, avec sa raison.`}
         </p>
         <h2 id={titleId} className="titre-section sans-marge">
           Sortie officielle
