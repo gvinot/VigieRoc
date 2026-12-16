@@ -51,6 +51,7 @@ const SOURCE_TEXT: Readonly<Record<string, string>> = {
   import: 'Import du registre du club.',
   purchase: 'Achat de matériel neuf.',
   unit: "Création à l'unité.",
+  batch: 'Création en quantité, n° de série à saisir.',
 };
 
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
@@ -126,6 +127,14 @@ function inspectionText(e: EventRow, ctx: JournalContext): string | undefined {
 const FIELD_TEXT: Readonly<Record<string, string>> = {
   manufacturedOn: 'Date de fabrication',
   firstUsedOn: 'Date de mise en service',
+  purchasedOn: "Date d'achat",
+};
+
+/** RM-11 : pourquoi le n° de série manque, au journal. */
+const SERIAL_MISSING_TEXT: Readonly<Record<string, string>> = {
+  not_provided: 'non fourni',
+  illegible: 'illisible',
+  to_enter: 'à saisir',
 };
 
 /** Une date telle qu'elle a été saisie, à sa précision (RM-32) : 03/2019, ou l'année seule. */
@@ -138,14 +147,22 @@ function dateAtPrecision(date: string, precision: unknown): string {
 
 /**
  * Demande du 06/12 (H124) : une fiche complétée dit ce qui a été saisi, puis la date limite
- * avant → après. Une autre modification garde le libellé du type seul.
+ * avant → après. Décision du 16/12 : une modification dit chaque champ avant → après.
  */
 function completionText(p: EventRow['payload']): string | undefined {
   const changes = p['changes'];
   if (!Array.isArray(changes) || changes.length === 0) return undefined;
   const parts = changes.flatMap((c: unknown) => {
     if (typeof c !== 'object' || c === null) return [];
-    const change = c as { field?: unknown; from?: unknown; to?: unknown; precision?: unknown };
+    const change = c as {
+      field?: unknown;
+      from?: unknown;
+      to?: unknown;
+      precision?: unknown;
+      fromPrecision?: unknown;
+      fromMissing?: unknown;
+      toMissing?: unknown;
+    };
     // [PROPOSITION du 07/12] La modalité de l'équipement : la modalité effective avant et après.
     if (change.field === 'loanMode') {
       const mode = (v: unknown) =>
@@ -157,9 +174,36 @@ function completionText(p: EventRow['payload']): string | undefined {
       const asModel = (c as { asModel?: unknown }).asModel === true ? ', comme le modèle' : '';
       return [`Modalité d'emprunt${COLON} ${from} → ${to}${asModel}.`];
     }
+    // Décision du 16/12 : chaque champ modifié, avant et après ; l'historique ne s'écrase pas.
+    const beforeAfter = (label: string, from: string | undefined, to: string | undefined) =>
+      from ? `${label}${COLON} ${from} → ${to ?? 'aucun'}.` : `${label}${COLON} ${to ?? 'aucun'}.`;
+    if (change.field === 'internalName') {
+      return [beforeAfter('Nom interne', text(change.from), text(change.to))];
+    }
+    if (change.field === 'model') {
+      return [beforeAfter('Modèle', text(change.from), text(change.to))];
+    }
+    if (change.field === 'serialNumber') {
+      const missing = (v: unknown) => (typeof v === 'string' ? SERIAL_MISSING_TEXT[v] : undefined);
+      return [
+        beforeAfter(
+          'N° de série',
+          text(change.from) ?? missing(change.fromMissing),
+          text(change.to) ?? missing(change.toMissing),
+        ),
+      ];
+    }
     const label = typeof change.field === 'string' ? FIELD_TEXT[change.field] : undefined;
     const to = text(change.to);
-    return label && to ? [`${label}${COLON} ${dateAtPrecision(to, change.precision)}.`] : [];
+    if (!label || !to) return [];
+    const from = text(change.from);
+    return [
+      beforeAfter(
+        label,
+        from ? dateAtPrecision(from, change.fromPrecision) : undefined,
+        dateAtPrecision(to, change.precision),
+      ),
+    ];
   });
   const eol = p['endOfLife'] as { from?: unknown; to?: unknown } | undefined;
   const from = endOfLifeText(eol?.from);

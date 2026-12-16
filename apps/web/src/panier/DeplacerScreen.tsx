@@ -1,10 +1,10 @@
 import type { MovementRecorded } from '@app/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRightLeft, CircleCheckBig } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
-import { basketQuery, recordMovements, useMe, useSites } from '../api/queries';
+import { basketQuery, recordMovements, useMe, useScan, useSites } from '../api/queries';
 import { placeLabel } from '../format';
 import { EnTete } from '../ui/EnTete';
 import { CarreLieu, Lieu } from '../ui/Lieu';
@@ -21,13 +21,82 @@ import { basketSubset, countItems, moveRefusalText, PANIER_HREF } from './texte'
  * 16/12), seulement les équipements sélectionnés.
  */
 export function DeplacerScreen() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const me = useMe().data;
   const canMove = me?.basketActions.includes('move') === true;
   const basket = useQuery({ ...basketQuery(), enabled: canMove });
   // Décision du 16/12 : seulement la sélection du sac, si elle est portée par la navigation.
   const codes = basketSubset(useLocation().state, basket.data?.items.map((i) => i.code) ?? []);
+  return (
+    <Deplacer
+      codes={codes}
+      canMove={me === undefined ? undefined : canMove}
+      fromBasket
+      intro={
+        codes.length > 0
+          ? `Les ${countItems(codes.length)} du sac, chacun avec son verdict${COLON} un équipement emprunté, rebuté ou rattaché à un ensemble n'est pas déplacé.`
+          : 'Le sac est vide.'
+      }
+      parent={PANIER_HREF}
+      doneLabel="Retour au sac"
+    />
+  );
+}
+
+/**
+ * OPS-10 · Déplacer depuis la fiche (décision du 16/12), avec `movement.write` : le site, et un
+ * emplacement si on veut, comme le mouvement groupé du sac. Mêmes règles (`moveRefusal`) : un
+ * ensemble emmène ses composants (H198), tout site du registre reçoit du matériel (H202). L'action
+ * n'apparaît sur la fiche que si l'API la permet (`move`).
+ */
+export function DeplacerEquipement() {
+  const { code = '' } = useParams();
+  const scan = useScan(code).data;
+  const equipment = scan?.equipment;
+  const place = equipment
+    ? placeLabel({ siteName: equipment.siteName, locationName: equipment.locationName })
+    : undefined;
+  return (
+    <Deplacer
+      codes={[code]}
+      canMove={scan === undefined ? undefined : scan.actions.includes('move')}
+      fromBasket={false}
+      intro={
+        <>
+          {place ? `${code}, aujourd'hui à ${place}.` : code}
+          {equipment && equipment.components.length > 0
+            ? ` Ses ${String(equipment.components.length)} composants le suivent.`
+            : ''}
+        </>
+      }
+      parent={`/fiche/${code}`}
+      doneLabel="Voir la fiche"
+    />
+  );
+}
+
+/**
+ * Le mouvement, du sac ou de la fiche : le site, et un emplacement de ce site si on veut, puis
+ * « Déplacer ». L'API déplace chaque équipement ou le refuse avec sa raison ; l'écran affiche ce
+ * qu'elle répond.
+ */
+function Deplacer({
+  codes,
+  canMove,
+  fromBasket,
+  intro,
+  parent,
+  doneLabel,
+}: {
+  codes: readonly string[];
+  /** Inconnu tant que l'API n'a pas répondu. */
+  canMove: boolean | undefined;
+  fromBasket: boolean;
+  intro: ReactNode;
+  parent: string;
+  doneLabel: string;
+}) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const sites = useSites().data ?? [];
   const [siteId, setSiteId] = useState('');
   const [locationId, setLocationId] = useState('');
@@ -38,7 +107,7 @@ export function DeplacerScreen() {
   const attempt = useRef<{ body: string; key: string } | undefined>(undefined);
   const ids = { site: useId(), location: useId(), error: useId() };
   const site = sites.find((s) => s.id === siteId);
-  const leave = useRetour(PANIER_HREF);
+  const leave = useRetour(parent);
 
   const submit = async () => {
     if (!siteId) {
@@ -48,7 +117,7 @@ export function DeplacerScreen() {
     const body = {
       codes: [...codes],
       to: { siteId, ...(locationId ? { locationId } : {}) },
-      fromBasket: true as const,
+      ...(fromBasket ? { fromBasket: true as const } : {}),
     };
     const serialized = JSON.stringify(body);
     if (attempt.current?.body !== serialized) {
@@ -98,9 +167,9 @@ export function DeplacerScreen() {
           <button
             type="button"
             className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
-            onClick={() => void navigate(PANIER_HREF, { replace: true })}
+            onClick={() => void navigate(parent, { replace: true })}
           >
-            Retour au sac
+            {doneLabel}
           </button>
         </footer>
       </div>
@@ -111,17 +180,13 @@ export function DeplacerScreen() {
     <div className="ecran">
       <EnTete title="Déplacer" onBack={leave} />
       <main className="ecran__contenu">
-        {!canMove && me ? (
+        {canMove === false ? (
           <div className="ep-message ep-message--stop" role="alert">
             <p className="corps sans-marge">Votre profil ne permet pas de déplacer du matériel.</p>
           </div>
         ) : (
           <>
-            <p className="corps sans-marge">
-              {codes.length > 0
-                ? `Les ${countItems(codes.length)} du sac, chacun avec son verdict${COLON} un équipement emprunté, rebuté ou rattaché à un ensemble n'est pas déplacé.`
-                : 'Le sac est vide.'}
-            </p>
+            <p className="corps sans-marge">{intro}</p>
             <div className={`ep-champ${error ? ' ep-champ--erreur' : ''}`}>
               <label htmlFor={ids.site} className="ep-champ__libelle legende">
                 Site
@@ -205,7 +270,7 @@ export function DeplacerScreen() {
             onClick={() => void submit()}
           >
             <ArrowRightLeft className="ep-icone" />
-            {`Déplacer ${countItems(codes.length)}`}
+            {fromBasket ? `Déplacer ${countItems(codes.length)}` : 'Déplacer'}
           </button>
         </footer>
       )}

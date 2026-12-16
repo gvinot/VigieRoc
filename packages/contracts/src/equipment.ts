@@ -189,7 +189,15 @@ export const EquipmentDetailSchema = EquipmentSummarySchema.omit({ verdict: true
   categoryName: z.string(),
   isPpe: z.boolean(),
   manufacturerName: z.string(),
+  /** Le modèle, que « Modifier l'équipement » propose de corriger (décision du 16/12). */
+  modelId: IdSchema,
   modelReference: z.string().optional(),
+  /**
+   * [HYPOTHÈSE H216] Décision du 16/12 : un nom libre que le club donne à l'équipement (« Corde
+   * rouge du mur »), facultatif ; il ne remplace jamais l'identifiant (D-24). Phase C, à ajouter :
+   * `equipment.internal_name`.
+   */
+  internalName: z.string().optional(),
   serialNumber: z.string().optional(),
   serialMissingReason: z.enum(SERIAL_MISSING_REASONS).optional(),
   lotNumber: z.string().optional(),
@@ -264,6 +272,13 @@ export const ACTION_CODES = [
    * groupée (`basketActions`, H197).
    */
   'add_to_basket',
+  /** Décision du 16/12 : « Modifier l'équipement », avec equipment.write (INV-03). */
+  'edit',
+  /**
+   * Décision du 16/12 ([HYPOTHÈSE H217]) : son type, un EPI créé sur téléphone, n'a aucune règle
+   * de durée de vie ; avec equipment.write, lui en donner une.
+   */
+  'set_lifespan',
 ] as const;
 export const ActionCodeSchema = z.enum(ACTION_CODES);
 export type ActionCode = z.infer<typeof ActionCodeSchema>;
@@ -328,25 +343,37 @@ export const NeighborsResponseSchema = z.object({
 export type NeighborsResponse = z.infer<typeof NeighborsResponseSchema>;
 
 /**
- * PATCH /equipment/{id} (phase D : « modifier les données descriptives ») : compléter une fiche
- * « À compléter » (demande du club du 06/12, H124). Les dates manquantes, chacune avec sa
- * précision (RM-32), et la version lue (phase D, concurrence). [PROPOSITION du 07/12, à valider]
- * Et la modalité d'emprunt de l'équipement : une modalité, ou `null` pour « comme le modèle ».
+ * PATCH /equipment/{id} (phase D : « modifier les données descriptives ») : « Modifier
+ * l'équipement » (décision du 16/12, INV-03), dont « Compléter la fiche » (H124) est un cas. Seuls
+ * les champs envoyés changent ; la version lue est renvoyée (phase D, concurrence). Chaque date va
+ * avec sa précision (RM-32) ; l'achat reste au jour ([HYPOTHÈSE H216]). Une date connue ne
+ * redevient pas inconnue par cette route. Le site et l'emplacement passent par le mouvement
+ * (OPS-10, POST /movements). [PROPOSITION du 07/12] La modalité de l'équipement : une modalité, ou
+ * `null` pour « comme le modèle ». Le nom interne : un texte, ou `null` pour l'effacer.
  */
-export const EquipmentCompletionSchema = z
+export const EquipmentUpdateSchema = z
   .object({
     version: z.number().int().positive(),
+    internalName: z.string().trim().min(1).max(80).nullable().optional(),
+    modelId: IdSchema.optional(),
+    serialNumber: z.string().trim().min(1).max(80).optional(),
+    /** RM-11 : sans n° de série, son motif. */
+    serialMissingReason: z.enum(SERIAL_MISSING_REASONS).optional(),
     manufacturedOn: IsoDateSchema.optional(),
     manufacturedOnPrecision: z.enum(DATE_PRECISIONS).optional(),
     firstUsedOn: IsoDateSchema.optional(),
     firstUsedOnPrecision: z.enum(DATE_PRECISIONS).optional(),
+    purchasedOn: IsoDateSchema.optional(),
     loanMode: z.enum(LOAN_MODES).nullable().optional(),
   })
-  .refine(
-    (b) =>
-      b.manufacturedOn !== undefined || b.firstUsedOn !== undefined || b.loanMode !== undefined,
-    { error: 'Au moins une date ou la modalité à compléter', path: ['manufacturedOn'] },
-  )
+  .refine((b) => Object.entries(b).some(([k, v]) => k !== 'version' && v !== undefined), {
+    error: 'Au moins un champ à modifier',
+    path: ['version'],
+  })
+  .refine((b) => b.serialNumber === undefined || b.serialMissingReason === undefined, {
+    error: 'Un n° de série, ou le motif de son absence, mais pas les deux',
+    path: ['serialMissingReason'],
+  })
   .refine((b) => (b.manufacturedOn === undefined) === (b.manufacturedOnPrecision === undefined), {
     error: 'Une date de fabrication va avec sa précision',
     path: ['manufacturedOnPrecision'],
@@ -355,4 +382,4 @@ export const EquipmentCompletionSchema = z
     error: 'Une date de mise en service va avec sa précision',
     path: ['firstUsedOnPrecision'],
   });
-export type EquipmentCompletion = z.infer<typeof EquipmentCompletionSchema>;
+export type EquipmentUpdate = z.infer<typeof EquipmentUpdateSchema>;

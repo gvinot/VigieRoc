@@ -44,7 +44,7 @@ const PARENTS: readonly (readonly [RegExp, (match: RegExpMatchArray) => string])
   // Q78 : la fiche d'une sortie perso s'ouvre depuis l'onglet Sorties.
   [/^\/sorties-perso\/[^/]+$/, () => '/operations/sorties'],
   // Décision du 12/12 : les actions groupées partent du panier.
-  [/^\/panier\/[^/]+$/, () => '/panier'],
+  [/^\/sac\/[^/]+$/, () => '/sac'],
   [/^\/demonstration$/, () => '/plus'],
   // Section 11 : une demande s'ouvre depuis le filtre « À accepter » de l'onglet Sorties (08/12) ;
   // une fiche d'adhérent depuis la liste, la liste depuis « Plus ».

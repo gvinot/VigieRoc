@@ -15,6 +15,7 @@ import {
   isDirty,
   manufacturedError,
   parseEuros,
+  parseQuantity,
   parseMonthYear,
   typeMonthYear,
   toCreateBody,
@@ -233,6 +234,16 @@ describe('toCreateBody : le corps envoyé, ou ce qui manque', () => {
     ],
     ['sans site', { siteId: '' }, { siteId: 'Choisissez le site.' }],
     ['prix illisible', { price: '0' }, { price: 'Écrivez un montant, par exemple 69,90.' }],
+    ['quantité nulle', { quantity: '0' }, { quantity: 'Écrivez un nombre de 1 à 50.' }],
+    ['quantité au-delà de 50', { quantity: '51' }, { quantity: 'Écrivez un nombre de 1 à 50.' }],
+    [
+      'quantité vide, et ni n° ni « non fourni »',
+      { quantity: '', serial: '' },
+      {
+        quantity: 'Écrivez un nombre de 1 à 50.',
+        serial: 'Saisissez le n° de série, ou cochez « Non fourni par le fabricant ».',
+      },
+    ],
     [
       'tout manque',
       { modelId: '', serial: '', siteId: '' },
@@ -248,6 +259,53 @@ describe('toCreateBody : le corps envoyé, ou ce qui manque', () => {
     const plain = (o: Readonly<Record<string, string>>) =>
       Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.replace(/\s/g, ' ')]));
     expect('errors' in result ? plain(result.errors) : result).toEqual(errors);
+  });
+});
+
+describe('parseQuantity : la quantité à la création (décision du 12/12)', () => {
+  it.each<[string, number | undefined]>([
+    ['1', 1],
+    [' 3 ', 3],
+    ['50', 50],
+    ['0', undefined],
+    ['51', undefined],
+    ['2,5', undefined],
+    ['-2', undefined],
+    ['', undefined],
+    ['deux', undefined],
+  ])('« %s » → %s', (text, quantity) => {
+    expect(parseQuantity(text)).toBe(quantity);
+  });
+});
+
+describe('toCreateBody en quantité : plusieurs unités, sans n° de série', () => {
+  it.each<[string, Partial<Draft>, Record<string, unknown>]>([
+    [
+      '3 unités : le n° tapé n’est pas envoyé, chacune l’aura ensuite',
+      { quantity: '3' },
+      {
+        modelId: MODEL,
+        quantity: 3,
+        manufacturedOn: '2026-03-01',
+        manufacturedOnPrecision: 'month',
+        siteId: SITE,
+        locationId: 'l1',
+      },
+    ],
+    [
+      '50 unités, sans n° de série ni « non fourni »',
+      { quantity: '50', serial: '' },
+      {
+        modelId: MODEL,
+        quantity: 50,
+        manufacturedOn: '2026-03-01',
+        manufacturedOnPrecision: 'month',
+        siteId: SITE,
+        locationId: 'l1',
+      },
+    ],
+  ])('%s', (_case, over, batch) => {
+    expect(toCreateBody(draft(over))).toEqual({ batch });
   });
 });
 
@@ -270,6 +328,9 @@ describe('isDirty : quitter demande confirmation dès qu’un champ est rempli',
     [{ serial: ' ' }, false],
     [{ serialNotProvided: true }, true],
     [{ price: '12' }, true],
+    [{ quantity: '1' }, false],
+    [{ quantity: '3' }, true],
+    [{ quantity: '' }, true],
   ])('%o → %s', (over, dirty) => {
     expect(isDirty({ ...EMPTY_DRAFT, ...over })).toBe(dirty);
   });

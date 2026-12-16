@@ -40,8 +40,12 @@ import type {
   DisposalDecided,
   DisposalDetail,
   Disposals,
-  EquipmentCompleted,
-  EquipmentCompletion,
+  EquipmentBatchCreate,
+  EquipmentBatchCreated,
+  EquipmentUpdate,
+  EquipmentUpdated,
+  TypeLifespanCreate,
+  TypeLifespanCreated,
   EquipmentCreate,
   EquipmentCreated,
   EquipmentDetail,
@@ -135,9 +139,6 @@ import type {
   ReservationDecision,
   ReservationRequest,
   ReservationRequests,
-  OpenLoanGroup,
-  OpenLoans,
-  OpenLoansQuery,
   TaskCountsDto,
 } from '@app/contracts';
 import {
@@ -179,8 +180,6 @@ import {
   hasToApproveFilter,
   isToApprove,
   outingState,
-  loansState,
-  outingDueOn,
   taskCounts,
   decidesAnomalies,
   basketActions,
@@ -240,6 +239,13 @@ import {
   safetyStatusAfterAnomaly,
   safetyStatusAfterInspection,
   selectLifespanRules,
+  creationQuantityRefusal,
+  lifespanToChoose,
+  modelChangeRefusal,
+  referenceLifespan,
+  typeLifespanRefusal,
+  typeLifespanRules,
+  type ReferenceLifespan,
   sortAlerts,
   type AccessMode,
   type AlertSettings,
@@ -287,6 +293,7 @@ import {
   type EventRow,
   type InspectionRow,
   type InspectionTemplateRow,
+  type LifespanRuleRow,
   type LicenceRow,
   type LoanRow,
   type ReservationEventRow,
@@ -362,7 +369,10 @@ type StoreData = Omit<
   | 'manufacturers'
   | 'users'
   | 'licences'
+  | 'lifespanRules'
 > & {
+  /** Décision du 16/12 ([HYPOTHÈSE H217]) : un type créé sur téléphone reçoit sa durée de vie. */
+  lifespanRules: LifespanRuleRow[];
   /** Section 11 : un compte se crée sur invitation ; une licence se saisit. */
   users: UserRow[];
   licences: LicenceRow[];
@@ -409,6 +419,7 @@ function storeData(today: IsoDate): StoreData {
     physicalIdentifiers: d.physicalIdentifiers.map((p) => ({ ...p })),
     users: [...d.users],
     licences: [...d.licences],
+    lifespanRules: [...d.lifespanRules],
     reservationEvents: [],
     invitations: [],
     baskets: [],
@@ -586,6 +597,7 @@ export class MockStore {
       data.reservationEvents,
       data.invitations,
       data.baskets,
+      data.lifespanRules,
     ];
     if (!tables.every(Array.isArray) || typeof currentUserId !== 'string') {
       throw new Error('État de la démonstration illisible');
@@ -1030,7 +1042,9 @@ export class MockStore {
       categoryName: category?.name ?? '',
       isPpe: type.isPpe,
       manufacturerName: manufacturer?.name ?? '',
+      modelId: model.id,
       modelReference: model.reference,
+      ...(eq.internalName ? { internalName: eq.internalName } : {}),
       ...(eq.serialNumber ? { serialNumber: eq.serialNumber } : {}),
       ...(eq.serialMissingReason ? { serialMissingReason: eq.serialMissingReason } : {}),
       ...(eq.lotNumber ? { lotNumber: eq.lotNumber } : {}),
@@ -1270,6 +1284,13 @@ export class MockStore {
     }
     // Décision du 12/12 : « Ajouter au panier », pour qui a une action groupée (H197).
     if (this.basketActionsOf().length > 0) actions.push('add_to_basket');
+    // Décision du 16/12 : « Modifier l'équipement », avec equipment.write ; un rebuté ne se
+    // modifie plus, sa fiche reste consultable ([HYPOTHÈSE H216]).
+    if (active && this.can('equipment.write')) actions.push('edit');
+    // [HYPOTHÈSE H217] Un type EPI sans aucune règle reçoit une durée de vie.
+    if (active && this.can('equipment.write') && this.lifespanToChooseOf(eq)) {
+      actions.push('set_lifespan');
+    }
     return actions;
   }
 
@@ -1859,7 +1880,45 @@ export class MockStore {
       inspectionRequired: t.inspectionTemplateId !== undefined,
       ...(t.inspectionTemplateId ? { inspectionTemplateId: t.inspectionTemplateId } : {}),
       checklistMissing: this.checklistMissingOf(t),
+      ...this.referenceLifespanOf(t),
     };
+  }
+
+  /** Les règles de durée de vie qui touchent un type, à toute portée ([HYPOTHÈSE H217]). */
+  private lifespanRulesOfType(t: EquipmentTypeRow) {
+    return typeLifespanRules(this.data.lifespanRules, {
+      typeId: t.id,
+      categoryId: t.categoryId,
+      models: this.data.models
+        .filter((m) => m.typeId === t.id)
+        .map((m) => ({ modelId: m.id, manufacturerId: m.manufacturerId })),
+    });
+  }
+
+  /** [HYPOTHÈSE H217] « Comme un type existant » : ce qu'un type EPI peut prêter. */
+  private referenceOf(t: EquipmentTypeRow): ReferenceLifespan | undefined {
+    if (!t.isPpe) return undefined;
+    return referenceLifespan(
+      this.lifespanRulesOfType(t),
+      (r) =>
+        compareDates(r.validFrom, this.today) <= 0 &&
+        (r.validUntil === undefined || compareDates(this.today, r.validUntil) <= 0),
+    );
+  }
+
+  private referenceLifespanOf(t: EquipmentTypeRow): Pick<EquipmentType, 'referenceLifespan'> {
+    const reference = this.referenceOf(t);
+    return reference ? { referenceLifespan: reference } : {};
+  }
+
+  /** [HYPOTHÈSE H217] La fiche propose « Donner une durée de vie » (`lifespanToChoose`). */
+  private lifespanToChooseOf(eq: EquipmentRow): boolean {
+    const type = this.typeOf(eq);
+    return lifespanToChoose({
+      isPpe: type.isPpe,
+      typeHasRule: this.lifespanRulesOfType(type).length > 0,
+      endOfLife: eq.endOfLife,
+    });
   }
 
   /** Les catégories, dans leur ordre, pour un nouveau type (H117). */
@@ -2038,17 +2097,20 @@ export class MockStore {
     });
   }
 
-  // --- Écritures : compléter une fiche « À compléter » (demande du 06/12, H124) ---------------
+  // --- Écritures : « Modifier l'équipement » (décision du 16/12), compléter une fiche (H124) ---
 
   /**
-   * PATCH /equipment/{id} : les dates qui manquent, chacune avec sa précision (RM-32), et la
-   * version lue (phase D). Seules les dates que la fiche demande (`completionOf`) se saisissent ;
-   * une date dans le futur est refusée (H31). La date limite est recalculée, celle de l'ensemble
-   * aussi (RM-10). Le journal reçoit une « modification », avec l'avant et l'après. RM-34 suit,
-   * dans la même opération, pour l'équipement et son ensemble (`liftedEndOfLife`).
+   * PATCH /equipment/{id} : « Modifier l'équipement » (décision du 16/12, INV-03), dont « Compléter
+   * la fiche » (H124) est un cas. Seuls les champs envoyés changent, avec la version lue (phase D).
+   * Une date dans le futur est refusée (H31) ; un n° de série en double chez le même fabricant
+   * aussi, comme à la création (RM-11) ; le modèle ne change que pour un autre du même type, hors
+   * ensembles ([HYPOTHÈSE H216], `modelChangeRefusal`). La date limite est recalculée, celle de
+   * l'ensemble aussi (RM-10). Le journal reçoit une « modification », chaque champ avant et après :
+   * l'historique ne s'écrase pas. RM-34 suit, dans la même opération, pour l'équipement et son
+   * ensemble (`liftedEndOfLife`) : jamais « autorisé » directement.
    */
-  completeEquipment(id: string, input: EquipmentCompletion, key: string): EquipmentCompleted {
-    return this.idempotent(key, 'equipment-completion', { id, ...input }, () => {
+  updateEquipment(id: string, input: EquipmentUpdate, key: string): EquipmentUpdated {
+    return this.idempotent(key, 'equipment-update', { id, ...input }, () => {
       this.require('equipment.write');
       const eq = this.equipmentById(id);
       if (input.version !== eq.version) {
@@ -2058,19 +2120,11 @@ export class MockStore {
           `${eq.internalCode} a été modifié entre-temps : rechargez la fiche`,
         );
       }
-      const fields = this.completionOf(eq).completion?.fields ?? [];
-      const asked = [
-        ...(input.manufacturedOn !== undefined ? (['manufacture_date'] as const) : []),
-        ...(input.firstUsedOn !== undefined ? (['first_use_date'] as const) : []),
-      ];
-      const notAsked = asked.find((f) => !fields.includes(f));
-      if (notAsked) {
+      if (eq.safetyStatus === 'disposed') {
         throw new RefusedError(
           422,
-          'equipment.not_to_complete',
-          notAsked === 'manufacture_date'
-            ? `La date de fabrication de ${eq.internalCode} ne manque pas`
-            : `La date de mise en service de ${eq.internalCode} ne manque pas`,
+          'equipment.disposed',
+          `${eq.internalCode} est rebuté : sa fiche reste consultable, elle ne se modifie plus`,
         );
       }
       const refusal = creationDateRefusal(input, this.today);
@@ -2086,15 +2140,103 @@ export class MockStore {
           `${what} ne peut pas être dans le futur`,
         );
       }
+      const model = this.modelOf(eq);
+      const isSet = (modelId: string) =>
+        this.data.modelComponents.some((mc) => mc.setModelId === modelId);
+      let nextModel = model;
+      if (input.modelId !== undefined && input.modelId !== model.id) {
+        const found = this.data.models.find((m) => m.id === input.modelId);
+        if (!found) throw new NotFoundError('model.not_found', 'Ce modèle n’est pas au catalogue');
+        const modelRefusal = modelChangeRefusal(
+          { typeId: model.typeId, isSet: isSet(model.id) },
+          { typeId: found.typeId, isSet: isSet(found.id) },
+        );
+        if (modelRefusal === 'set') {
+          throw new RefusedError(
+            422,
+            'equipment.model_is_set',
+            `Un ensemble garde son modèle : sa composition se change sur ordinateur`,
+          );
+        }
+        if (modelRefusal === 'other_type') {
+          throw new RefusedError(
+            422,
+            'equipment.model_other_type',
+            `${eq.internalCode} reste un ${this.typeOf(eq).name.toLocaleLowerCase('fr')} : choisissez un modèle du même type, son identifiant ne change pas`,
+          );
+        }
+        nextModel = found;
+      }
+      const serialNumber = input.serialNumber?.trim();
+      const keptSerial = input.serialMissingReason === undefined ? eq.serialNumber : undefined;
+      const checkedSerial = serialNumber ?? keptSerial;
+      if (
+        checkedSerial !== undefined &&
+        (serialNumber !== undefined || nextModel.manufacturerId !== model.manufacturerId)
+      ) {
+        const holders = this.data.equipment
+          .filter((e) => e.id !== eq.id)
+          .map((e) => ({
+            code: e.internalCode,
+            manufacturerId: e.manufacturerId,
+            serialNumber: e.serialNumber,
+          }));
+        const duplicate = serialDuplicate(checkedSerial, nextModel.manufacturerId, holders);
+        if (duplicate) {
+          throw new RefusedError(
+            409,
+            'equipment.serial_duplicate',
+            `Ce n° de série est déjà celui de ${duplicate.code}, chez le même fabricant`,
+            { existingCode: duplicate.code },
+          );
+        }
+      }
 
-      const before = {
-        endOfLife: eq.endOfLife,
-        manufacturedOn: eq.manufacturedOn,
-        firstUsedOn: eq.firstUsedOn,
-      };
+      // Tout est vérifié : on écrit, chaque champ avant et après.
       const changes: Record<string, unknown>[] = [];
-      let row: EquipmentRow = eq;
-      if (input.manufacturedOn !== undefined && input.manufacturedOnPrecision !== undefined) {
+      let row: EquipmentRow = { ...eq };
+      const internalName = input.internalName === null ? undefined : input.internalName?.trim();
+      if (input.internalName !== undefined && internalName !== eq.internalName) {
+        if (internalName === undefined) delete row.internalName;
+        else row.internalName = internalName;
+        changes.push({
+          field: 'internalName',
+          ...(eq.internalName ? { from: eq.internalName } : {}),
+          ...(internalName ? { to: internalName } : {}),
+        });
+      }
+      if (nextModel.id !== model.id) {
+        row = { ...row, modelId: nextModel.id, manufacturerId: nextModel.manufacturerId };
+        changes.push({ field: 'model', from: model.name, to: nextModel.name });
+      }
+      if (
+        (serialNumber !== undefined && serialNumber !== eq.serialNumber) ||
+        (input.serialMissingReason !== undefined &&
+          input.serialMissingReason !== eq.serialMissingReason)
+      ) {
+        // Le n° de série et la raison de son absence s'excluent : l'ancien des deux s'efface.
+        const rest = Object.fromEntries(
+          Object.entries(row).filter(([k]) => k !== 'serialNumber' && k !== 'serialMissingReason'),
+        ) as Omit<EquipmentRow, 'serialNumber' | 'serialMissingReason'>;
+        row =
+          serialNumber !== undefined
+            ? { ...rest, serialNumber }
+            : { ...rest, serialMissingReason: input.serialMissingReason ?? 'to_enter' };
+        changes.push({
+          field: 'serialNumber',
+          ...(eq.serialNumber ? { from: eq.serialNumber } : {}),
+          ...(eq.serialMissingReason ? { fromMissing: eq.serialMissingReason } : {}),
+          ...(serialNumber !== undefined
+            ? { to: serialNumber }
+            : { toMissing: input.serialMissingReason }),
+        });
+      }
+      if (
+        input.manufacturedOn !== undefined &&
+        input.manufacturedOnPrecision !== undefined &&
+        (input.manufacturedOn !== eq.manufacturedOn ||
+          input.manufacturedOnPrecision !== eq.manufacturedOnPrecision)
+      ) {
         row = {
           ...row,
           manufacturedOn: input.manufacturedOn,
@@ -2102,47 +2244,82 @@ export class MockStore {
         };
         changes.push({
           field: 'manufacturedOn',
+          ...(eq.manufacturedOn
+            ? { from: eq.manufacturedOn, fromPrecision: eq.manufacturedOnPrecision }
+            : {}),
           to: input.manufacturedOn,
           precision: input.manufacturedOnPrecision,
         });
       }
-      if (input.firstUsedOn !== undefined && input.firstUsedOnPrecision !== undefined) {
+      const putIntoService = input.firstUsedOn !== undefined && eq.firstUseStatus === 'never_used';
+      if (
+        input.firstUsedOn !== undefined &&
+        input.firstUsedOnPrecision !== undefined &&
+        (input.firstUsedOn !== eq.firstUsedOn ||
+          input.firstUsedOnPrecision !== (eq.firstUsedOnPrecision ?? 'day'))
+      ) {
         row.firstUseStatus = 'in_service';
         row.firstUsedOn = input.firstUsedOn;
         row.firstUsedOnPrecision = input.firstUsedOnPrecision;
         changes.push({
           field: 'firstUsedOn',
+          ...(eq.firstUsedOn
+            ? { from: eq.firstUsedOn, fromPrecision: eq.firstUsedOnPrecision ?? 'day' }
+            : {}),
           to: input.firstUsedOn,
           precision: input.firstUsedOnPrecision,
+        });
+      }
+      if (input.purchasedOn !== undefined && input.purchasedOn !== eq.purchasedOn) {
+        row = { ...row, purchasedOn: input.purchasedOn };
+        changes.push({
+          field: 'purchasedOn',
+          ...(eq.purchasedOn ? { from: eq.purchasedOn } : {}),
+          to: input.purchasedOn,
         });
       }
       // [PROPOSITION du 07/12, à valider] La modalité de l'équipement, ou « comme le modèle »
       // (null) ; le journal garde la modalité effective avant et après.
       if (input.loanMode !== undefined && (input.loanMode ?? undefined) !== eq.loanModeOverride) {
-        const from = this.loanModeOf(eq);
-        row = { ...row };
         if (input.loanMode === null) delete row.loanModeOverride;
         else row.loanModeOverride = input.loanMode;
         changes.push({
           field: 'loanMode',
-          from,
+          from: this.loanModeOf(eq),
           to: this.loanModeOf(row),
           ...(input.loanMode === null ? { asModel: true } : {}),
         });
       }
+      if (changes.length === 0) {
+        throw new RefusedError(
+          422,
+          'equipment.no_change',
+          `Rien n'a changé sur la fiche de ${eq.internalCode}`,
+        );
+      }
+      // H124 : une fiche « À compléter » qui reçoit seulement les dates qui lui manquaient.
+      const missing = this.completionOf(eq).completion?.fields ?? [];
+      const completed =
+        missing.length > 0 &&
+        changes.every(
+          (c) =>
+            c['field'] === 'loanMode' ||
+            (c['field'] === 'manufacturedOn' && missing.includes('manufacture_date')) ||
+            (c['field'] === 'firstUsedOn' && missing.includes('first_use_date')),
+        );
+      const before = eq.endOfLife;
       row.version = eq.version + 1;
       row.endOfLife = this.endOfLifeOf(row);
       this.data.equipment = this.data.equipment.map((e) => (e.id === eq.id ? row : e));
       const events = [
         this.appendEvent(row, 'updated', {
-          reason: 'Fiche complétée',
-          payload: {
-            changes,
-            endOfLife: { from: before.endOfLife, to: row.endOfLife },
-          },
+          ...(completed ? { reason: 'Fiche complétée' } : {}),
+          payload: { changes, endOfLife: { from: before, to: row.endOfLife } },
         }),
       ];
-      const lifted = this.liftedEndOfLife(row, before.endOfLife);
+      // La mise en service déclarée d'un équipement qui n'avait jamais servi, comme à la création.
+      if (putIntoService) events.push(this.appendEvent(row, 'put_into_service', { payload: {} }));
+      const lifted = this.liftedEndOfLife(row, before);
       if (lifted) events.push(lifted);
       // RM-10 : la date limite d'un ensemble suit celle de ses composants.
       if (row.parentEquipmentId) {
@@ -2156,6 +2333,95 @@ export class MockStore {
         }
       }
       return { equipment: this.detailOf(row), events: events.map((e) => this.eventDto(e)) };
+    });
+  }
+
+  // --- Écritures : la durée de vie d'un type créé sur téléphone (décision du 16/12, H217) ------
+
+  /**
+   * POST /equipment-types/{id}/lifespan-rule : un type EPI qu'aucune règle ne touche (H117) en
+   * reçoit une, à la portée « type » (RM-09), valide dès aujourd'hui : comme un type existant
+   * (`referenceLifespan`), ou un nombre d'années depuis la fabrication d'après la notice. La date
+   * limite de ses équipements est recalculée, et celle de leurs ensembles (RM-10) ; chacun reçoit
+   * une « date limite recalculée » au journal. RM-34 s'y applique comme à toute modification.
+   */
+  setTypeLifespan(typeId: string, input: TypeLifespanCreate, key: string): TypeLifespanCreated {
+    return this.idempotent(key, 'equipment-type-lifespan', { typeId, ...input }, () => {
+      this.require('equipment.write');
+      const type = this.data.types.find((t) => t.id === typeId);
+      if (!type) throw new NotFoundError('type.not_found', 'Ce type n’existe pas');
+      let rule: Omit<LifespanRuleRow, 'id' | 'scope' | 'validFrom'>;
+      if ('likeTypeId' in input) {
+        const like = this.data.types.find((t) => t.id === input.likeTypeId);
+        if (!like) throw new NotFoundError('type.not_found', 'Ce type n’existe pas');
+        const reference = like.id === type.id ? undefined : this.referenceOf(like);
+        if (!reference) {
+          throw new RefusedError(
+            422,
+            'type.lifespan_reference_missing',
+            `Le type ${like.name} n'a pas une durée de vie unique à reprendre`,
+          );
+        }
+        rule = {
+          ...reference,
+          sourceLabel: `Comme le type ${like.name}`,
+        };
+      } else {
+        rule = {
+          source: 'manufacturer',
+          sourceLabel: 'Notice du fabricant, saisie sur téléphone',
+          durations: { fromManufactureMonths: input.fromManufactureYears * 12 },
+        };
+      }
+      const refusal = typeLifespanRefusal({
+        isPpe: type.isPpe,
+        typeHasRule: this.lifespanRulesOfType(type).length > 0,
+        years: 'fromManufactureYears' in input ? input.fromManufactureYears : undefined,
+      });
+      if (refusal === 'not_ppe') {
+        throw new RefusedError(
+          422,
+          'type.not_ppe',
+          `${type.name} n'est pas un EPI : sans règle, il n'a pas de date limite`,
+        );
+      }
+      if (refusal === 'has_rule') {
+        throw new RefusedError(
+          409,
+          'type.lifespan_present',
+          `${type.name} a déjà une règle de durée de vie : la changer se fait sur ordinateur`,
+        );
+      }
+      if (refusal === 'years_invalid') {
+        throw new RefusedError(422, 'type.lifespan_years_invalid', 'Une durée de 1 à 50 ans');
+      }
+      this.data.lifespanRules.push({
+        ...rule,
+        id: this.newId(),
+        scope: { level: 'type', typeId: type.id },
+        validFrom: this.today,
+      });
+      const reason = `Durée de vie donnée au type ${type.name}`;
+      const recalculate = (eq: EquipmentRow): boolean => {
+        const before = eq.endOfLife;
+        eq.endOfLife = this.endOfLifeOf(eq);
+        if (JSON.stringify(before) === JSON.stringify(eq.endOfLife)) return false;
+        eq.version += 1;
+        if (!this.liftedEndOfLife(eq, before)) {
+          this.appendEvent(eq, 'end_of_life_recalculated', {
+            reason,
+            payload: { from: before, to: eq.endOfLife },
+          });
+        }
+        return true;
+      };
+      const units = this.data.equipment.filter((e) => this.typeOf(e).id === type.id);
+      const recalculated = units.filter(recalculate).length;
+      const sets = new Set(
+        units.flatMap((e) => (e.parentEquipmentId ? [e.parentEquipmentId] : [])),
+      );
+      for (const setId of sets) recalculate(this.equipmentById(setId));
+      return { type: this.typeDto(type), recalculated };
     });
   }
 
@@ -2228,44 +2494,7 @@ export class MockStore {
    */
   createEquipment(input: EquipmentCreate, key: string): EquipmentCreated {
     return this.idempotent(key, 'equipment', input, () => {
-      const model = this.data.models.find((m) => m.id === input.modelId);
-      if (!model) throw new NotFoundError('model.not_found', 'Ce modèle n’est pas au catalogue');
-      const type = this.data.types.find((t) => t.id === model.typeId);
-      if (!type) throw new Error(`Type inconnu : ${model.name}`);
-      // [HYPOTHÈSE H32] Un ensemble se crée avec ses composants : pas encore sur téléphone.
-      if (this.data.modelComponents.some((mc) => mc.setModelId === model.id)) {
-        throw new RefusedError(
-          422,
-          'equipment.model_is_set',
-          `${model.name} est un ensemble : il se crée avec ses composants, sur ordinateur`,
-        );
-      }
-      if (!this.data.sites.some((x) => x.id === input.siteId)) {
-        throw new NotFoundError('site.not_found', 'Ce site n’existe pas');
-      }
-      if (input.locationId !== undefined) {
-        const location = this.data.locations.find((l) => l.id === input.locationId);
-        if (location?.siteId !== input.siteId) {
-          throw new RefusedError(
-            422,
-            'equipment.location_not_in_site',
-            'Cet emplacement n’est pas sur le site choisi',
-          );
-        }
-      }
-      const refusal = creationDateRefusal(input, this.today);
-      if (refusal) {
-        const what = {
-          manufactured_in_future: 'La date de fabrication',
-          first_use_in_future: 'La date de mise en service',
-          purchased_in_future: 'La date d’achat',
-        }[refusal];
-        throw new RefusedError(
-          422,
-          `equipment.${refusal}`,
-          `${what} ne peut pas être dans le futur`,
-        );
-      }
+      const { model, type } = this.checkCreation(input);
       if (input.serialNumber !== undefined) {
         const holders = this.data.equipment.map((e) => ({
           code: e.internalCode,
@@ -2282,52 +2511,127 @@ export class MockStore {
           );
         }
       }
-
-      // Tout est vérifié : on écrit.
-      const firstUse = firstUseOnCreation(input.firstUsedOn, input.firstUsedOnPrecision);
-      const lengthM = type.tracksLength ? model.lengthM : undefined;
-      const row: EquipmentRow = {
-        id: this.newId(),
-        internalCode: nextInternalCode(
-          type.code,
-          this.data.equipment.map((e) => e.internalCode),
-        ),
-        modelId: model.id,
-        manufacturerId: model.manufacturerId,
-        ...(input.serialNumber !== undefined
-          ? { serialNumber: input.serialNumber.trim() }
-          : { serialMissingReason: input.serialMissingReason ?? 'not_provided' }),
-        ...(input.manufacturedOn ? { manufacturedOn: input.manufacturedOn } : {}),
-        manufacturedOnPrecision: input.manufacturedOnPrecision ?? 'day',
-        ...(input.purchasedOn ? { purchasedOn: input.purchasedOn } : {}),
-        ...firstUse,
-        ...(lengthM !== undefined ? { lengthM } : {}),
-        siteId: input.siteId,
-        ...(input.locationId ? { locationId: input.locationId } : {}),
-        // [HYPOTHÈSE H32] Un équipement saisi à sa création est neuf.
-        physicalCondition: 'new',
-        safetyStatus: initialSafetyStatus(
-          type.inspectionTemplateId !== undefined,
-          this.checklistMissingOf(type),
-        ),
-        availability: 'available',
-        isLoanable: true,
-        ...(input.loanMode ? { loanModeOverride: input.loanMode } : {}),
-        endOfLife: { kind: 'undetermined', missing: [] },
-        ...(input.purchasePriceCents ? { purchasePriceCents: input.purchasePriceCents } : {}),
-        createdAt: this.clock().toISOString(),
-        version: 1,
-      };
-      // La date limite en cache (D-22), par les règles du modèle (RM-08, RM-09, RM-32).
-      row.endOfLife = this.endOfLifeOf(row);
-      this.data.equipment.push(row);
-
-      const events = [this.appendEvent(row, 'created', { payload: { source: 'unit' } })];
-      if (firstUse.firstUseStatus === 'in_service') {
-        events.push(this.appendEvent(row, 'put_into_service', { payload: {} }));
-      }
+      const { row, events } = this.writeEquipment(input, model, type);
       return { equipment: this.detailOf(row), events: events.map((e) => this.eventDto(e)) };
     });
+  }
+
+  /**
+   * POST /equipment/batch : la quantité à la création sur téléphone (décision du 12/12), de 2 à
+   * 50 unités. Mêmes vérifications qu'une création à l'unité ; chaque unité reçoit son code, à la
+   * suite (D-24), et son événement « création ». Leurs n° de série sont « à saisir » (RM-11) : ils
+   * se saisissent ensuite, unité par unité, dans « Modifier l'équipement ». Chaque unité est sans
+   * étiquette : elles s'impriment ensemble (INV-07).
+   */
+  createEquipmentBatch(input: EquipmentBatchCreate, key: string): EquipmentBatchCreated {
+    return this.idempotent(key, 'equipment-batch', input, () => {
+      if (creationQuantityRefusal(input.quantity)) {
+        throw new RefusedError(422, 'equipment.quantity_invalid', 'Une quantité de 1 à 50');
+      }
+      const { quantity, ...unit } = input;
+      const { model, type } = this.checkCreation(unit);
+      const written = Array.from({ length: quantity }, () =>
+        this.writeEquipment({ ...unit, serialMissingReason: 'to_enter' }, model, type, 'batch'),
+      );
+      return {
+        equipment: written.map(({ row }) => this.detailOf(row)),
+        events: written.flatMap(({ events }) => events.map((e) => this.eventDto(e))),
+      };
+    });
+  }
+
+  /** INV-03 : ce qu'une création vérifie avant d'écrire, à l'unité comme en quantité. */
+  private checkCreation(input: Omit<EquipmentCreate, 'serialNumber' | 'serialMissingReason'>): {
+    model: ModelRow;
+    type: EquipmentTypeRow;
+  } {
+    const model = this.data.models.find((m) => m.id === input.modelId);
+    if (!model) throw new NotFoundError('model.not_found', 'Ce modèle n’est pas au catalogue');
+    const type = this.data.types.find((t) => t.id === model.typeId);
+    if (!type) throw new Error(`Type inconnu : ${model.name}`);
+    // [HYPOTHÈSE H32] Un ensemble se crée avec ses composants : pas encore sur téléphone.
+    if (this.data.modelComponents.some((mc) => mc.setModelId === model.id)) {
+      throw new RefusedError(
+        422,
+        'equipment.model_is_set',
+        `${model.name} est un ensemble : il se crée avec ses composants, sur ordinateur`,
+      );
+    }
+    if (!this.data.sites.some((x) => x.id === input.siteId)) {
+      throw new NotFoundError('site.not_found', 'Ce site n’existe pas');
+    }
+    if (input.locationId !== undefined) {
+      const location = this.data.locations.find((l) => l.id === input.locationId);
+      if (location?.siteId !== input.siteId) {
+        throw new RefusedError(
+          422,
+          'equipment.location_not_in_site',
+          'Cet emplacement n’est pas sur le site choisi',
+        );
+      }
+    }
+    const refusal = creationDateRefusal(input, this.today);
+    if (refusal) {
+      const what = {
+        manufactured_in_future: 'La date de fabrication',
+        first_use_in_future: 'La date de mise en service',
+        purchased_in_future: 'La date d’achat',
+      }[refusal];
+      throw new RefusedError(422, `equipment.${refusal}`, `${what} ne peut pas être dans le futur`);
+    }
+    return { model, type };
+  }
+
+  /** INV-03 : écrit un équipement vérifié, et ses événements. */
+  private writeEquipment(
+    input: EquipmentCreate,
+    model: ModelRow,
+    type: EquipmentTypeRow,
+    source: 'unit' | 'batch' = 'unit',
+  ): { row: EquipmentRow; events: EventRow[] } {
+    const firstUse = firstUseOnCreation(input.firstUsedOn, input.firstUsedOnPrecision);
+    const lengthM = type.tracksLength ? model.lengthM : undefined;
+    const row: EquipmentRow = {
+      id: this.newId(),
+      internalCode: nextInternalCode(
+        type.code,
+        this.data.equipment.map((e) => e.internalCode),
+      ),
+      modelId: model.id,
+      manufacturerId: model.manufacturerId,
+      ...(input.serialNumber !== undefined
+        ? { serialNumber: input.serialNumber.trim() }
+        : { serialMissingReason: input.serialMissingReason ?? 'not_provided' }),
+      ...(input.manufacturedOn ? { manufacturedOn: input.manufacturedOn } : {}),
+      manufacturedOnPrecision: input.manufacturedOnPrecision ?? 'day',
+      ...(input.purchasedOn ? { purchasedOn: input.purchasedOn } : {}),
+      ...firstUse,
+      ...(lengthM !== undefined ? { lengthM } : {}),
+      siteId: input.siteId,
+      ...(input.locationId ? { locationId: input.locationId } : {}),
+      // [HYPOTHÈSE H32] Un équipement saisi à sa création est neuf.
+      physicalCondition: 'new',
+      safetyStatus: initialSafetyStatus(
+        type.inspectionTemplateId !== undefined,
+        this.checklistMissingOf(type),
+      ),
+      availability: 'available',
+      isLoanable: true,
+      ...(input.loanMode ? { loanModeOverride: input.loanMode } : {}),
+      endOfLife: { kind: 'undetermined', missing: [] },
+      ...(input.purchasePriceCents ? { purchasePriceCents: input.purchasePriceCents } : {}),
+      createdAt: this.clock().toISOString(),
+      version: 1,
+    };
+    // La date limite en cache (D-22), par les règles du modèle (RM-08, RM-09, RM-32).
+    row.endOfLife = this.endOfLifeOf(row);
+    this.data.equipment.push(row);
+
+    const events = [this.appendEvent(row, 'created', { payload: { source } })];
+    if (firstUse.firstUseStatus === 'in_service') {
+      events.push(this.appendEvent(row, 'put_into_service', { payload: {} }));
+    }
+    return { row, events };
   }
 
   // --- Écritures : P5, prêter pour une sortie perso ------------------------------------------
@@ -4763,6 +5067,14 @@ export class MockStore {
 
   private outingDto(o: OutingRow): Outing {
     const leader = this.borrowerById(o.leaderBorrowerId);
+    const state = outingState(
+      {
+        kind: 'official',
+        approved: o.approvedByName !== undefined && o.approvedOn !== undefined,
+        loans: this.officialOutingLoans(o),
+      },
+      this.today,
+    );
     const reservations = this.reservationsOf(o);
     const first = reservations[0];
     const reservedBy = this.person(first?.createdBy);
@@ -4782,14 +5094,7 @@ export class MockStore {
       },
       ...(o.approvedByName && o.approvedOn ? { approval: this.approvalDto(o) } : {}),
       status: o.status,
-      state: outingState(
-        {
-          kind: 'official',
-          approved: o.approvedByName !== undefined && o.approvedOn !== undefined,
-          loans: this.officialOutingLoans(o),
-        },
-        this.today,
-      ),
+      state,
       ...(createdBy ? { createdBy } : {}),
       ...(o.createdAt ? { createdAt: o.createdAt } : {}),
       reservations: reservations.flatMap((r) =>
@@ -4819,7 +5124,23 @@ export class MockStore {
                 typeName: this.typeName(p.typeId),
                 quantity: p.missing,
               })),
+      ...this.toReturnOf(loans, state),
     };
+  }
+
+  /**
+   * Q94 ([PROPOSITION de Guillaume, 15/12]) : les équipements pas encore rendus d'une sortie « En
+   * cours » ou « À récupérer », pour « Enregistrer le retour » depuis sa fiche, avec `loan.write`.
+   * Le retour reste un scan (RM-21) : la liste dit ce qui est attendu ([HYPOTHÈSE H219]).
+   */
+  private toReturnOf(loans: readonly LoanRow[], state: Outing['state']): Pick<Outing, 'toReturn'> {
+    if (!this.can('loan.write') || (state !== 'in_progress' && state !== 'to_collect')) return {};
+    const codes = loans
+      .flatMap((l) => l.lines.filter((x) => x.returnedOn === undefined))
+      .map((x) => this.equipmentById(x.equipmentId).internalCode)
+      .toSorted();
+    const [first, ...rest] = codes;
+    return first === undefined ? {} : { toReturn: [first, ...rest] };
   }
 
   /** Les remises d'une sortie : ses emprunts, la première d'abord. */
@@ -5142,77 +5463,6 @@ export class MockStore {
       if (input.fromBasket) this.dropFromBasket(done);
       return { to, moved, refused };
     });
-  }
-
-  /**
-   * GET /loans/open, décision du 12/12 [VALIDÉ le 12/12] : les emprunts en cours de l'Accueil,
-   * groupés par sortie, ou par emprunteur avec `borrower.read`. Chaque groupe a l'état de ses
-   * emprunts (`loansState`), son retour le plus proche (`outingDueOn`, H187) et le nombre
-   * d'équipements pas rendus. Par sortie, les sorties perso sont celles de l'onglet Sorties : les
-   * siennes, ou toutes avec `borrower.read` (H157). [HYPOTHÈSE H190] Le retour le plus proche
-   * d'abord, sans date à la fin, puis par nom.
-   */
-  openLoans(query: OpenLoansQuery): OpenLoans {
-    if (query.by === 'borrower') this.require('borrower.read');
-    const open = this.data.loans.filter((l) => l.lines.some((x) => x.returnedOn === undefined));
-    const groups = new Map<string, LoanRow[]>();
-    for (const loan of open) {
-      const key =
-        query.by === 'borrower'
-          ? loan.borrowerId
-          : loan.outingId
-            ? `o|${loan.outingId}`
-            : loan.reservationId
-              ? `p|${loan.reservationId}`
-              : undefined;
-      if (key === undefined) continue;
-      groups.set(key, [...(groups.get(key) ?? []), loan]);
-    }
-    const fields = (loans: readonly LoanRow[], defaultDueOn?: IsoDate) => {
-      const outingLoans = this.outingLoans(loans, defaultDueOn);
-      const dueOn = outingDueOn(outingLoans);
-      return {
-        state: loansState(outingLoans, this.today),
-        ...(dueOn ? { dueOn } : {}),
-        count: outingLoans.reduce((n, l) => n + l.outstanding, 0),
-      };
-    };
-    const items = [...groups].flatMap(([key, loans]): OpenLoanGroup[] => {
-      if (query.by === 'borrower') {
-        const b = this.borrowerById(key);
-        return [
-          {
-            kind: 'borrower',
-            borrowerId: b.id,
-            name: `${b.firstName} ${b.lastName}`,
-            ...fields(loans),
-          },
-        ];
-      }
-      const [kind, id = ''] = key.split('|');
-      if (kind === 'o') {
-        const o = this.outingById(id);
-        return [{ kind: 'official', outingId: o.id, title: o.title, ...fields(loans, o.endOn) }];
-      }
-      const r = this.data.reservations.find((x) => x.id === id);
-      if (!r || !this.seesPersonalOuting(r)) return [];
-      return [
-        {
-          kind: 'personal',
-          reservationId: r.id,
-          title: this.personalOutingTitle(r),
-          ...fields(loans),
-        },
-      ];
-    });
-    const nameOf = (g: OpenLoanGroup) => (g.kind === 'borrower' ? g.name : g.title);
-    items.sort((a, b) => {
-      if (a.dueOn === undefined || b.dueOn === undefined) {
-        if (a.dueOn !== b.dueOn) return a.dueOn === undefined ? 1 : -1;
-      } else if (a.dueOn !== b.dueOn) return compareDates(a.dueOn, b.dueOn);
-      return nameOf(a).localeCompare(nameOf(b), 'fr', { sensitivity: 'base' });
-    });
-    return { items };
   }
 
   private refuseOuting(refusal: OutingRefusal): never {
@@ -6311,14 +6561,19 @@ export class MockStore {
     if (!requestedBy) throw new Error(`Auteur inconnu : ${r.id}`);
     const email = this.messages.filter((m) => m.reservationId === r.id).at(-1);
     const status = r.status as PersonalReservation['status'];
+    // Décision du 12/12 : l'état de la sortie perso, lu dans ses emprunts une fois retirée.
+    const state = outingState(
+      { kind: 'personal', status, loans: this.personalOutingLoans(r) },
+      this.today,
+    );
     return {
+      ...this.toReturnOf(
+        this.data.loans.filter((l) => l.reservationId === r.id),
+        state,
+      ),
       id: r.id,
       status,
-      // Décision du 12/12 : l'état de la sortie perso, lu dans ses emprunts une fois retirée.
-      state: outingState(
-        { kind: 'personal', status, loans: this.personalOutingLoans(r) },
-        this.today,
-      ),
+      state,
       title: this.personalOutingTitle(r),
       ...(r.createdByLoan ? { createdByLoan: true as const } : {}),
       borrower: {

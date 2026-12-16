@@ -3,9 +3,11 @@
  * qu'on les tape, lus et mis dans le corps de POST /v1/equipment. Seul ce qui empêche d'envoyer est
  * vérifié ici ; les règles (D-24, RM-11, RM-26, dates dans le futur) restent à l'API.
  */
-import type { EquipmentCreate } from '@app/contracts';
+import type { EquipmentBatchCreate, EquipmentCreate } from '@app/contracts';
 import {
+  CREATION_QUANTITY_MAX,
   creationDateRefusal,
+  creationQuantityRefusal,
   isIsoDate,
   monthDate,
   type IsoDate,
@@ -16,6 +18,11 @@ import { NBSP } from '../controle/texte';
 /** Les champs, en texte, tels que l'écran les garde. */
 export interface Draft {
   readonly modelId: string;
+  /**
+   * Décision du 12/12 (« Quantité à la création ») : 1 par défaut, jusqu'à 50. Au-delà de 1, les
+   * n° de série se saisissent ensuite, unité par unité.
+   */
+  readonly quantity: string;
   readonly serial: string;
   readonly serialNotProvided: boolean;
   /** « 03/2026 » : au mois près (RM-32). Vide : inconnue (RM-08). */
@@ -36,6 +43,7 @@ export interface Draft {
 
 export const EMPTY_DRAFT: Draft = {
   modelId: '',
+  quantity: '1',
   serial: '',
   serialNotProvided: false,
   manufactured: '',
@@ -152,18 +160,36 @@ export const DRAFT_ERRORS = {
   firstUsedInFuture: 'La date de mise en service ne peut pas être dans le futur.',
   siteId: 'Choisissez le site.',
   price: 'Écrivez un montant, par exemple 69,90.',
+  quantity: `Écrivez un nombre de 1 à ${String(CREATION_QUANTITY_MAX)}.`,
 } as const;
+
+/** La quantité tapée, si c'est un entier de 1 à 50. */
+export function parseQuantity(text: string): number | undefined {
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const quantity = Number(trimmed);
+  return creationQuantityRefusal(quantity) ? undefined : quantity;
+}
 
 export type DraftErrors = Partial<Record<DraftField, string>>;
 
-/** Le corps à envoyer, ou ce qui manque pour l'envoyer. */
+/**
+ * Le corps à envoyer, ou ce qui manque pour l'envoyer : un équipement (POST /equipment), ou
+ * plusieurs unités sans n° de série (POST /equipment/batch, décision du 12/12).
+ */
 export function toCreateBody(
   draft: Draft,
-): { readonly body: EquipmentCreate } | { readonly errors: DraftErrors } {
+):
+  | { readonly body: EquipmentCreate }
+  | { readonly batch: EquipmentBatchCreate }
+  | { readonly errors: DraftErrors } {
   const errors: DraftErrors = {};
   if (!draft.modelId) errors.modelId = DRAFT_ERRORS.modelId;
+  const quantity = parseQuantity(draft.quantity);
+  if (quantity === undefined) errors.quantity = DRAFT_ERRORS.quantity;
+  const several = quantity !== undefined && quantity > 1;
   const serial = draft.serial.trim();
-  if (!draft.serialNotProvided && !serial) errors.serial = DRAFT_ERRORS.serial;
+  if (!several && !draft.serialNotProvided && !serial) errors.serial = DRAFT_ERRORS.serial;
   const manufactured = draft.manufactured.trim() ? parseMonthYear(draft.manufactured) : undefined;
   if (draft.manufactured.trim() && !manufactured) {
     const month = typedMonth(draft.manufactured);
@@ -183,11 +209,8 @@ export function toCreateBody(
 
   const date = (value: string) => (isIsoDate(value) ? value : undefined);
   const purchasedOn = date(draft.purchasedOn);
-  const body: EquipmentCreate = {
+  const unit = {
     modelId: draft.modelId,
-    ...(draft.serialNotProvided
-      ? { serialMissingReason: 'not_provided' as const }
-      : { serialNumber: serial }),
     ...(manufactured
       ? {
           manufacturedOn: monthDate(manufactured.year, manufactured.month),
@@ -207,7 +230,15 @@ export function toCreateBody(
     ...(price !== undefined ? { purchasePriceCents: price } : {}),
     ...(draft.loanMode ? { loanMode: draft.loanMode } : {}),
   };
-  return { body };
+  if (several) return { batch: { ...unit, quantity } };
+  return {
+    body: {
+      ...unit,
+      ...(draft.serialNotProvided
+        ? { serialMissingReason: 'not_provided' as const }
+        : { serialNumber: serial }),
+    },
+  };
 }
 
 /** Sans accents ni majuscules : « pétzl » trouve « Petzl ». */
@@ -236,6 +267,12 @@ export function filterModels<
 /** « Créer un autre, identique » : tout est gardé, sauf le n° de série. */
 export const anotherIdentical = (draft: Draft): Draft => ({ ...draft, serial: '' });
 
-/** Un champ rempli serait perdu en quittant. */
+/** Un champ rempli serait perdu en quittant ; la quantité ne compte que changée. */
 export const isDirty = (draft: Draft): boolean =>
-  Object.entries(draft).some(([, v]) => (typeof v === 'string' ? v.trim() !== '' : v));
+  Object.entries(draft).some(([k, v]) =>
+    k === 'quantity'
+      ? typeof v === 'string' && v.trim() !== EMPTY_DRAFT.quantity
+      : typeof v === 'string'
+        ? v.trim() !== ''
+        : v,
+  );

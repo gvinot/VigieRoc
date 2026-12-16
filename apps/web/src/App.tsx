@@ -20,6 +20,7 @@ import { FicheRapideScreen } from './fiche/FicheRapideScreen';
 import { ControleConsulte } from './historique/ControleConsulte';
 import { HistoriqueScreen } from './historique/HistoriqueScreen';
 import { CompleterScreen } from './fiche/CompleterScreen';
+import { ModifierScreen } from './fiche/ModifierScreen';
 import { RebutFinDeVie } from './anomalie/RebutFinDeVie';
 import { EquipementNouveau } from './inventaire/EquipementNouveau';
 import { InventaireScreen } from './inventaire/InventaireScreen';
@@ -39,10 +40,15 @@ import { InscriptionScreen } from './adherents/InscriptionScreen';
 import { useMe } from './api/queries';
 import { DecisionReservation } from './reservation/DecisionReservation';
 import { MonCompteScreen } from './reservation/MonCompteScreen';
-import { DeplacerScreen } from './panier/DeplacerScreen';
+import { DeplacerEquipement, DeplacerScreen } from './panier/DeplacerScreen';
 import { PanierScreen } from './panier/PanierScreen';
 import { RemettrePanier } from './panier/RemettrePanier';
-import { PANIER_DEPLACER_HREF, PANIER_HREF, PANIER_REMISE_HREF } from './panier/texte';
+import {
+  ANCIENNES_ADRESSES_PANIER,
+  PANIER_DEPLACER_HREF,
+  PANIER_HREF,
+  PANIER_REMISE_HREF,
+} from './panier/texte';
 import { ReserverScreen } from './reservation/ReserverScreen';
 
 /** Un prêt repart de zéro à chaque navigation, « Nouvel emprunt » compris. */
@@ -110,6 +116,9 @@ export function App() {
         <Route path="/equipement/:code/signalement" element={<SignalementScreen />} />
         <Route path="/equipement/:code/historique" element={<HistoriqueScreen />} />
         <Route path="/equipement/:code/completer" element={<CompleterScreen />} />
+        {/* Décision du 16/12 : modifier l'équipement, le déplacer depuis sa fiche (OPS-10). */}
+        <Route path="/equipement/:code/modifier" element={<ModifierScreen />} />
+        <Route path="/equipement/:code/deplacer" element={<DeplacerEquipement />} />
         <Route path="/equipement/:code/rebut" element={<RebutFinDeVie />} />
         <Route path="/equipement/:code/controles/:id" element={<ControleConsulte />} />
         <Route path="/rebuts/:id" element={<RebutValidation />} />
@@ -133,6 +142,10 @@ export function App() {
         <Route path={PANIER_HREF} element={<PanierScreen />} />
         <Route path={PANIER_DEPLACER_HREF} element={<DeplacerScreen />} />
         <Route path={PANIER_REMISE_HREF} element={<RemettrePanier />} />
+        {/* Q95 (décision du 16/12) : l'écran du sac est à /sac ; /panier y mène. */}
+        {ANCIENNES_ADRESSES_PANIER.map(([from, to]) => (
+          <Route key={from} path={from} element={<Navigate to={to} replace />} />
+        ))}
         <Route path="/plus" element={<PlusScreen />} />
         <Route path={DIAGNOSTIC_CAMERA_HREF} element={<DiagnosticCamera />} />
         <Route path={A_PROPOS_HREF} element={<AProposScreen />} />

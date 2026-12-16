@@ -105,24 +105,26 @@ La route des unités voisines s'ajoute au contrat v0 de la phase D pour OPS-02. 
 
 Routes d'écriture servies aujourd'hui :
 
-| Route                                    | Parcours et règles                                                                  |
-| ---------------------------------------- | ----------------------------------------------------------------------------------- |
-| `POST /v1/loans`                         | P5, emprunt perso : RM-03, RM-17, RM-18, RM-20, RM-24, H4                           |
-| `POST /v1/loans/preview`                 | P5 : réservations que le prêt entamerait, sans écriture ([PROPOSITION] H112)        |
-| `POST /v1/borrowers/{id}/participations` | P5, OPS-13 : RM-18                                                                  |
-| `POST /v1/returns`                       | P6, retour : RM-18, RM-21, RM-29, section 4, Q39                                    |
-| `POST /v1/returns/preview`               | P6, OPS-04 : rattachement des codes, sans écriture                                  |
-| `POST /v1/inspections`                   | P7, contrôle : RM-04, RM-05, RM-10, RM-30, Q39, Q40, D-11                           |
-| `POST /v1/inspections/preview`           | P7, OPS-07 : résultat du contrôle, sans écriture                                    |
-| `POST /v1/equipment`                     | INV-03, création : D-24, RM-08, RM-11, RM-26, RM-32, H31, H32                       |
-| `POST /v1/models`                        | INV-03, nouveau modèle sur téléphone (06/12) : H116, H120                           |
-| `POST /v1/equipment-types`               | INV-03, nouveau type sur téléphone (06/12) : D-24, H117, H118                       |
-| `PATCH /v1/equipment/{id}`               | Compléter une fiche « À compléter » (06/12) : RM-08, RM-32, H124 ; modalité, H136   |
-| `PATCH /v1/equipment-types/{id}`         | Liste de contrôle existante pour un type EPI qui n'en a pas (07/12) : H118, H138    |
-| `POST /v1/disposals`                     | Proposer le rebut d'un équipement en Fin de vie ([PROPOSITION] 07/12) : RM-06, H126 |
-| `POST /v1/labels/prints`                 | INV-07, « Imprimer » la planche : H102, H103                                        |
-| `POST /v1/labels/scans`                  | Premier scan par la caméra : H102, H103                                             |
-| `POST /v1/equipment/{id}/label-missing`  | « Étiquette manquante » sur la fiche : H102, H104                                   |
+| Route                                         | Parcours et règles                                                                           |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `POST /v1/loans`                              | P5, emprunt perso : RM-03, RM-17, RM-18, RM-20, RM-24, H4                                    |
+| `POST /v1/loans/preview`                      | P5 : réservations que le prêt entamerait, sans écriture ([PROPOSITION] H112)                 |
+| `POST /v1/borrowers/{id}/participations`      | P5, OPS-13 : RM-18                                                                           |
+| `POST /v1/returns`                            | P6, retour : RM-18, RM-21, RM-29, section 4, Q39                                             |
+| `POST /v1/returns/preview`                    | P6, OPS-04 : rattachement des codes, sans écriture                                           |
+| `POST /v1/inspections`                        | P7, contrôle : RM-04, RM-05, RM-10, RM-30, Q39, Q40, D-11                                    |
+| `POST /v1/inspections/preview`                | P7, OPS-07 : résultat du contrôle, sans écriture                                             |
+| `POST /v1/equipment`                          | INV-03, création : D-24, RM-08, RM-11, RM-26, RM-32, H31, H32                                |
+| `POST /v1/models`                             | INV-03, nouveau modèle sur téléphone (06/12) : H116, H120                                    |
+| `POST /v1/equipment-types`                    | INV-03, nouveau type sur téléphone (06/12) : D-24, H117, H118                                |
+| `POST /v1/equipment/batch`                    | Création en quantité, 2 à 50 unités (décision du 12/12) : D-24, RM-26, H218                  |
+| `POST /v1/equipment-types/{id}/lifespan-rule` | Durée de vie d'un type EPI créé sur téléphone (16/12) : RM-08, H217                          |
+| `PATCH /v1/equipment/{id}`                    | Modifier l'équipement (16/12) : RM-11, RM-32, RM-34, H216 ; compléter, H124 ; modalité, H136 |
+| `PATCH /v1/equipment-types/{id}`              | Liste de contrôle existante pour un type EPI qui n'en a pas (07/12) : H118, H138             |
+| `POST /v1/disposals`                          | Proposer le rebut d'un équipement en Fin de vie ([PROPOSITION] 07/12) : RM-06, H126          |
+| `POST /v1/labels/prints`                      | INV-07, « Imprimer » la planche : H102, H103                                                 |
+| `POST /v1/labels/scans`                       | Premier scan par la caméra : H102, H103                                                      |
+| `POST /v1/equipment/{id}/label-missing`       | « Étiquette manquante » sur la fiche : H102, H104                                            |
 
 - **Étiquettes** (06/12). `POST /v1/labels/prints` (`equipment.write`, clé d'idempotence) note « imprimée » chaque code de la planche ; une étiquette déjà posée est remplacée (`reprinted`). `POST /v1/labels/scans` (`equipment.read`) reçoit la valeur lue par la caméra et confirme l'étiquette ; un QR qui n'est pas du club est refusé (`scan.invalid_code`, `scan.unknown_code`). `POST /v1/equipment/{id}/label-missing` (`equipment.write`, clé d'idempotence) retire l'étiquette (`label_missing`), écrit une « étiquette manquante » au journal, avec l'état avant et après (H109), et rend la fiche ; refus `label.already_unlabeled` (409) pour un équipement déjà sans étiquette. La liste de l'inventaire accepte plusieurs valeurs par filtre, séparées par des virgules, et `label` (`unlabeled`, `printed`, `confirmed`) ; `locationId=none` pour « Sans emplacement » (H100, H101).
 - **Emprunt perso.** L'emprunteur est choisi ou créé sur place ; sa participation peut être jointe s'il vient de payer. Chaque équipement remis porte le mode d'accès à sa fiche (H7). L'API vérifie tout avant d'écrire, puis enregistre l'emprunteur, la participation, l'emprunt et les événements du journal ensemble (D-09) : un refus n'écrit rien.

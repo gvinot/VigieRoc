@@ -26,7 +26,7 @@ import { RecapRetour } from './RecapRetour';
 import { RetourEnregistre } from './RetourEnregistre';
 import { SignalerProbleme } from './SignalerProbleme';
 import type { PhotoPrise } from '../ui/Photos';
-import { countWith, loanShort, refusalText } from './texte';
+import { countWith, loanShort, outingCounter, readSortie, refusalText } from './texte';
 
 /** Espace insécable avant les deux-points (design system, Rédaction). */
 const COLON = ' :';
@@ -61,6 +61,10 @@ function scannedFromFiche(state: unknown): boolean {
  * refuse (pas empruntés, composant d'un ensemble) restent dans le panier avec leur raison, les
  * rendus en sortent (`fromBasket`, [HYPOTHÈSE H199]). Quitter ne perd alors que les problèmes
  * signalés : le panier reste tel quel.
+ *
+ * Q94 ([PROPOSITION de Guillaume, 15/12]) : depuis la fiche d'une sortie, l'écran s'ouvre sur le
+ * scan de ses équipements, avec son titre et le compte « 3 sur 14 scannés » (`sortie`). Chacun se
+ * scanne (RM-21) ; le récapitulatif dit ensuite, d'après l'API, ce qui manque ([HYPOTHÈSE H219]).
  */
 export function RetourScreen() {
   const { code } = useParams();
@@ -69,6 +73,7 @@ export function RetourScreen() {
   const queryClient = useQueryClient();
 
   const basket = readBasket(location.state);
+  const sortie = readSortie(location.state);
   // RM-21 : un retour se fait par scan. Depuis une fiche scannée, son équipement est déjà lu ;
   // depuis une fiche ouverte par glissement, on le scanne.
   const [codes, setCodes] = useState<string[]>(() =>
@@ -241,13 +246,18 @@ export function RetourScreen() {
     return (
       <div className="ecran">
         <VueScan
+          {...(sortie ? { title: `Retour · ${sortie.title}` } : {})}
           onBack={back}
           resolve={addScanned}
           pendingText="Rattachement à son emprunt…"
           failureTitle="Équipement non ajouté"
           submitLabel="Ajouter au retour"
           burst={{
-            counter: codes.length > 0 ? countWith(codes.length, 'scanné') : undefined,
+            counter: sortie
+              ? outingCounter(codes, sortie.codes)
+              : codes.length > 0
+                ? countWith(codes.length, 'scanné')
+                : undefined,
             feedback: refusal ? (
               <div className="ep-retour-scan ep-retour-scan--refus" role="alert">
                 <OctagonX className="ep-icone" />

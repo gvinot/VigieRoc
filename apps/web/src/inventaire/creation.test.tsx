@@ -370,6 +370,88 @@ describe('Équipement créé', () => {
   });
 });
 
+describe('Décision du 12/12 : la quantité à la création', () => {
+  it('1 par défaut ; au-delà, le n° de série disparaît et le bouton dit le nombre', async () => {
+    const user = userEvent.setup();
+    renderAt([...NEW]);
+    const quantity = await screen.findByLabelText<HTMLInputElement>('Quantité');
+    expect(quantity.value).toBe('1');
+    expect(screen.getByText('De 1 à 50')).toBeTruthy();
+    await user.clear(quantity);
+    await user.type(quantity, '3');
+    expect(screen.queryByLabelText('N° de série')).toBeNull();
+    expect(screen.queryByText('Non fourni par le fabricant')).toBeNull();
+    expect(
+      screen.getByText(
+        'Chaque unité reçoit son code et son étiquette ; les n° de série se saisissent ensuite.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Créer les 3 équipements' })).toBeTruthy();
+  });
+
+  it('au-delà de 50, rien ne part', async () => {
+    const user = userEvent.setup();
+    renderAt([...NEW]);
+    await fill(user, '');
+    const quantity = screen.getByLabelText('Quantité');
+    await user.clear(quantity);
+    await user.type(quantity, '51');
+    const before = codes().length;
+    await submit(user);
+    expect(await screen.findByText('Écrivez un nombre de 1 à 50.')).toBeTruthy();
+    expect(codes()).toHaveLength(before);
+  });
+
+  it('3 unités : chacune son code, son n° de série à saisir depuis le récapitulatif', async () => {
+    const user = userEvent.setup();
+    const router = renderAt([...NEW]);
+    await fill(user, '');
+    const quantity = screen.getByLabelText('Quantité');
+    await user.clear(quantity);
+    await user.type(quantity, '3');
+    const first = nextInternalCode('BAU', codes());
+    await user.click(screen.getByRole('button', { name: 'Créer les 3 équipements' }));
+    expect(await screen.findByRole('heading', { name: '3 équipements créés' })).toBeTruthy();
+    expect(screen.getByText('À contrôler')).toBeTruthy();
+    expect(screen.getByText('3, à imprimer sur ordinateur')).toBeTruthy();
+    const units = screen.getByRole('list', { name: 'N° de série à saisir' });
+    expect(within(units).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(units).getAllByText('N° de série à saisir')).toHaveLength(3);
+    const created = store.dataset.equipment.slice(-3);
+    expect(created.map((e) => e.internalCode)[0]).toBe(first);
+    expect(created.every((e) => e.serialMissingReason === 'to_enter')).toBe(true);
+
+    // Le n° de la première unité, dans « Modifier », puis retour au récapitulatif.
+    await user.click(
+      within(units).getByRole('link', { name: `Saisir le n° de série de ${first}` }),
+    );
+    expect(router.state.location.pathname).toBe(`/equipement/${first}/modifier`);
+    await user.type(await screen.findByLabelText('N° de série'), 'QX-001');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await user.click(await screen.findByRole('button', { name: 'Revenir aux équipements créés' }));
+    expect(router.state.location.pathname).toBe('/inventaire/nouveau');
+    const again = await screen.findByRole('list', { name: 'N° de série à saisir' });
+    expect(await within(again).findByText('N° QX-001')).toBeTruthy();
+    expect(within(again).getAllByText('N° de série à saisir')).toHaveLength(2);
+  });
+
+  it('« Créer un autre, identique » reste, avec la saisie et sa quantité', async () => {
+    const user = userEvent.setup();
+    renderAt([...NEW]);
+    await fill(user, '');
+    const quantity = screen.getByLabelText('Quantité');
+    await user.clear(quantity);
+    await user.type(quantity, '2');
+    await user.click(screen.getByRole('button', { name: 'Créer les 2 équipements' }));
+    await user.click(await screen.findByRole('button', { name: 'Créer un autre, identique' }));
+    expect(screen.getByLabelText<HTMLSelectElement>('Modèle').selectedOptions[0]?.text).toBe(
+      HARNESS,
+    );
+    expect(screen.getByLabelText<HTMLInputElement>('Quantité').value).toBe('2');
+    expect(screen.getByLabelText<HTMLInputElement>('Fabrication').value).toBe('03/2026');
+  });
+});
+
 it('sans equipment.write, l’écran ne propose pas la saisie', async () => {
   asUser('J. Durand');
   renderAt([...NEW]);

@@ -1,10 +1,18 @@
-import type { EquipmentCreated } from '@app/contracts';
+import type { EquipmentBatchCreated, EquipmentCreated } from '@app/contracts';
+import { CREATION_QUANTITY_MAX } from '@app/domain';
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, OctagonX, Plus, Search, TriangleAlert } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { ApiError, newIdempotencyKey } from '../api/client';
-import { createEquipment, useEquipmentTypes, useMe, useModels, useSites } from '../api/queries';
+import {
+  createEquipment,
+  createEquipmentBatch,
+  useEquipmentTypes,
+  useMe,
+  useModels,
+  useSites,
+} from '../api/queries';
 import { NBSP } from '../controle/texte';
 import { controleHref } from '../controle/FileControles';
 import { EnTete } from '../ui/EnTete';
@@ -13,7 +21,7 @@ import { QuitterSaisie } from '../ui/QuitterSaisie';
 import { ChoixModalite } from '../ui/ChoixModalite';
 import { CarreLieu } from '../ui/Lieu';
 import { useGardeSaisie } from '../ui/useGardeSaisie';
-import { EquipementCree } from './EquipementCree';
+import { EquipementCree, UnitesCreees } from './EquipementCree';
 import { NouveauModele } from './NouveauModele';
 import { localToday } from '../today';
 import {
@@ -24,6 +32,7 @@ import {
   isDirty,
   firstUsedError,
   manufacturedError,
+  parseQuantity,
   toCreateBody,
   typeMonthYear,
   type Draft,
@@ -38,7 +47,22 @@ const FIELD_OF_PROBLEM: Readonly<Record<string, DraftField>> = {
   'equipment.first_use_in_future': 'firstUsedOn',
   'equipment.purchased_in_future': 'purchasedOn',
   'equipment.location_not_in_site': 'locationId',
+  'equipment.quantity_invalid': 'quantity',
 };
+
+/**
+ * Une création en quantité se garde dans l'entrée d'historique : revenu de « Modifier » (le n° de
+ * série d'une unité), le récapitulatif est toujours là, avec la saisie pour « Créer un autre ».
+ */
+interface LotState {
+  readonly lot: EquipmentBatchCreated;
+  readonly draft: Draft;
+}
+
+const lotOf = (state: unknown): LotState | undefined =>
+  typeof state === 'object' && state !== null && 'lot' in state && 'draft' in state
+    ? (state as LotState)
+    : undefined;
 
 /** Un libellé visible, la boîte, puis l'aide ou l'erreur (design system, Champ). */
 function Champ({
@@ -71,7 +95,9 @@ function Champ({
 
 /**
  * INV-03 · Nouvel équipement sur téléphone (ajouté le 03/12), d'après EquipementNouveauMobile puis
- * EquipementCreeMobile. Un équipement à la fois, à partir d'un modèle du catalogue. Décision du
+ * EquipementCreeMobile, à partir d'un modèle du catalogue. Une quantité, 1 par défaut, jusqu'à 50
+ * (décision du 12/12) : au-delà de 1, chaque unité reçoit son code, sans n° de série, saisi ensuite
+ * unité par unité depuis le récapitulatif (`UnitesCreees`). Décision du
  * club du 06/12 (remplace « modèles sur ordinateur seulement » du 03/12) : un modèle absent se crée
  * ici, et son type s'il manque (`NouveauModele`). L'API attribue l'identifiant (D-24), refuse un
  * n° de série en double (RM-11) et fixe le statut (RM-26).
@@ -89,6 +115,10 @@ function Champ({
  */
 export function EquipementNouveau() {
   const navigate = useNavigate();
+  const location = useLocation();
+  /** Le lot créé, gardé dans l'entrée d'historique une fois la saisie libérée de son garde. */
+  const [justCreated, setJustCreated] = useState<LotState>();
+  const kept = lotOf(location.state) ?? justCreated;
   const queryClient = useQueryClient();
   const me = useMe().data;
   const canCreate = me?.permissions.includes('equipment.write');
@@ -97,7 +127,7 @@ export function EquipementNouveau() {
   const types = useEquipmentTypes().data ?? [];
   const sites = useSites().data ?? [];
 
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<Draft>(kept?.draft ?? EMPTY_DRAFT);
   /** La recherche du modèle : elle filtre la liste et n'est pas une saisie à perdre. */
   const [modelQuery, setModelQuery] = useState('');
   const [errors, setErrors] = useState<DraftErrors>({});
@@ -123,7 +153,13 @@ export function EquipementNouveau() {
   const locations = sites.find((s) => s.id === draft.siteId)?.locations ?? [];
 
   const leave = useRetour();
-  const dirty = created === undefined && isDirty(draft);
+  useEffect(() => {
+    if (justCreated && !lotOf(location.state)) {
+      void navigate(location.pathname, { replace: true, state: justCreated });
+    }
+  }, [justCreated, location, navigate]);
+  const dirty = created === undefined && kept === undefined && isDirty(draft);
+  const several = (parseQuantity(draft.quantity) ?? 1) > 1;
   const garde = useGardeSaisie(dirty, () => {
     setQuitOpen(true);
   });
@@ -144,14 +180,19 @@ export function EquipementNouveau() {
       return;
     }
     setErrors({});
-    const serialized = JSON.stringify(result.body);
+    const serialized = JSON.stringify(result);
     if (attempt.current?.body !== serialized) {
       attempt.current = { body: serialized, key: newIdempotencyKey() };
     }
     setPending(true);
     setFailure(undefined);
     try {
-      setCreated(await createEquipment(result.body, attempt.current.key));
+      if ('batch' in result) {
+        const lot = await createEquipmentBatch(result.batch, attempt.current.key);
+        setJustCreated({ lot, draft });
+      } else {
+        setCreated(await createEquipment(result.body, attempt.current.key));
+      }
       // L'inventaire et l'accueil ont changé.
       void queryClient.invalidateQueries({ queryKey: ['equipment'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -171,6 +212,23 @@ export function EquipementNouveau() {
       setPending(false);
     }
   };
+
+  if (kept) {
+    return (
+      <div className="ecran">
+        <EnTete title="Nouvel équipement" onBack={leave} />
+        <UnitesCreees
+          result={kept.lot}
+          onAnother={() => {
+            setDraft(anotherIdentical(kept.draft));
+            setJustCreated(undefined);
+            attempt.current = undefined;
+            void navigate(location.pathname, { replace: true, state: null });
+          }}
+        />
+      </div>
+    );
+  }
 
   if (created) {
     return (
@@ -291,32 +349,62 @@ export function EquipementNouveau() {
               </div>
             </Champ>
 
-            <Champ id={field('serial')} label="N° de série" error={errors.serial}>
+            <Champ
+              id={field('quantity')}
+              label="Quantité"
+              error={errors.quantity}
+              help={
+                several
+                  ? 'Chaque unité reçoit son code et son étiquette ; les n° de série se saisissent ensuite.'
+                  : `De 1 à ${String(CREATION_QUANTITY_MAX)}`
+              }
+            >
               <div className="ep-champ__boite">
                 <input
-                  id={field('serial')}
+                  id={field('quantity')}
                   type="text"
+                  inputMode="numeric"
                   autoComplete="off"
-                  value={draft.serial}
-                  disabled={draft.serialNotProvided}
-                  {...described('serial', false)}
+                  value={draft.quantity}
+                  {...described('quantity', true)}
                   onChange={(e) => {
-                    set('serial', e.target.value);
+                    set('quantity', e.target.value);
+                    clearError('serial');
                   }}
                 />
               </div>
             </Champ>
-            <label className="case-a-cocher corps">
-              <input
-                type="checkbox"
-                checked={draft.serialNotProvided}
-                onChange={(e) => {
-                  set('serialNotProvided', e.target.checked);
-                  clearError('serial');
-                }}
-              />
-              Non fourni par le fabricant
-            </label>
+
+            {!several && (
+              <>
+                <Champ id={field('serial')} label="N° de série" error={errors.serial}>
+                  <div className="ep-champ__boite">
+                    <input
+                      id={field('serial')}
+                      type="text"
+                      autoComplete="off"
+                      value={draft.serial}
+                      disabled={draft.serialNotProvided}
+                      {...described('serial', false)}
+                      onChange={(e) => {
+                        set('serial', e.target.value);
+                      }}
+                    />
+                  </div>
+                </Champ>
+                <label className="case-a-cocher corps">
+                  <input
+                    type="checkbox"
+                    checked={draft.serialNotProvided}
+                    onChange={(e) => {
+                      set('serialNotProvided', e.target.checked);
+                      clearError('serial');
+                    }}
+                  />
+                  Non fourni par le fabricant
+                </label>
+              </>
+            )}
 
             <div className="champs-deux">
               <Champ
@@ -516,7 +604,9 @@ export function EquipementNouveau() {
               disabled={pending}
               onClick={() => void submit()}
             >
-              Créer l&apos;équipement
+              {several
+                ? `Créer les ${String(parseQuantity(draft.quantity) ?? '')} équipements`
+                : "Créer l'équipement"}
             </button>
           </footer>
         </>

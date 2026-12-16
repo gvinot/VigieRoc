@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ScanLine, Stamp } from 'lucide-react';
+import { ScanLine, Stamp, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { outingQuery, useMe } from '../api/queries';
@@ -7,6 +7,8 @@ import { failureText } from '../anomalie/commun';
 import { countEquipment, formatDate, formatDateTime } from '../format';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
+import { RETOUR_HREF } from '../scanner/ModeScan';
+import type { RetourSortie } from '../retour/texte';
 import { Avancement, PastilleEtat } from './commun';
 import { NoterValidation, ValiderSortie } from './NoterValidation';
 import {
@@ -156,6 +158,11 @@ export function SortieScreen() {
           </button>
         </footer>
       )}
+      {o.toReturn && !canHandOver && (
+        <footer className="ecran__pied">
+          <BoutonRetour title={o.title} codes={o.toReturn} />
+        </footer>
+      )}
       {canHandOver && (
         <footer className="ecran__pied">
           <button
@@ -166,6 +173,7 @@ export function SortieScreen() {
             <ScanLine className="ep-icone" />
             {first ? 'Compléter la remise' : 'Remettre le matériel'}
           </button>
+          {o.toReturn && <BoutonRetour title={o.title} codes={o.toReturn} secondary />}
         </footer>
       )}
       {approving === 'validate' && (
@@ -187,5 +195,33 @@ export function SortieScreen() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Q94 ([PROPOSITION de Guillaume, 15/12]) : « Enregistrer le retour » sur la fiche d'une sortie
+ * « En cours » ou « À récupérer », avec `loan.write` ; l'API le dit en donnant `toReturn`. Le
+ * retour s'ouvre sur le scan de ses équipements ([HYPOTHÈSE H219]).
+ */
+export function BoutonRetour({
+  title,
+  codes,
+  secondary = false,
+}: {
+  title: string;
+  codes: readonly string[];
+  secondary?: boolean;
+}) {
+  const navigate = useNavigate();
+  const state: RetourSortie = { sortie: { title, codes } };
+  return (
+    <button
+      type="button"
+      className={`ep-bouton ep-bouton--pleine ${secondary ? 'corps-fort' : 'ep-bouton--principal bouton'}`}
+      onClick={() => void navigate(RETOUR_HREF, { state })}
+    >
+      <Undo2 className="ep-icone" />
+      Enregistrer le retour
+    </button>
   );
 }

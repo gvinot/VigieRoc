@@ -4,7 +4,12 @@
  * vérifie le n° de série (RM-11), fixe le statut de départ (RM-26) et calcule la date limite
  * (RM-08, RM-32) ; l'écran ne fait que les afficher.
  */
-import { DATE_PRECISIONS, LOAN_MODES } from '@app/domain';
+import {
+  CREATION_QUANTITY_MAX,
+  DATE_PRECISIONS,
+  LOAN_MODES,
+  TYPE_LIFESPAN_MAX_YEARS,
+} from '@app/domain';
 import { z } from 'zod';
 import { CentsSchema, IdSchema, InternalCodeSchema, IsoDateSchema, ProblemSchema } from './common';
 import { EquipmentDetailSchema, SERIAL_MISSING_REASONS } from './equipment';
@@ -84,6 +89,30 @@ export type EquipmentTypeChecklist = z.infer<typeof EquipmentTypeChecklistSchema
 export const EquipmentTypeUpdatedSchema = z.object({ type: EquipmentTypeSchema });
 export type EquipmentTypeUpdated = z.infer<typeof EquipmentTypeUpdatedSchema>;
 
+/**
+ * POST /equipment-types/{id}/lifespan-rule (décision du 16/12, [HYPOTHÈSE H217]) : un type EPI
+ * créé sur téléphone, sans aucune règle de durée de vie, en reçoit une, à sa portée « type »
+ * (RM-09) : comme un type existant (ses durées et sa source), ou un nombre d'années depuis la
+ * fabrication, d'après la notice du fabricant. Écrire une règle complète reste sur ordinateur
+ * (PAR-05). Ajoutée au contrat v0.
+ */
+export const TypeLifespanCreateSchema = z.union([
+  z.object({ likeTypeId: IdSchema }),
+  z.object({
+    fromManufactureYears: z.number().int().min(1).max(TYPE_LIFESPAN_MAX_YEARS),
+    /** La source, en clair : la notice du fabricant. */
+    source: z.literal('manufacturer_notice'),
+  }),
+]);
+export type TypeLifespanCreate = z.infer<typeof TypeLifespanCreateSchema>;
+
+/** → 201 : le type, et le nombre de ses équipements dont la date limite est recalculée. */
+export const TypeLifespanCreatedSchema = z.object({
+  type: EquipmentTypeSchema,
+  recalculated: z.number().int().nonnegative(),
+});
+export type TypeLifespanCreated = z.infer<typeof TypeLifespanCreatedSchema>;
+
 /** GET /inspection-templates (phase D : « lire les checklists ») : les listes existantes. */
 export const InspectionTemplateSummarySchema = z.object({
   id: IdSchema,
@@ -93,12 +122,15 @@ export const InspectionTemplateSummarySchema = z.object({
 });
 export const InspectionTemplateListSchema = z.array(InspectionTemplateSummarySchema);
 
-/** PATCH /equipment/{id} → la fiche complétée, son verdict, et l'événement « modification ». */
-export const EquipmentCompletedSchema = z.object({
+/**
+ * PATCH /equipment/{id} → la fiche modifiée, son verdict, l'événement « modification » et, si une
+ * fin de vie disparaît, la « date limite recalculée » de RM-34 (décision du 16/12).
+ */
+export const EquipmentUpdatedSchema = z.object({
   equipment: EquipmentDetailSchema,
   events: z.array(EventSchema).min(1),
 });
-export type EquipmentCompleted = z.infer<typeof EquipmentCompletedSchema>;
+export type EquipmentUpdated = z.infer<typeof EquipmentUpdatedSchema>;
 
 /** POST /equipment : un équipement, à partir d'un modèle existant. */
 export const EquipmentCreateSchema = z
@@ -142,6 +174,44 @@ export const EquipmentCreatedSchema = z.object({
   events: z.array(EventSchema).min(1),
 });
 export type EquipmentCreated = z.infer<typeof EquipmentCreatedSchema>;
+
+/**
+ * POST /equipment/batch (phase D : « `/equipment/batch` pour la création en série ») : la
+ * quantité à la création sur téléphone (décision du 12/12), de 2 à 50 unités du même modèle, au
+ * même lieu, aux mêmes dates. Chaque unité reçoit son code (D-24) ; les n° de série se saisissent
+ * ensuite, unité par unité, dans « Modifier l'équipement » : ils sont « à saisir » (RM-11). Ajoutée
+ * au contrat v0.
+ */
+export const EquipmentBatchCreateSchema = z
+  .object({
+    modelId: IdSchema,
+    quantity: z.number().int().min(2).max(CREATION_QUANTITY_MAX),
+    manufacturedOn: IsoDateSchema.optional(),
+    manufacturedOnPrecision: z.enum(DATE_PRECISIONS).optional(),
+    firstUsedOn: IsoDateSchema.optional(),
+    firstUsedOnPrecision: z.enum(DATE_PRECISIONS).optional(),
+    siteId: IdSchema,
+    locationId: IdSchema.optional(),
+    purchasedOn: IsoDateSchema.optional(),
+    purchasePriceCents: CentsSchema.optional(),
+    loanMode: z.enum(LOAN_MODES).optional(),
+  })
+  .refine((b) => (b.manufacturedOn === undefined) === (b.manufacturedOnPrecision === undefined), {
+    error: 'Une date de fabrication va avec sa précision',
+    path: ['manufacturedOnPrecision'],
+  })
+  .refine((b) => b.firstUsedOn !== undefined || b.firstUsedOnPrecision === undefined, {
+    error: 'Une précision de mise en service va avec sa date',
+    path: ['firstUsedOnPrecision'],
+  });
+export type EquipmentBatchCreate = z.infer<typeof EquipmentBatchCreateSchema>;
+
+/** → 201 : les fiches créées, dans l'ordre de leurs codes, et leurs événements « création ». */
+export const EquipmentBatchCreatedSchema = z.object({
+  equipment: z.array(EquipmentDetailSchema).min(2),
+  events: z.array(EventSchema).min(2),
+});
+export type EquipmentBatchCreated = z.infer<typeof EquipmentBatchCreatedSchema>;
 
 /** Refus equipment.serial_duplicate (RM-11) : l'équipement qui porte déjà ce n° de série. */
 export const SerialDuplicateProblemSchema = ProblemSchema.extend({

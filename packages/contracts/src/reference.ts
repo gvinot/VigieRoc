@@ -1,7 +1,14 @@
 /**
  * Référentiels, profil de l'utilisateur et routes propres à la démonstration.
  */
-import { BASKET_ACTIONS, LOAN_MODES, PERMISSIONS, PLACE_COLORS, ROLES } from '@app/domain';
+import {
+  BASKET_ACTIONS,
+  LIFESPAN_SOURCES,
+  LOAN_MODES,
+  PERMISSIONS,
+  PLACE_COLORS,
+  ROLES,
+} from '@app/domain';
 import { z } from 'zod';
 import { IdSchema } from './common';
 
@@ -65,6 +72,24 @@ export const EquipmentTypeSchema = z.object({
    * compléter » jusqu'à ce qu'il en reçoive une (`ppeChecklistMissing`).
    */
   checklistMissing: z.boolean(),
+  /**
+   * [HYPOTHÈSE H217] La durée de vie que ce type EPI peut prêter à un type créé sur téléphone
+   * (« comme un type existant », `referenceLifespan`) : ses règles valides aujourd'hui, quand
+   * elles disent toutes la même chose. Absente sinon.
+   */
+  referenceLifespan: z
+    .object({
+      source: z.enum(LIFESPAN_SOURCES),
+      durations: z.union([
+        z.literal('unlimited'),
+        z.object({
+          fromManufactureMonths: z.number().int().positive().optional(),
+          storageMonths: z.number().int().positive().optional(),
+          fromFirstUseMonths: z.number().int().positive().optional(),
+        }),
+      ]),
+    })
+    .optional(),
 });
 export type EquipmentType = z.infer<typeof EquipmentTypeSchema>;
 export const EquipmentTypeListSchema = z.array(EquipmentTypeSchema);

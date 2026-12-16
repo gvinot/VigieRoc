@@ -5,7 +5,7 @@
  * Chaque écriture porte une clé d'idempotence (en-tête IDEMPOTENCY_KEY_HEADER). Le verdict de
  * chaque équipement est celui d'evaluateVerdict pour un prêt perso, sans autre calcul.
  */
-import { ACCESS_MODES, LOAN_KINDS, OUTING_STATES, PERSONAL_LOAN_REFUSALS } from '@app/domain';
+import { ACCESS_MODES, LOAN_KINDS, PERSONAL_LOAN_REFUSALS } from '@app/domain';
 import { z } from 'zod';
 import {
   FromBasketSchema,
@@ -304,51 +304,3 @@ export const LoanRefusedProblemSchema = ProblemSchema.extend({
     .min(1),
 });
 export type LoanRefusedProblem = z.infer<typeof LoanRefusedProblemSchema>;
-
-// --- Les emprunts en cours, sur l'Accueil (décision du 12/12) ----------------------------------
-
-/**
- * GET /loans/open : les emprunts en cours, groupés par sortie, ou par emprunteur
- * (`borrower.read`). Décision du 12/12 : deux vues de l'Accueil.
- */
-export const OpenLoansQuerySchema = z.object({ by: z.enum(['outing', 'borrower']) });
-export type OpenLoansQuery = z.infer<typeof OpenLoansQuerySchema>;
-
-/** Ce que montre chaque groupe : l'état, le retour le plus proche, les équipements pas rendus. */
-const OpenLoanGroupFields = {
-  /** L'état des emprunts du groupe (`loansState`) : en cours ou à récupérer. */
-  state: z.enum(OUTING_STATES),
-  /** Le retour prévu le plus proche ([HYPOTHÈSE H187], `outingDueOn`) ; absent sans date. */
-  dueOn: IsoDateSchema.optional(),
-  /** Les équipements empruntés pas encore rendus. */
-  count: z.number().int().positive(),
-};
-
-export const OpenLoanGroupSchema = z.discriminatedUnion('kind', [
-  /** Une sortie officielle : un toucher ouvre sa fiche. */
-  z.object({
-    kind: z.literal('official'),
-    outingId: IdSchema,
-    title: z.string().min(1),
-    ...OpenLoanGroupFields,
-  }),
-  /** Une sortie perso : un toucher ouvre sa fiche. */
-  z.object({
-    kind: z.literal('personal'),
-    reservationId: IdSchema,
-    title: z.string().min(1),
-    ...OpenLoanGroupFields,
-  }),
-  /** Un emprunteur : un toucher ouvre l'inventaire filtré sur lui. */
-  z.object({
-    kind: z.literal('borrower'),
-    borrowerId: IdSchema,
-    name: z.string().min(1),
-    ...OpenLoanGroupFields,
-  }),
-]);
-export type OpenLoanGroup = z.infer<typeof OpenLoanGroupSchema>;
-
-/** Le retour le plus proche d'abord ; sans date, à la fin ([HYPOTHÈSE H190]). */
-export const OpenLoansSchema = z.object({ items: z.array(OpenLoanGroupSchema) });
-export type OpenLoans = z.infer<typeof OpenLoansSchema>;
