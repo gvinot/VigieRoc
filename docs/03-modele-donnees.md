@@ -1,6 +1,6 @@
 # Phase C — Modèle de données
 
-> Copie du document de référence « Phase C, modèle de données », révision 49, exportée le 15 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase C, modèle de données », révision 50, exportée le 16 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -435,3 +435,5 @@ La disponibilité se calcule ainsi : d'abord les réservations fermes (sorties o
 | `events`                  | Colonne `from_basket` (booléen, faux par défaut) sur les événements des six opérations lancées depuis le panier, pour la traçabilité ; elle ne change aucune règle.                                                                                                           |
 
 Une file de contrôle n'est pas stockée : elle se recalcule depuis le panier ou depuis les contrôles à faire.
+
+**Nom interne et durée de vie donnée sur téléphone (16/12)** [PROPOSITION] : `equipment.internal_name` (texte, 80 caractères au plus, facultatif, non unique), indexé pour la recherche de l'Inventaire. Une durée de vie donnée sur téléphone devient une règle de `lifespan_rules` au niveau du type, avec l'une ou les deux durées déjà prévues par la table (depuis la fabrication, depuis la première utilisation) et sa source (notice du fabricant) ; avec les deux, la date limite est la plus proche, comme pour toute règle. Le doublon de n° de série reste refusé par l'unicité partielle (409 dans l'API).
