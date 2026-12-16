@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 144, exportée le 16 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 146, exportée le 16 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -717,3 +717,22 @@ Construit par la PR #60 (16/12) : « Modifier l'équipement » sur téléphone (
 - **Durée de vie donnée sur téléphone (Q99, précisée par Guillaume)** : à la création d'un type EPI, ou quand sa durée manque, on choisit une durée depuis la fabrication, une durée depuis la première utilisation, ou les deux, comme sur les notices (par exemple 15 ans après la fabrication et 10 ans d'utilisation). Avec les deux, la date limite est la plus proche des deux. « Comme un type existant » reste possible. Modifier une durée déjà donnée, ou écrire une règle complète (stockage, fabricant, modèle), reste sur ordinateur.
 - **Retour d'une sortie (Q100)** : RM-21 ne change pas, chaque équipement est scanné au retour.
 - **Contrôler après une création en quantité (Q101)** : le récapitulatif propose « Contrôler les N », en file, avec une habilitation EPI valide.
+
+**Réponses du 16/12 [VALIDÉ le 16/12]**
+
+- **Q80** : la décision « Clore, reste en service » est retenue, telle que proposée.
+- **Q81** : le responsable peut accepter une partie d’une demande ; il réduit les quantités, et l’email dit ce qui est accepté.
+- **Q82** : le responsable est prévenu par email quand l’adhérent annule, seulement pour une réservation déjà acceptée.
+- **Q84** : une demande prend son stock dans l’ordre du registre des sites, que le responsable peut corriger à l’acceptation.
+- **Q85** : l’adhérent n’est pas prévenu quand une sortie officielle prend le stock de sa demande ; le responsable voit « Stock insuffisant » et sa décision prévient l’adhérent.
+- **Q87** et **Q93** : en attente du club.
+
+Construit par la PR #62 (16/12) : la durée de vie depuis la fabrication, depuis la première utilisation ou les deux ; le nom interne dans la recherche et la ligne de l’Inventaire ; « Contrôler les N » après une création en quantité.
+
+- **Q102** [PROPOSITION] : un équipement en service sans date de première utilisation, alors qu’une durée en dépend, garde une date limite indéterminée (RM-08) et reste « À compléter » ; la fiche demande cette date.
+- **Q103** [PROPOSITION] : une durée comptée seulement depuis la première utilisation donne une date limite dès que cette date est connue, sans date de fabrication ; un équipement jamais utilisé n’a pas encore de date limite.
+- **Q104** [PROPOSITION] : le nom interne s’affiche aussi dans le sac, la file des contrôles et les écrans d’opération ; la recherche de l’Inventaire ignore les accents et la casse.
+
+Construit par la PR #63 (16/12) : l’acceptation partielle (Q81), l’email au responsable quand l’adhérent annule une réservation acceptée (Q82), Q103, le nom interne dans le sac, la file des contrôles, le prêt et le retour, et la recherche qui ignore les accents et la casse (Q104).
+
+- **Q105** [PROPOSITION] : quand le responsable réduit une quantité, un motif facultatif, repris dans l’email à l’adhérent ; sans motif, l’email dit seulement ce qui n’est pas accepté.
