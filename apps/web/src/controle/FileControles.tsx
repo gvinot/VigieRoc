@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { NomInterne } from '../ui/NomInterne';
 import { ChevronRight, ListChecks, ScanLine } from 'lucide-react';
 import { useId } from 'react';
 import { Navigate, useNavigate } from 'react-router';
@@ -77,6 +78,8 @@ export function FileControles() {
                       )}
                     </span>
                     <span className="corps-fort">{item.modelName}</span>
+                    {/* Q104 (décision du 16/12) : le nom interne sous le modèle. */}
+                    <NomInterne name={item.internalName} />
                     <span className="legende texte-doux">{dueText(item)}</span>
                   </span>
                 );

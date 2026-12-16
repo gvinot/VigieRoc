@@ -1,4 +1,5 @@
 import type { ReservationDecided, ReservationDecision, ReservationRequest } from '@app/contracts';
+import { proposedAllocation } from '@app/domain';
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheckBig, Minus, OctagonX, Plus, TriangleAlert } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -10,7 +11,7 @@ import { FILE_A_ACCEPTER_HREF, inSentence, periodText, typeName } from '../sorti
 import { ApercuEmail } from '../ui/ApercuEmail';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
-import { linesText, movesText, shortageText, sitesText, statusDetail } from './texte';
+import { declinedText, linesText, movesText, shortageText, sitesText, statusDetail } from './texte';
 
 /** Espace insécable avant les deux-points (design system, Rédaction). */
 const COLON = ' :';
@@ -19,10 +20,44 @@ const COLON = ' :';
 type Repartition = Readonly<Record<string, number>>;
 const partKey = (typeId: string, siteId: string) => `${typeId}|${siteId}`;
 
-/** La répartition préremplie par l'API pour ce lieu de remise (décision du 12/12). */
-function proposed(r: ReservationRequest, pickupSiteId: string): Repartition {
+/** Les quantités acceptées, type par type (Q81). */
+type Acceptees = Readonly<Record<string, number>>;
+
+/** Les sites de la répartition : le lieu de remise, puis les autres sites cochés. */
+function allocationSitesOf(r: ReservationRequest, pickupSiteId: string) {
+  return [
+    pickupSiteId,
+    ...r.requestedSites.map((x) => x.id).filter((id) => id !== pickupSiteId),
+  ].flatMap((id) => r.availability.filter((a) => a.siteId === id));
+}
+
+/**
+ * La répartition préremplie pour ce lieu de remise (décision du 12/12) : celle de l'API pour un
+ * type accepté en entier. Q81 [VALIDÉ le 16/12] : la répartition suit les quantités acceptées ;
+ * pour un type réduit, la même règle (`proposedAllocation`) sur le disponible que l'API a compté
+ * pour cette demande ([HYPOTHÈSE H225]).
+ */
+function proposed(r: ReservationRequest, pickupSiteId: string, accepted: Acceptees): Repartition {
   const parts = r.proposedAllocations.find((p) => p.pickupSiteId === pickupSiteId)?.parts ?? [];
-  return Object.fromEntries(parts.map((p) => [partKey(p.typeId, p.siteId), p.quantity]));
+  const sites = allocationSitesOf(r, pickupSiteId);
+  return Object.fromEntries(
+    r.lines.flatMap((l) => {
+      const quantity = accepted[l.typeId] ?? l.quantity;
+      if (quantity === l.quantity) {
+        return parts
+          .filter((p) => p.typeId === l.typeId)
+          .map((p) => [partKey(p.typeId, p.siteId), p.quantity] as const);
+      }
+      return proposedAllocation(
+        quantity,
+        pickupSiteId,
+        sites.map((a) => ({
+          siteId: a.siteId,
+          available: a.lines.find((x) => x.typeId === l.typeId)?.available ?? 0,
+        })),
+      ).map((p) => [partKey(l.typeId, p.siteId), p.quantity] as const);
+    }),
+  );
 }
 
 /**
@@ -36,6 +71,9 @@ function proposed(r: ReservationRequest, pickupSiteId: string): Repartition {
  * Décision du 12/12 : le responsable choisit le lieu de remise et voit la répartition par site et
  * par type, préremplie par l'API (le lieu de remise d'abord, le reste sur les autres sites
  * cochés) ; il peut la modifier. Q71, Q72 : l'écart au disponible, « Stock insuffisant ».
+ *
+ * Q81 [VALIDÉ le 16/12] : il peut réduire la quantité acceptée de chaque type, jamais au-dessus de
+ * la demande ; la répartition la suit. Tout à 0 serait un refus : l'API le refuse et le dit.
  */
 export function DecisionReservation() {
   const id = useParams()['id'] ?? '';
@@ -85,8 +123,11 @@ function Decision({
 }) {
   const reasonId = useId();
   const [pickupSiteId, setPickupSiteId] = useState(r.requestedSites[0]?.id ?? '');
+  const [accepted, setAccepted] = useState<Acceptees>(() =>
+    Object.fromEntries(r.lines.map((l) => [l.typeId, l.quantity])),
+  );
   const [repartition, setRepartition] = useState<Repartition>(() =>
-    proposed(r, r.requestedSites[0]?.id ?? ''),
+    proposed(r, r.requestedSites[0]?.id ?? '', accepted),
   );
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState('');
@@ -100,18 +141,23 @@ function Decision({
     if (decided) onDecided(decided);
   };
   const pickup = r.availability.find((a) => a.siteId === pickupSiteId);
-  // Les sites de la répartition : le lieu de remise, puis les autres sites cochés.
-  const allocationSites = [
-    pickupSiteId,
-    ...r.requestedSites.map((x) => x.id).filter((id) => id !== pickupSiteId),
-  ].flatMap((id) => r.availability.filter((a) => a.siteId === id));
+  const allocationSites = allocationSitesOf(r, pickupSiteId);
+  const acceptedOf = (typeId: string, requested: number) => accepted[typeId] ?? requested;
   const allocation = r.lines.flatMap((l) =>
-    allocationSites.map((a) => ({
-      typeId: l.typeId,
-      siteId: a.siteId,
-      quantity: repartition[partKey(l.typeId, a.siteId)] ?? 0,
-    })),
+    acceptedOf(l.typeId, l.quantity) === 0
+      ? []
+      : allocationSites.map((a) => ({
+          typeId: l.typeId,
+          siteId: a.siteId,
+          quantity: repartition[partKey(l.typeId, a.siteId)] ?? 0,
+        })),
   );
+  // Q81 : les quantités acceptées ne partent que si l'une est réduite.
+  const reduced = r.lines.some((l) => acceptedOf(l.typeId, l.quantity) < l.quantity);
+  const acceptedLines = r.lines.map((l) => ({
+    typeId: l.typeId,
+    quantity: acceptedOf(l.typeId, l.quantity),
+  }));
   const shortage = shortageText(r.stockShortage);
 
   return (
@@ -167,7 +213,7 @@ function Decision({
                 aria-pressed={a.siteId === pickupSiteId}
                 onClick={() => {
                   setPickupSiteId(a.siteId);
-                  setRepartition(proposed(r, a.siteId));
+                  setRepartition(proposed(r, a.siteId, accepted));
                 }}
               >
                 {a.siteName}
@@ -179,6 +225,29 @@ function Decision({
           request={r}
           sites={allocationSites}
           repartition={repartition}
+          accepted={accepted}
+          onAccept={(typeId, step) => {
+            const line = r.lines.find((l) => l.typeId === typeId);
+            if (!line) return;
+            const next = {
+              ...accepted,
+              [typeId]: Math.min(
+                line.quantity,
+                Math.max(0, acceptedOf(typeId, line.quantity) + step),
+              ),
+            };
+            setAccepted(next);
+            // La répartition suit : ce type est prérempli de nouveau, les autres ne bougent pas.
+            const prefilled = proposed(r, pickupSiteId, next);
+            setRepartition((q) => ({
+              ...Object.fromEntries(
+                Object.entries(q).filter(([key]) => !key.startsWith(`${typeId}|`)),
+              ),
+              ...Object.fromEntries(
+                Object.entries(prefilled).filter(([key]) => key.startsWith(`${typeId}|`)),
+              ),
+            }));
+          }}
           onStep={(typeId, siteId, step) => {
             setRepartition((q) => ({
               ...q,
@@ -243,7 +312,14 @@ function Decision({
               type="button"
               className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
               disabled={send.pending}
-              onClick={() => void decide({ decision: 'approve', pickupSiteId, allocation })}
+              onClick={() =>
+                void decide({
+                  decision: 'approve',
+                  pickupSiteId,
+                  allocation,
+                  ...(reduced ? { lines: acceptedLines } : {}),
+                })
+              }
             >
               {`Accepter, lieu d'emprunt ${pickup?.siteName ?? ''}`}
             </button>
@@ -267,16 +343,24 @@ function Decision({
  * Décision du 12/12 · La répartition, type par type : sur chaque site (le lieu de remise, puis les
  * autres sites cochés), la quantité, modifiable, et le disponible pour cette demande que l'API a
  * compté (Q72). Une part au-delà du disponible est signalée, sans blocage (Q71).
+ *
+ * Q81 [VALIDÉ le 16/12] : la quantité acceptée de chaque type, de 0 à la demande, au compteur de
+ * sa ligne ; un type accepté à 0 n'a plus de sites. [HYPOTHÈSE H225] Sans maquette : la ligne du
+ * type garde la demande (« 3 casques ») et dit « Accepté : 2 sur 3 » quand elle est réduite.
  */
 function RepartitionParSite({
   request: r,
   sites,
   repartition,
+  accepted,
+  onAccept,
   onStep,
 }: {
   request: ReservationRequest;
   sites: ReservationRequest['availability'];
   repartition: Repartition;
+  accepted: Acceptees;
+  onAccept: (typeId: string, step: 1 | -1) => void;
   onStep: (typeId: string, siteId: string, step: 1 | -1) => void;
 }) {
   const titleId = useId();
@@ -291,19 +375,55 @@ function RepartitionParSite({
           0,
         );
         const name = typeName(line.typeName, 2);
+        const kept = accepted[line.typeId] ?? line.quantity;
+        const acceptLabel = `${name}, quantité acceptée`;
         return (
           <ul key={line.typeId} className="liste-lignes" aria-label={`Répartition : ${name}`}>
             <li className="ep-ligne">
               <span className="ep-ligne__textes">
                 <span className="corps-fort">{inSentence(line.typeName, line.quantity)}</span>
-                {total !== line.quantity && (
+                {kept === 0 ? (
+                  <span className="legende sortie-manque__texte">Non accepté</span>
+                ) : (
+                  kept < line.quantity && (
+                    <span className="legende">
+                      {`Accepté${COLON} ${String(kept)} sur ${String(line.quantity)}`}
+                    </span>
+                  )
+                )}
+                {kept > 0 && total !== kept && (
                   <span className="legende sortie-manque__texte">
-                    {`Réparti${COLON} ${String(total)} sur ${String(line.quantity)}`}
+                    {`Réparti${COLON} ${String(total)} sur ${String(kept)}`}
                   </span>
                 )}
               </span>
+              <span className="ep-compteur">
+                <button
+                  type="button"
+                  aria-label={`${acceptLabel}${COLON} retirer`}
+                  disabled={kept === 0}
+                  onClick={() => {
+                    onAccept(line.typeId, -1);
+                  }}
+                >
+                  <Minus className="ep-icone" />
+                </button>
+                <output aria-live="polite" aria-label={acceptLabel}>
+                  {kept}
+                </output>
+                <button
+                  type="button"
+                  aria-label={`${acceptLabel}${COLON} ajouter`}
+                  disabled={kept === line.quantity}
+                  onClick={() => {
+                    onAccept(line.typeId, 1);
+                  }}
+                >
+                  <Plus className="ep-icone" />
+                </button>
+              </span>
             </li>
-            {sites.map((a) => {
+            {(kept === 0 ? [] : sites).map((a) => {
               const q = repartition[partKey(line.typeId, a.siteId)] ?? 0;
               const available = a.lines.find((l) => l.typeId === line.typeId)?.available ?? 0;
               const short = q > available;
@@ -358,9 +478,16 @@ function DecisionEnregistree({ result }: { result: ReservationDecided }) {
   const { reservation, email } = result;
   const approved = reservation.status === 'approved';
   const detail = statusDetail(reservation);
+  // Q81 : acceptée en partie, ce qui ne l'est pas, tel que l'API le donne.
+  const declined = declinedText(reservation.declinedLines);
+  const title = approved
+    ? declined
+      ? 'Réservation acceptée en partie'
+      : 'Réservation acceptée'
+    : 'Demande refusée';
   return (
     <div className="ecran">
-      <EnTete title={approved ? 'Réservation acceptée' : 'Demande refusée'} onBack={finish} />
+      <EnTete title={title} onBack={finish} />
       <main className="ecran__contenu">
         <div className="pret-fait">
           {approved ? (
@@ -368,13 +495,17 @@ function DecisionEnregistree({ result }: { result: ReservationDecided }) {
           ) : (
             <OctagonX className="ep-icone pret-fait__icone" />
           )}
-          <h2 className="titre-ecran sans-marge">
-            {approved ? 'Réservation acceptée' : 'Demande refusée'}
-          </h2>
+          <h2 className="titre-ecran sans-marge">{title}</h2>
           <p className="corps texte-doux sans-marge">
             {`${reservation.borrower.displayName} · ${periodText(reservation.startOn, reservation.endOn)}`}
           </p>
         </div>
+        {declined && (
+          <>
+            <p className="corps sans-marge">{`Accepté${COLON} ${linesText(reservation.lines)}.`}</p>
+            <p className="corps sans-marge">{declined}</p>
+          </>
+        )}
         {detail && <p className="corps sans-marge">{detail}</p>}
         {movesText(reservation.moves) && (
           <p className="corps sans-marge">{movesText(reservation.moves)}</p>

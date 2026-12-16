@@ -157,11 +157,25 @@ export const PersonalReservationSchema = z.object({
       }),
     )
     .optional(),
+  /**
+   * Le matériel : demandé, tant que la demande attend ; accepté, une fois acceptée (Q81, décision
+   * du 16/12 : le responsable du matériel a pu réduire les quantités).
+   */
   lines: z
     .array(
       z.object({ typeId: IdSchema, typeName: z.string(), quantity: z.number().int().positive() }),
     )
     .min(1),
+  /**
+   * Q81 [VALIDÉ le 16/12] : ce que le responsable du matériel n'a pas accepté, type par type (la
+   * demande moins l'acceptation, `declinedLines`). Absent quand tout est accepté.
+   */
+  declinedLines: z
+    .array(
+      z.object({ typeId: IdSchema, typeName: z.string(), quantity: z.number().int().positive() }),
+    )
+    .min(1)
+    .optional(),
   requestedAt: DateTimeSchema,
   requestedBy: PersonRefSchema,
   /** Demandée : le dernier jour où le responsable peut répondre (Q67, H164). */
@@ -246,11 +260,18 @@ export type ReservationRequests = z.infer<typeof ReservationRequestsSchema>;
  * lieu d'emprunt, parmi les sites qui prêtent, ou refuser avec un motif (étape 5, Q68). Décision
  * du 12/12 : la répartition par site et par type, telle que le responsable l'a laissée ou
  * modifiée ; absente, c'est la répartition préremplie pour ce lieu de remise.
+ * Q81 (décision du 16/12) : les quantités acceptées, type par type, que la répartition suit ;
+ * absentes, tout est accepté. Chaque type demandé une fois, jamais au-dessus de la demande, pas
+ * tout à 0 (422, `reservation.accepted_lines`, `reservation.nothing_accepted`).
  */
 export const ReservationDecisionSchema = z.discriminatedUnion('decision', [
   z.object({
     decision: z.literal('approve'),
     pickupSiteId: IdSchema,
+    lines: z
+      .array(z.object({ typeId: IdSchema, quantity: z.number().int().nonnegative() }))
+      .min(1)
+      .optional(),
     allocation: z
       .array(
         z.object({ typeId: IdSchema, siteId: IdSchema, quantity: z.number().int().nonnegative() }),
@@ -278,9 +299,14 @@ export const ReservationCancellationSchema = z.object({
 });
 export type ReservationCancellation = z.infer<typeof ReservationCancellationSchema>;
 
-/** → 200 : la réservation annulée ; l'email à l'adhérent, si le responsable l'a annulée. */
+/**
+ * → 200 : la réservation annulée, et l'email qui part, en aperçu : à l'adhérent, si le
+ * responsable l'a annulée (Q73) ; au responsable du matériel qui l'avait acceptée, si l'adhérent
+ * annule une réservation acceptée (Q82, décision du 16/12). `emailTo` dit lequel.
+ */
 export const ReservationCancelledSchema = z.object({
   reservation: PersonalReservationSchema,
   email: EmailPreviewSchema.nullable(),
+  emailTo: z.enum(['member', 'manager']).optional(),
 });
 export type ReservationCancelled = z.infer<typeof ReservationCancelledSchema>;

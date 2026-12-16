@@ -217,6 +217,63 @@ describe('Accepter, puis Mon compte (P11, étape 5, Q68)', () => {
   });
 });
 
+describe('Décisions du 16/12 : accepter en partie (Q81), l’adhérent annule (Q82)', () => {
+  it('A. Roux accepte 1 casque sur 2 ; N. Girard le voit, annule, et l’email part à A. Roux', async () => {
+    asUser('N. Girard');
+    const user = userEvent.setup();
+    renderAt('/reserver');
+    await fill(user);
+    await user.click(screen.getByRole('button', { name: 'Envoyer la demande' }));
+    await screen.findByRole('heading', { name: 'En attente d’acceptation' });
+    cleanup();
+
+    asUser('A. Roux');
+    renderAt('/operations/sorties?a-accepter');
+    await user.click(await screen.findByRole('button', { name: /Nina Girard/ }));
+    const casques = await screen.findByRole('list', { name: /^Répartition\s: Casques$/ });
+    const acceptees = within(casques).getByRole('status', { name: 'Casques, quantité acceptée' });
+    expect(acceptees.textContent).toBe('2');
+    // Jamais au-dessus de la demande.
+    const plus = within(casques).getByRole('button', {
+      name: /^Casques, quantité acceptée\s: ajouter$/,
+    });
+    expect((plus as HTMLButtonElement).disabled).toBe(true);
+    await user.click(
+      within(casques).getByRole('button', { name: /^Casques, quantité acceptée\s: retirer$/ }),
+    );
+    expect(acceptees.textContent).toBe('1');
+    expect(within(casques).getByText(/Accepté\s: 1 sur 2/)).toBeTruthy();
+    // La répartition suit : 1 casque au lieu de remise.
+    expect(within(casques).getByRole('status', { name: 'Casques à Louis Blanc' }).textContent).toBe(
+      '1',
+    );
+    await user.click(screen.getByRole('button', { name: "Accepter, lieu d'emprunt Louis Blanc" }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Réservation acceptée en partie' }),
+    ).toBeTruthy();
+    expect(screen.getByText(/Non accepté\s: 1 casque\./)).toBeTruthy();
+    const email = await screen.findByRole('region', { name: "Email à l'adhérent" });
+    expect(email.textContent).toContain('est acceptée en partie');
+    expect(email.textContent).toContain("N'est pas accepté : 1 × Casque.");
+    cleanup();
+
+    asUser('N. Girard');
+    renderAt('/compte');
+    const list = await screen.findByRole('list', { name: 'Mes sorties' });
+    expect(list.textContent).toContain('1 casque · retrait demandé à Louis Blanc');
+    expect(list.textContent).toMatch(/Non accepté\s: 1 casque\./);
+    await user.click(within(list).getByRole('link', { name: 'Voir ou annuler la réservation' }));
+    await user.click(await screen.findByRole('button', { name: 'Annuler la réservation…' }));
+    await user.click(screen.getByRole('button', { name: 'Annuler la réservation' }));
+    const toManager = await screen.findByRole('region', {
+      name: 'Email au responsable du matériel',
+    });
+    expect(toManager.textContent).toContain('a.roux@exemple.invalid');
+    expect(toManager.textContent).toContain('Lieu de remise : Louis Blanc.');
+    expect(toManager.textContent).toContain('- 1 × Casque');
+  });
+});
+
 describe('Décision du 08/12 : une sortie perso depuis « Nouvelle sortie » (H175)', () => {
   it('C. Martin décoche « Sortie officielle » : la réservation d’un adhérent, acceptée d’office', async () => {
     asUser('C. Martin');

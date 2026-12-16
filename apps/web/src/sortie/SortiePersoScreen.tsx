@@ -7,6 +7,7 @@ import { cancelPersonalReservation, personalReservationQuery, useMe } from '../a
 import { failureText } from '../anomalie/commun';
 import type { PretState } from '../pret/PretScreen';
 import {
+  declinedText,
   LENT_MATERIAL,
   movesText,
   shortageText,
@@ -52,6 +53,10 @@ function allocationText(r: PersonalReservation, typeId: string): string | undefi
  * Décisions du 12/12 : la répartition par site, et ce qui est à déplacer avant la remise ; pour
  * le responsable du matériel, « Stock insuffisant » sur une demande (Q71, Q72) ; l'annulation
  * quand l'API la permet (Q73), avec un motif pour le responsable du matériel.
+ *
+ * Décisions du 16/12 : acceptée en partie, le matériel est celui accepté, et « Non accepté : … »
+ * suit la liste (Q81) ; l'adhérent qui annule une réservation acceptée voit l'email parti au
+ * responsable du matériel (Q82).
  */
 export function SortiePersoScreen() {
   const { id = '' } = useParams();
@@ -91,6 +96,7 @@ export function SortiePersoScreen() {
   const detail = statusDetail(r);
   const shortage = shortageText(r.stockShortage);
   const moves = movesText(r.moves);
+  const declined = declinedText(r.declinedLines);
   const canLend = permissions.includes('loan.write') && r.status === 'approved';
   const lend = () => {
     const state: PretState = { scan: true, reservation: { id: r.id, borrowerId: r.borrower.id } };
@@ -163,6 +169,7 @@ export function SortiePersoScreen() {
             );
           })}
         </ul>
+        {declined && <p className="corps texte-doux sans-marge">{declined}</p>}
       </main>
       {(canLend || r.cancellation || r.toReturn) && (
         <Pied reservation={r} canLend={canLend} onLend={lend} onCancelled={setCancelled} />
@@ -283,7 +290,10 @@ function Pied({
   );
 }
 
-/** L'annulation enregistrée : le stock est libéré ; l'email à l'adhérent, s'il en part un. */
+/**
+ * L'annulation enregistrée : le stock est libéré ; l'email qui part, s'il en part un : à
+ * l'adhérent (Q73), ou au responsable du matériel qui avait accepté (Q82), selon l'API.
+ */
 function AnnulationEnregistree({
   result,
   onDone,
@@ -296,7 +306,7 @@ function AnnulationEnregistree({
     void queryClient.invalidateQueries({ queryKey: ['me'] });
     onDone();
   };
-  const { reservation: r, email } = result;
+  const { reservation: r, email, emailTo } = result;
   return (
     <div className="ecran">
       <EnTete title="Réservation annulée" onBack={finish} />
@@ -311,7 +321,14 @@ function AnnulationEnregistree({
         <p className="corps sans-marge">
           Le matériel redevient disponible pour d&apos;autres sorties.
         </p>
-        {email && <ApercuEmail title="Email à l'adhérent" email={email} />}
+        {email && (
+          <ApercuEmail
+            title={
+              emailTo === 'manager' ? 'Email au responsable du matériel' : "Email à l'adhérent"
+            }
+            email={email}
+          />
+        )}
       </main>
       <footer className="ecran__pied">
         <button

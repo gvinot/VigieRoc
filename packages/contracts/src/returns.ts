@@ -95,6 +95,8 @@ export const ReturnItemSchema = z.object({
   code: InternalCodeSchema,
   typeName: z.string().min(1),
   modelName: z.string().min(1),
+  /** Q104 (décision du 16/12) : le nom interne, quand il existe, sous le modèle. */
+  internalName: z.string().optional(),
 });
 export type ReturnItem = z.infer<typeof ReturnItemSchema>;
 

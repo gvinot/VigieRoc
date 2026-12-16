@@ -218,7 +218,8 @@ export function computeEndOfLife(
  * - Durée depuis la fabrication : toujours.
  * - Durée de stockage : seulement tant que l'équipement n'a jamais servi (H2, VALIDÉ le 02/12).
  * - Durée depuis la première utilisation : seulement une fois en service.
- * - Date de fabrication inconnue : date limite indéterminée (phase C, valeurs inconnues).
+ * - Date de fabrication inconnue : date limite indéterminée (phase C, valeurs inconnues), sauf
+ *   pour une règle comptée seulement depuis la première utilisation (Q103, VALIDÉ le 16/12).
  * - Le résultat tombe le même quantième que la date de départ, ou le dernier jour du mois
  *   s'il n'existe pas (H1, VALIDÉ le 02/12).
  */
@@ -229,27 +230,32 @@ function endOfLifeForRule(dates: LifespanDates, rule: LifespanRule): EndOfLife {
   const { fromManufactureMonths, storageMonths, fromFirstUseMonths } = rule.durations;
   const neverUsed = dates.firstUseStatus === 'never_used';
 
+  // Q103 [VALIDÉ le 16/12, décision de Guillaume] : une règle comptée seulement depuis la première
+  // utilisation n'a pas besoin de la date de fabrication. Toute autre règle la demande toujours
+  // (phase C, valeurs inconnues ; Q102 et RM-08 inchangées).
+  const usesManufacture = fromManufactureMonths !== undefined || storageMonths !== undefined;
   const missing: MissingData[] = [];
-  if (dates.manufacturedOn === undefined) missing.push('manufacture_date');
+  if (usesManufacture && dates.manufacturedOn === undefined) missing.push('manufacture_date');
   if (!neverUsed && fromFirstUseMonths !== undefined && dates.firstUsedOn === undefined) {
     missing.push('first_use_date');
   }
-  if (missing.length > 0 || dates.manufacturedOn === undefined) {
-    return { kind: 'undetermined', missing, ruleId };
-  }
+  if (missing.length > 0) return { kind: 'undetermined', missing, ruleId };
 
   const precision = dates.manufacturedOnPrecision ?? 'day';
-  const manufactured = earliestPossibleDate(dates.manufacturedOn, precision);
+  const manufactured =
+    dates.manufacturedOn === undefined
+      ? undefined
+      : earliestPossibleDate(dates.manufacturedOn, precision);
   const earliestAssumed = precision === 'day' ? undefined : precision;
 
   const candidates: { date: IsoDate; boundBy: EndOfLifeBound }[] = [];
-  if (fromManufactureMonths !== undefined) {
+  if (manufactured !== undefined && fromManufactureMonths !== undefined) {
     candidates.push({
       date: addMonths(manufactured, fromManufactureMonths),
       boundBy: 'manufacture',
     });
   }
-  if (neverUsed && storageMonths !== undefined) {
+  if (manufactured !== undefined && neverUsed && storageMonths !== undefined) {
     candidates.push({ date: addMonths(manufactured, storageMonths), boundBy: 'storage' });
   }
   // RM-32 vaut aussi pour la mise en service, saisie au mois depuis le 05/12.

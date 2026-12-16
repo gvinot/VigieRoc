@@ -1,4 +1,5 @@
 import { NO_LOCATION } from '@app/domain';
+import { NomInterne } from '../ui/NomInterne';
 import type { EquipmentSummary } from '@app/contracts';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -83,7 +84,7 @@ function Textes({ item, filters }: { item: EquipmentSummary; filters: InventoryF
         <span className="ep-ligne__code">{item.code}</span>{' '}
         <span className="corps-fort">{item.modelName}</span>
       </span>
-      {item.internalName && <span className="legende">{item.internalName}</span>}
+      <NomInterne name={item.internalName} />
       <Lieu color={item.placeColor} className="legende texte-doux">
         {placeText(item, filters)}
       </Lieu>

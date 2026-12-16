@@ -215,9 +215,10 @@ export function proposedAllocation(
 export type AllocationRefusal = 'quantity_mismatch' | 'site_not_allowed';
 
 /**
- * [HYPOTHÈSE H180] La répartition modifiée par le responsable du matériel : chaque type demandé y
- * est réparti en entier, ni plus ni moins, et seulement sur les sites cochés ou le lieu de remise.
- * Pour changer une quantité, il refuse la demande avec un motif.
+ * [HYPOTHÈSE H180] La répartition modifiée par le responsable du matériel : chaque type y est
+ * réparti en entier, ni plus ni moins, et seulement sur les sites cochés ou le lieu de remise.
+ * Q81 [VALIDÉ le 16/12] : `lines` sont les quantités acceptées, que la répartition suit ; un type
+ * accepté à 0 n'y a aucune part.
  */
 export function allocationRefusal(
   lines: readonly { readonly typeId: string; readonly quantity: number }[],
@@ -232,6 +233,64 @@ export function allocationRefusal(
   const typed = new Set(lines.map((l) => l.typeId));
   if (allocation.some((p) => p.quantity > 0 && !typed.has(p.typeId))) return 'quantity_mismatch';
   return lines.every((l) => total(l.typeId) === l.quantity) ? undefined : 'quantity_mismatch';
+}
+
+// --- Accepter une partie d'une demande (Q81) -----------------------------------------------------
+
+/** Une quantité d'un type, demandée ou acceptée. */
+export interface TypeQuantity {
+  readonly typeId: string;
+  readonly quantity: number;
+}
+
+export type AcceptedLinesRefusal =
+  'type_mismatch' | 'invalid_quantity' | 'above_requested' | 'nothing_accepted';
+
+/**
+ * Q81 [VALIDÉ le 16/12] : à l'acceptation, le responsable du matériel peut réduire les quantités,
+ * type par type ; jamais au-dessus de la demande, et jamais à 0 pour tous les types : ce serait un
+ * refus, qui se fait avec un motif. [HYPOTHÈSE H225] Les quantités acceptées nomment chaque type
+ * demandé une fois, et aucun autre ; un type accepté à 0 n'est pas accepté. Une quantité est un
+ * entier positif ou nul.
+ */
+export function acceptedLinesRefusal(
+  requested: readonly TypeQuantity[],
+  accepted: readonly TypeQuantity[],
+): AcceptedLinesRefusal | undefined {
+  const requestedIds = requested.map((l) => l.typeId);
+  const acceptedIds = accepted.map((l) => l.typeId);
+  if (
+    new Set(acceptedIds).size !== acceptedIds.length ||
+    acceptedIds.length !== requestedIds.length ||
+    acceptedIds.some((id) => !requestedIds.includes(id))
+  ) {
+    return 'type_mismatch';
+  }
+  if (accepted.some((l) => !Number.isInteger(l.quantity) || l.quantity < 0)) {
+    return 'invalid_quantity';
+  }
+  const asked = (typeId: string) => requested.find((l) => l.typeId === typeId)?.quantity ?? 0;
+  if (accepted.some((l) => l.quantity > asked(l.typeId))) return 'above_requested';
+  if (accepted.every((l) => l.quantity === 0)) return 'nothing_accepted';
+  return undefined;
+}
+
+/**
+ * Q81 [VALIDÉ le 16/12] : ce qui n'est pas accepté, type par type, dans l'ordre de la demande :
+ * la demande moins l'acceptation, les écarts nuls omis. Un type absent de l'acceptation n'est pas
+ * accepté du tout. Sert à l'email (« ce qui ne l'est pas ») et à la fiche de la sortie.
+ */
+export function declinedLines(
+  requested: readonly TypeQuantity[],
+  accepted: readonly TypeQuantity[],
+): TypeQuantity[] {
+  return requested
+    .map((l) => ({
+      typeId: l.typeId,
+      quantity:
+        l.quantity - Math.max(0, accepted.find((a) => a.typeId === l.typeId)?.quantity ?? 0),
+    }))
+    .filter((l) => l.quantity > 0);
 }
 
 /**
@@ -268,4 +327,24 @@ export function cancellationRefusal(
   if (!open.includes(status)) return 'not_cancellable';
   if (by === 'manager' && (reason ?? '').trim() === '') return 'reason_required';
   return undefined;
+}
+
+/** À qui part l'email d'une annulation : l'adhérent, ou le responsable du matériel. */
+export type CancellationEmailRecipient = 'member' | 'manager';
+
+/**
+ * Qui est prévenu d'une annulation, par email. Q73 [VALIDÉ le 12/12] : le responsable du matériel
+ * annule, l'adhérent est prévenu. Q82 [VALIDÉ le 16/12] : l'adhérent annule une réservation déjà
+ * acceptée, le responsable du matériel qui l'a acceptée est prévenu ; une demande pas encore
+ * acceptée ne prévient personne (H182). [HYPOTHÈSE H227] Celui qui a accepté et annule lui-même sa
+ * propre réservation (`reservation.write`, réservée d'office) ne s'écrit pas.
+ */
+export function cancellationEmailRecipient(
+  previousStatus: PersonalReservationStatus,
+  by: ReservationCanceller,
+  cancelledByApprover: boolean,
+): CancellationEmailRecipient | undefined {
+  if (by === 'manager') return 'member';
+  if (previousStatus !== 'approved' || cancelledByApprover) return undefined;
+  return 'manager';
 }

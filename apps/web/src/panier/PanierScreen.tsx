@@ -1,4 +1,5 @@
 import type { BasketAction } from '@app/domain';
+import { NomInterne } from '../ui/NomInterne';
 import type { EquipmentSummary } from '@app/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -353,6 +354,8 @@ function LigneSac({ item }: { item: EquipmentSummary }) {
           <span className="ep-ligne__code">{item.code}</span>{' '}
           <span className="corps-fort">{item.modelName}</span>
         </span>
+        {/* Q104 (décision du 16/12) : le nom interne sous le modèle. */}
+        <NomInterne name={item.internalName} />
         <span className="legende">{VERDICT_LABELS[item.verdict.title]}</span>
         <Lieu color={item.placeColor} className="legende texte-doux">
           {placeText(item, {})}

@@ -327,9 +327,48 @@ describe('[VALIDÉ le 16/12, Q99] Les deux durées d’une notice : la plus proc
       { ...made, firstUseStatus: 'in_service', firstUsedOn: d('2021-05-01') },
       { kind: 'known', date: d('2031-05-01'), boundBy: 'first_use', ruleId: 'n' },
     ],
+    // Q103 [VALIDÉ le 16/12, décision de Guillaume] : la durée d'utilisation seule n'a pas besoin
+    // de la fabrication ; la date limite vient dès que la première utilisation est connue.
     [
-      'utilisation seule, date de fabrication inconnue : indéterminée (phase C)',
+      'utilisation seule, date de fabrication inconnue : la date vient de la première utilisation',
       useOnly,
+      { firstUseStatus: 'in_service', firstUsedOn: d('2021-05-01') },
+      { kind: 'known', date: d('2031-05-01'), boundBy: 'first_use', ruleId: 'n' },
+    ],
+    [
+      'utilisation seule, sans fabrication, première utilisation au mois près (RM-32)',
+      useOnly,
+      { firstUseStatus: 'in_service', firstUsedOn: d('2021-05-01'), firstUsedOnPrecision: 'month' },
+      {
+        kind: 'known',
+        date: d('2031-05-01'),
+        boundBy: 'first_use',
+        ruleId: 'n',
+        earliestAssumed: 'month',
+      },
+    ],
+    [
+      'utilisation seule, sans fabrication ni première utilisation : indéterminée (RM-08)',
+      useOnly,
+      { firstUseStatus: 'in_service' },
+      { kind: 'undetermined', missing: ['first_use_date'], ruleId: 'n' },
+    ],
+    [
+      // [HYPOTHÈSE H228] Comme avec la date de fabrication : rien ne compte encore.
+      'utilisation seule, sans fabrication, jamais utilisé : pas encore de date limite',
+      useOnly,
+      { firstUseStatus: 'never_used' },
+      { kind: 'none', reason: 'not_in_service', ruleId: 'n' },
+    ],
+    [
+      'les deux, date de fabrication inconnue : indéterminée (phase C, inchangé)',
+      both,
+      { firstUseStatus: 'in_service', firstUsedOn: d('2021-05-01') },
+      { kind: 'undetermined', missing: ['manufacture_date'], ruleId: 'n' },
+    ],
+    [
+      'utilisation et stockage, date de fabrication inconnue : indéterminée (inchangé)',
+      rule('n', scope, { durations: { fromFirstUseMonths: 120, storageMonths: 60 } }),
       { firstUseStatus: 'in_service', firstUsedOn: d('2021-05-01') },
       { kind: 'undetermined', missing: ['manufacture_date'], ruleId: 'n' },
     ],

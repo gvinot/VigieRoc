@@ -298,6 +298,8 @@ export const InspectionDueItemSchema = z.object({
   code: InternalCodeSchema,
   typeName: z.string(),
   modelName: z.string(),
+  /** Q104 (décision du 16/12) : le nom interne, quand il existe, sous le modèle. */
+  internalName: z.string().optional(),
   siteName: z.string(),
   cause: z.enum(INSPECTION_DUE_CAUSES),
   /** L'échéance dépassée, ou celle déjà connue d'un équipement remis « à contrôler ». */

@@ -192,8 +192,12 @@ import {
   isFirmReservation,
   pendingCoverage,
   proposedAllocation,
+  acceptedLinesRefusal,
   allocationRefusal,
+  declinedLines,
+  matchesSearch,
   movesBeforeHandover,
+  cancellationEmailRecipient,
   cancellationRefusal,
   type PendingCoverage,
   type PendingRequest,
@@ -1341,7 +1345,7 @@ export class MockStore {
 
   /** L'inventaire filtré, dans son ordre : la liste de INV-01 et la série d'une fiche (OPS-02). */
   private filteredSummaries(query: Omit<EquipmentListQuery, 'cursor' | 'limit'>) {
-    const text = query.q?.toLowerCase();
+    const text = query.q?.trim();
     const typed = query.q ? normalizeTypedCode(query.q) : undefined;
     // Demande du club du 05/12 : le filtre « Emprunteur » lit des données personnelles ; il demande
     // la permission de l'annuaire (section 7, minimisation de la phase D).
@@ -1368,17 +1372,18 @@ export class MockStore {
       .filter((eq) => {
         if (!text) return true;
         if (typed && eq.internalCode === typed) return true;
-        const haystack = [
-          eq.internalCode,
-          eq.serialNumber ?? '',
-          this.modelOf(eq).name,
-          this.typeOf(eq).name,
-          // [VALIDÉ le 16/12, Q97] La recherche trouve aussi le nom interne.
-          eq.internalName ?? '',
-        ]
-          .join(' ')
-          .toLowerCase();
-        return haystack.includes(text);
+        // [VALIDÉ le 16/12, Q97] La recherche trouve aussi le nom interne. Q104 [VALIDÉ le 16/12] :
+        // sans tenir compte des accents ni de la casse (`matchesSearch`).
+        return matchesSearch(
+          [
+            eq.internalCode,
+            eq.serialNumber,
+            this.modelOf(eq).name,
+            this.typeOf(eq).name,
+            eq.internalName,
+          ],
+          text,
+        );
       })
       .map((eq) => ({ eq, summary: this.summaryOf(eq) }))
       .filter(({ eq, summary }) =>
@@ -3209,6 +3214,8 @@ export class MockStore {
       code: eq.internalCode,
       typeName: this.typeOf(eq).name,
       modelName: this.modelOf(eq).name,
+      // Q104 [VALIDÉ le 16/12] : le nom interne, sous le modèle, sur les écrans d'opération.
+      ...(eq.internalName ? { internalName: eq.internalName } : {}),
     };
   }
 
@@ -4096,6 +4103,8 @@ export class MockStore {
         code: eq.internalCode,
         typeName: this.typeOf(eq).name,
         modelName: this.modelOf(eq).name,
+        // Q104 [VALIDÉ le 16/12] : le nom interne, sous le modèle, dans la file des contrôles.
+        ...(eq.internalName ? { internalName: eq.internalName } : {}),
         siteName: this.siteName(eq.siteId),
         cause,
         ...(dueOn ? { dueOn } : {}),
@@ -5803,6 +5812,8 @@ export class MockStore {
         typeId: type.id,
         typeName: type.name,
         modelName: this.modelOf(eq).name,
+        // Q104 [VALIDÉ le 16/12] : le nom interne, sous le modèle, à la remise.
+        ...(eq.internalName ? { internalName: eq.internalName } : {}),
         siteName: this.siteName(eq.siteId),
         verdict,
         endOfLife: eq.endOfLife,
@@ -6631,6 +6642,18 @@ export class MockStore {
         typeName: this.typeName(l.typeId),
         quantity: l.quantity,
       })),
+      ...(() => {
+        const declined = this.declinedOf(r);
+        return declined.length > 0
+          ? {
+              declinedLines: declined.map((l) => ({
+                typeId: l.typeId,
+                typeName: this.typeName(l.typeId),
+                quantity: l.quantity,
+              })),
+            }
+          : {};
+      })(),
       requestedAt: r.createdAt ?? this.clock().toISOString(),
       requestedBy,
       ...(r.status === 'requested' && r.expiresOn ? { expiresOn: r.expiresOn } : {}),
@@ -6793,13 +6816,31 @@ export class MockStore {
     });
   }
 
-  /** Q68 : l'email d'acceptation donne le lieu d'emprunt. */
+  /**
+   * Q68 : l'email d'acceptation donne le lieu d'emprunt. Q81 [VALIDÉ le 16/12] : acceptée en
+   * partie, il dit ce qui est accepté (la liste), et ce qui ne l'est pas.
+   */
   private queueAcceptance(r: ReservationRow, borrower: BorrowerRow): EmailPreview | null {
+    const declined = this.declinedOf(r);
+    const pickup = `Lieu d'emprunt : ${this.siteName(r.siteId)}.`;
     return this.queueReservationEmail(r, borrower, {
-      subject: 'réservation acceptée',
-      intro: `Votre réservation pour votre sortie perso ${this.reservationPeriodText(r)} est acceptée :`,
-      outro: `Lieu d'emprunt : ${this.siteName(r.siteId)}.`,
+      subject: declined.length > 0 ? 'réservation acceptée en partie' : 'réservation acceptée',
+      intro:
+        declined.length > 0
+          ? `Votre réservation pour votre sortie perso ${this.reservationPeriodText(r)} est acceptée en partie. Est accepté :`
+          : `Votre réservation pour votre sortie perso ${this.reservationPeriodText(r)} est acceptée :`,
+      outro:
+        declined.length > 0
+          ? `N'est pas accepté : ${declined
+              .map((l) => `${String(l.quantity)} × ${this.typeName(l.typeId)}`)
+              .join(', ')}.\n${pickup}`
+          : pickup,
     });
+  }
+
+  /** Q81 : ce qui n'a pas été accepté d'une demande, type par type (`declinedLines`). */
+  private declinedOf(r: ReservationRow): { typeId: string; quantity: number }[] {
+    return r.requestedLines ? declinedLines(r.requestedLines, r.lines) : [];
   }
 
   /**
@@ -6929,13 +6970,32 @@ export class MockStore {
       if (input.decision === 'approve') {
         const site = this.lendingSite(input.pickupSiteId, 'reservation.site_not_lending');
         const requestedSiteIds = this.requestedSiteIdsOf(r);
+        // Q81 [VALIDÉ le 16/12] : les quantités acceptées, type par type ; absentes, tout.
+        const accepted = input.lines ?? r.lines;
+        const acceptedRefusal = acceptedLinesRefusal(r.lines, accepted);
+        if (acceptedRefusal === 'nothing_accepted') {
+          throw new RefusedError(
+            422,
+            'reservation.nothing_accepted',
+            'Rien n’est accepté : refusez la demande, avec un motif',
+          );
+        }
+        if (acceptedRefusal) {
+          throw new RefusedError(
+            422,
+            'reservation.accepted_lines',
+            acceptedRefusal === 'above_requested'
+              ? 'Une quantité acceptée ne dépasse pas la demande'
+              : 'Donnez une quantité acceptée pour chaque type demandé, et pour eux seuls',
+          );
+        }
         const allocation = (
           input.allocation ??
           (() => {
             const period = { startOn: r.startOn, endOn: r.endOn };
             const { claims } = this.claimsBefore(r.id);
             return this.defaultAllocation(
-              r.lines,
+              accepted.filter((l) => l.quantity > 0),
               site.id,
               requestedSiteIds,
               (siteId, typeId) => this.personalAvailableOf(siteId, typeId, period, claims) ?? 0,
@@ -6943,8 +7003,9 @@ export class MockStore {
           })()
         ).filter((p) => p.quantity > 0);
         // [HYPOTHÈSE H180] Chaque type est réparti en entier, sur les sites cochés ou le lieu de
-        // remise. Un manque ne bloque pas l'acceptation (H163, Q71).
-        const refusal = allocationRefusal(r.lines, allocation, [...requestedSiteIds, site.id]);
+        // remise ; Q81 : en entier, c'est la quantité acceptée. Un manque ne bloque pas
+        // l'acceptation (H163, Q71).
+        const refusal = allocationRefusal(accepted, allocation, [...requestedSiteIds, site.id]);
         if (refusal === 'site_not_allowed') {
           throw new RefusedError(
             422,
@@ -6959,16 +7020,30 @@ export class MockStore {
             'Répartissez chaque type demandé en entier, ni plus ni moins',
           );
         }
+        const reduced = declinedLines(r.lines, accepted).length > 0;
         row = this.replaceReservation({
           ...r,
           status: 'approved',
           siteId: site.id,
           allocation,
+          // Q81 : la réservation porte les quantités acceptées ; la demande reste lisible.
+          ...(reduced
+            ? {
+                lines: accepted
+                  .filter((l) => l.quantity > 0)
+                  .map((l) => ({ typeId: l.typeId, quantity: l.quantity })),
+                requestedLines: r.lines,
+              }
+            : {}),
           decidedBy: this.user.id,
           decidedAt: now,
         });
         this.appendReservationEvent(row, 'reservation_approved', {
-          payload: { pickupSiteId: site.id, allocation },
+          payload: {
+            pickupSiteId: site.id,
+            allocation,
+            ...(reduced ? { acceptedLines: row.lines } : {}),
+          },
         });
         email = this.queueAcceptance(row, borrower);
       } else {
@@ -7045,16 +7120,47 @@ export class MockStore {
         ...(reason ? { reason } : {}),
         payload: { by },
       });
-      // [HYPOTHÈSE H182] Seule l'annulation par le responsable part à l'adhérent, par email.
+      // Q73 : l'annulation par le responsable part à l'adhérent. Q82 [VALIDÉ le 16/12] : celle
+      // d'une réservation acceptée, par l'adhérent, part au responsable qui l'avait acceptée.
+      const emailTo = cancellationEmailRecipient(
+        r.status as PersonalReservation['status'],
+        by,
+        r.decidedBy === this.user.id,
+      );
       const email =
-        by === 'manager'
+        emailTo === 'member'
           ? this.queueReservationEmail(row, borrower, {
               subject: 'réservation annulée',
               intro: `Votre réservation pour votre sortie perso ${this.reservationPeriodText(row)} est annulée par le responsable du matériel :`,
               outro: `Motif : ${reason}`,
             })
-          : null;
-      return { reservation: this.personalReservationDto(row), email };
+          : emailTo === 'manager'
+            ? this.queueManagerCancellation(row, borrower)
+            : null;
+      return {
+        reservation: this.personalReservationDto(row),
+        email,
+        ...(email && emailTo ? { emailTo } : {}),
+      };
+    });
+  }
+
+  /**
+   * Q82 [VALIDÉ le 16/12] : l'adhérent annule une réservation acceptée ; le responsable du
+   * matériel qui l'avait acceptée reçoit un email avec la sortie, les quantités et le lieu de
+   * remise. [HYPOTHÈSE H226] À l'adresse de son compte ; il n'est pas rangé avec la réservation,
+   * dont l'email est celui de l'adhérent (Mon compte, « Voir l'email reçu »).
+   */
+  private queueManagerCancellation(r: ReservationRow, borrower: BorrowerRow): EmailPreview | null {
+    const manager = this.data.users.find((u) => u.id === r.decidedBy);
+    if (!manager?.email) return null;
+    return this.queueEmail([], {
+      to: manager.email,
+      subject: `${this.data.settings.clubName} : réservation annulée par l'adhérent`,
+      greeting: `Bonjour ${manager.displayName},`,
+      intro: `${borrower.firstName} ${borrower.lastName} a annulé sa réservation pour la sortie perso ${this.reservationPeriodText(r)}, que vous aviez acceptée :`,
+      items: r.lines.map((l) => ({ quantity: l.quantity, designation: this.typeName(l.typeId) })),
+      outro: `Lieu de remise : ${this.siteName(r.siteId)}.\nLe matériel redevient disponible pour d’autres sorties.`,
     });
   }
 
