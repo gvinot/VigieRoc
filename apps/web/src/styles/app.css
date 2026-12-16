@@ -657,9 +657,6 @@ body,
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--espace-2);
 }
-.tuiles--trois {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 .tuile {
   display: flex;
   flex-direction: column;
@@ -691,26 +688,50 @@ a.tuile,
   border-radius: var(--rayon-md);
 }
 /*
- * Décision du 15/12 : la carte Empruntés a deux parties qu'on touche, « Par sortie » et « Par
- * emprunteur », chacune de la hauteur d'une cible.
+ * Décision du 16/12 : la section Prêts. « Empruntés » sur toute la largeur, puis « Prêtables » et
+ * « Réservés » côte à côte, chacune de la hauteur de son contenu.
  */
-.tuile__parties {
+.tuiles--prets {
+  align-items: start;
+}
+.tuile--empruntes {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-3);
+}
+.tuile__resume {
   display: flex;
   flex-direction: column;
-  margin: var(--espace-1) calc(-1 * var(--espace-3)) calc(-1 * var(--espace-3));
+  gap: var(--espace-1);
+  min-width: 0;
+}
+/*
+ * Décisions du 15/12 et du 16/12 : les parties de la carte Empruntés, « Par sortie » et « Par
+ * emprunteur », à droite, l'une sous l'autre, chacune de la hauteur d'une cible. La colonne prend
+ * la largeur de la plus longue : les chevrons ont le même bord droit, celui de la marge
+ * intérieure de la carte.
+ */
+.tuile__parties {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin: calc(-1 * var(--espace-2)) 0;
 }
 .tuile__partie {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--espace-1);
+  gap: var(--espace-2);
   min-height: var(--cible-min);
-  padding: 0 var(--espace-2) 0 var(--espace-3);
-  border-top: 1px solid var(--trait);
   color: inherit;
   font-weight: 600;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
+}
+.tuile__partie + .tuile__partie {
+  border-top: 1px solid var(--trait);
 }
 .tuile__partie .ep-icone {
   flex: none;
@@ -719,11 +740,8 @@ a.tuile,
 }
 .tuile__partie:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: -2px;
+  outline-offset: 2px;
   border-radius: var(--rayon-md);
-}
-.tuile__partie-seule {
-  font-weight: 600;
 }
 .tuile__tete {
   display: flex;
@@ -1602,11 +1620,42 @@ a.tuile,
   flex: 1;
   min-width: 0;
 }
+/* Décision du 16/12 : le retrait d'une ligne, discret (texte doux), sur une cible de 44 px. */
 .ligne-panier__retirer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
+  width: var(--cible-min);
+  height: var(--cible-min);
   margin-right: var(--espace-2);
   padding: 0;
-  width: var(--cible-min);
+  border: none;
+  border-radius: var(--rayon-md);
+  background: transparent;
+  color: var(--encre-douce);
+  cursor: pointer;
+}
+.ligne-panier__retirer:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+/* Décision du 16/12 : « Tout vider », bouton texte à droite du nombre, sur la marge droite. */
+.compte-tri > h2 {
+  flex: 1;
+  min-width: 0;
+}
+.compte-tri > .lien-action {
+  align-self: center;
+}
+/*
+ * Décision du 16/12 : une ligne qu'un appui long sélectionne. Ni sélection de texte ni menu du
+ * navigateur pendant l'appui ; le défilement reste au navigateur.
+ */
+.appui-long {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .resultat-groupe {
   margin: 0;

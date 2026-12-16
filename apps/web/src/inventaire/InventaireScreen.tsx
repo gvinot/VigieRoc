@@ -3,14 +3,13 @@ import type { EquipmentSummary } from '@app/contracts';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpDown,
+  Backpack,
   ClipboardCheck,
   ListChecks,
   Plus,
   Printer,
   Search,
-  ShoppingBasket,
   SlidersHorizontal,
-  SquareCheckBig,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -35,7 +34,9 @@ import { VERDICT_LABELS } from '../labels';
 import { countItems } from '../panier/texte';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
+import { EnTeteSelection } from '../ui/EnTeteSelection';
 import { Lieu } from '../ui/Lieu';
+import { useAppuiLong } from '../ui/useAppuiLong';
 import { FiltresInventaire } from './FiltresInventaire';
 import { TriInventaire } from './TriInventaire';
 import { QuantitesReservees } from './QuantitesReservees';
@@ -97,6 +98,9 @@ function Textes({ item, filters }: { item: EquipmentSummary; filters: InventoryF
  * Décision du 12/12 (« Panier ») : la sélection propose aussi « Ajouter au panier », pour qui a
  * au moins une action groupée (`basketActions`, H197) ; elle apparaît alors aussi avec ce seul
  * droit. « Contrôler N » ouvre la file des cochés, une fiche après l'autre (H30).
+ *
+ * Décisions de Guillaume du 16/12 : le panier s'appelle « Sac » à l'écran ; un appui long sur une
+ * ligne ouvre la sélection, cette ligne cochée (`useAppuiLong`) ; le bouton de sélection reste.
  */
 export function InventaireScreen() {
   const [params, setParams] = useSearchParams();
@@ -166,20 +170,23 @@ export function InventaireScreen() {
       queryClient.setQueryData(basketQuery().queryKey, answer.basket);
       const n = answer.added.length;
       setBasketNote({
-        text:
-          n === 0
-            ? 'Déjà dans le panier.'
-            : `${countItems(n)} ajouté${n > 1 ? 's' : ''} au panier.`,
+        text: n === 0 ? 'Déjà dans le sac.' : `${countItems(n)} ajouté${n > 1 ? 's' : ''} au sac.`,
         failed: false,
       });
       quitSelection();
     } catch {
       setBasketNote({
-        text: "Le panier n'a pas pu être mis à jour. Réessayez dans un instant.",
+        text: "Le sac n'a pas pu être mis à jour. Réessayez dans un instant.",
         failed: true,
       });
     }
   };
+  // Décision du 16/12 : un appui long sur une ligne ouvre la sélection, cette ligne cochée.
+  const appui = useAppuiLong((code) => {
+    setBasketNote(undefined);
+    setSelected(new Set([code]));
+    setSelecting(true);
+  });
   const inspect = () => {
     const [first] = chosen;
     if (!first) return;
@@ -191,31 +198,14 @@ export function InventaireScreen() {
   };
 
   const header = selecting ? (
-    <header className="ep-entete">
-      <button
-        type="button"
-        className="ep-entete__bouton"
-        aria-label="Quitter la sélection"
-        onClick={quitSelection}
-      >
-        <X className="ep-icone" />
-      </button>
-      <h1 className="ep-entete__titre titre-section">
-        {`${String(chosen.length)} sélectionné${chosen.length > 1 ? 's' : ''}`}
-      </h1>
-      <button
-        type="button"
-        className="ep-entete__bouton"
-        aria-label="Tout sélectionner"
-        onClick={() => {
-          setSelected(
-            chosen.length === items.length ? new Set() : new Set(items.map((i) => i.code)),
-          );
-        }}
-      >
-        <SquareCheckBig className="ep-icone" />
-      </button>
-    </header>
+    <EnTeteSelection
+      count={chosen.length}
+      total={items.length}
+      onQuit={quitSelection}
+      onToggleAll={(all) => {
+        setSelected(all ? new Set(items.map((i) => i.code)) : new Set());
+      }}
+    />
   ) : (
     <EnTete
       title="Inventaire"
@@ -384,9 +374,10 @@ export function InventaireScreen() {
                       </label>
                     ) : (
                       <Link
-                        className="ep-ligne ligne-inventaire"
+                        className={`ep-ligne ligne-inventaire${canSelect ? ' appui-long' : ''}`}
                         to={`/fiche/${item.code}`}
                         state={{ access: 'swipe', list: filters } satisfies FicheState}
+                        {...(canSelect ? appui(item.code) : {})}
                       >
                         <Textes item={item} filters={filters} />
                         <VerdictIcone item={item} />
@@ -429,8 +420,8 @@ export function InventaireScreen() {
               disabled={chosen.length === 0}
               onClick={() => void addSelection()}
             >
-              <ShoppingBasket className="ep-icone" />
-              Ajouter au panier
+              <Backpack className="ep-icone" />
+              Ajouter au sac
             </button>
           )}
           {canCreate && (

@@ -315,11 +315,13 @@ function Tuiles({ s, scope }: { s: DashboardSummary; scope: DashboardScope }) {
         <h2 id={ids.loans} className="surtitre capitales texte-doux sans-marge">
           Prêts
         </h2>
-        <div className="tuiles tuiles--trois">
+        {/* Décision du 16/12 : « Empruntés » sur toute la largeur, puis « Prêtables » et
+            « Réservés » côte à côte, chacune de la hauteur de son contenu. */}
+        <div className="tuiles tuiles--prets">
+          <TuileEmpruntes s={s} href={href} />
           <Tuile label="Prêtables" value={s.loanable} Icon={Link2} to={href('loanable')}>
             <Precision>hors réservés</Precision>
           </Tuile>
-          <TuileEmpruntes s={s} href={href} />
           {/* H111 : l'inventaire « Réservé », sous les quantités réservées par sortie (RM-27). */}
           <Tuile
             label="Réservés"
@@ -398,6 +400,10 @@ function Tuiles({ s, scope }: { s: DashboardSummary; scope: DashboardScope }) {
  * triés par sortie ; « Par emprunteur », triés par emprunteur, seulement avec `borrower.read` :
  * sans elle, la carte n'a qu'une partie, la première. Chaque partie a un nom accessible
  * (« Empruntés, 12, par sortie »), qui contient son texte visible.
+ *
+ * Décision de Guillaume du 16/12 : la carte prend toute la largeur ; à gauche le nombre et le
+ * libellé, à droite « Par sortie » et « Par emprunteur » l'un sous l'autre, chevrons alignés dans
+ * une même colonne, chaque cible de 44 px de haut, dans la marge intérieure de la carte.
  */
 function TuileEmpruntes({
   s,
@@ -417,7 +423,7 @@ function TuileEmpruntes({
   const name = (label: string) =>
     `Empruntés, ${formatCount(s.onLoan.total)}, ${label.toLowerCase()}`;
   const head = (
-    <>
+    <span className="tuile__resume">
       <span className="tuile__tete">
         <span className="tuile__icone tuile__icone--neutre" aria-hidden="true">
           <ArrowRightLeft className="ep-icone" />
@@ -428,19 +434,24 @@ function TuileEmpruntes({
         Empruntés
       </span>
       <Precision>{`${formatCount(s.onLoan.overdue)} en retard`}</Precision>
-    </>
+    </span>
   );
   const [only] = parts;
   if (parts.length === 1 && only) {
     return (
-      <Link className="tuile" to={only.to} aria-label={name(only.label)}>
+      <Link className="tuile tuile--empruntes" to={only.to} aria-label={name(only.label)}>
         {head}
-        <span className="legende tuile__partie-seule">{only.label}</span>
+        <span className="tuile__parties">
+          <span className="tuile__partie legende">
+            {only.label}
+            <ChevronRight className="ep-icone" aria-hidden="true" />
+          </span>
+        </span>
       </Link>
     );
   }
   return (
-    <div className="tuile tuile--parties" role="group" aria-labelledby={id}>
+    <div className="tuile tuile--empruntes" role="group" aria-labelledby={id}>
       {head}
       <span className="tuile__parties">
         {parts.map((p) => (

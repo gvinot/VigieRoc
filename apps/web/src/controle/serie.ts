@@ -50,6 +50,6 @@ export function progressText(series: ControleSerie, code: string): string | unde
 /** Le bouton qui quitte la série : vers l'écran d'où elle part. */
 export const RETURN_LABELS: Readonly<Record<SerieSource, string>> = {
   selection: "Retour à l'inventaire",
-  basket: 'Retour au panier',
+  basket: 'Retour au sac',
   queue: 'Retour à la file',
 };

@@ -16,13 +16,13 @@ async function rafale(page: Page, codes: readonly string[]): Promise<void> {
   await page.getByRole('button', { name: 'En rafale' }).click();
   await expect(page.getByRole('button', { name: 'En rafale', pressed: true })).toBeVisible();
   for (const [i, code] of codes.entries()) {
-    await saisirCode(page, code, 'Ajouter au panier');
+    await saisirCode(page, code, 'Ajouter au sac');
     const n = i + 1;
     await expect(
-      page.getByText(`${String(n)} équipement${n > 1 ? 's' : ''} dans le panier`, { exact: true }),
+      page.getByText(`${String(n)} équipement${n > 1 ? 's' : ''} dans le sac`, { exact: true }),
     ).toBeVisible();
   }
-  await page.getByRole('button', { name: `Voir le panier (${String(codes.length)})` }).click();
+  await page.getByRole('button', { name: `Voir le sac (${String(codes.length)})` }).click();
   await expect(page).toHaveURL(/\/panier$/);
 }
 
@@ -48,12 +48,12 @@ async function controleConforme(page: Page): Promise<void> {
 
 const CINQ = ['BAU-00008', 'BAU-00009', 'BAU-00010', 'DEG-00059', 'RAQ-00213'] as const;
 
-test('12/12 : une rafale de 5 scans remplit le panier, retrouvé après rechargement', async ({
+test('12/12 : une rafale de 5 scans remplit le sac, retrouvé après rechargement', async ({
   page,
 }) => {
   await demarrer(page, 'A. Roux', '/accueil');
   // Panier vide : pas d'icône dans l'en-tête.
-  await expect(page.getByRole('link', { name: /^Panier/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Sac/ })).toHaveCount(0);
 
   await rafale(page, CINQ);
   expect(await codesDuPanier(page, 5)).toEqual([...CINQ]);
@@ -64,12 +64,12 @@ test('12/12 : une rafale de 5 scans remplit le panier, retrouvé après recharge
 
   // Gardé côté serveur : la page rechargée retrouve le panier, et l'icône son nombre.
   await charger(page, '/accueil');
-  await expect(page.getByRole('link', { name: 'Panier, 5 équipements' })).toBeVisible();
-  await page.getByRole('link', { name: 'Panier, 5 équipements' }).click();
+  await expect(page.getByRole('link', { name: 'Sac, 5 équipements' })).toBeVisible();
+  await page.getByRole('link', { name: 'Sac, 5 équipements' }).click();
   expect(await codesDuPanier(page, 5)).toEqual([...CINQ]);
 });
 
-test('12/12 : un mouvement groupé ; l’équipement refusé reste dans le panier', async ({ page }) => {
+test('12/12 : un mouvement groupé ; l’équipement refusé reste dans le sac', async ({ page }) => {
   await demarrer(page, 'A. Roux', '/accueil');
   await rafale(page, CINQ);
   await page.getByRole('button', { name: 'Déplacer' }).click();
@@ -78,10 +78,10 @@ test('12/12 : un mouvement groupé ; l’équipement refusé reste dans le panie
 
   await expect(page.getByRole('heading', { name: 'Mouvement enregistré' })).toBeVisible();
   const refus = page.getByRole('alert');
-  await expect(refus).toContainText('RAQ-00213 refusé, resté dans le panier');
+  await expect(refus).toContainText('RAQ-00213 refusé, resté dans le sac');
   await expect(refus).toContainText('emprunté');
 
-  await page.getByRole('button', { name: 'Retour au panier' }).click();
+  await page.getByRole('button', { name: 'Retour au sac' }).click();
   expect(await codesDuPanier(page, 1)).toEqual(['RAQ-00213']);
   // Le déplacé est à son nouveau lieu, sur sa fiche.
   await ouvrir(page, '/fiche/BAU-00008');
@@ -89,16 +89,14 @@ test('12/12 : un mouvement groupé ; l’équipement refusé reste dans le panie
   await expect(page.getByText('Louis Blanc').first()).toBeVisible();
 });
 
-test('12/12 : un prêt depuis le panier ; le refusé y reste', async ({ page }) => {
+test('12/12 : un prêt depuis le sac ; le refusé y reste', async ({ page }) => {
   await demarrer(page, 'A. Roux', '/accueil');
   await rafale(page, ['BAU-00008', 'RAQ-00213']);
   await page.getByRole('button', { name: 'Prêter' }).click();
 
   // Chaque équipement avec son verdict pour un prêt perso.
   await expect(page.getByText('Étape 1 sur 3 · Matériel')).toBeVisible();
-  await expect(
-    page.getByText('RAQ-00213 ne sera pas prêté. Il reste dans le panier.'),
-  ).toBeVisible();
+  await expect(page.getByText('RAQ-00213 ne sera pas prêté. Il reste dans le sac.')).toBeVisible();
   await page.getByRole('button', { name: 'Continuer avec 1 équipement' }).click();
   await page.getByLabel('Adhérent').fill('Perrin');
   await page.getByRole('radio', { name: /Thomas Perrin/ }).click();
@@ -133,6 +131,6 @@ test('12/12 : une file de contrôle de 3 fiches, interrompue puis reprise', asyn
   await expect(page.getByText('Contrôle 2 sur 2')).toBeVisible();
   await expect(page).toHaveURL(/\/equipement\/BAU-00013\/controle$/);
   await controleConforme(page);
-  await page.getByRole('button', { name: 'Retour au panier' }).click();
+  await page.getByRole('button', { name: 'Retour au sac' }).click();
   expect(await codesDuPanier(page, 1)).toEqual(['BAU-00012']);
 });

@@ -94,7 +94,7 @@ async function fill(codes: readonly string[]) {
   return BasketAddedSchema.parse(json);
 }
 
-describe('Décision du 12/12 : qui a un panier', () => {
+describe('Décision du 12/12 : qui a un sac', () => {
   it.each([
     // profil, actions groupées
     ['A. Roux', ['loan', 'return', 'hand_over', 'move', 'print_labels', 'inspect']],
@@ -115,14 +115,14 @@ describe('Décision du 12/12 : qui a un panier', () => {
     expect(basket.status).toBe(actions.length > 0 ? 200 : 403);
   });
 
-  it('la fiche propose « Ajouter au panier » à qui a un panier', () => {
+  it('la fiche propose « Ajouter au sac » à qui a un sac', () => {
     asUser('A. Roux');
     expect(store.scan('BAU-00008').actions).toContain('add_to_basket');
     asUser('J. Durand');
     expect(store.scan('BAU-00008').actions).not.toContain('add_to_basket');
   });
 
-  it('sans panier, l’ajout est refusé', async () => {
+  it('sans sac, l’ajout est refusé', async () => {
     asUser('M. Garnier');
     const { status, json } = await send('POST', ROUTES.myBasketItems, { codes: ['BAU-00008'] });
     expect(status).toBe(403);
@@ -130,7 +130,7 @@ describe('Décision du 12/12 : qui a un panier', () => {
   });
 });
 
-describe('Décision du 12/12 : le panier, propre à chaque utilisateur', () => {
+describe('Décision du 12/12 : le sac, propre à chaque utilisateur', () => {
   it('vide au départ ; un ajout garde l’ordre, sans doublon, avec le verdict de chacun', async () => {
     asUser('A. Roux');
     expect(await basketCodes()).toEqual([]);
@@ -168,7 +168,7 @@ describe('Décision du 12/12 : le panier, propre à chaque utilisateur', () => {
     expect(BasketSchema.parse(cleared.json).items).toEqual([]);
   });
 
-  it('chacun le sien : le panier de C. Martin ne voit pas celui d’A. Roux', async () => {
+  it('chacun le sien : le sac de C. Martin ne voit pas celui d’A. Roux', async () => {
     asUser('A. Roux');
     await fill(['BAU-00008']);
     asUser('C. Martin');
@@ -188,8 +188,8 @@ describe('Décision du 12/12 : le panier, propre à chaque utilisateur', () => {
   });
 });
 
-describe('OPS-10 : le mouvement groupé depuis le panier', () => {
-  it('chacun est déplacé ou refusé avec sa raison ; les refusés restent au panier', async () => {
+describe('OPS-10 : le mouvement groupé depuis le sac', () => {
+  it('chacun est déplacé ou refusé avec sa raison ; les refusés restent dans le sac', async () => {
     asUser('A. Roux');
     await fill(['BAU-00008', 'RAQ-00213', 'MOU-00061', 'BAU-00009']);
     const { status, json } = await send('POST', ROUTES.movements, {
@@ -239,7 +239,7 @@ describe('OPS-10 : le mouvement groupé depuis le panier', () => {
     expect(EventPageSchema.parse(events.json).items[0]).toMatchObject({ eventType: 'moved' });
   });
 
-  it('H198 : déjà à ce lieu, refusé ; hors du panier, le panier ne change pas', async () => {
+  it('H198 : déjà à ce lieu, refusé ; hors du sac, le sac ne change pas', async () => {
     asUser('A. Roux');
     await fill(['BAU-00008']);
     const { json } = await send('POST', ROUTES.movements, {
@@ -277,7 +277,7 @@ describe('OPS-10 : le mouvement groupé depuis le panier', () => {
   });
 });
 
-describe('Décision du 12/12 : une action lancée depuis le panier en retire ce qu’elle traite', () => {
+describe('Décision du 12/12 : une action lancée depuis le sac en retire ce qu’elle traite', () => {
   const borrowerId = () => {
     const b = store.dataset.borrowers.find((x) => x.lastName === 'Lambert');
     if (!b) throw new Error('Lambert');
@@ -302,7 +302,7 @@ describe('Décision du 12/12 : une action lancée depuis le panier en retire ce 
     expect(await basketCodes()).toEqual(['BAU-00230']);
   });
 
-  it('le retour : le panier perd ce qui est rendu', async () => {
+  it('le retour : le sac perd ce qui est rendu', async () => {
     asUser('A. Roux');
     await fill(['RAQ-00213', 'BAU-00008']);
     const { status, json } = await send('POST', ROUTES.returns, {

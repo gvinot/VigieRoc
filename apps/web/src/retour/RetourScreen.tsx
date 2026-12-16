@@ -224,7 +224,7 @@ export function RetourScreen() {
       }}
     >
       {basket ? (
-        'Les problèmes signalés seront perdus. Le panier reste tel quel.'
+        'Les problèmes signalés seront perdus. Le sac reste tel quel.'
       ) : codes.length === 1 ? (
         <>
           Le scan de <Codes codes={codes} /> sera perdu.
@@ -301,7 +301,7 @@ export function RetourScreen() {
       <div className="ecran">
         <EnTete title="Retour" onBack={leave} />
         <main className="ecran__contenu">
-          <p className="corps sans-marge">Aucun équipement du panier n&apos;est à rendre.</p>
+          <p className="corps sans-marge">Aucun équipement du sac n&apos;est à rendre.</p>
           {basketAside}
         </main>
         <footer className="ecran__pied">
@@ -310,7 +310,7 @@ export function RetourScreen() {
             className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
             onClick={() => void navigate(PANIER_HREF, { replace: true })}
           >
-            Retour au panier
+            Retour au sac
           </button>
         </footer>
       </div>

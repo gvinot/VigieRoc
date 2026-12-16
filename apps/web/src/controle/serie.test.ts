@@ -7,7 +7,7 @@ describe('readSerie : la série portée par la navigation', () => {
   it.each<[string, unknown, ControleSerie | undefined]>([
     ['bien formée', { access: 'search', series: ok }, ok],
     [
-      'depuis le panier',
+      'depuis le sac',
       { series: { ...ok, returnTo: '/panier', source: 'basket' } },
       { ...ok, returnTo: '/panier', source: 'basket' },
     ],

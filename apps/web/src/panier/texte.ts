@@ -20,11 +20,39 @@ export const BASKET_ACTION_LABELS: Readonly<Record<BasketAction, string>> = {
   inspect: 'Contrôler',
 };
 
+/**
+ * Décision du 16/12 : en sélection, chaque action groupée dit combien d'équipements elle prend
+ * (« Prêter 3 », « Contrôler 3 »). [HYPOTHÈSE H213] La tournure des actions dont le libellé ne
+ * se termine pas par son verbe (« Remettre 3 pour une sortie »).
+ */
+export const basketSelectionLabel = (action: BasketAction, n: number): string => {
+  // Rien de coché : le libellé ordinaire, comme « Contrôler » dans l'Inventaire.
+  if (n === 0) return BASKET_ACTION_LABELS[action];
+  const count = String(n);
+  switch (action) {
+    case 'loan':
+      return `Prêter ${count}`;
+    case 'return':
+      return `Enregistrer le retour de ${count}`;
+    case 'hand_over':
+      return `Remettre ${count} pour une sortie`;
+    case 'move':
+      return `Déplacer ${count}`;
+    case 'print_labels':
+      return `Imprimer ${count} étiquette${n > 1 ? 's' : ''}`;
+    case 'inspect':
+      return `Contrôler ${count}`;
+  }
+};
+
 /** « 1 équipement », « 5 équipements ». */
 export const countItems = (n: number) => `${String(n)} équipement${n > 1 ? 's' : ''}`;
 
-/** Le nom de l'icône de l'en-tête : « Panier, 5 équipements ». */
-export const basketButtonName = (n: number) => `Panier, ${countItems(n)}`;
+/**
+ * Le nom de l'icône de l'en-tête : « Sac, 5 équipements ». Décision du 16/12 : le panier
+ * s'appelle « Sac » à l'écran ; les identifiants du code et l'adresse `/panier` ne changent pas.
+ */
+export const basketButtonName = (n: number) => `Sac, ${countItems(n)}`;
 
 /** Pourquoi un équipement n'est pas déplacé (`moveRefusal`), terminé par un point. */
 export function moveRefusalText(r: MovementRecorded['refused'][number]): string {
@@ -44,11 +72,20 @@ export function moveRefusalText(r: MovementRecorded['refused'][number]): string 
 
 /**
  * Ce que porte la navigation vers une action du panier : les équipements du panier, dans son
- * ordre. L'action les reprend, chacun avec son verdict, et l'API retire du panier ce qu'elle a
+ * ordre, ou seulement ceux de la sélection (décision du 16/12). L'action les reprend, chacun avec son verdict, et l'API retire du panier ce qu'elle a
  * traité (`fromBasket`, H199).
  */
 export interface PanierState {
   readonly basket: readonly string[];
+}
+
+/**
+ * Les codes portés par la navigation, s'ils sont bien formés, gardés dans l'ordre du panier et
+ * seulement s'ils y sont encore ; sans eux, tout le panier.
+ */
+export function basketSubset(state: unknown, basket: readonly string[]): readonly string[] {
+  const chosen = readBasket(state);
+  return chosen ? basket.filter((c) => chosen.includes(c)) : basket;
 }
 
 /** Les codes du panier portés par la navigation, s'ils sont bien formés. */

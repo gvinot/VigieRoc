@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ShoppingBasket } from 'lucide-react';
+import { Backpack } from 'lucide-react';
 import { Link } from 'react-router';
 import { basketQuery, useMe } from '../api/queries';
 import { PastilleNombre } from '../ui/NombreATraiter';
@@ -23,7 +23,7 @@ export function BoutonPanier() {
       to={PANIER_HREF}
       aria-label={basketButtonName(count)}
     >
-      <ShoppingBasket className="ep-icone" />
+      <Backpack className="ep-icone" />
       <PastilleNombre count={count} className="nav__nombre entete__nombre" />
     </Link>
   );
