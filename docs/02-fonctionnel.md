@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 142, exportée le 15 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 144, exportée le 16 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -699,3 +699,21 @@ Construit par la PR #57 (15/12) : le panier, gardé par utilisateur côté serve
 - **Q92** [PROPOSITION] : non. Lancée depuis l'onglet Contrôles, la file n'entre pas au panier ; la file des contrôles à faire garde déjà ce qui reste.
 - **Q93** [QUESTION au club] : un encadrant doit-il pouvoir réimprimer une étiquette abîmée ? Le prototype demande `equipment.write`.
 - **Q94** [PROPOSITION] : la fiche d'une sortie « À récupérer » ou « En cours » propose aussi « Enregistrer le retour », avec `loan.write`.
+
+**Décisions de Guillaume du 16/12 [VALIDÉ le 16/12]** (PR #59)
+
+- **Le panier devient le sac** : icône sac à dos ; « Sac » remplace « Panier » dans tous les libellés (« Ajouter au sac », « Voir le sac », « 4 équipements dans le sac »). Dans ce document, « panier » désigne désormais le sac. L'adresse de l'écran devient `/sac` (Q95).
+- **Accueil, section Prêts** : « Empruntés » sur toute la largeur, « Par sortie » et « Par emprunteur » à droite, l'un sous l'autre, chevrons alignés ; « Prêtables » et « Réservés » côte à côte en dessous, chacune de la hauteur de son contenu.
+- **Écran du sac** : le retrait d'une ligne est un cercle barré discret ; « Tout vider » est un bouton texte à droite du nombre d'équipements.
+- **Appui long** : dans l'Inventaire et le sac, un appui d'environ une demi-seconde ouvre la sélection multiple avec la ligne cochée ; il est annulé si le doigt bouge. Le bouton de sélection reste, pour qui ne peut pas faire d'appui long. Dans le sac, les actions groupées s'appliquent alors aux seuls équipements sélectionnés, et « Retirer la sélection » apparaît.
+- **Q96** [PROPOSITION] : l'appui long seulement là où la sélection multiple existe (Inventaire, sac), pas ailleurs pour l'instant.
+
+Construit par la PR #60 (16/12) : « Modifier l'équipement » sur téléphone (journal avant et après, RM-34), la durée de vie d'un type créé sur téléphone, « Déplacer » depuis la fiche, la création en quantité (1 à 50), le retour depuis la fiche d'une sortie, par scan (RM-21), et l'adresse `/sac`. Les trois écrans sans maquette sont validés par Guillaume le 16/12.
+
+**Décisions de Guillaume du 16/12 [VALIDÉ le 16/12]**
+
+- **Nom interne (Q97)** : facultatif, pas forcément unique ; on le trouve par la recherche de l'Inventaire, et il s'affiche dans les lignes de l'Inventaire sous le modèle quand il existe. Pas sur l'étiquette, qui n'a la place que pour le code.
+- **Doublon de n° de série (Q98)** : refusé en conflit (409), à la création comme à la modification.
+- **Durée de vie donnée sur téléphone (Q99, précisée par Guillaume)** : à la création d'un type EPI, ou quand sa durée manque, on choisit une durée depuis la fabrication, une durée depuis la première utilisation, ou les deux, comme sur les notices (par exemple 15 ans après la fabrication et 10 ans d'utilisation). Avec les deux, la date limite est la plus proche des deux. « Comme un type existant » reste possible. Modifier une durée déjà donnée, ou écrire une règle complète (stockage, fabricant, modèle), reste sur ordinateur.
+- **Retour d'une sortie (Q100)** : RM-21 ne change pas, chaque équipement est scanné au retour.
+- **Contrôler après une création en quantité (Q101)** : le récapitulatif propose « Contrôler les N », en file, avec une habilitation EPI valide.
