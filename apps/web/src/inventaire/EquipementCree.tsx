@@ -96,13 +96,20 @@ export function EquipementCree({
  * Création en quantité (décision du 12/12, « Quantité à la création ») : chaque unité a reçu son
  * code et aura son étiquette ; son n° de série se saisit ensuite, unité par unité, dans « Modifier
  * l'équipement ». Sans maquette : le récapitulatif reprend EquipementCreeMobile, une ligne par
- * unité ([HYPOTHÈSE H218]).
+ * unité ([HYPOTHÈSE H218]). [VALIDÉ le 16/12, Q101] « Contrôler les N » ouvre la file de contrôle
+ * des unités, une fiche après l'autre, comme depuis le sac, seulement avec une habilitation EPI
+ * valide et quand le statut que l'API donne est « à contrôler ».
  */
 export function UnitesCreees({
   result,
+  canInspect,
+  onInspect,
   onAnother,
 }: {
   result: EquipmentBatchCreated;
+  /** inspection.record, qui demande une habilitation EPI valide (D-11). */
+  canInspect: boolean;
+  onInspect: (codes: readonly string[]) => void;
   onAnother: () => void;
 }) {
   const titleId = useId();
@@ -150,6 +157,18 @@ export function UnitesCreees({
         </ul>
       </main>
       <footer className="ecran__pied">
+        {toInspect && canInspect && (
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--principal ep-bouton--pleine bouton"
+            onClick={() => {
+              onInspect(units.map((u) => u.code));
+            }}
+          >
+            <ClipboardCheck className="ep-icone" />
+            {`Contrôler les ${String(units.length)}`}
+          </button>
+        )}
         <button
           type="button"
           className="ep-bouton ep-bouton--pleine corps-fort"

@@ -5,12 +5,14 @@ import {
   creationQuantityRefusal,
   lifespanToChoose,
   modelChangeRefusal,
+  noticeLifespanDurations,
   referenceLifespan,
   typeLifespanRefusal,
   typeLifespanRules,
+  type NoticeLifespanYears,
   type TypeForLifespan,
 } from './equipmentUpdate';
-import type { EndOfLife, LifespanRule } from './lifespan';
+import type { EndOfLife, LifespanDurations, LifespanRule } from './lifespan';
 
 describe('Décision du 12/12 : la quantité à la création, de 1 à 50', () => {
   it.each<[number, ReturnType<typeof creationQuantityRefusal>]>([
@@ -147,18 +149,52 @@ describe('[HYPOTHÈSE H217] « Comme un type existant » : la durée de vie qu�
   });
 });
 
-describe('[HYPOTHÈSE H217] Donner une durée de vie à un type', () => {
-  it.each<[string, boolean, boolean, number | undefined, ReturnType<typeof typeLifespanRefusal>]>([
-    ['10 ans d’après la notice', true, false, 10, undefined],
+describe('[HYPOTHÈSE H217, VALIDÉ le 16/12 Q99] Donner une durée de vie à un type', () => {
+  type Notice = Parameters<typeof typeLifespanRefusal>[0]['notice'];
+  it.each<[string, boolean, boolean, Notice, ReturnType<typeof typeLifespanRefusal>]>([
+    ['10 ans depuis la fabrication', true, false, { fromManufactureYears: 10 }, undefined],
+    ['10 ans depuis la première utilisation', true, false, { fromFirstUseYears: 10 }, undefined],
+    [
+      'les deux : 15 ans et 10 ans',
+      true,
+      false,
+      { fromManufactureYears: 15, fromFirstUseYears: 10 },
+      undefined,
+    ],
     ['comme un type existant', true, false, undefined, undefined],
-    ['1 an', true, false, 1, undefined],
-    ['50 ans', true, false, 50, undefined],
-    ['0 an', true, false, 0, 'years_invalid'],
-    ['51 ans', true, false, 51, 'years_invalid'],
-    ['7,5 ans', true, false, 7.5, 'years_invalid'],
-    ['pas un EPI', false, false, 10, 'not_ppe'],
-    ['une règle existe déjà : sur ordinateur', true, true, 10, 'has_rule'],
-  ])('%s', (_label, isPpe, typeHasRule, years, refusal) => {
-    expect(typeLifespanRefusal({ isPpe, typeHasRule, years })).toBe(refusal);
+    ['1 an', true, false, { fromManufactureYears: 1 }, undefined],
+    ['50 ans', true, false, { fromFirstUseYears: 50 }, undefined],
+    ['aucune durée', true, false, {}, 'years_missing'],
+    ['0 an', true, false, { fromManufactureYears: 0 }, 'years_invalid'],
+    ['51 ans', true, false, { fromManufactureYears: 51 }, 'years_invalid'],
+    ['7,5 ans', true, false, { fromFirstUseYears: 7.5 }, 'years_invalid'],
+    [
+      'les deux, l’une hors bornes',
+      true,
+      false,
+      { fromManufactureYears: 15, fromFirstUseYears: 0 },
+      'years_invalid',
+    ],
+    ['pas un EPI', false, false, { fromManufactureYears: 10 }, 'not_ppe'],
+    [
+      'une règle existe déjà : sur ordinateur',
+      true,
+      true,
+      { fromManufactureYears: 10 },
+      'has_rule',
+    ],
+  ])('%s', (_label, isPpe, typeHasRule, notice, refusal) => {
+    expect(typeLifespanRefusal({ isPpe, typeHasRule, notice })).toBe(refusal);
+  });
+
+  it.each<[NoticeLifespanYears, LifespanDurations]>([
+    [{ fromManufactureYears: 10 }, { fromManufactureMonths: 120 }],
+    [{ fromFirstUseYears: 10 }, { fromFirstUseMonths: 120 }],
+    [
+      { fromManufactureYears: 15, fromFirstUseYears: 10 },
+      { fromManufactureMonths: 180, fromFirstUseMonths: 120 },
+    ],
+  ])('les années de la notice %o deviennent les durées %o', (notice, durations) => {
+    expect(noticeLifespanDurations(notice)).toEqual(durations);
   });
 });

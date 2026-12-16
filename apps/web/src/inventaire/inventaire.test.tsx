@@ -155,6 +155,37 @@ describe('La liste resserrée', () => {
   });
 });
 
+describe('[VALIDÉ le 16/12, Q97] Le nom interne', () => {
+  it('la recherche le trouve ; il s’affiche sous le modèle, dans la ligne', async () => {
+    const target = store.dataset.equipment.find(
+      (e) => e.safetyStatus !== 'disposed' && !e.parentEquipmentId,
+    );
+    if (!target) throw new Error('équipement');
+    target.internalName = 'Corde rouge du mur';
+    const user = userEvent.setup();
+    renderAt('/inventaire');
+    const field = await screen.findByRole('searchbox', { name: 'Identifiant, n° de série ou nom' });
+    await user.type(field, 'rouge du mur');
+    const row = await ligneInventaire(target.internalCode);
+    const name = within(row).getByText('Corde rouge du mur');
+    const model = within(row).getByText(
+      store.dataset.models.find((m) => m.id === target.modelId)?.name ?? '',
+    );
+    expect(model.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByText(plain(countText(1, false)))).toBeTruthy();
+  });
+
+  it('sans nom interne, la ligne n’a que ses deux lignes', async () => {
+    const target = store.dataset.equipment.find(
+      (e) => e.safetyStatus !== 'disposed' && !e.parentEquipmentId,
+    );
+    if (!target) throw new Error('équipement');
+    renderAt(`/inventaire?q=${target.internalCode}`);
+    const row = await ligneInventaire(target.internalCode);
+    expect(row.querySelector('.ep-ligne__textes')?.children).toHaveLength(2);
+  });
+});
+
 describe('Le bouton Filtres (InventaireMobile, 03/12)', () => {
   it('un seul bouton, à droite de la recherche, sans rangée de bulles', async () => {
     renderAt('/inventaire');

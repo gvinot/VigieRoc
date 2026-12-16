@@ -15,6 +15,7 @@ import {
 } from '../api/queries';
 import { NBSP } from '../controle/texte';
 import { controleHref } from '../controle/FileControles';
+import type { ControleSerie } from '../controle/serie';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
 import { QuitterSaisie } from '../ui/QuitterSaisie';
@@ -219,6 +220,15 @@ export function EquipementNouveau() {
         <EnTete title="Nouvel équipement" onBack={leave} />
         <UnitesCreees
           result={kept.lot}
+          canInspect={canInspect}
+          onInspect={(codes) => {
+            // [HYPOTHÈSE H222] Jamais de contrôle groupé : une file, comme depuis le sac. Elle
+            // revient à l'Inventaire ; le retour du téléphone ramène au récapitulatif.
+            const [first] = codes;
+            if (!first) return;
+            const series: ControleSerie = { codes, returnTo: '/inventaire', source: 'selection' };
+            void navigate(controleHref(first), { state: { access: 'search', series } });
+          }}
           onAnother={() => {
             setDraft(anotherIdentical(kept.draft));
             setJustCreated(undefined);

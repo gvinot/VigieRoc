@@ -72,7 +72,10 @@ export function VerdictIcone({ item }: { item: EquipmentSummary }) {
   );
 }
 
-/** Les deux lignes : l'identifiant et le modèle, puis le lieu. */
+/**
+ * Les deux lignes : l'identifiant et le modèle, puis le lieu. [VALIDÉ le 16/12, Q97] Le nom
+ * interne, quand il existe, s'ajoute sous le modèle.
+ */
 function Textes({ item, filters }: { item: EquipmentSummary; filters: InventoryFilters }) {
   return (
     <span className="ep-ligne__textes">
@@ -80,6 +83,7 @@ function Textes({ item, filters }: { item: EquipmentSummary; filters: InventoryF
         <span className="ep-ligne__code">{item.code}</span>{' '}
         <span className="corps-fort">{item.modelName}</span>
       </span>
+      {item.internalName && <span className="legende">{item.internalName}</span>}
       <Lieu color={item.placeColor} className="legende texte-doux">
         {placeText(item, filters)}
       </Lieu>

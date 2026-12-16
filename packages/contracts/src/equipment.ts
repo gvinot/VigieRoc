@@ -52,6 +52,13 @@ export const EquipmentSummarySchema = z.object({
   typeCode: z.string(),
   typeName: z.string(),
   modelName: z.string(),
+  /**
+   * [HYPOTHÈSE H216] Décision du 16/12 : un nom libre que le club donne à l'équipement (« Corde
+   * rouge du mur »), facultatif, non unique ; il ne remplace jamais l'identifiant (D-24). [VALIDÉ le
+   * 16/12, Q97] Il est dans la ligne de l'Inventaire, sous le modèle, et la recherche le trouve ;
+   * pas sur l'étiquette. Phase C : `equipment.internal_name`.
+   */
+  internalName: z.string().optional(),
   siteId: IdSchema,
   siteName: z.string(),
   /** L'emplacement, d'où part par défaut la série d'une fiche scannée (OPS-02, 04/12). */
@@ -192,12 +199,6 @@ export const EquipmentDetailSchema = EquipmentSummarySchema.omit({ verdict: true
   /** Le modèle, que « Modifier l'équipement » propose de corriger (décision du 16/12). */
   modelId: IdSchema,
   modelReference: z.string().optional(),
-  /**
-   * [HYPOTHÈSE H216] Décision du 16/12 : un nom libre que le club donne à l'équipement (« Corde
-   * rouge du mur »), facultatif ; il ne remplace jamais l'identifiant (D-24). Phase C, à ajouter :
-   * `equipment.internal_name`.
-   */
-  internalName: z.string().optional(),
   serialNumber: z.string().optional(),
   serialMissingReason: z.enum(SERIAL_MISSING_REASONS).optional(),
   lotNumber: z.string().optional(),

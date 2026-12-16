@@ -1,8 +1,9 @@
 /**
  * Décision du 16/12 ([HYPOTHÈSE H217]) : les mots de la durée de vie d'un type, telle que l'API la
- * donne (`referenceLifespan`). Rien n'est calculé ici : les durées sont dites en clair.
+ * donne (`referenceLifespan`), et la saisie de « Donner une durée de vie ». Rien n'est calculé
+ * ici : les durées sont dites en clair, la date limite est celle que l'API renvoie.
  */
-import type { EquipmentType } from '@app/contracts';
+import type { EquipmentType, TypeLifespanCreate } from '@app/contracts';
 import { typeLifespanRefusal, TYPE_LIFESPAN_MAX_YEARS } from '@app/domain';
 
 type Durations = NonNullable<EquipmentType['referenceLifespan']>['durations'];
@@ -45,7 +46,87 @@ export function parseYears(text: string): { years: number } | { error: string } 
   const value = text.trim();
   if (!/^\d+$/.test(value)) return { error: YEARS_ERROR };
   const years = Number(value);
-  return typeLifespanRefusal({ isPpe: true, typeHasRule: false, years }) === undefined
+  return typeLifespanRefusal({
+    isPpe: true,
+    typeHasRule: false,
+    notice: { fromManufactureYears: years },
+  }) === undefined
     ? { years }
     : { error: YEARS_ERROR };
+}
+
+/**
+ * [VALIDÉ le 16/12, Q99] D'où compte la durée de la notice : la fabrication, la première
+ * utilisation, ou les deux (« 15 ans après la fabrication et 10 ans d'utilisation »).
+ */
+export type LifespanCount = 'manufacture' | 'first_use' | 'both';
+
+export interface LifespanDraft {
+  readonly mode: 'like' | 'notice';
+  readonly likeTypeId: string;
+  readonly count: LifespanCount;
+  readonly manufactureYears: string;
+  readonly firstUseYears: string;
+}
+
+export const EMPTY_LIFESPAN: LifespanDraft = {
+  mode: 'like',
+  likeTypeId: '',
+  count: 'manufacture',
+  manufactureYears: '',
+  firstUseYears: '',
+};
+
+export type LifespanField = 'likeTypeId' | 'manufactureYears' | 'firstUseYears';
+export type LifespanErrors = Partial<Record<LifespanField, string>>;
+
+/** Les messages qui restent quand des champs changent. */
+export function withoutErrors(
+  errors: LifespanErrors,
+  touched: readonly LifespanField[],
+): LifespanErrors {
+  return Object.fromEntries(
+    Object.entries(errors).filter(([k]) => !touched.includes(k as LifespanField)),
+  );
+}
+
+/** Les champs d'années que montre le choix « depuis ». */
+export function yearFields(count: LifespanCount): ('manufactureYears' | 'firstUseYears')[] {
+  if (count === 'manufacture') return ['manufactureYears'];
+  if (count === 'first_use') return ['firstUseYears'];
+  return ['manufactureYears', 'firstUseYears'];
+}
+
+/**
+ * Le corps à envoyer, ou les messages à dire sous les champs. `optional` : à la création d'un type
+ * ([HYPOTHÈSE H221]), rien de saisi veut dire « pas de durée de vie pour l'instant » ; sur la
+ * fiche, la durée est demandée.
+ */
+export function lifespanBody(
+  draft: LifespanDraft,
+  optional: boolean,
+): { body: TypeLifespanCreate | undefined } | { errors: LifespanErrors } {
+  if (draft.mode === 'like') {
+    if (draft.likeTypeId) return { body: { likeTypeId: draft.likeTypeId } };
+    return optional ? { body: undefined } : { errors: { likeTypeId: 'Choisissez un type.' } };
+  }
+  const fields = yearFields(draft.count);
+  if (optional && fields.every((f) => draft[f].trim() === '')) return { body: undefined };
+  const errors: LifespanErrors = {};
+  const years: Partial<Record<'manufactureYears' | 'firstUseYears', number>> = {};
+  for (const f of fields) {
+    const parsed = parseYears(draft[f]);
+    if ('error' in parsed) errors[f] = parsed.error;
+    else years[f] = parsed.years;
+  }
+  if (Object.keys(errors).length > 0) return { errors };
+  return {
+    body: {
+      source: 'manufacturer_notice',
+      ...(years.manufactureYears === undefined
+        ? {}
+        : { fromManufactureYears: years.manufactureYears }),
+      ...(years.firstUseYears === undefined ? {} : { fromFirstUseYears: years.firstUseYears }),
+    },
+  };
 }
