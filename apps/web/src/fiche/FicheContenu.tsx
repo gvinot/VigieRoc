@@ -2,12 +2,14 @@ import type { ActionCode, EffectiveSafetyStatusDto, ScanResponse } from '@app/co
 import type { AccessMode, SafetyStatus, VerdictTitle } from '@app/domain';
 import {
   ArchiveX,
+  ArrowRightLeft,
   Check,
   ClipboardCheck,
   HandHelping,
   Hourglass,
   MessageSquareWarning,
   OctagonX,
+  Pencil,
   TriangleAlert,
   Undo2,
   Wrench,
@@ -32,6 +34,7 @@ import { AjoutPanier } from '../panier/AjoutPanier';
 import { Feuille } from '../ui/Feuille';
 import { Lieu } from '../ui/Lieu';
 import { ChoisirListe } from './ChoisirListe';
+import { DonnerDureeDeVie } from './DonnerDureeDeVie';
 import { FAMILY_ICON, Verdict } from './Verdict';
 import { VERDICT_FAMILIES, type VerdictFamily } from './verdictText';
 
@@ -254,7 +257,11 @@ export function FicheContenu({
     <div className="fiche">
       {banner}
       <div>
-        <h2 className="titre-carte sans-marge">{equipment.modelName}</h2>
+        {/* [HYPOTHÈSE H216] Le nom interne, s'il y en a un, au-dessus du modèle. */}
+        <h2 className="titre-carte sans-marge">{equipment.internalName ?? equipment.modelName}</h2>
+        {equipment.internalName && (
+          <p className="legende texte-doux sans-marge">{equipment.modelName}</p>
+        )}
         <p className="legende texte-doux sans-marge">
           <Lieu color={equipment.placeColor}>{place}</Lieu>
         </p>
@@ -333,6 +340,10 @@ export function FicheContenu({
           // Demande du 07/12 : la ligne Sécurité dit « Liste de contrôle manquante ».
           <ChoisirListe typeId={equipment.typeId} typeName={equipment.typeName} />
         )}
+        {actions.includes('set_lifespan') && (
+          // Décision du 16/12 ([HYPOTHÈSE H217]) : son type, un EPI, n'a aucune durée de vie.
+          <DonnerDureeDeVie typeId={equipment.typeId} typeName={equipment.typeName} />
+        )}
         {actions.includes('report_anomaly') && (
           <button
             type="button"
@@ -348,6 +359,28 @@ export function FicheContenu({
           </button>
         )}
         {actions.includes('add_to_basket') && <AjoutPanier code={equipment.code} />}
+        {actions.includes('move') && (
+          // OPS-10, décision du 16/12 : déplacer cet équipement, comme le mouvement groupé du sac.
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--pleine corps-fort"
+            onClick={() => void navigate(`${base}/deplacer`)}
+          >
+            <ArrowRightLeft className="ep-icone" />
+            Déplacer
+          </button>
+        )}
+        {actions.includes('edit') && (
+          // Décision du 16/12 : « Modifier l'équipement », avec equipment.write (INV-03).
+          <button
+            type="button"
+            className="ep-bouton ep-bouton--pleine corps-fort"
+            onClick={() => void navigate(`${base}/modifier`)}
+          >
+            <Pencil className="ep-icone" />
+            Modifier l&apos;équipement
+          </button>
+        )}
         {actions.includes('propose_disposal') && (
           // [PROPOSITION du 07/12, H126] En Fin de vie, avec disposal.propose (P8).
           <button

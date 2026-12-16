@@ -23,7 +23,7 @@ async function rafale(page: Page, codes: readonly string[]): Promise<void> {
     ).toBeVisible();
   }
   await page.getByRole('button', { name: `Voir le sac (${String(codes.length)})` }).click();
-  await expect(page).toHaveURL(/\/panier$/);
+  await expect(page).toHaveURL(/\/sac$/);
 }
 
 /** La liste du panier, nommée par son nombre (« 5 équipements »). */
@@ -105,7 +105,7 @@ test('12/12 : un prêt depuis le sac ; le refusé y reste', async ({ page }) => 
   await page.getByRole('button', { name: "Valider l'emprunt" }).click();
   await expect(page.getByText('1 équipement prêté à Thomas Perrin')).toBeVisible();
 
-  await ouvrir(page, '/panier');
+  await ouvrir(page, '/sac');
   expect(await codesDuPanier(page, 1)).toEqual(['RAQ-00213']);
 });
 

@@ -150,10 +150,22 @@ describe('L’écran Sac', () => {
     expect(await screen.findByRole('link', { name: 'Sac, 2 équipements' })).toBeTruthy();
   });
 
+  it.each([
+    ['/panier', '/sac'],
+    ['/panier/deplacer', '/sac/deplacer'],
+    ['/panier/remise', '/sac/remise'],
+  ])('Q95 (décision du 16/12) : %s mène à %s', async (from, to) => {
+    fill(['BAU-00008']);
+    const router = renderAt(['/accueil', from]);
+    await vi.waitFor(() => {
+      expect(router.state.location.pathname).toBe(to);
+    });
+  });
+
   it('retirer un équipement, puis tout vider après confirmation', async () => {
     const user = userEvent.setup();
     fill(['BAU-00008', 'BAU-00009', 'RAQ-00213']);
-    renderAt(['/accueil', '/panier']);
+    renderAt(['/accueil', '/sac']);
     await screen.findByRole('list', { name: '3 équipements' });
 
     await user.click(screen.getByRole('button', { name: 'Retirer BAU-00009 du sac' }));
@@ -183,7 +195,7 @@ describe('L’écran Sac', () => {
   ])('%s : les actions groupées selon ses permissions', async (name, labels) => {
     asUser(name);
     fill(['BAU-00008']);
-    renderAt(['/accueil', '/panier']);
+    renderAt(['/accueil', '/sac']);
     const section = await screen.findByRole('region', { name: 'Actions groupées' });
     expect(
       within(section)
@@ -197,7 +209,7 @@ describe('Déplacer (OPS-10) : un par un, les refusés restent dans le sac', () 
   it('BAU-00008 se déplace ; RAQ-00213, emprunté, reste avec sa raison', async () => {
     const user = userEvent.setup();
     fill(['BAU-00008', 'RAQ-00213']);
-    renderAt(['/accueil', '/panier']);
+    renderAt(['/accueil', '/sac']);
     await user.click(await screen.findByRole('button', { name: 'Déplacer' }));
     await screen.findByRole('heading', { name: 'Déplacer' });
     await user.selectOptions(await screen.findByLabelText('Site'), 'Louis Blanc');
@@ -215,7 +227,7 @@ describe('Prêter depuis le sac (P5)', () => {
   it('le matériel vient du sac ; le refusé n’est pas prêté et y reste', async () => {
     const user = userEvent.setup();
     fill(['BAU-00008', 'RAQ-00213']);
-    renderAt(['/accueil', '/panier']);
+    renderAt(['/accueil', '/sac']);
     await user.click(await screen.findByRole('button', { name: 'Prêter' }));
     const list = await screen.findByRole('list', { name: 'Matériel du prêt' });
     await waitFor(() => {
@@ -238,7 +250,7 @@ describe('Contrôler en file (décision du 12/12) : jamais de contrôle groupé'
     const user = userEvent.setup();
     const codes = due().slice(0, 3);
     fill(codes);
-    const router = renderAt(['/accueil', '/panier']);
+    const router = renderAt(['/accueil', '/sac']);
     await user.click(await screen.findByRole('button', { name: 'Contrôler' }));
     expect(await screen.findByText('Contrôle 1 sur 3')).toBeTruthy();
     expect(router.state.location.pathname).toBe(`/equipement/${codes[0] ?? ''}/controle`);
@@ -284,13 +296,13 @@ describe('Décision du 16/12 : l’appui long ouvre la sélection', () => {
 
   it('dans le sac : la ligne est cochée, les actions ne prennent qu’elle', async () => {
     fill(['BAU-00008', 'BAU-00009', 'RAQ-00213']);
-    const router = renderAt(['/accueil', '/panier']);
+    const router = renderAt(['/accueil', '/sac']);
     await screen.findByRole('list', { name: '3 équipements' });
 
     await press('BAU-00009');
     expect(await screen.findByRole('heading', { name: '1 sélectionné' })).toBeTruthy();
     // Le doigt qui se lève n'a ni ouvert la fiche ni décoché la ligne.
-    expect(router.state.location.pathname).toBe('/panier');
+    expect(router.state.location.pathname).toBe('/sac');
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /^BAU-00009/ }).checked).toBe(
       true,
     );
@@ -318,7 +330,7 @@ describe('Décision du 16/12 : l’appui long ouvre la sélection', () => {
 
   it('un doigt qui glisse de plus de 10 px défile : pas de sélection', async () => {
     fill(['BAU-00008', 'BAU-00009']);
-    renderAt(['/accueil', '/panier']);
+    renderAt(['/accueil', '/sac']);
     await screen.findByRole('list', { name: '2 équipements' });
     fireEvent.pointerDown(ligne('BAU-00008'), { button: 0, clientX: 100, clientY: 100 });
     fireEvent.pointerMove(ligne('BAU-00008'), { clientX: 100, clientY: 112 });
@@ -330,7 +342,7 @@ describe('Décision du 16/12 : l’appui long ouvre la sélection', () => {
   it('le bouton de sélection reste, pour qui ne fait pas d’appui long', async () => {
     const user = userEvent.setup();
     fill(['BAU-00008']);
-    renderAt(['/accueil', '/panier']);
+    renderAt(['/accueil', '/sac']);
     await user.click(await screen.findByRole('button', { name: 'Sélectionner' }));
     expect(await screen.findByRole('heading', { name: '0 sélectionné' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Prêter' })).toHaveProperty('disabled', true);
@@ -339,7 +351,7 @@ describe('Décision du 16/12 : l’appui long ouvre la sélection', () => {
   it('déplacer une partie du sac seulement : le reste n’est pas touché', async () => {
     const user = userEvent.setup();
     fill(['BAU-00008', 'BAU-00009', 'RAQ-00213']);
-    renderAt(['/accueil', '/panier']);
+    renderAt(['/accueil', '/sac']);
     await screen.findByRole('list', { name: '3 équipements' });
     await press('BAU-00008');
     await user.click(await screen.findByRole('checkbox', { name: /^BAU-00009/ }));
@@ -356,7 +368,7 @@ describe('Décision du 16/12 : l’appui long ouvre la sélection', () => {
   it('« Retirer la sélection » ne retire que les cochés', async () => {
     const user = userEvent.setup();
     fill(['BAU-00008', 'BAU-00009', 'RAQ-00213']);
-    renderAt(['/accueil', '/panier']);
+    renderAt(['/accueil', '/sac']);
     await screen.findByRole('list', { name: '3 équipements' });
     await press('RAQ-00213');
     await user.click(await screen.findByRole('checkbox', { name: /^BAU-00008/ }));

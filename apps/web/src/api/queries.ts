@@ -19,7 +19,9 @@ import {
   DisposalDecidedSchema,
   DisposalDetailSchema,
   DisposalsSchema,
-  EquipmentCompletedSchema,
+  EquipmentBatchCreatedSchema,
+  EquipmentUpdatedSchema,
+  TypeLifespanCreatedSchema,
   EquipmentCreatedSchema,
   EquipmentPageSchema,
   EquipmentTypeCreatedSchema,
@@ -83,7 +85,9 @@ import {
   type DisposalApproval,
   type DisposalCancellation,
   type DisposalProposal,
-  type EquipmentCompletion,
+  type EquipmentBatchCreate,
+  type EquipmentUpdate,
+  type TypeLifespanCreate,
   type EquipmentCreate,
   type EquipmentListQuery,
   type EquipmentTypeCreate,
@@ -679,6 +683,10 @@ export const useModels = () =>
 export const createEquipment = (body: EquipmentCreate, idempotencyKey: string) =>
   postJson(EquipmentCreatedSchema, ROUTES.equipmentList, body, idempotencyKey);
 
+/** POST /equipment/batch (décision du 12/12, « Quantité à la création ») : 2 à 50 unités. */
+export const createEquipmentBatch = (body: EquipmentBatchCreate, idempotencyKey: string) =>
+  postJson(EquipmentBatchCreatedSchema, ROUTES.equipmentBatch, body, idempotencyKey);
+
 /** POST /models (INV-03, décision du club du 06/12) : un modèle absent du catalogue. */
 export const createModel = (body: ModelCreate, idempotencyKey: string) =>
   postJson(ModelCreatedSchema, ROUTES.models, body, idempotencyKey);
@@ -712,8 +720,20 @@ export const useInspectionTemplates = () =>
   });
 
 /** PATCH /equipment/{id} (demande du club du 06/12) : compléter une fiche « À compléter ». */
-export const completeEquipment = (id: string, body: EquipmentCompletion, idempotencyKey: string) =>
-  patchJson(EquipmentCompletedSchema, route(ROUTES.equipment, { id }), body, idempotencyKey);
+export const updateEquipment = (id: string, body: EquipmentUpdate, idempotencyKey: string) =>
+  patchJson(EquipmentUpdatedSchema, route(ROUTES.equipment, { id }), body, idempotencyKey);
+
+/**
+ * POST /equipment-types/{id}/lifespan-rule (décision du 16/12, [HYPOTHÈSE H217]) : la durée de vie
+ * d'un type EPI créé sur téléphone.
+ */
+export const setTypeLifespan = (id: string, body: TypeLifespanCreate, idempotencyKey: string) =>
+  postJson(
+    TypeLifespanCreatedSchema,
+    route(ROUTES.equipmentTypeLifespan, { id }),
+    body,
+    idempotencyKey,
+  );
 
 /** POST /disposals ([PROPOSITION du 07/12]) : proposer le rebut d'un équipement en Fin de vie. */
 export const proposeDisposal = (body: DisposalProposal, idempotencyKey: string) =>

@@ -6,7 +6,13 @@
  */
 import { OUTING_STATES, PERSONAL_RESERVATION_STATUSES, RESERVATION_EVENT_TYPES } from '@app/domain';
 import { z } from 'zod';
-import { DateTimeSchema, IdSchema, IsoDateSchema, PersonRefSchema } from './common';
+import {
+  DateTimeSchema,
+  IdSchema,
+  InternalCodeSchema,
+  IsoDateSchema,
+  PersonRefSchema,
+} from './common';
 import { EmailPreviewSchema } from './emails';
 
 const SiteRefSchema = z.object({ id: IdSchema, name: z.string().min(1) });
@@ -176,6 +182,12 @@ export const PersonalReservationSchema = z.object({
   /** Le dernier email envoyé à l'adhérent pour cette réservation, en aperçu ; null sans adresse. */
   email: EmailPreviewSchema.nullable(),
   history: z.array(ReservationEventSchema),
+  /**
+   * Q94 ([PROPOSITION de Guillaume, 15/12]) : les équipements de la sortie pas encore rendus, dans
+   * l'ordre de leurs codes, pour « Enregistrer le retour » depuis sa fiche. Seulement pour qui a
+   * `loan.write`, quand la sortie est « En cours » ou « À récupérer » ; absent sinon.
+   */
+  toReturn: z.array(InternalCodeSchema).min(1).optional(),
 });
 export type PersonalReservation = z.infer<typeof PersonalReservationSchema>;
 

@@ -6,9 +6,19 @@ import type { MovementRecorded } from '@app/contracts';
 import type { BasketAction } from '@app/domain';
 import { COLON } from '../controle/texte';
 
-export const PANIER_HREF = '/panier';
-export const PANIER_DEPLACER_HREF = '/panier/deplacer';
-export const PANIER_REMISE_HREF = '/panier/remise';
+/**
+ * Q95 (décision de Guillaume du 16/12) : l'adresse de l'écran du sac devient `/sac`, et ses
+ * actions la suivent ; l'ancienne adresse `/panier` y mène ([HYPOTHÈSE H220]).
+ */
+export const PANIER_HREF = '/sac';
+export const PANIER_DEPLACER_HREF = '/sac/deplacer';
+export const PANIER_REMISE_HREF = '/sac/remise';
+/** Les anciennes adresses, gardées pour un lien ou un favori : elles redirigent. */
+export const ANCIENNES_ADRESSES_PANIER: readonly (readonly [string, string])[] = [
+  ['/panier', PANIER_HREF],
+  ['/panier/deplacer', PANIER_DEPLACER_HREF],
+  ['/panier/remise', PANIER_REMISE_HREF],
+];
 
 /** Les actions groupées, dans l'ordre de l'API (`basketActions`). */
 export const BASKET_ACTION_LABELS: Readonly<Record<BasketAction, string>> = {
@@ -50,7 +60,8 @@ export const countItems = (n: number) => `${String(n)} équipement${n > 1 ? 's' 
 
 /**
  * Le nom de l'icône de l'en-tête : « Sac, 5 équipements ». Décision du 16/12 : le panier
- * s'appelle « Sac » à l'écran ; les identifiants du code et l'adresse `/panier` ne changent pas.
+ * s'appelle « Sac » à l'écran ; les identifiants du code ne changent pas, l'adresse devient
+ * `/sac` (Q95).
  */
 export const basketButtonName = (n: number) => `Sac, ${countItems(n)}`;
 

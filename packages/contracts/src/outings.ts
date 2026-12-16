@@ -147,6 +147,12 @@ export const OutingSchema = z.object({
   progress: z.array(HandoverProgressSchema),
   /** Q41 : après une remise, ce qui manque encore, par type ; vide avant toute remise. */
   shortages: z.array(OutingShortageSchema),
+  /**
+   * Q94 ([PROPOSITION de Guillaume, 15/12]) : les équipements de la sortie pas encore rendus, dans
+   * l'ordre de leurs codes, pour « Enregistrer le retour » depuis sa fiche. Seulement pour qui a
+   * `loan.write`, quand la sortie est « En cours » ou « À récupérer » ; absent sinon.
+   */
+  toReturn: z.array(InternalCodeSchema).min(1).optional(),
 });
 export type Outing = z.infer<typeof OutingSchema>;
 

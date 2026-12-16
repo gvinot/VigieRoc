@@ -514,3 +514,64 @@ describe('[VALIDÉ le 07/12] RM-34 : une fin de vie levée par une modification 
     expect(safetyStatusAfterDateChange(recorded, before, after, today)).toBe(expected);
   });
 });
+
+describe('[VALIDÉ le 07/12] RM-34 de bout en bout : « Modifier l’équipement » change une date', () => {
+  // Le chemin de l'API (décision du 16/12) : la date limite recalculée avec la date modifiée, puis
+  // le statut enregistré. Baudrier, 10 ans depuis la fabrication ; corde, 10 ans depuis la
+  // fabrication et 5 ans depuis la mise en service.
+  const today = d('2026-12-16');
+  const harnessRule = rule('bau', { level: 'manufacturer_type', manufacturerId: 'f', typeId: 't' });
+  const ropeRule = rule(
+    'cor',
+    { level: 'manufacturer_type', manufacturerId: 'f', typeId: 't' },
+    { durations: { fromManufactureMonths: 120, fromFirstUseMonths: 60 } },
+  );
+  const inService = (manufacturedOn: string, firstUsedOn?: string): LifespanDates => ({
+    manufacturedOn: d(manufacturedOn),
+    manufacturedOnPrecision: 'month',
+    firstUseStatus: 'in_service',
+    ...(firstUsedOn ? { firstUsedOn: d(firstUsedOn), firstUsedOnPrecision: 'month' } : {}),
+  });
+
+  it.each<
+    [string, LifespanRule, LifespanDates, LifespanDates, boolean, 'authorized' | 'to_inspect']
+  >([
+    [
+      'fabrication corrigée de 2015 à 2020 : fin de vie levée, à contrôler',
+      harnessRule,
+      inService('2015-03-01'),
+      inService('2020-03-01'),
+      true,
+      'to_inspect',
+    ],
+    [
+      'fabrication corrigée de 2015 à 2016 : toujours en fin de vie, autorisé enregistré',
+      harnessRule,
+      inService('2015-03-01'),
+      inService('2016-03-01'),
+      false,
+      'authorized',
+    ],
+    [
+      'fabrication avancée de 2020 à 2015 : la fin de vie apparaît, rien n’est levé',
+      harnessRule,
+      inService('2020-03-01'),
+      inService('2015-03-01'),
+      false,
+      'authorized',
+    ],
+    [
+      'mise en service corrigée de 2020 à 2023 : la fin de vie disparaît',
+      ropeRule,
+      inService('2019-01-01', '2020-01-01'),
+      inService('2019-01-01', '2023-01-01'),
+      true,
+      'to_inspect',
+    ],
+  ])('%s', (_label, r, before, after, lifted, status) => {
+    const eolBefore = computeEndOfLife(before, [r], { isPpe: true });
+    const eolAfter = computeEndOfLife(after, [r], { isPpe: true });
+    expect(endOfLifeLifted(eolBefore, eolAfter, today)).toBe(lifted);
+    expect(safetyStatusAfterDateChange('authorized', eolBefore, eolAfter, today)).toBe(status);
+  });
+});

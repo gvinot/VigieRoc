@@ -23,8 +23,12 @@ import {
   CategoryListSchema,
   ClubSchema,
   DisposalProposalSchema,
-  EquipmentCompletedSchema,
-  EquipmentCompletionSchema,
+  EquipmentBatchCreateSchema,
+  EquipmentBatchCreatedSchema,
+  EquipmentUpdateSchema,
+  EquipmentUpdatedSchema,
+  TypeLifespanCreateSchema,
+  TypeLifespanCreatedSchema,
   EquipmentTypeCreateSchema,
   EquipmentTypeCreatedSchema,
   EquipmentTypeChecklistSchema,
@@ -81,8 +85,6 @@ import {
   OutingCreatedSchema,
   OutingSchema,
   OutingsSchema,
-  OpenLoansQuerySchema,
-  OpenLoansSchema,
   TaskCountsSchema,
   ParticipationCreateSchema,
   ParticipationSchema,
@@ -275,16 +277,14 @@ export function createHandlers(store: MockStore) {
       ),
     ),
 
-    // Phase D, « modifier les données descriptives » : compléter une fiche (demande du 06/12).
+    // Phase D, « modifier les données descriptives » : « Modifier l'équipement » (décision du
+    // 16/12), dont compléter une fiche (demande du 06/12).
     http.patch(anyOrigin(ROUTES.equipment), async ({ params, request }) => {
       const body: unknown = await request.json().catch(() => undefined);
       return guarded(store, 'equipment.write', () => {
         const key = idempotencyKey(request);
-        const input = parsed(EquipmentCompletionSchema, body);
-        return ok(
-          EquipmentCompletedSchema,
-          store.completeEquipment(param(params['id']), input, key),
-        );
+        const input = parsed(EquipmentUpdateSchema, body);
+        return ok(EquipmentUpdatedSchema, store.updateEquipment(param(params['id']), input, key));
       });
     }),
 
@@ -348,6 +348,17 @@ export function createHandlers(store: MockStore) {
         );
       });
     }),
+    // Décision du 16/12 ([HYPOTHÈSE H217]) : la durée de vie d'un type créé sur téléphone.
+    http.post(anyOrigin(ROUTES.equipmentTypeLifespan), async ({ params, request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'equipment.write', () => {
+        const key = idempotencyKey(request);
+        return created(
+          TypeLifespanCreatedSchema,
+          store.setTypeLifespan(param(params['id']), parsed(TypeLifespanCreateSchema, body), key),
+        );
+      });
+    }),
     http.get(anyOrigin(ROUTES.categories), () =>
       guarded(store, 'equipment.read', () => ok(CategoryListSchema, store.categories())),
     ),
@@ -356,6 +367,16 @@ export function createHandlers(store: MockStore) {
         ok(InspectionTemplateListSchema, store.inspectionTemplates()),
       ),
     ),
+
+    // Décision du 12/12 (« Quantité à la création ») : plusieurs unités du même modèle.
+    http.post(anyOrigin(ROUTES.equipmentBatch), async ({ request }) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      return guarded(store, 'equipment.write', () => {
+        const key = idempotencyKey(request);
+        const input = parsed(EquipmentBatchCreateSchema, body);
+        return created(EquipmentBatchCreatedSchema, store.createEquipmentBatch(input, key));
+      });
+    }),
 
     // INV-03 : créer un équipement à partir d'un modèle du catalogue (RM-11, RM-26, D-24).
     http.post(anyOrigin(ROUTES.equipmentList), async ({ request }) => {
@@ -725,13 +746,6 @@ export function createHandlers(store: MockStore) {
         );
       });
     }),
-
-    // Décision du 12/12 : les emprunts en cours de l'Accueil, par sortie ou par emprunteur.
-    http.get(anyOrigin(ROUTES.openLoans), ({ request }) =>
-      guarded(store, 'dashboard.read', () =>
-        ok(OpenLoansSchema, store.openLoans(parsed(OpenLoansQuerySchema, query(request)))),
-      ),
-    ),
 
     // Section 11 : « Mon compte », ses réservations perso et ses emprunts, en cours et passés.
     http.get(anyOrigin(ROUTES.myAccount), () =>

@@ -9,6 +9,12 @@ export const ROUTES = {
   alerts: `${API_PREFIX}/alerts`,
   /** GET : liste filtrée (INV-01) ; POST : création d'un équipement (INV-03), idempotente. */
   equipmentList: `${API_PREFIX}/equipment`,
+  /**
+   * Décision du 12/12 (« Quantité à la création ») : POST, plusieurs unités du même modèle, la
+   * route de création en série de la phase D. Ajoutée au contrat v0.
+   */
+  equipmentBatch: `${API_PREFIX}/equipment/batch`,
+  /** GET : la fiche ; PATCH : « Modifier l'équipement » (décision du 16/12), dont compléter (H124). */
   equipment: `${API_PREFIX}/equipment/:id`,
   equipmentEvents: `${API_PREFIX}/equipment/:id/events`,
   /** OPS-02, ajoutée au contrat v0 le 02/12 pour le glissement. */
@@ -27,11 +33,6 @@ export const ROUTES = {
   scan: `${API_PREFIX}/scan/:code`,
   /** P5 : POST, emprunt perso ; P4 : emprunt d'une sortie officielle. */
   loans: `${API_PREFIX}/loans`,
-  /**
-   * Décision du 12/12 : GET, les emprunts en cours, groupés par sortie ou par emprunteur, pour
-   * l'Accueil. Ajoutée au contrat v0.
-   */
-  openLoans: `${API_PREFIX}/loans/open`,
   /**
    * P5 : POST, les réservations que le prêt perso entamerait, sans rien écrire ([PROPOSITION]
    * H112). Ajoutée au contrat v0, comme les autres aperçus.
@@ -130,6 +131,11 @@ export const ROUTES = {
    * sur téléphone. Ajoutée au contrat v0.
    */
   equipmentType: `${API_PREFIX}/equipment-types/:id`,
+  /**
+   * Décision du 16/12 ([HYPOTHÈSE H217]) : POST, donner une durée de vie à un type EPI créé sur
+   * téléphone, qui n'en a aucune. Ajoutée au contrat v0.
+   */
+  equipmentTypeLifespan: `${API_PREFIX}/equipment-types/:id/lifespan-rule`,
   /** GET : les catégories, pour un nouveau type. Ajoutée au contrat v0 (H117). */
   categories: `${API_PREFIX}/categories`,
   /** GET : les listes de contrôle existantes (phase D, P7), pour un nouveau type (H117). */

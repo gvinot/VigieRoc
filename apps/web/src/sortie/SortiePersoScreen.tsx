@@ -17,6 +17,7 @@ import {
 import { ApercuEmail } from '../ui/ApercuEmail';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
+import { BoutonRetour } from './SortieScreen';
 import { Champ, PastilleEtat, useEnvoi } from './commun';
 import { inSentence, periodText } from './texte';
 
@@ -163,7 +164,7 @@ export function SortiePersoScreen() {
           })}
         </ul>
       </main>
-      {(canLend || r.cancellation) && (
+      {(canLend || r.cancellation || r.toReturn) && (
         <Pied reservation={r} canLend={canLend} onLend={lend} onCancelled={setCancelled} />
       )}
     </div>
@@ -255,6 +256,7 @@ function Pied({
   }
   return (
     <footer className="ecran__pied">
+      {r.toReturn && <BoutonRetour title={r.title} codes={r.toReturn} />}
       {canLend && (
         <button
           type="button"

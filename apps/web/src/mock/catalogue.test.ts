@@ -9,7 +9,7 @@
 import {
   CategoryListSchema,
   DisposalDecidedSchema,
-  EquipmentCompletedSchema,
+  EquipmentUpdatedSchema,
   EquipmentCreatedSchema,
   EquipmentPageSchema,
   EquipmentTypeCreatedSchema,
@@ -381,7 +381,7 @@ describe('Demande du club du 06/12 : compléter une fiche « À compléter » (H
       manufacturedOnPrecision: 'month',
     });
     expect(status).toBe(200);
-    const { equipment, events } = EquipmentCompletedSchema.parse(json);
+    const { equipment, events } = EquipmentUpdatedSchema.parse(json);
     expect(equipment).toMatchObject({
       manufacturedOn: '2019-03-01',
       manufacturedOnPrecision: 'month',
@@ -408,12 +408,6 @@ describe('Demande du club du 06/12 : compléter une fiche « À compléter » (H
       { manufacturedOn: '2027-01-01' },
       422,
       'equipment.manufactured_in_future',
-    ],
-    [
-      'une date qui ne manque pas',
-      { firstUsedOn: '2020-01-01', firstUsedOnPrecision: 'day' },
-      422,
-      'equipment.not_to_complete',
     ],
     ['sans précision', { manufacturedOnPrecision: undefined }, 400, 'request.invalid'],
   ])('refus : %s, rien n’est écrit', async (_label, over, status, code) => {
@@ -451,7 +445,7 @@ describe('[VALIDÉ le 07/12] RM-34 : une fin de vie levée par une modification 
     const recorded = row('BAU-00003').safetyStatus;
     const { status, json } = await complete('BAU-00003', '2019-03-01');
     expect(status).toBe(200);
-    const { events } = EquipmentCompletedSchema.parse(json);
+    const { events } = EquipmentUpdatedSchema.parse(json);
     expect(events.map((e) => e.eventType)).toEqual(['updated']);
     expect(row('BAU-00003').safetyStatus).toBe(recorded);
   });
@@ -470,7 +464,7 @@ describe('[VALIDÉ le 07/12] RM-34 : une fin de vie levée par une modification 
 
     const { status, json } = await complete(component.internalCode, '2025-06-01');
     expect(status).toBe(200);
-    const { events } = EquipmentCompletedSchema.parse(json);
+    const { events } = EquipmentUpdatedSchema.parse(json);
     // La « Modification » du composant, puis RM-34 sur l'ensemble.
     expect(events.map((e) => [e.eventType, e.reason])).toEqual([
       ['updated', 'Fiche complétée'],
@@ -602,7 +596,7 @@ describe('[PROPOSITION du 07/12] la modalité d’emprunt : type, modèle, puis 
       loanMode,
     });
     expect(status, JSON.stringify(json)).toBe(200);
-    return EquipmentCompletedSchema.parse(json).equipment;
+    return EquipmentUpdatedSchema.parse(json).equipment;
   };
 
   it('un type sans modalité : ses modèles et ses équipements sont non empruntables', async () => {

@@ -8,6 +8,27 @@ import { formatDate } from '../format';
 /** Espace insécable avant les deux-points (design system, Rédaction). */
 const COLON = ' :';
 
+/**
+ * Q94 ([PROPOSITION de Guillaume, 15/12]) : le retour ouvert depuis la fiche d'une sortie « En
+ * cours » ou « À récupérer », sur ses équipements pas encore rendus, tels que l'API les donne
+ * (`toReturn`). Ils se scannent quand même (RM-21, [HYPOTHÈSE H219]).
+ */
+export interface RetourSortie {
+  readonly sortie: { readonly title: string; readonly codes: readonly string[] };
+}
+
+export function readSortie(state: unknown): RetourSortie['sortie'] | undefined {
+  if (typeof state !== 'object' || state === null || !('sortie' in state)) return undefined;
+  const sortie = (state as RetourSortie).sortie;
+  return Array.isArray(sortie.codes) && typeof sortie.title === 'string' ? sortie : undefined;
+}
+
+/** « 3 sur 14 scannés » : les équipements de la sortie déjà scannés. */
+export function outingCounter(scanned: readonly string[], expected: readonly string[]): string {
+  const n = scanned.filter((c) => expected.includes(c)).length;
+  return `${String(n)} sur ${String(expected.length)} scanné${n > 1 ? 's' : ''}`;
+}
+
 /** « 1 équipement scanné », « 13 équipements scannés ». */
 export function countWith(n: number, noun: string, adjective = ''): string {
   const s = n > 1 ? 's' : '';

@@ -76,8 +76,8 @@ test('Retour : chaque écran ouvert directement mène à son parent', async ({ p
     ['/pret', '/scanner'],
     // Décision du 12/12 : le retour part de l'onglet Sorties ([HYPOTHÈSE H210]).
     ['/retour', '/operations/sorties'],
-    ['/panier', '/inventaire'],
-    ['/panier/deplacer', '/panier'],
+    ['/sac', '/inventaire'],
+    ['/sac/deplacer', '/sac'],
     ['/controle', '/operations'],
     ['/sorties/nouvelle', '/operations/sorties'],
     ['/demonstration', '/plus'],

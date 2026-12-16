@@ -13,11 +13,9 @@ import {
   EquipmentPageSchema,
   IDEMPOTENCY_KEY_HEADER,
   LoanCreatedSchema,
-  OpenLoansSchema,
   OutingsSchema,
   PersonalReservationCreatedSchema,
   PersonalReservationSchema,
-  ProblemSchema,
   ROUTES,
   TaskCountsSchema,
   route,
@@ -61,7 +59,6 @@ async function post(path: string, body: unknown) {
   });
   return { status: response.status, json: (await response.json()) as unknown };
 }
-const code = (json: unknown) => ProblemSchema.parse(json).code;
 
 function asUser(displayName: string) {
   const user = store.dataset.users.find((u) => u.displayName === displayName);
@@ -297,38 +294,6 @@ describe('Les tris Sortie et Emprunteur de l’inventaire (décision du 12/12)',
     expect(refused.status).toBe(403);
     const items = await sorted('outing');
     expect(sections(items)).toEqual(['Sortie couenne', 'Sortie perso', 'Non emprunté']);
-  });
-});
-
-describe('Les emprunts en cours de l’Accueil (décision du 12/12)', () => {
-  it('par sortie : l’état, le retour le plus proche, les équipements pas rendus (H187, H190)', async () => {
-    const { status, json } = await get(ROUTES.openLoans, { by: 'outing' });
-    expect(status).toBe(200);
-    const items = OpenLoansSchema.parse(json).items;
-    expect(
-      items.map((g) => [g.kind, g.kind === 'borrower' ? g.name : g.title, g.state, g.dueOn]),
-    ).toEqual([
-      ['personal', 'Sortie perso de H. Lambert', 'to_collect', '2026-11-26'],
-      ['official', 'Sortie couenne', 'to_collect', '2026-11-30'],
-      ['personal', 'Sortie perso de L. Bernard', 'in_progress', '2026-12-14'],
-      // Sans date de retour, à la fin.
-      ['personal', 'Sortie perso de J. Roche', 'in_progress', undefined],
-    ]);
-    expect(items.find((g) => g.kind === 'official')?.count).toBe(14);
-  });
-
-  it('par emprunteur, avec borrower.read seulement', async () => {
-    const { json } = await get(ROUTES.openLoans, { by: 'borrower' });
-    expect(
-      OpenLoansSchema.parse(json).items.map((g) => (g.kind === 'borrower' ? g.name : '')),
-    ).toEqual(['Hugo Lambert', 'Paul Lemoine', 'Léa Bernard', 'Julien Roche']);
-    asUser('J. Durand');
-    const refused = await get(ROUTES.openLoans, { by: 'borrower' });
-    expect(refused.status).toBe(403);
-    expect(code(refused.json)).toBe('auth.forbidden');
-    // Par sortie, seulement les sorties de l'onglet Sorties : aucune sortie perso d'un autre.
-    const { json: mine } = await get(ROUTES.openLoans, { by: 'outing' });
-    expect(OpenLoansSchema.parse(mine).items.map((g) => g.kind)).toEqual(['official']);
   });
 });
 

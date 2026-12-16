@@ -407,6 +407,11 @@ export interface EquipmentRow {
   readonly modelId: string;
   readonly manufacturerId: string;
   parentEquipmentId?: string;
+  /**
+   * [HYPOTHÈSE H216] Décision du 16/12 : un nom libre donné par le club, facultatif. Phase C, à
+   * ajouter : `equipment.internal_name`.
+   */
+  internalName?: string;
   readonly serialNumber?: string;
   readonly serialMissingReason?: 'not_provided' | 'illegible' | 'to_enter';
   readonly lotNumber?: string;

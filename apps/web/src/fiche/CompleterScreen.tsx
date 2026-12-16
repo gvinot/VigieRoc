@@ -1,15 +1,14 @@
-import type { EquipmentCompleted, EquipmentCompletion, EquipmentDetail } from '@app/contracts';
-import type { DatePrecision, LoanMode } from '@app/domain';
-import { CalendarDays, CircleCheckBig } from 'lucide-react';
+import type { EquipmentUpdated, EquipmentUpdate, EquipmentDetail } from '@app/contracts';
+import type { LoanMode } from '@app/domain';
+import { CircleCheckBig } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { completeEquipment, useScan } from '../api/queries';
+import { updateEquipment, useScan } from '../api/queries';
 import { Arret, Attente, TitreEquipement, useEnvoi } from '../anomalie/commun';
-import { Champ } from '../sortie/commun';
-import { localToday } from '../today';
 import { ChoixModalite } from '../ui/ChoixModalite';
 import { EnTete } from '../ui/EnTete';
 import { useRetour } from '../ui/retour';
+import { ChampDate, isoOf, type DateSaisie } from './ChampDate';
 import { Verdict } from './Verdict';
 
 type Field = NonNullable<EquipmentDetail['completion']>['fields'][number];
@@ -18,25 +17,6 @@ const FIELD_LABELS: Readonly<Record<Field, string>> = {
   manufacture_date: 'Date de fabrication',
   first_use_date: 'Date de mise en service',
 };
-
-/** RM-32 : une date se saisit au jour, au mois ou à l'année près. */
-const PRECISIONS: readonly (readonly [DatePrecision, string])[] = [
-  ['day', 'Jour'],
-  ['month', 'Mois'],
-  ['year', 'Année'],
-];
-
-interface Saisie {
-  readonly precision: DatePrecision;
-  readonly value: string;
-}
-
-/** La date saisie, en ISO : le premier jour du mois ou de l'année quand elle est moins précise. */
-function isoOf({ precision, value }: Saisie): string | undefined {
-  if (precision === 'day') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
-  if (precision === 'month') return /^\d{4}-\d{2}$/.test(value) ? `${value}-01` : undefined;
-  return /^\d{4}$/.test(value) ? `${value}-01-01` : undefined;
-}
 
 /**
  * Compléter une fiche « À compléter » (demande du club du 06/12, [HYPOTHÈSE H124]) : depuis la
@@ -52,8 +32,8 @@ export function CompleterScreen() {
   // L'envoi vit ici : après l'enregistrement, la fiche relue n'a plus rien à compléter, et la
   // confirmation doit rester.
   const envoi = useEnvoi(
-    ({ id, body }: { id: string; body: EquipmentCompletion }, key: string) =>
-      completeEquipment(id, body, key),
+    ({ id, body }: { id: string; body: EquipmentUpdate }, key: string) =>
+      updateEquipment(id, body, key),
     "La fiche n'a pas pu être enregistrée. Vérifiez la connexion, puis enregistrez de nouveau.",
   );
   if (envoi.result) return <FicheCompletee result={envoi.result} />;
@@ -104,19 +84,19 @@ function Saisie({
   fields: readonly Field[];
   header: ReactNode;
   envoi: {
-    submit: (input: { id: string; body: EquipmentCompletion }) => Promise<void>;
+    submit: (input: { id: string; body: EquipmentUpdate }) => Promise<void>;
     pending: boolean;
     failure: string | undefined;
   };
 }) {
   const base = useId();
-  const [saisies, setSaisies] = useState<Partial<Record<Field, Saisie>>>(() =>
+  const [saisies, setSaisies] = useState<Partial<Record<Field, DateSaisie>>>(() =>
     Object.fromEntries(fields.map((f) => [f, { precision: 'month', value: '' }])),
   );
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const initialMode = equipment.loanModeOverride ?? '';
   const [loanMode, setLoanMode] = useState<LoanMode | ''>(initialMode);
-  const set = (field: Field, next: Partial<Saisie>) => {
+  const set = (field: Field, next: Partial<DateSaisie>) => {
     setSaisies((s) => ({
       ...s,
       [field]: { ...(s[field] ?? { precision: 'month', value: '' }), ...next },
@@ -147,7 +127,7 @@ function Saisie({
         : {}),
       // Seulement si elle change ; null : comme le modèle.
       ...(loanMode !== initialMode ? { loanMode: loanMode || null } : {}),
-    } as EquipmentCompletion;
+    } as EquipmentUpdate;
     await envoi.submit({ id: equipment.id, body });
   };
 
@@ -161,77 +141,18 @@ function Saisie({
             ? 'Ces dates manquent à la fiche. Saisissez-les à la précision connue.'
             : 'Cette date manque à la fiche. Saisissez-la à la précision connue.'}
         </p>
-        {fields.map((f) => {
-          const saisie = saisies[f] ?? { precision: 'month', value: '' };
-          const inputId = `${base}-${f}`;
-          const error = errors[f];
-          return (
-            <fieldset key={f} className="champ-groupe completer__date">
-              <legend className="corps-fort">{FIELD_LABELS[f]}</legend>
-              <div
-                className="ep-selecteur"
-                role="group"
-                aria-label={`Précision, ${FIELD_LABELS[f]}`}
-              >
-                {PRECISIONS.map(([precision, label]) => (
-                  <button
-                    key={precision}
-                    type="button"
-                    aria-pressed={saisie.precision === precision}
-                    onClick={() => {
-                      set(f, { precision, value: '' });
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <Champ
-                id={inputId}
-                label={
-                  saisie.precision === 'day'
-                    ? 'Le'
-                    : saisie.precision === 'month'
-                      ? 'Le mois'
-                      : "L'année"
-                }
-                error={error}
-              >
-                <div className="ep-champ__boite">
-                  <CalendarDays className="ep-icone" aria-hidden="true" />
-                  <input
-                    id={inputId}
-                    type={
-                      saisie.precision === 'day'
-                        ? 'date'
-                        : saisie.precision === 'month'
-                          ? 'month'
-                          : 'text'
-                    }
-                    {...(saisie.precision === 'year'
-                      ? { inputMode: 'numeric' as const, maxLength: 4, placeholder: 'AAAA' }
-                      : {})}
-                    max={
-                      saisie.precision === 'day'
-                        ? localToday()
-                        : saisie.precision === 'month'
-                          ? localToday().slice(0, 7)
-                          : undefined
-                    }
-                    autoComplete="off"
-                    value={saisie.value}
-                    {...(error
-                      ? { 'aria-invalid': true, 'aria-describedby': `${inputId}-aide` }
-                      : {})}
-                    onChange={(e) => {
-                      set(f, { value: e.target.value });
-                    }}
-                  />
-                </div>
-              </Champ>
-            </fieldset>
-          );
-        })}
+        {fields.map((f) => (
+          <ChampDate
+            key={f}
+            id={`${base}-${f}`}
+            legend={FIELD_LABELS[f]}
+            saisie={saisies[f] ?? { precision: 'month', value: '' }}
+            error={errors[f]}
+            onChange={(next) => {
+              set(f, next);
+            }}
+          />
+        ))}
         <ChoixModalite
           id={`${base}-loanMode`}
           value={loanMode}
@@ -260,7 +181,7 @@ function Saisie({
 }
 
 /** La confirmation : le verdict que l'API renvoie. */
-function FicheCompletee({ result }: { result: EquipmentCompleted }) {
+function FicheCompletee({ result }: { result: EquipmentUpdated }) {
   const navigate = useNavigate();
   const { equipment } = result;
   const fiche = () => void navigate(`/fiche/${equipment.code}`, { replace: true });

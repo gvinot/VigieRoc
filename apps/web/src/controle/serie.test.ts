@@ -8,8 +8,8 @@ describe('readSerie : la série portée par la navigation', () => {
     ['bien formée', { access: 'search', series: ok }, ok],
     [
       'depuis le sac',
-      { series: { ...ok, returnTo: '/panier', source: 'basket' } },
-      { ...ok, returnTo: '/panier', source: 'basket' },
+      { series: { ...ok, returnTo: '/sac', source: 'basket' } },
+      { ...ok, returnTo: '/sac', source: 'basket' },
     ],
     ['source inconnue, ignorée', { series: { ...ok, source: 'autre' } }, ok],
     ['absente', { access: 'search' }, undefined],
@@ -35,7 +35,7 @@ describe('remainingAfter : les contrôles qui restent', () => {
 });
 
 describe('progressText : la progression dans la série (décision du 12/12)', () => {
-  const series: ControleSerie = { codes: ['A', 'B', 'C'], returnTo: '/panier', source: 'basket' };
+  const series: ControleSerie = { codes: ['A', 'B', 'C'], returnTo: '/sac', source: 'basket' };
   it.each<[string, string | undefined]>([
     ['A', '1 sur 3'],
     ['C', '3 sur 3'],
