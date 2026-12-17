@@ -12,7 +12,7 @@ import { periodText, sortiePersoHref } from '../sortie/texte';
 import { ApercuEmail } from '../ui/ApercuEmail';
 import { BarreNavigation } from '../ui/BarreNavigation';
 import { EnTete } from '../ui/EnTete';
-import { linesText, sitesText, STATUS_LABELS, statusDetail } from './texte';
+import { declinedText, linesText, sitesText, STATUS_LABELS, statusDetail } from './texte';
 
 /**
  * Mon compte (phase B, section 11, validée le 07/12 ; [HYPOTHÈSE H167]) : sa situation pour
@@ -146,6 +146,10 @@ function Reservation({ reservation: r }: { reservation: PersonalReservation }) {
             <span className="legende texte-doux">
               {`${linesText(r.lines)} · retrait demandé à ${sitesText(r.requestedSites)}`}
             </span>
+            {/* Q81 : les quantités acceptées ci-dessus ; ce qui ne l'est pas, ici. */}
+            {r.declinedLines && (
+              <span className="legende texte-doux">{declinedText(r.declinedLines)}</span>
+            )}
           </>
         )}
         {/* Q73 : l'annulation se fait depuis la fiche de la sortie perso, que l'API permet. */}

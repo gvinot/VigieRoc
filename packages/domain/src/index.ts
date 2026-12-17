@@ -19,5 +19,6 @@ export * from './places';
 export * from './inventorySort';
 export * from './labels';
 export * from './inventoryFilter';
+export * from './search';
 export * from './basket';
 export * from './equipmentUpdate';

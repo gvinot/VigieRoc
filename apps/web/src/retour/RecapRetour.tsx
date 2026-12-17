@@ -1,4 +1,5 @@
 import type { ReturnItem, ReturnLoan, ReturnPreview, ReturnProblem } from '@app/contracts';
+import { NomInterne } from '../ui/NomInterne';
 import { ChevronRight, MessageSquareWarning, OctagonX } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { countEquipment, placeLabel } from '../format';
@@ -142,6 +143,7 @@ function Emprunt({
             <span className="ep-ligne__textes">
               <span className="ep-ligne__code">{item.code}</span>
               <span className="corps-fort">{item.modelName}</span>
+              <NomInterne name={item.internalName} />
               <span className="legende texte-doux">{`Pas scanné${COLON} il restera emprunté`}</span>
             </span>
             <span className="ep-pastille etiquette">Manquant</span>
@@ -220,6 +222,8 @@ function LigneRendue({
       <span className="ep-ligne__textes">
         <span className="ep-ligne__code">{item.code}</span>
         <span className="corps-fort">{item.modelName}</span>
+        {/* Q104 (décision du 16/12) : le nom interne sous le modèle. */}
+        <NomInterne name={item.internalName} />
         {problem ? (
           <span className="retour-ligne__probleme legende">
             <span className={`ep-gravite ep-gravite--${GRAVITE_CLASS[problem.severity]}`}>

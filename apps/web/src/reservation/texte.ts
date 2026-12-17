@@ -89,6 +89,17 @@ export function personalLinesText(
     : lines;
 }
 
+/**
+ * Q81 [VALIDÉ le 16/12] : « Non accepté : 1 casque. », ce que le responsable du matériel n'a pas
+ * accepté de la demande, tel que l'API le donne (`declinedLines`).
+ */
+export function declinedText(
+  declined: readonly NonNullable<PersonalReservation['declinedLines']>[number][] | undefined,
+): string | undefined {
+  if (!declined || declined.length === 0) return undefined;
+  return `Non accepté${COLON} ${declined.map((l) => inSentence(l.typeName, l.quantity)).join(', ')}.`;
+}
+
 /** Le matériel d'une sortie créée par un prêt sans réservation (décision du 12/12). */
 export const LENT_MATERIAL = 'Matériel prêté';
 

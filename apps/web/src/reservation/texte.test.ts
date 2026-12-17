@@ -5,6 +5,7 @@
 import { isoDate } from '@app/domain';
 import { describe, expect, it } from 'vitest';
 import {
+  declinedText,
   linesText,
   movesText,
   shortageText,
@@ -99,5 +100,24 @@ describe('Décisions du 12/12 : sites, déplacements, stock insuffisant', () => 
     ],
   ] as const)('%j → %s', (shortage, expected) => {
     expect(shortageText(shortage)).toBe(expected);
+  });
+});
+
+describe('declinedText : ce qui n’est pas accepté (Q81, décision du 16/12)', () => {
+  const casque = { typeId: '01938ddd-0000-7000-8000-0000000000c1', typeName: 'Casque' };
+  const corde = { typeId: '01938ddd-0000-7000-8000-0000000000c2', typeName: 'Corde à simple' };
+  it.each([
+    ['tout accepté', undefined, undefined],
+    ['un casque', [{ ...casque, quantity: 1 }], 'Non accepté : 1 casque.'],
+    [
+      'deux types',
+      [
+        { ...casque, quantity: 2 },
+        { ...corde, quantity: 1 },
+      ],
+      'Non accepté : 2 casques, 1 corde à simple.',
+    ],
+  ] as const)('%s', (_label, declined, expected) => {
+    expect(declinedText(declined)?.replace(/[\u00a0\u202f]/g, ' ')).toBe(expected);
   });
 });

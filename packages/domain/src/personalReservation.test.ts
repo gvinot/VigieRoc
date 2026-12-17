@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { isoDate as d } from './dates';
 import {
+  acceptedLinesRefusal,
   allocationRefusal,
+  cancellationEmailRecipient,
   cancellationRefusal,
+  declinedLines,
   contributionRefusal,
   movesBeforeHandover,
   proposedAllocation,
@@ -263,5 +266,97 @@ describe('Q73 : annuler une réservation perso (réponse du club du 12/12)', () 
     ['fulfilled', 'manager', 'Motif', 'not_cancellable'],
   ] as const)('%s, par %s, motif %j → %s', (status, by, reason, expected) => {
     expect(cancellationRefusal(status, by, reason)).toBe(expected);
+  });
+});
+
+describe('Q82 : qui est prévenu d’une annulation (décision du 16/12)', () => {
+  it.each([
+    // état avant, qui annule, a-t-il accepté lui-même, destinataire
+    ['approved', 'member', false, 'manager'],
+    // [HYPOTHÈSE H227] Réservée d'office par lui-même : il ne s'écrit pas.
+    ['approved', 'member', true, undefined],
+    // Une demande pas encore acceptée ne prévient personne (H182).
+    ['requested', 'member', false, undefined],
+    // Q73 : le responsable annule, l'adhérent est prévenu.
+    ['approved', 'manager', false, 'member'],
+    ['approved', 'manager', true, 'member'],
+  ] as const)('%s, annulée par %s, acceptée par lui %s → %s', (status, by, own, expected) => {
+    expect(cancellationEmailRecipient(status, by, own)).toBe(expected);
+  });
+});
+
+describe('Q81 : accepter une partie d’une demande (décision du 16/12)', () => {
+  const requested = [
+    { typeId: 'COR', quantity: 2 },
+    { typeId: 'CAS', quantity: 3 },
+  ];
+  const q = (cor: number, cas: number) => [
+    { typeId: 'COR', quantity: cor },
+    { typeId: 'CAS', quantity: cas },
+  ];
+
+  it.each([
+    ['tout accepté', q(2, 3), undefined],
+    ['un type réduit', q(2, 1), undefined],
+    ['un type à 0, l’autre accepté', q(0, 3), undefined],
+    ['les deux réduits', q(1, 1), undefined],
+    ['au-dessus de la demande', q(3, 3), 'above_requested'],
+    ['réduit et au-dessus', q(1, 4), 'above_requested'],
+    ['tout à 0 : c’est un refus', q(0, 0), 'nothing_accepted'],
+    ['quantité négative', q(-1, 3), 'invalid_quantity'],
+    ['quantité non entière', q(1.5, 3), 'invalid_quantity'],
+    // [HYPOTHÈSE H225] Chaque type demandé une fois, et aucun autre.
+    ['un type oublié', [{ typeId: 'COR', quantity: 2 }], 'type_mismatch'],
+    ['un type deux fois', [...q(1, 3), { typeId: 'COR', quantity: 1 }], 'type_mismatch'],
+    [
+      'un type pas demandé',
+      [
+        { typeId: 'COR', quantity: 2 },
+        { typeId: 'BAU', quantity: 3 },
+      ],
+      'type_mismatch',
+    ],
+  ] as const)('%s → %s', (_label, accepted, expected) => {
+    expect(acceptedLinesRefusal(requested, accepted)).toBe(expected);
+  });
+
+  it.each([
+    ['tout accepté : rien de refusé', q(2, 3), []],
+    ['un type réduit', q(2, 1), [{ typeId: 'CAS', quantity: 2 }]],
+    ['un type à 0', q(0, 3), [{ typeId: 'COR', quantity: 2 }]],
+    [
+      'les deux réduits, dans l’ordre de la demande',
+      q(1, 2),
+      [
+        { typeId: 'COR', quantity: 1 },
+        { typeId: 'CAS', quantity: 1 },
+      ],
+    ],
+    [
+      'un type absent de l’acceptation',
+      [{ typeId: 'CAS', quantity: 3 }],
+      [{ typeId: 'COR', quantity: 2 }],
+    ],
+  ] as const)('ce qui n’est pas accepté, %s', (_label, accepted, expected) => {
+    expect(declinedLines(requested, accepted)).toEqual(expected);
+  });
+
+  it('la répartition suit les quantités acceptées', () => {
+    const part = (typeId: string, siteId: string, quantity: number) => ({
+      typeId,
+      siteId,
+      quantity,
+    });
+    const accepted = q(0, 2);
+    expect(
+      allocationRefusal(accepted, [part('CAS', 'LB', 1), part('CAS', 'AP', 1)], ['LB', 'AP']),
+    ).toBeUndefined();
+    // Une part pour un type accepté à 0, ou la quantité demandée au lieu de l'acceptée : refusé.
+    expect(
+      allocationRefusal(accepted, [part('COR', 'LB', 2), part('CAS', 'LB', 2)], ['LB', 'AP']),
+    ).toBe('quantity_mismatch');
+    expect(allocationRefusal(accepted, [part('CAS', 'LB', 3)], ['LB', 'AP'])).toBe(
+      'quantity_mismatch',
+    );
   });
 });

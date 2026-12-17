@@ -1,3 +1,4 @@
+import { modelText } from '../ui/NomInterne';
 import {
   LoanRefusedProblemSchema,
   type LoanCreated,
@@ -201,7 +202,7 @@ export function PretScreen() {
           ? {
               kind: 'accepted',
               title: `${scanned} · ${VERDICT_LABELS[eq.verdict.title]}`,
-              text: eq.modelName,
+              text: modelText(eq.modelName, eq.internalName),
             }
           : {
               kind: 'refused',

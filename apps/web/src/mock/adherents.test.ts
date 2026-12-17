@@ -1298,3 +1298,249 @@ describe('Q75 : au retrait, le prêté comparé au réservé, sans bloquer', () 
     ]);
   });
 });
+
+describe('Q81 : accepter une partie d’une demande (décision du 16/12)', () => {
+  const decide = (id: string, body: unknown) =>
+    post(route(ROUTES.personalReservationDecision, { id }), body);
+  const helmetsAtLb = async () =>
+    (await availability()).items.find((i) => i.typeName === 'Casque')?.available ?? 0;
+
+  /** 2 casques et 1 autre type prêtable en perso, à Louis Blanc. */
+  async function twoTypes() {
+    asUser('N. Girard');
+    const items = (await availability()).items;
+    const helmet = items.find((i) => i.typeName === 'Casque');
+    const other = items.find((i) => i.typeName !== 'Casque' && i.available >= 1);
+    if (!helmet || !other) throw new Error('deux types');
+    const { json } = await request('N. Girard', {
+      lines: [
+        { typeId: helmet.typeId, quantity: 2 },
+        { typeId: other.typeId, quantity: 1 },
+      ],
+    });
+    const r = PersonalReservationCreatedSchema.parse(json).reservation;
+    return { r, helmet, other };
+  }
+
+  it('1 casque sur 2 : la réservation, la répartition, le stock, l’email et Mon compte', async () => {
+    asUser('N. Girard');
+    const before = await helmetsAtLb();
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    const helmet = r.lines[0];
+    if (!helmet) throw new Error('ligne');
+    expect(await helmetsAtLb()).toBe(before - 2);
+    asUser('A. Roux');
+    const { status, json } = await decide(r.id, {
+      decision: 'approve',
+      pickupSiteId: site('Louis Blanc'),
+      lines: [{ typeId: helmet.typeId, quantity: 1 }],
+    });
+    expect(status).toBe(200);
+    const decided = ReservationDecidedSchema.parse(json);
+    expect(decided.reservation.lines).toEqual([
+      { typeId: helmet.typeId, typeName: 'Casque', quantity: 1 },
+    ]);
+    expect(decided.reservation.declinedLines).toEqual([
+      { typeId: helmet.typeId, typeName: 'Casque', quantity: 1 },
+    ]);
+    // La répartition suit la quantité acceptée.
+    expect(decided.reservation.allocation?.map((p) => p.quantity)).toEqual([1]);
+    expect(decided.email?.subject).toContain('réservation acceptée en partie');
+    expect(decided.email?.items).toEqual([{ quantity: 1, designation: 'Casque' }]);
+    expect(decided.email?.text).toContain('est acceptée en partie. Est accepté :');
+    expect(decided.email?.text).toContain('- 1 × Casque');
+    expect(decided.email?.text).toContain("N'est pas accepté : 1 × Casque.");
+    expect(decided.email?.text).toContain("Lieu d'emprunt : Louis Blanc.");
+    // Le casque non accepté redevient disponible.
+    asUser('N. Girard');
+    expect(await helmetsAtLb()).toBe(before - 1);
+    const account = MyAccountSchema.parse((await get(ROUTES.myAccount)).json);
+    expect(account.reservations[0]).toMatchObject({
+      status: 'approved',
+      lines: [{ typeName: 'Casque', quantity: 1 }],
+      declinedLines: [{ typeName: 'Casque', quantity: 1 }],
+    });
+  });
+
+  it('un type à 0, l’autre en entier : seul l’autre est réservé et réparti', async () => {
+    const { r, helmet, other } = await twoTypes();
+    asUser('A. Roux');
+    const decided = ReservationDecidedSchema.parse(
+      (
+        await decide(r.id, {
+          decision: 'approve',
+          pickupSiteId: site('Louis Blanc'),
+          lines: [
+            { typeId: helmet.typeId, quantity: 0 },
+            { typeId: other.typeId, quantity: 1 },
+          ],
+        })
+      ).json,
+    );
+    expect(decided.reservation.lines.map((l) => [l.typeId, l.quantity])).toEqual([
+      [other.typeId, 1],
+    ]);
+    expect(decided.reservation.declinedLines).toEqual([
+      { typeId: helmet.typeId, typeName: 'Casque', quantity: 2 },
+    ]);
+    expect(decided.reservation.allocation?.map((p) => p.typeId)).toEqual([other.typeId]);
+    expect(decided.email?.text).toContain("N'est pas accepté : 2 × Casque.");
+  });
+
+  it('tout accepté : rien de changé, ni « en partie » ni ce qui n’est pas accepté', async () => {
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    asUser('A. Roux');
+    const decided = ReservationDecidedSchema.parse(
+      (
+        await decide(r.id, {
+          decision: 'approve',
+          pickupSiteId: site('Louis Blanc'),
+          lines: r.lines.map((l) => ({ typeId: l.typeId, quantity: l.quantity })),
+        })
+      ).json,
+    );
+    expect(decided.reservation.declinedLines).toBeUndefined();
+    expect(decided.email?.subject).not.toContain('en partie');
+    expect(decided.email?.text).not.toContain('pas accepté');
+  });
+
+  it.each([
+    [
+      'au-dessus de la demande',
+      (h: string, o: string) => [l(h, 3), l(o, 1)],
+      'reservation.accepted_lines',
+    ],
+    [
+      'tout à 0 : c’est un refus',
+      (h: string, o: string) => [l(h, 0), l(o, 0)],
+      'reservation.nothing_accepted',
+    ],
+    ['un type oublié', (h: string) => [l(h, 1)], 'reservation.accepted_lines'],
+  ] as const)('refusé, rien n’est écrit : %s', async (_label, lines, expected) => {
+    const { r, helmet, other } = await twoTypes();
+    asUser('A. Roux');
+    const res = await decide(r.id, {
+      decision: 'approve',
+      pickupSiteId: site('Louis Blanc'),
+      lines: lines(helmet.typeId, other.typeId),
+    });
+    expect(res.status).toBe(422);
+    expect(code(res.json)).toBe(expected);
+    expect(store.dataset.reservations.find((x) => x.id === r.id)?.status).toBe('requested');
+  });
+
+  it('une répartition qui garde la quantité demandée est refusée', async () => {
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    const helmet = r.lines[0];
+    if (!helmet) throw new Error('ligne');
+    asUser('A. Roux');
+    const res = await decide(r.id, {
+      decision: 'approve',
+      pickupSiteId: site('Louis Blanc'),
+      lines: [{ typeId: helmet.typeId, quantity: 1 }],
+      allocation: [{ typeId: helmet.typeId, siteId: site('Louis Blanc'), quantity: 2 }],
+    });
+    expect(res.status).toBe(422);
+    expect(code(res.json)).toBe('reservation.allocation_mismatch');
+  });
+
+  it('au retrait, le réservé comparé est la quantité acceptée (Q75)', async () => {
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    const helmet = r.lines[0];
+    if (!helmet) throw new Error('ligne');
+    asUser('A. Roux');
+    await decide(r.id, {
+      decision: 'approve',
+      pickupSiteId: site('Louis Blanc'),
+      lines: [{ typeId: helmet.typeId, quantity: 1 }],
+    });
+    const unit = store.dataset.equipment.find(
+      (eq) =>
+        eq.siteId === site('Louis Blanc') &&
+        store.dataset.models.find((m) => m.id === eq.modelId)?.typeId === helmet.typeId &&
+        store.verdictOf(eq, 'personal').loanable,
+    );
+    const preview = LoanPreviewSchema.parse(
+      (
+        await post(ROUTES.loanPreview, {
+          equipmentIds: [unit?.id],
+          reservationId: r.id,
+        })
+      ).json,
+    );
+    expect(preview.reservationProgress).toEqual([
+      expect.objectContaining({ typeId: helmet.typeId, reserved: 1, handedOver: 1 }),
+    ]);
+  });
+});
+
+/** Une quantité acceptée. */
+function l(typeId: string, quantity: number) {
+  return { typeId, quantity };
+}
+
+describe('Q82 : l’adhérent annule une réservation acceptée, le responsable est prévenu (16/12)', () => {
+  const cancel = (id: string, body: unknown = {}) =>
+    post(route(ROUTES.personalReservationCancellation, { id }), body);
+
+  it('l’email part à A. Roux, qui l’avait acceptée : la sortie, les quantités, le lieu de remise', async () => {
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    asUser('A. Roux');
+    await post(route(ROUTES.personalReservationDecision, { id: r.id }), {
+      decision: 'approve',
+      pickupSiteId: site('Louis Blanc'),
+    });
+    asUser('N. Girard');
+    const done = ReservationCancelledSchema.parse(
+      (await cancel(r.id, { reason: 'Sortie reportée' })).json,
+    );
+    expect(done.emailTo).toBe('manager');
+    expect(done.email?.to).toBe('a.roux@exemple.invalid');
+    expect(done.email?.subject).toContain("réservation annulée par l'adhérent");
+    expect(done.email?.items).toEqual([{ quantity: 2, designation: 'Casque' }]);
+    expect(done.email?.text).toContain('Bonjour A. Roux,');
+    expect(done.email?.text).toContain(
+      'Nina Girard a annulé sa réservation pour la sortie perso du 19/12/2026 au 20/12/2026 (Calanques de Marseille), que vous aviez acceptée :',
+    );
+    expect(done.email?.text).toContain('Lieu de remise : Louis Blanc.');
+    // L'email reçu de l'adhérent reste celui de l'acceptation.
+    const account = MyAccountSchema.parse((await get(ROUTES.myAccount)).json);
+    expect(account.reservations[0]?.email?.subject).toContain('réservation acceptée');
+  });
+
+  it('acceptée en partie : l’email donne les quantités acceptées', async () => {
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    const helmet = r.lines[0];
+    if (!helmet) throw new Error('ligne');
+    asUser('A. Roux');
+    await post(route(ROUTES.personalReservationDecision, { id: r.id }), {
+      decision: 'approve',
+      pickupSiteId: site('Louis Blanc'),
+      lines: [{ typeId: helmet.typeId, quantity: 1 }],
+    });
+    asUser('N. Girard');
+    const done = ReservationCancelledSchema.parse((await cancel(r.id)).json);
+    expect(done.email?.items).toEqual([{ quantity: 1, designation: 'Casque' }]);
+  });
+
+  it('une demande pas encore acceptée : pas d’email', async () => {
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    const done = ReservationCancelledSchema.parse((await cancel(r.id)).json);
+    expect(done.email).toBeNull();
+    expect(done.emailTo).toBeUndefined();
+  });
+
+  it('annulée par le responsable : l’email part à l’adhérent (Q73, inchangé)', async () => {
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    asUser('A. Roux');
+    await post(route(ROUTES.personalReservationDecision, { id: r.id }), {
+      decision: 'approve',
+      pickupSiteId: site('Louis Blanc'),
+    });
+    const done = ReservationCancelledSchema.parse(
+      (await cancel(r.id, { reason: 'Casques partis en stage' })).json,
+    );
+    expect(done.emailTo).toBe('member');
+    expect(done.email?.to).toBe('nina.girard@exemple.invalid');
+  });
+});

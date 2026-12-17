@@ -288,6 +288,8 @@ export const HandoverItemSchema = z.object({
   typeId: IdSchema,
   typeName: z.string(),
   modelName: z.string(),
+  /** Q104 (décision du 16/12) : le nom interne, quand il existe, sous le modèle. */
+  internalName: z.string().optional(),
   siteName: z.string(),
   verdict: VerdictSchema,
   /** Q34 : la date limite, pour l'avertissement quand le retour prévu tombe après. */

@@ -1,4 +1,5 @@
 import { CircleCheckBig, Hourglass, OctagonX, ScanLine, Trash2 } from 'lucide-react';
+import { NomInterne } from '../ui/NomInterne';
 import { countEquipment } from '../format';
 import { loanRefusalReason } from '../fiche/verdictText';
 import { VERDICT_LABELS } from '../labels';
@@ -121,7 +122,11 @@ function Ligne({ line, onRemove }: { line: LoadedLine; onRemove: (code: string) 
           )}
         </span>
         {eq ? (
-          <span className="corps-fort">{eq.modelName}</span>
+          <>
+            <span className="corps-fort">{eq.modelName}</span>
+            {/* Q104 (décision du 16/12) : le nom interne sous le modèle. */}
+            <NomInterne name={eq.internalName} />
+          </>
         ) : (
           !line.error && <span className="legende texte-doux">Lecture de la fiche…</span>
         )}

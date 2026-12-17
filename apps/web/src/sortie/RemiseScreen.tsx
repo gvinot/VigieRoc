@@ -1,3 +1,4 @@
+import { modelText } from '../ui/NomInterne';
 import {
   LoanRefusedProblemSchema,
   type OfficialLoanCreate,
@@ -227,7 +228,7 @@ export function RemiseScreen() {
       setFeedback({
         kind: 'accepted',
         title: `${code} · ${VERDICT_LABELS[item.verdict.title]}`,
-        text: `${item.modelName}${typeProgress ? ` · ${progressCount(typeProgress)}` : ''}`,
+        text: `${modelText(item.modelName, item.internalName)}${typeProgress ? ` · ${progressCount(typeProgress)}` : ''}`,
       });
       return undefined;
     } catch (error) {

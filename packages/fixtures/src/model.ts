@@ -264,6 +264,11 @@ export interface ReservationRow {
     readonly siteId: string;
     readonly quantity: number;
   }[];
+  /**
+   * Q81 (décision du 16/12) : la demande telle qu'elle était, quand le responsable du matériel en
+   * a accepté une partie ; `lines` porte alors les quantités acceptées.
+   */
+  readonly requestedLines?: readonly { readonly typeId: string; readonly quantity: number }[];
   /** Q67 : le dernier jour où la demande peut recevoir une réponse (H164). */
   readonly expiresOn?: IsoDate;
   /** Phase C, `decided_by`, `decided_at`, `refusal_reason`. */

@@ -12,6 +12,9 @@ import {
   EquipmentTypeListSchema,
   EquipmentUpdatedSchema,
   EventPageSchema,
+  HandoverPreviewSchema,
+  InspectionsDueSchema,
+  ReturnPreviewSchema,
   IDEMPOTENCY_KEY_HEADER,
   ModelCreatedSchema,
   MovementRecordedSchema,
@@ -274,6 +277,84 @@ describe('[VALIDÉ le 16/12, Q97] Le nom interne : dans la ligne et dans la rech
     expect((await search('Sac du mur')).map((e) => e.code).sort()).toEqual(
       [a.internalCode, b.internalCode].sort(),
     );
+  });
+});
+
+describe('[VALIDÉ le 16/12, Q104] Le nom interne ailleurs, et la recherche sans accents', () => {
+  const search = async (q: string) =>
+    EquipmentPageSchema.parse(
+      (await get(`${ROUTES.equipmentList}?${new URLSearchParams({ q, limit: '200' }).toString()}`))
+        .json,
+    ).items.map((e) => e.code);
+  const browsable = () =>
+    store.dataset.equipment.filter((e) => e.safetyStatus !== 'disposed' && !e.parentEquipmentId);
+
+  it('la recherche ignore les accents et la casse, pour le nom interne comme pour le reste', async () => {
+    const [target] = browsable();
+    if (!target) throw new Error('équipement');
+    await patch(target.internalCode, { internalName: 'Corde de sécurité' });
+    for (const q of ['securite', 'SÉCURITÉ', 'Securité', 'corde de secu']) {
+      expect(await search(q)).toContain(target.internalCode);
+    }
+    // Le reste aussi : un type accentué se trouve sans accent.
+    const typeNameOf = (e: { modelId: string }) => {
+      const typeId = store.dataset.models.find((m) => m.id === e.modelId)?.typeId;
+      return store.dataset.types.find((t) => t.id === typeId)?.name ?? '';
+    };
+    const accented = browsable().find((e) => /[à-ÿ]/i.test(typeNameOf(e)));
+    if (!accented) throw new Error('type accentué');
+    const typeName = typeNameOf(accented);
+    const plain = typeName
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toUpperCase();
+    expect(plain).not.toBe(typeName);
+    expect(await search(plain)).toContain(accented.internalCode);
+  });
+
+  it('la file des contrôles porte le nom interne', async () => {
+    asUser('A. Roux');
+    const [first] = InspectionsDueSchema.parse((await get(ROUTES.inspectionsDue)).json).items;
+    if (!first) throw new Error('contrôle à faire');
+    await patch(first.code, { internalName: 'Baudrier du mur' });
+    const due = InspectionsDueSchema.parse((await get(ROUTES.inspectionsDue)).json).items;
+    expect(due.find((i) => i.code === first.code)?.internalName).toBe('Baudrier du mur');
+    expect(due.filter((i) => i.code !== first.code).every((i) => !i.internalName)).toBe(true);
+  });
+
+  it('le retour et la remise portent le nom interne', async () => {
+    const lent = store.dataset.loans
+      .find((l) => l.status === 'open')
+      ?.lines.find((l) => l.returnedOn === undefined);
+    const lentCode =
+      store.dataset.equipment.find((e) => e.id === lent?.equipmentId)?.internalCode ?? '';
+    await patch(lentCode, { internalName: 'Corde rouge' });
+    const returned = ReturnPreviewSchema.parse(
+      (await send('POST', ROUTES.returnPreview, { codes: [lentCode] }, null)).json,
+    );
+    expect(returned.loans[0]?.returned[0]).toMatchObject({
+      code: lentCode,
+      internalName: 'Corde rouge',
+    });
+
+    const falaise = store.dataset.outings.find((o) => o.title === 'Sortie falaise');
+    const free = browsable().find((e) => e.availability === 'available');
+    if (!falaise || !free) throw new Error('sortie falaise');
+    await patch(free.internalCode, { internalName: 'Dégaine verte' });
+    const handover = HandoverPreviewSchema.parse(
+      (
+        await send(
+          'POST',
+          route(ROUTES.outingHandoverPreview, { id: falaise.id }),
+          { codes: [free.internalCode] },
+          null,
+        )
+      ).json,
+    );
+    expect(handover.items[0]).toMatchObject({
+      code: free.internalCode,
+      internalName: 'Dégaine verte',
+    });
   });
 });
 
