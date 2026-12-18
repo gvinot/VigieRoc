@@ -3,6 +3,8 @@
  * Q104 (décision de Guillaume du 16/12) : le nom interne, quand il existe, s'affiche aussi sous le
  * modèle dans les lignes du sac et de la file des contrôles. L'écran affiche le nom que l'API
  * donne. Le prêt, le retour et la remise le lisent de la même façon (tests de l'API simulée).
+ * Réponse du club du 18/12 (suite de Q104) : aussi sous le modèle de l'écran d'une anomalie, de
+ * l'en-tête du contrôle et de l'historique de la fiche.
  */
 import { isoDate } from '@app/domain';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -80,5 +82,41 @@ describe('Q104 : le nom interne sous le modèle', () => {
     await screen.findByRole('heading', { name: 'Contrôles à faire' });
     const row = (await screen.findByText(due.code)).closest('li') as HTMLElement;
     expect(within(row).getByText('Baudrier du mur')).toBeTruthy();
+  });
+});
+
+describe('Réponse du club du 18/12 : le nom interne sur l’anomalie, le contrôle et l’historique', () => {
+  it('sous le modèle de l’écran d’une anomalie', async () => {
+    const anomaly = store.dataset.anomalies.find((a) => a.status === 'open');
+    const eq = store.dataset.equipment.find((e) => e.id === anomaly?.equipmentId);
+    if (!anomaly || !eq) throw new Error('anomalie ouverte');
+    name(eq.internalCode, 'Casque du mur');
+    renderAt(`/anomalies/${anomaly.id}`);
+    // Le titre de l'équipement : le code, le modèle, puis le nom interne.
+    const code = await screen.findByText(eq.internalCode, { selector: 'p.code' });
+    expect(within(code.parentElement as HTMLElement).getByText('Casque du mur')).toBeTruthy();
+  });
+
+  it('dans l’en-tête du contrôle', async () => {
+    const due = store.inspectionsDue().items[0];
+    if (!due) throw new Error('contrôle à faire');
+    name(due.code, 'Baudrier du mur');
+    renderAt(`/equipement/${due.code}/controle`);
+    await screen.findByText(/^Étape 1 sur 2/);
+    expect(screen.getByText('Baudrier du mur')).toBeTruthy();
+  });
+
+  it('sous le modèle de l’historique, et pas sans nom interne', async () => {
+    const [named, plain] = store.dataset.equipment
+      .filter((e) => e.safetyStatus !== 'disposed')
+      .map((e) => e.internalCode);
+    if (!named || !plain) throw new Error('équipements');
+    name(named, 'Corde rouge du mur');
+    renderAt(`/equipement/${named}/historique`);
+    expect(await screen.findByText('Corde rouge du mur')).toBeTruthy();
+    cleanup();
+    renderAt(`/equipement/${plain}/historique`);
+    await screen.findByRole('heading', { name: 'Historique' });
+    expect(screen.queryByText('Corde rouge du mur')).toBeNull();
   });
 });

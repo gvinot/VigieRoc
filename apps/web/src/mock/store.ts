@@ -885,10 +885,12 @@ export class MockStore {
   /**
    * INV-07 : la planche part à l'impression ; ses équipements passent à « imprimée » (H103). Une
    * étiquette déjà active est retirée, motif « réimprimée » : la nouvelle n'est pas encore lue.
+   * Q93, réponse du club du 18/12 [VALIDÉ le 18/12] : avec `label.print`, au lieu de
+   * `equipment.write` ; l'encadrant l'a par défaut.
    */
   printLabels(input: LabelPrintRequest, key: string): LabelPrinted {
     return this.idempotent(key, 'label-prints', input, () => {
-      this.require('equipment.write');
+      this.require('label.print');
       const rows = input.codes.map((code) => {
         const eq = this.data.equipment.find((e) => e.internalCode === code);
         if (!eq) throw new NotFoundError('equipment.not_found', `Aucun équipement ${code}`);
@@ -968,7 +970,8 @@ export class MockStore {
    */
   declareLabelMissing(id: string, key: string): LabelMissingDeclared {
     return this.idempotent(key, 'label-missing', { id }, () => {
-      this.require('equipment.write');
+      // Q93 (18/12) : le droit de réimprimer ([HYPOTHÈSE H231]).
+      this.require('label.print');
       const eq = this.equipmentById(id);
       const active = this.activeQrOf(eq);
       const next = labelTransition(labelStateOf(active), 'declare_missing');
@@ -1279,8 +1282,9 @@ export class MockStore {
     if (this.checklistMissingOf(type) && this.can('equipment.write')) {
       actions.push('choose_checklist');
     }
-    // Demande du 06/12 (H104) : l'étiquette manque, avec equipment.write.
-    if (this.labelStateOf(eq) !== 'unlabeled' && this.can('equipment.write')) {
+    // Demande du 06/12 (H104) : l'étiquette manque. Q93 (18/12) : avec label.print, le droit de
+    // réimprimer ([HYPOTHÈSE H231]).
+    if (this.labelStateOf(eq) !== 'unlabeled' && this.can('label.print')) {
       actions.push('declare_label_missing');
     }
     // [PROPOSITION du 07/12, H126] Fin de vie : proposer le rebut, avec disposal.propose (P8).
@@ -5326,7 +5330,7 @@ export class MockStore {
   /**
    * GET /me/tasks, décision du 12/12 [VALIDÉ le 12/12] : les pastilles de nombre, ce qui attend
    * une action de l'utilisateur selon ses permissions (`taskCounts`) : les sorties de l'onglet
-   * Sorties à accepter, à remettre (dès leur premier jour, H196) ou à récupérer ; les anomalies
+   * Sorties à accepter, à remettre (une semaine avant leur premier jour, Q87) ou à récupérer ; les anomalies
    * ouvertes, pour une personne habilitée qui décide (H188) ; les contrôles à faire, avec
    * l'onglet Contrôles (H170).
    */
@@ -6818,11 +6822,17 @@ export class MockStore {
 
   /**
    * Q68 : l'email d'acceptation donne le lieu d'emprunt. Q81 [VALIDÉ le 16/12] : acceptée en
-   * partie, il dit ce qui est accepté (la liste), et ce qui ne l'est pas.
+   * partie, il dit ce qui est accepté (la liste), et ce qui ne l'est pas. Q105 [VALIDÉ le 18/12] :
+   * le motif de l'acceptation partielle, s'il est saisi, suit ce qui n'est pas accepté.
    */
-  private queueAcceptance(r: ReservationRow, borrower: BorrowerRow): EmailPreview | null {
+  private queueAcceptance(
+    r: ReservationRow,
+    borrower: BorrowerRow,
+    reason?: string,
+  ): EmailPreview | null {
     const declined = this.declinedOf(r);
     const pickup = `Lieu d'emprunt : ${this.siteName(r.siteId)}.`;
+    const motive = reason ? `\nMotif : ${reason}` : '';
     return this.queueReservationEmail(r, borrower, {
       subject: declined.length > 0 ? 'réservation acceptée en partie' : 'réservation acceptée',
       intro:
@@ -6833,7 +6843,7 @@ export class MockStore {
         declined.length > 0
           ? `N'est pas accepté : ${declined
               .map((l) => `${String(l.quantity)} × ${this.typeName(l.typeId)}`)
-              .join(', ')}.\n${pickup}`
+              .join(', ')}.${motive}\n${pickup}`
           : pickup,
     });
   }
@@ -7021,6 +7031,9 @@ export class MockStore {
           );
         }
         const reduced = declinedLines(r.lines, accepted).length > 0;
+        // Q105 (18/12) : le motif ne vaut que pour une acceptation partielle ([HYPOTHÈSE H232]).
+        const typed = input.reason?.trim();
+        const reason = reduced && typed ? typed : undefined;
         row = this.replaceReservation({
           ...r,
           status: 'approved',
@@ -7039,13 +7052,14 @@ export class MockStore {
           decidedAt: now,
         });
         this.appendReservationEvent(row, 'reservation_approved', {
+          ...(reason ? { reason } : {}),
           payload: {
             pickupSiteId: site.id,
             allocation,
             ...(reduced ? { acceptedLines: row.lines } : {}),
           },
         });
-        email = this.queueAcceptance(row, borrower);
+        email = this.queueAcceptance(row, borrower, reason);
       } else {
         const reason = input.reason.trim();
         row = this.replaceReservation({

@@ -263,6 +263,9 @@ export type ReservationRequests = z.infer<typeof ReservationRequestsSchema>;
  * Q81 (décision du 16/12) : les quantités acceptées, type par type, que la répartition suit ;
  * absentes, tout est accepté. Chaque type demandé une fois, jamais au-dessus de la demande, pas
  * tout à 0 (422, `reservation.accepted_lines`, `reservation.nothing_accepted`).
+ * Q105, réponse du club du 18/12 : à l'acceptation partielle, un motif facultatif, que l'email à
+ * l'adhérent reprend après ce qui n'est pas accepté ([HYPOTHÈSE H232] : ignoré quand tout est
+ * accepté, ou vide).
  */
 export const ReservationDecisionSchema = z.discriminatedUnion('decision', [
   z.object({
@@ -272,6 +275,7 @@ export const ReservationDecisionSchema = z.discriminatedUnion('decision', [
       .array(z.object({ typeId: IdSchema, quantity: z.number().int().nonnegative() }))
       .min(1)
       .optional(),
+    reason: z.string().trim().optional(),
     allocation: z
       .array(
         z.object({ typeId: IdSchema, siteId: IdSchema, quantity: z.number().int().nonnegative() }),

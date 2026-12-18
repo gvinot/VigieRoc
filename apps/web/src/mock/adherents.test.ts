@@ -1474,6 +1474,70 @@ describe('Q81 : accepter une partie d’une demande (décision du 16/12)', () =>
   });
 });
 
+describe('Q105 : le motif d’une acceptation partielle (réponse du club du 18/12)', () => {
+  const decide = (id: string, body: unknown) =>
+    post(route(ROUTES.personalReservationDecision, { id }), body);
+
+  async function requested() {
+    const r = PersonalReservationCreatedSchema.parse((await request('N. Girard')).json).reservation;
+    const helmet = r.lines[0];
+    if (!helmet) throw new Error('ligne');
+    asUser('A. Roux');
+    return { r, helmet };
+  }
+
+  it('saisi, l’email le reprend après ce qui n’est pas accepté', async () => {
+    const { r, helmet } = await requested();
+    const decided = ReservationDecidedSchema.parse(
+      (
+        await decide(r.id, {
+          decision: 'approve',
+          pickupSiteId: site('Louis Blanc'),
+          lines: [{ typeId: helmet.typeId, quantity: 1 }],
+          reason: '  Un casque est en contrôle.  ',
+        })
+      ).json,
+    );
+    expect(decided.email?.text).toContain(
+      "N'est pas accepté : 1 × Casque.\nMotif : Un casque est en contrôle.\nLieu d'emprunt : Louis Blanc.",
+    );
+  });
+
+  it.each([
+    ['sans motif', undefined],
+    ['un motif vide', '   '],
+  ])('%s : l’email n’a pas de ligne « Motif »', async (_label, reason) => {
+    const { r, helmet } = await requested();
+    const decided = ReservationDecidedSchema.parse(
+      (
+        await decide(r.id, {
+          decision: 'approve',
+          pickupSiteId: site('Louis Blanc'),
+          lines: [{ typeId: helmet.typeId, quantity: 1 }],
+          ...(reason === undefined ? {} : { reason }),
+        })
+      ).json,
+    );
+    expect(decided.email?.text).toContain("N'est pas accepté : 1 × Casque.");
+    expect(decided.email?.text).not.toContain('Motif');
+  });
+
+  it('H232 : tout accepté, un motif envoyé est ignoré', async () => {
+    const { r } = await requested();
+    const decided = ReservationDecidedSchema.parse(
+      (
+        await decide(r.id, {
+          decision: 'approve',
+          pickupSiteId: site('Louis Blanc'),
+          reason: 'Sans objet',
+        })
+      ).json,
+    );
+    expect(decided.email?.subject).not.toContain('en partie');
+    expect(decided.email?.text).not.toContain('Motif');
+  });
+});
+
 /** Une quantité acceptée. */
 function l(typeId: string, quantity: number) {
   return { typeId, quantity };

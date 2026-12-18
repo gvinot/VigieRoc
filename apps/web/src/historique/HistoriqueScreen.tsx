@@ -15,6 +15,7 @@ import {
   famillesPresentes,
   type FiltreHistorique,
 } from './texte';
+import { NomInterne } from '../ui/NomInterne';
 
 const VIDE = 'Aucun événement au journal.';
 
@@ -86,6 +87,8 @@ export function HistoriqueScreen() {
                 Historique
               </h2>
               {equipment && <p className="legende texte-doux sans-marge">{equipment.modelName}</p>}
+              {/* Réponse du club du 18/12 (suite de Q104) : le nom interne sous le modèle. */}
+              <NomInterne name={equipment?.internalName} bloc />
             </div>
             <button
               type="button"

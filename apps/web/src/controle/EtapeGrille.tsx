@@ -4,6 +4,7 @@ import { CheckCheck, Info } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { PrisePhotos, type Photos } from '../ui/Photos';
 import { ITEM_RESULT_LABELS, NBSP, countPoints } from './texte';
+import { NomInterne } from '../ui/NomInterne';
 
 /** La réponse en cours de saisie pour un point : son résultat, et une précision facultative. */
 export interface Reponse {
@@ -25,6 +26,7 @@ export interface Reponse {
 export function EtapeGrille({
   code,
   modelName,
+  internalName,
   template,
   answers,
   onAnswer,
@@ -35,6 +37,8 @@ export function EtapeGrille({
 }: {
   code: string;
   modelName: string;
+  /** Réponse du club du 18/12 (suite de Q104) : le nom interne sous le modèle, quand il existe. */
+  internalName?: string | undefined;
   template: InspectionTemplate;
   answers: Readonly<Record<number, Reponse>>;
   onAnswer: (order: number, result: InspectionItemResult) => void;
@@ -56,6 +60,7 @@ export function EtapeGrille({
         <div>
           <p className="code texte-doux sans-marge">{code}</p>
           <h2 className="titre-ecran sans-marge">{modelName}</h2>
+          <NomInterne name={internalName} bloc />
         </div>
         <p className="surtitre capitales texte-doux sans-marge">
           {`Étape 1 sur 2 · Grille, ${String(answered)} sur ${String(total)}`}

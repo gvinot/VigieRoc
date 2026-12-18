@@ -30,12 +30,12 @@ describe('Décision du 12/12 : les actions groupées du panier, selon les permis
       false,
       ['loan', 'return', 'hand_over', 'move', 'print_labels'],
     ],
-    // L'encadrant n'imprime pas les étiquettes (`equipment.write`).
+    // Q93 (18/12) : l'encadrant imprime les étiquettes (`label.print`).
     [
       'encadrant habilité',
       ROLE_PERMISSIONS.instructor,
       true,
-      ['loan', 'return', 'hand_over', 'move', 'inspect'],
+      ['loan', 'return', 'hand_over', 'move', 'print_labels', 'inspect'],
     ],
     // H197 : sans action groupée, pas de panier.
     ['président habilité', ROLE_PERMISSIONS.president, true, []],
@@ -49,7 +49,9 @@ describe('Décision du 12/12 : les actions groupées du panier, selon les permis
     // permission seule, habilité, action
     ['loan.write', false, ['loan', 'return', 'hand_over']],
     ['movement.write', false, ['move']],
-    ['equipment.write', false, ['print_labels']],
+    ['label.print', false, ['print_labels']],
+    // Q93 : modifier les équipements ne suffit plus pour imprimer.
+    ['equipment.write', false, []],
     ['inspection.record', true, ['inspect']],
     ['inspection.record', false, []],
   ] as const)('%s, habilité %s : %j', (permission, qualified, expected) => {

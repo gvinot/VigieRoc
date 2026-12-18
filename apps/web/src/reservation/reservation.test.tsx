@@ -217,7 +217,7 @@ describe('Accepter, puis Mon compte (P11, étape 5, Q68)', () => {
   });
 });
 
-describe('Décisions du 16/12 : accepter en partie (Q81), l’adhérent annule (Q82)', () => {
+describe('Décisions du 16/12 : accepter en partie (Q81, motif Q105), l’adhérent annule (Q82)', () => {
   it('A. Roux accepte 1 casque sur 2 ; N. Girard le voit, annule, et l’email part à A. Roux', async () => {
     asUser('N. Girard');
     const user = userEvent.setup();
@@ -238,6 +238,8 @@ describe('Décisions du 16/12 : accepter en partie (Q81), l’adhérent annule (
       name: /^Casques, quantité acceptée\s: ajouter$/,
     });
     expect((plus as HTMLButtonElement).disabled).toBe(true);
+    // Q105 (18/12) : pas de motif tant que tout est accepté.
+    expect(screen.queryByLabelText('Motif (facultatif)')).toBeNull();
     await user.click(
       within(casques).getByRole('button', { name: /^Casques, quantité acceptée\s: retirer$/ }),
     );
@@ -247,6 +249,8 @@ describe('Décisions du 16/12 : accepter en partie (Q81), l’adhérent annule (
     expect(within(casques).getByRole('status', { name: 'Casques à Louis Blanc' }).textContent).toBe(
       '1',
     );
+    // Q105 (18/12) : une quantité réduite, le motif facultatif apparaît.
+    await user.type(screen.getByLabelText('Motif (facultatif)'), 'Un casque part en contrôle.');
     await user.click(screen.getByRole('button', { name: "Accepter, lieu d'emprunt Louis Blanc" }));
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Réservation acceptée en partie' }),
@@ -255,6 +259,7 @@ describe('Décisions du 16/12 : accepter en partie (Q81), l’adhérent annule (
     const email = await screen.findByRole('region', { name: "Email à l'adhérent" });
     expect(email.textContent).toContain('est acceptée en partie');
     expect(email.textContent).toContain("N'est pas accepté : 1 × Casque.");
+    expect(email.textContent).toContain('Motif : Un casque part en contrôle.');
     cleanup();
 
     asUser('N. Girard');

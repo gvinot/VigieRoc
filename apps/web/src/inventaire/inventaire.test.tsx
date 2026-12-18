@@ -714,8 +714,14 @@ describe('Droits : une action sans permission n’apparaît pas', () => {
       true,
       ['Ajouter au sac', 'Imprimer les étiquettes', 'Contrôler'],
     ],
-    // Validé le 07/12 : l'encadrant ne crée pas d'équipement et n'imprime pas d'étiquettes.
-    ['C. Martin', 'encadrant habilité EPI', false, ['Ajouter au sac', 'Contrôler']],
+    // Validé le 07/12 : l'encadrant ne crée pas d'équipement. Q93 (18/12) : il imprime les
+    // étiquettes (label.print).
+    [
+      'C. Martin',
+      'encadrant habilité EPI',
+      false,
+      ['Ajouter au sac', 'Imprimer les étiquettes', 'Contrôler'],
+    ],
     ['M. Garnier', 'président', false, []],
     [
       'A. Leroy',
@@ -724,8 +730,13 @@ describe('Droits : une action sans permission n’apparaît pas', () => {
       ['Ajouter au sac', 'Imprimer les étiquettes'],
     ],
     ['J. Durand', 'adhérent', false, []],
-    // Décision du 12/12 : il prête et déplace, il a donc un panier (H197).
-    ['B. Morel', 'trésorier et encadrant, sans habilitation EPI', false, ['Ajouter au sac']],
+    // Décision du 12/12 : il prête et déplace, il a donc un panier (H197) ; Q93 : il imprime.
+    [
+      'B. Morel',
+      'trésorier et encadrant, sans habilitation EPI',
+      false,
+      ['Ajouter au sac', 'Imprimer les étiquettes'],
+    ],
   ] as const)('%s (%s) : + %s, sélection %j', async (name, _role, canCreate, actions) => {
     const user = userEvent.setup();
     asUser(name);

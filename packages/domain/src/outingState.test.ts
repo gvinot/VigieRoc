@@ -3,6 +3,8 @@ import { ROLE_PERMISSIONS, type Permission } from './access';
 import { isoDate as d } from './dates';
 import {
   decidesAnomalies,
+  DEFAULT_HAND_OVER_LEAD_DAYS,
+  handOverAwaited,
   loansState,
   OUTING_STATES,
   outingDueOn,
@@ -114,15 +116,46 @@ describe('H187 : la date de retour d’une sortie, sur l’Accueil', () => {
   });
 });
 
+describe('Q87 (18/12) : la remise attend à partir d’une semaine avant le premier jour', () => {
+  it.each([
+    // premier jour de la sortie, aujourd'hui le 15/12, attendue
+    ['8 jours avant', '2026-12-23', false],
+    ['7 jours avant', '2026-12-22', true],
+    ['6 jours avant', '2026-12-21', true],
+    ['la veille', '2026-12-16', true],
+    ['le premier jour', '2026-12-15', true],
+    ['commencée depuis 3 jours', '2026-12-12', true],
+  ] as const)('%s (%s) → %s', (_label, startOn, expected) => {
+    expect(handOverAwaited(d(startOn), TODAY)).toBe(expected);
+  });
+
+  it.each([
+    ['7 jours avant, au tournant de l’année', '2026-12-29', '2027-01-05', true],
+    ['8 jours avant, au tournant de l’année', '2026-12-28', '2027-01-05', false],
+  ] as const)('%s → %s', (_label, today, startOn, expected) => {
+    expect(handOverAwaited(d(startOn), d(today))).toBe(expected);
+  });
+
+  it('la semaine est la valeur par défaut d’un réglage du club à venir', () => {
+    expect(DEFAULT_HAND_OVER_LEAD_DAYS).toBe(7);
+    // Un autre réglage la remplacerait : la veille seulement.
+    expect(handOverAwaited(d('2026-12-17'), TODAY, 1)).toBe(false);
+    expect(handOverAwaited(d('2026-12-16'), TODAY, 1)).toBe(true);
+    expect(handOverAwaited(d('2026-12-15'), TODAY, 0)).toBe(true);
+  });
+});
+
 describe('Décision du 12/12 : une sortie qui attend une action de l’utilisateur', () => {
   const MANAGER = ROLE_PERMISSIONS.equipment_manager;
   const INSTRUCTOR = ROLE_PERMISSIONS.instructor;
   const PRESIDENT = ROLE_PERMISSIONS.president;
   const MEMBER = ROLE_PERMISSIONS.member;
 
-  // Une sortie commencée (le 15/12, aujourd'hui), et une sortie à venir (le 20/12).
+  // Une sortie commencée (le 15/12, aujourd'hui), une sortie dans 5 jours (le 20/12), et une
+  // sortie dans 3 semaines (le 05/01), au-delà de la semaine de Q87.
   const STARTED = '2026-12-15';
-  const LATER = '2026-12-20';
+  const SOON = '2026-12-20';
+  const LATER = '2027-01-05';
 
   it.each([
     // « À accepter » : ce que l'API a dit décidable (isToApprove), à venir ou non.
@@ -140,9 +173,12 @@ describe('Décision du 12/12 : une sortie qui attend une action de l’utilisate
       true,
       '2026-12-14',
     ],
-    // H196 : une sortie à venir n'attend rien aujourd'hui.
-    ['encadrant, à remettre, à venir', INSTRUCTOR, 'to_hand_over', false, false, LATER],
-    ['responsable, à remettre, à venir', MANAGER, 'to_hand_over', false, false, LATER],
+    // Q87 (18/12) : à remettre, elle compte une semaine avant son premier jour, pas avant.
+    ['encadrant, à remettre dans 5 jours', INSTRUCTOR, 'to_hand_over', false, true, SOON],
+    ['encadrant, à remettre dans 7 jours', INSTRUCTOR, 'to_hand_over', false, true, '2026-12-22'],
+    ['encadrant, à remettre dans 8 jours', INSTRUCTOR, 'to_hand_over', false, false, '2026-12-23'],
+    ['encadrant, à remettre dans 3 semaines', INSTRUCTOR, 'to_hand_over', false, false, LATER],
+    ['responsable, à remettre dans 3 semaines', MANAGER, 'to_hand_over', false, false, LATER],
     ['encadrant, à récupérer', INSTRUCTOR, 'to_collect', false, true, '2026-12-01'],
     ['responsable, à récupérer', MANAGER, 'to_collect', false, true, '2026-12-01'],
     ['président, à remettre', PRESIDENT, 'to_hand_over', false, false, STARTED],
@@ -158,13 +194,18 @@ describe('Décision du 12/12 : une sortie qui attend une action de l’utilisate
     );
   });
 
-  it('H196 : accepter une demande à venir fait baisser le nombre de qui accepte et prête', () => {
+  it('Q87 : accepter une demande lointaine fait baisser le nombre de qui accepte et prête', () => {
     const before = { state: 'requested', toApprove: true, startOn: d(LATER) } as const;
     const after = { state: 'to_hand_over', toApprove: false, startOn: d(LATER) } as const;
     expect(outingNeedsAction(before, MANAGER, TODAY)).toBe(true);
     expect(outingNeedsAction(after, MANAGER, TODAY)).toBe(false);
-    // Le jour venu, la remise attend.
-    expect(outingNeedsAction(after, MANAGER, d(LATER))).toBe(true);
+    // Une semaine avant, la remise attend.
+    expect(outingNeedsAction(after, MANAGER, d('2026-12-29'))).toBe(true);
+  });
+
+  it('Q87 : accepter une demande dans la semaine la garde dans le nombre, « À remettre »', () => {
+    const after = { state: 'to_hand_over', toApprove: false, startOn: d(SOON) } as const;
+    expect(outingNeedsAction(after, MANAGER, TODAY)).toBe(true);
   });
 });
 
@@ -189,8 +230,9 @@ describe('Décision du 12/12 : les pastilles de nombre', () => {
   const outings = [
     { state: 'requested', toApprove: true, startOn: d('2026-12-20') },
     { state: 'to_hand_over', toApprove: false, startOn: TODAY },
-    // H196 : à remettre, mais pas encore commencée.
+    // Q87 : à remettre dans 5 jours, elle compte ; dans 3 semaines, pas encore.
     { state: 'to_hand_over', toApprove: false, startOn: d('2026-12-20') },
+    { state: 'to_hand_over', toApprove: false, startOn: d('2027-01-05') },
     { state: 'to_collect', toApprove: false, startOn: d('2026-12-01') },
     { state: 'in_progress', toApprove: false, startOn: d('2026-12-10') },
     { state: 'finished', toApprove: false, startOn: d('2026-12-10') },
@@ -199,35 +241,35 @@ describe('Décision du 12/12 : les pastilles de nombre', () => {
   it.each([
     // profil, permissions, habilité, voit les contrôles, sorties, anomalies, contrôles, rebuts,
     // total
-    ['responsable habilité', ROLE_PERMISSIONS.equipment_manager, true, true, 3, 4, 7, 0, 14],
+    ['responsable habilité', ROLE_PERMISSIONS.equipment_manager, true, true, 4, 4, 7, 0, 15],
     [
       'responsable sans habilitation',
       ROLE_PERMISSIONS.equipment_manager,
       false,
       false,
-      3,
+      4,
       0,
       0,
       0,
-      3,
+      4,
     ],
     // L'encadrant n'accepte pas les demandes : seulement à remettre et à récupérer.
-    ['encadrant habilité', ROLE_PERMISSIONS.instructor, true, true, 2, 4, 7, 0, 13],
+    ['encadrant habilité', ROLE_PERMISSIONS.instructor, true, true, 3, 4, 7, 0, 14],
     ['président habilité', ROLE_PERMISSIONS.president, true, false, 0, 0, 0, 0, 0],
     ['adhérent', ROLE_PERMISSIONS.member, false, false, 0, 0, 0, 0, 0],
     // Q86, décision du 15/12 : les rebuts à valider, pour qui a `disposal.approve`, et dans le
     // total ; même sans habilitation EPI, valider un rebut n'en demande pas.
-    ['administrateur habilité', ROLE_PERMISSIONS.administrator, true, true, 3, 4, 7, 2, 16],
+    ['administrateur habilité', ROLE_PERMISSIONS.administrator, true, true, 4, 4, 7, 2, 17],
     [
       'administrateur sans habilitation',
       ROLE_PERMISSIONS.administrator,
       false,
       false,
-      3,
+      4,
       0,
       0,
       2,
-      5,
+      6,
     ],
   ] as const)(
     '%s : %i sorties, %i anomalies, %i contrôles, %i rebuts, %i en tout',

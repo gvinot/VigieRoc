@@ -433,10 +433,10 @@ export function createHandlers(store: MockStore) {
       }),
     ),
 
-    // Demande du 06/12 : le suivi des étiquettes (H103, H104).
+    // Demande du 06/12 : le suivi des étiquettes (H103, H104). Q93 (18/12) : label.print.
     http.post(anyOrigin(ROUTES.labelPrints), async ({ request }) => {
       const body: unknown = await request.json().catch(() => undefined);
-      return guarded(store, 'equipment.write', () => {
+      return guarded(store, 'label.print', () => {
         const key = idempotencyKey(request);
         return ok(
           LabelPrintedSchema,
@@ -451,7 +451,7 @@ export function createHandlers(store: MockStore) {
       );
     }),
     http.post(anyOrigin(ROUTES.equipmentLabelMissing), ({ params, request }) =>
-      guarded(store, 'equipment.write', () => {
+      guarded(store, 'label.print', () => {
         const key = idempotencyKey(request);
         return ok(LabelMissingDeclaredSchema, store.declareLabelMissing(param(params['id']), key));
       }),

@@ -52,8 +52,8 @@ test('Retour : les racines de la barre du bas n’en ont pas, le logo PeakMat y 
     await expect(retour(page), racine).toHaveCount(0);
     const logo = enTete(page).getByRole('img', { name: 'PeakMat' });
     await expect(logo, racine).toBeVisible();
-    // Le symbole en 24 px (décision du 06/12).
-    expect(await logo.boundingBox(), racine).toMatchObject({ width: 24, height: 24 });
+    // Le symbole en 36 px (décision du club du 18/12, design system Logo).
+    expect(await logo.boundingBox(), racine).toMatchObject({ width: 36, height: 36 });
   }
   await ouvrir(page, '/operations/sorties');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

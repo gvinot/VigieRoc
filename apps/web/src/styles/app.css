@@ -31,6 +31,20 @@ body,
 .ecran > .ep-entete {
   padding-top: calc(var(--espace-5) + env(safe-area-inset-top, 0px));
 }
+
+/*
+ * Le symbole de l'en-tête des écrans racines (design system, Logo, 18/12) : 36 px, demande du
+ * club, dans la place de 44 px ; version brun : blanc, sable #CFC3BF, fond brun.
+ */
+.ep-entete .ep-logo {
+  --marque-accent: #cfc3bf;
+  --marque-fond: var(--brun);
+  color: var(--on-brun);
+}
+.ep-entete .ep-logo > svg {
+  width: 36px;
+  height: 36px;
+}
 .ep-entete__titre {
   margin: 0;
 }
@@ -1327,7 +1341,11 @@ a.tuile,
   gap: var(--espace-2);
 }
 
-/* « À propos de la démonstration » : le nom écrit en grand, avec le symbole en encre (06/12). */
+/*
+ * « À propos de la démonstration » : le nom écrit en grand, avec le symbole (design system, Logo,
+ * 18/12), version fond clair : encre, taupe, et le fond réel de l'écran sous le symbole. [HYPOTHÈSE
+ * H233] En thème sombre, le sable de la version brun remplace le taupe.
+ */
 .a-propos__marque {
   display: flex;
   align-items: center;
@@ -1335,9 +1353,14 @@ a.tuile,
   color: var(--encre);
 }
 .a-propos__symbole {
+  --marque-accent: #8a7c79;
+  --marque-fond: var(--fond);
   flex: none;
   width: 40px;
   height: 40px;
+}
+[data-theme='sombre'] .a-propos__symbole {
+  --marque-accent: #cfc3bf;
 }
 
 /* « À propos de la démonstration » : le tableau de la section 9, une carte par groupe. */

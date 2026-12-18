@@ -97,8 +97,9 @@ function Textes({ item, filters }: { item: EquipmentSummary; filters: InventoryF
  * InventaireSelectionMobile : la liste resserrée de l'API, deux lignes par équipement, le verdict
  * réduit à son icône. Les filtres vivent dans l'adresse. Une action sans permission n'apparaît pas
  * (phase B, section 2) : le + demande equipment.write. La sélection propose « Contrôler » (P7)
- * avec inspection.record et « Imprimer les étiquettes » (INV-07) avec equipment.write ; elle
- * n'apparaît qu'avec l'une des deux. Les autres actions attendent leurs parcours.
+ * avec inspection.record et « Imprimer les étiquettes » (INV-07) avec label.print (Q93, réponse
+ * du club du 18/12) ; elle n'apparaît qu'avec l'une des deux. Les autres actions attendent leurs
+ * parcours.
  *
  * Décision du 12/12 (« Panier ») : la sélection propose aussi « Ajouter au panier », pour qui a
  * au moins une action groupée (`basketActions`, H197) ; elle apparaît alors aussi avec ce seul
@@ -116,7 +117,8 @@ export function InventaireScreen() {
   const canCreate = me?.permissions.includes('equipment.write') ?? false;
   const canInspect = me?.permissions.includes('inspection.record') ?? false;
   const canBasket = (me?.basketActions.length ?? 0) > 0;
-  const canSelect = canInspect || canCreate || canBasket;
+  const canPrint = me?.permissions.includes('label.print') ?? false;
+  const canSelect = canInspect || canPrint || canBasket;
   const queryClient = useQueryClient();
   /** Ce que le dernier « Ajouter au panier » a donné, ou pourquoi il a échoué. */
   const [basketNote, setBasketNote] = useState<{ text: string; failed: boolean }>();
@@ -421,7 +423,7 @@ export function InventaireScreen() {
           {canBasket && (
             <button
               type="button"
-              className={`ep-bouton ${canInspect || canCreate ? 'corps-fort' : 'ep-bouton--principal bouton'}`}
+              className={`ep-bouton ${canInspect || canPrint ? 'corps-fort' : 'ep-bouton--principal bouton'}`}
               disabled={chosen.length === 0}
               onClick={() => void addSelection()}
             >
@@ -429,7 +431,7 @@ export function InventaireScreen() {
               Ajouter au sac
             </button>
           )}
-          {canCreate && (
+          {canPrint && (
             <button
               type="button"
               className={`ep-bouton ${canInspect ? 'corps-fort' : 'ep-bouton--principal bouton'}`}

@@ -11,7 +11,8 @@ import { EventSchema } from './events';
 
 /**
  * POST /labels/prints : les équipements d'une planche, au moment où elle part à l'impression
- * (INV-07, H103). Ils passent à « imprimée ». Demande equipment.write, comme la planche.
+ * (INV-07, H103). Ils passent à « imprimée ». Demande label.print, comme la planche (Q93, réponse
+ * du club du 18/12).
  */
 export const LabelPrintRequestSchema = z.object({
   codes: z.array(InternalCodeSchema).min(1).max(1000),
@@ -41,7 +42,8 @@ export type LabelScanned = z.infer<typeof LabelScannedSchema>;
 
 /**
  * POST /equipment/{id}/label-missing → 200 (H104) : l'étiquette manque, l'équipement revient
- * « à étiqueter ». Demande equipment.write ; écrit au journal. Le verdict ne change pas.
+ * « à étiqueter ». Demande label.print, le droit de réimprimer (Q93, [HYPOTHÈSE H231]) ; écrit
+ * au journal. Le verdict ne change pas.
  */
 export const LabelMissingDeclaredSchema = z.object({
   equipment: EquipmentDetailSchema,

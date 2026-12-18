@@ -16,8 +16,9 @@ const today = d('2026-12-02');
 const qualified = [{ grantedOn: d('2025-09-01') }];
 
 describe('Matrice des permissions (phase B section 7, révision 119, et section 11)', () => {
-  it('compte 23 permissions et 6 rôles par défaut', () => {
-    expect(PERMISSIONS).toHaveLength(23);
+  // Q93 (18/12) : label.print, la 24e.
+  it('compte 24 permissions et 6 rôles par défaut', () => {
+    expect(PERMISSIONS).toHaveLength(24);
     expect(Object.keys(ROLE_PERMISSIONS)).toEqual([
       'administrator',
       'president',
@@ -29,10 +30,10 @@ describe('Matrice des permissions (phase B section 7, révision 119, et section 
   });
 
   it.each([
-    ['administrator', 21],
+    ['administrator', 22],
     ['president', 6],
-    ['equipment_manager', 15],
-    ['instructor', 13],
+    ['equipment_manager', 16],
+    ['instructor', 14],
     ['treasurer', 8],
     ['member', 4],
   ] as const)('le rôle %s accorde %i permissions', (role, count) => {
@@ -49,6 +50,8 @@ describe('Matrice des permissions (phase B section 7, révision 119, et section 
     ['equipment.read', [1, 1, 1, 1, 1, 1]],
     ['anomaly.report', [1, 1, 1, 1, 1, 1]],
     ['equipment.write', [1, 0, 1, 0, 0, 0]],
+    // Q93 (18/12) : imprimer les étiquettes, l'administrateur, le responsable et l'encadrant.
+    ['label.print', [1, 0, 1, 1, 0, 0]],
     ['loan.write', [1, 0, 1, 1, 0, 0]],
     ['reservation.write', [1, 0, 1, 1, 0, 0]],
     ['reservation.request', [1, 0, 1, 1, 0, 1]],
@@ -82,6 +85,8 @@ describe('Matrice des permissions (phase B section 7, révision 119, et section 
   it('l’encadrant ne touche pas aux équipements ni aux réservations perso', () => {
     const p = effectivePermissions(['instructor'], qualified, today);
     expect(p.has('equipment.write')).toBe(false);
+    // Q93 (18/12) : il réimprime une étiquette, sans modifier l'équipement.
+    expect(p.has('label.print')).toBe(true);
     expect(p.has('reservation.approve')).toBe(false);
     expect(p.has('inspection.record')).toBe(true);
     expect(p.has('outing.write')).toBe(true);
@@ -103,8 +108,9 @@ describe('Matrice des permissions (phase B section 7, révision 119, et section 
       'borrower.read',
       'borrower.write',
     ] as const;
+    // Q93 (18/12) : label.print, que l'éditeur tenait d'equipment.write.
     expect(new Set(ROLE_PERMISSIONS.equipment_manager)).toEqual(
-      new Set([...editor, 'reservation.request', 'reservation.approve']),
+      new Set([...editor, 'reservation.request', 'reservation.approve', 'label.print']),
     );
   });
 

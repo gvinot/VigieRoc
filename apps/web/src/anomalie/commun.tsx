@@ -26,17 +26,28 @@ import {
   natureLine,
   reportedLine,
 } from './texte';
+import { NomInterne } from '../ui/NomInterne';
 
 /** La raison d'un échec de l'API, terminée par un point. */
 export const failureText = (error: unknown, fallback: string) =>
   error instanceof ApiError ? `${error.message}.` : fallback;
 
 /** Le code en style code, puis le nom du modèle (maquettes de P8). */
-export function TitreEquipement({ code, modelName }: { code: string; modelName: string }) {
+export function TitreEquipement({
+  code,
+  modelName,
+  internalName,
+}: {
+  code: string;
+  modelName: string;
+  /** Réponse du club du 18/12 (suite de Q104) : le nom interne sous le modèle, quand il existe. */
+  internalName?: string | undefined;
+}) {
   return (
     <div>
       <p className="code texte-doux sans-marge">{code}</p>
       <h2 className="titre-ecran sans-marge">{modelName}</h2>
+      <NomInterne name={internalName} bloc />
     </div>
   );
 }

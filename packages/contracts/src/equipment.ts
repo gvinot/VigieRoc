@@ -259,7 +259,7 @@ export const ACTION_CODES = [
   'approve_disposal',
   'move',
   'return_from_maintenance',
-  /** Demande du 06/12 (H104) : « Étiquette manquante », avec equipment.write. */
+  /** Demande du 06/12 (H104) : « Étiquette manquante », avec label.print (Q93, H231). */
   'declare_label_missing',
   /** [PROPOSITION du 07/12, H126] « Proposer le rebut » d'un équipement en Fin de vie (P8). */
   'propose_disposal',

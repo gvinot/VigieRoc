@@ -98,11 +98,12 @@ describe('Décision du 12/12 : qui a un sac', () => {
   it.each([
     // profil, actions groupées
     ['A. Roux', ['loan', 'return', 'hand_over', 'move', 'print_labels', 'inspect']],
-    ['C. Martin', ['loan', 'return', 'hand_over', 'move', 'inspect']],
+    // Q93 (18/12) : l'encadrant imprime les étiquettes (label.print).
+    ['C. Martin', ['loan', 'return', 'hand_over', 'move', 'print_labels', 'inspect']],
     // L'administrateur n'a pas d'habilitation EPI : pas de « Contrôler ».
     ['A. Leroy', ['loan', 'return', 'hand_over', 'move', 'print_labels']],
-    // S15 : B. Morel prête et déplace, mais ne contrôle pas.
-    ['B. Morel', ['loan', 'return', 'hand_over', 'move']],
+    // S15 : B. Morel prête, déplace et imprime (encadrant), mais ne contrôle pas.
+    ['B. Morel', ['loan', 'return', 'hand_over', 'move', 'print_labels']],
     // H197 : sans action groupée, pas de panier.
     ['M. Garnier', []],
     ['J. Durand', []],
