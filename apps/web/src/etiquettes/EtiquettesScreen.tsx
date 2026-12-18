@@ -89,7 +89,8 @@ export function EtiquettesScreen() {
   const perSheet = labelsPerSheet(size);
   const sizeLabelId = useId();
   const me = useMe().data;
-  const canPrint = me?.permissions.includes('equipment.write') ?? false;
+  // Q93 (18/12) : imprimer les étiquettes est un droit de rôle, label.print.
+  const canPrint = me?.permissions.includes('label.print') ?? false;
 
   const qr = useQuery({
     queryKey: ['etiquettes', codes],

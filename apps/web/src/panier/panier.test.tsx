@@ -191,7 +191,17 @@ describe('L’écran Sac', () => {
         'Contrôler',
       ],
     ],
-    ['B. Morel', ['Prêter', 'Enregistrer le retour', 'Remettre pour une sortie', 'Déplacer']],
+    // Q93 (18/12) : encadrant, il imprime les étiquettes.
+    [
+      'B. Morel',
+      [
+        'Prêter',
+        'Enregistrer le retour',
+        'Remettre pour une sortie',
+        'Déplacer',
+        'Imprimer les étiquettes',
+      ],
+    ],
   ])('%s : les actions groupées selon ses permissions', async (name, labels) => {
     asUser(name);
     fill(['BAU-00008']);

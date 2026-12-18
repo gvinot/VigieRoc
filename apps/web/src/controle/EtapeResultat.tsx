@@ -17,6 +17,7 @@ import {
   SEVERITY_LABELS,
 } from '../labels';
 import { COLON, NBSP, PHYSICAL_CONDITION_CHOICES, countPoints } from './texte';
+import { NomInterne } from '../ui/NomInterne';
 
 /** H23 : un contrôle non conforme immobilise ; la gravité est majeure ou critique (Q39). */
 const SEVERITIES: readonly AnomalySeverity[] = ['major', 'critical'];
@@ -66,6 +67,7 @@ const photosLabel = (count: number) =>
 export function EtapeResultat({
   code,
   modelName,
+  internalName,
   inspectorName,
   inspectedOn,
   maxInspectedOn,
@@ -89,6 +91,8 @@ export function EtapeResultat({
 }: {
   code: string;
   modelName: string;
+  /** Réponse du club du 18/12 (suite de Q104) : le nom interne sous le modèle, quand il existe. */
+  internalName?: string | undefined;
   inspectorName: string | undefined;
   /**
    * Décision du 05/12 : la date du contrôle, aujourd'hui par défaut, modifiable vers le passé.
@@ -143,6 +147,7 @@ export function EtapeResultat({
         <div>
           <p className="code texte-doux sans-marge">{code}</p>
           <h2 className="titre-ecran sans-marge">{modelName}</h2>
+          <NomInterne name={internalName} bloc />
           {inspectorName && (
             <p className="legende texte-doux sans-marge">
               {`Contrôle par ${inspectorName} · habilitation EPI`}

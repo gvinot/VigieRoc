@@ -74,6 +74,9 @@ function proposed(r: ReservationRequest, pickupSiteId: string, accepted: Accepte
  *
  * Q81 [VALIDÉ le 16/12] : il peut réduire la quantité acceptée de chaque type, jamais au-dessus de
  * la demande ; la répartition la suit. Tout à 0 serait un refus : l'API le refuse et le dit.
+ *
+ * Q105, réponse du club du 18/12 [VALIDÉ le 18/12] : une quantité réduite, un motif facultatif
+ * apparaît ; s'il est saisi, l'email à l'adhérent le reprend après ce qui n'est pas accepté.
  */
 export function DecisionReservation() {
   const id = useParams()['id'] ?? '';
@@ -122,6 +125,7 @@ function Decision({
   onDecided: (result: ReservationDecided) => void;
 }) {
   const reasonId = useId();
+  const partialReasonId = useId();
   const [pickupSiteId, setPickupSiteId] = useState(r.requestedSites[0]?.id ?? '');
   const [accepted, setAccepted] = useState<Acceptees>(() =>
     Object.fromEntries(r.lines.map((l) => [l.typeId, l.quantity])),
@@ -132,6 +136,7 @@ function Decision({
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string>();
+  const [partialReason, setPartialReason] = useState('');
   const send = useEnvoi(
     (body: ReservationDecision, key: string) => decidePersonalReservation(r.id, body, key),
     "La décision n'a pas pu être enregistrée. Vérifiez la connexion, puis recommencez.",
@@ -255,6 +260,26 @@ function Decision({
             }));
           }}
         />
+        {reduced && !refusing && (
+          // Q105 (18/12) : facultatif ; seule une acceptation partielle l'envoie.
+          <Champ
+            id={partialReasonId}
+            label="Motif (facultatif)"
+            help="Il part à l’adhérent, après ce qui n’est pas accepté."
+          >
+            <div className="ep-champ__boite ep-champ__boite--zone">
+              <textarea
+                id={partialReasonId}
+                rows={3}
+                value={partialReason}
+                aria-describedby={`${partialReasonId}-aide`}
+                onChange={(e) => {
+                  setPartialReason(e.target.value);
+                }}
+              />
+            </div>
+          </Champ>
+        )}
         {refusing && (
           <Champ id={reasonId} label="Motif du refus" error={reasonError}>
             <div className="ep-champ__boite ep-champ__boite--zone">
@@ -318,6 +343,7 @@ function Decision({
                   pickupSiteId,
                   allocation,
                   ...(reduced ? { lines: acceptedLines } : {}),
+                  ...(reduced && partialReason.trim() ? { reason: partialReason.trim() } : {}),
                 })
               }
             >

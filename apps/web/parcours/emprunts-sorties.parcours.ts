@@ -160,7 +160,7 @@ test('12/12 : la pastille de nombre baisse quand on accepte une demande', async 
   expect(avantOnglet).toBeGreaterThan(0);
   expect(avantBarre).toBeGreaterThanOrEqual(avantOnglet);
 
-  // Il accepte : la sortie, dans vingt jours, n'est pas encore à remettre ([HYPOTHÈSE H196]).
+  // Il accepte : la sortie, dans vingt jours, n'est pas encore à remettre (Q87 : une semaine avant).
   await page.getByRole('button', { name: /À accepter/ }).click();
   await page.getByRole('button', { name: /Nina Girard/ }).click();
   await page.getByRole('button', { name: "Accepter, lieu d'emprunt Louis Blanc" }).click();

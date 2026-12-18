@@ -131,7 +131,7 @@ function primaryAction({ equipment, actions }: ScanResponse): PrimaryAction | un
 }
 
 /**
- * « Étiquette manquante » (demande du 06/12, H104), avec equipment.write : l'équipement revient
+ * « Étiquette manquante » (demande du 06/12, H104), avec label.print (Q93, H231) : l'équipement revient
  * « à étiqueter », et le journal le note. Ce n'est pas une anomalie : le verdict ne change pas.
  * Demande du 06/12 ([VALIDÉ le 06/12], H110, modifie H104) : une feuille demande confirmation,
  * comme les autres actions qui écrivent au journal ; « Annuler » ne fait rien.

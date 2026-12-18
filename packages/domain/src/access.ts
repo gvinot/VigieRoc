@@ -1,6 +1,7 @@
 /**
- * Droits : 23 permissions, 6 rôles par défaut cumulables (D-11, phase B section 7, révision 119,
- * « Rôles par défaut », validé le 07/12 ; `reservation.request` ajoutée avec la section 11).
+ * Droits : 24 permissions, 6 rôles par défaut cumulables (D-11, phase B section 7, révision 119,
+ * « Rôles par défaut », validé le 07/12 ; `reservation.request` ajoutée avec la section 11 ;
+ * `label.print` avec la réponse du club du 18/12 à Q93).
  *
  * Un utilisateur a l'union des permissions de ses rôles ; aucun rôle n'en retire une autre
  * (validé au J2). Enregistrer un contrôle ou remettre en service exige en plus une habilitation
@@ -13,6 +14,7 @@ export const PERMISSIONS = [
   'equipment.read',
   'anomaly.report',
   'equipment.write',
+  'label.print',
   'loan.write',
   'reservation.write',
   'reservation.request',
@@ -58,12 +60,16 @@ const READER: readonly Permission[] = ['dashboard.read', 'equipment.read', 'anom
  */
 const MEMBER: readonly Permission[] = [...READER, 'reservation.request'];
 /**
- * Encadrant [VALIDÉ le 07/12] : ce que faisait l'éditeur, sauf créer ou modifier un équipement,
- * importer et imprimer les étiquettes (`equipment.write`) ; il n'accepte pas les réservations
- * perso et ne voit pas l'onglet Rebuts. Il note la validation d'une sortie (`outing.write`).
+ * Encadrant [VALIDÉ le 07/12] : ce que faisait l'éditeur, sauf créer ou modifier un équipement et
+ * importer (`equipment.write`) ; il n'accepte pas les réservations perso et ne voit pas l'onglet
+ * Rebuts. Il note la validation d'une sortie (`outing.write`).
+ * Q93, réponse du club du 18/12 [VALIDÉ le 18/12] : réimprimer une étiquette est un droit de rôle,
+ * `label.print`, que l'encadrant a par défaut ; le responsable du matériel et l'administrateur le
+ * reçoivent de lui. Valeur par défaut d'un réglage du club à venir sur ordinateur (D-11).
  */
 const INSTRUCTOR: readonly Permission[] = [
   ...MEMBER,
+  'label.print',
   'loan.write',
   'reservation.write',
   'outing.write',

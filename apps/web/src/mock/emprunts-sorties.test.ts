@@ -300,15 +300,16 @@ describe('Les tris Sortie et Emprunteur de l’inventaire (décision du 12/12)',
 describe('Les pastilles de nombre (décision du 12/12)', () => {
   it('le responsable du matériel : les sorties à récupérer, les anomalies, les contrôles', async () => {
     const counts = await tasks();
-    // La sortie couenne et la sortie de H. Lambert ; falaise et initiation ne commencent pas
-    // encore (H196).
-    expect(counts.outings).toBe(2);
+    // À récupérer : la sortie couenne et la sortie de H. Lambert. Q87 (18/12) : à remettre une
+    // semaine avant leur premier jour, la sortie falaise (dans 4 jours) et la sortie initiation
+    // (dans 7 jours).
+    expect(counts.outings).toBe(4);
     expect(counts.anomalies).toBe(store.listAnomalies().items.length);
     expect(counts.inspections).toBe(store.inspectionsDue().items.length);
     expect(counts.total).toBe(counts.outings + counts.anomalies + counts.inspections);
   });
 
-  it('une demande à accepter compte, puis l’acceptation la retire (H196)', async () => {
+  it('une demande à accepter compte, puis l’acceptation la retire, plus d’une semaine avant (Q87)', async () => {
     const before = await tasks();
     asUser('N. Girard');
     const requested = await post(ROUTES.personalReservations, {
@@ -328,15 +329,41 @@ describe('Les pastilles de nombre (décision du 12/12)', () => {
     expect(await tasks()).toEqual(before);
   });
 
+  it('une demande acceptée moins d’une semaine avant reste comptée, à remettre (Q87)', async () => {
+    const before = await tasks();
+    asUser('N. Girard');
+    const requested = await post(ROUTES.personalReservations, {
+      startOn: '2026-12-08',
+      endOn: '2026-12-09',
+      siteIds: [site('Aplemont')],
+      outingPlace: 'Varengeville',
+      lines: [{ typeId: store.dataset.types.find((t) => t.code === 'BAU')?.id, quantity: 1 }],
+    });
+    const id = PersonalReservationCreatedSchema.parse(requested.json).reservation.id;
+    asUser('A. Roux');
+    expect((await tasks()).outings).toBe(before.outings + 1);
+    await post(route(ROUTES.personalReservationDecision, { id }), {
+      decision: 'approve',
+      pickupSiteId: site('Aplemont'),
+    });
+    // Acceptée, elle passe « À remettre » : la pastille d'état ne change pas, le nombre la garde.
+    const reservation = store
+      .listOutings()
+      .items.find((e) => e.kind === 'personal' && e.reservation.id === id);
+    expect(reservation?.kind === 'personal' && reservation.reservation.state).toBe('to_hand_over');
+    expect((await tasks()).outings).toBe(before.outings + 1);
+  });
+
   it('sans habilitation EPI : ni anomalies ni contrôles (A. Leroy)', async () => {
     asUser('A. Leroy');
     // Q86 (15/12) : il valide les rebuts, et CAS-00024 attend sa validation (S12).
     expect(await tasks()).toMatchObject({
       anomalies: 0,
       inspections: 0,
-      outings: 2,
+      // Q87 : les deux à récupérer, et les deux à remettre dans la semaine.
+      outings: 4,
       disposals: 1,
-      total: 3,
+      total: 5,
     });
   });
 

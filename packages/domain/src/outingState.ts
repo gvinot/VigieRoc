@@ -6,7 +6,7 @@
  */
 import type { Permission } from './access';
 import { DECISION_PERMISSION } from './anomaly';
-import { compareDates, earliest, type IsoDate } from './dates';
+import { addDays, compareDates, earliest, type IsoDate } from './dates';
 import type { PersonalReservationStatus } from './personalReservation';
 
 /**
@@ -113,22 +113,44 @@ export interface OutingTask {
 }
 
 /**
+ * Q87, réponse du club du 18/12 [VALIDÉ le 18/12] : une sortie « À remettre », officielle ou perso,
+ * compte dans les pastilles de nombre à partir d'une semaine avant son premier jour, pour préparer
+ * le matériel. Valeur par défaut d'un réglage du club à venir sur ordinateur. Remplace H196, qui
+ * ne la comptait qu'à partir de son premier jour.
+ */
+export const DEFAULT_HAND_OVER_LEAD_DAYS = 7;
+
+/**
+ * Q87 [VALIDÉ le 18/12] : la remise d'une sortie qui commence le `startOn` attend-elle déjà ? Oui à
+ * partir de `leadDays` jours avant son premier jour (7 par défaut : le jour J − 7 compte, J − 8
+ * non), et ensuite tant qu'elle est « À remettre ». Seul le nombre en dépend : la pastille d'état
+ * « À remettre » de la sortie ne change pas (`outingState`).
+ */
+export function handOverAwaited(
+  startOn: IsoDate,
+  today: IsoDate,
+  leadDays: number = DEFAULT_HAND_OVER_LEAD_DAYS,
+): boolean {
+  return compareDates(startOn, addDays(today, leadDays)) <= 0;
+}
+
+/**
  * Décision du 12/12 [VALIDÉ le 12/12] : une sortie attend une action de l'utilisateur s'il peut
  * l'accepter (« À accepter », `isToApprove`), ou si elle est « À remettre » ou « À récupérer » et
- * qu'il prête le matériel (`loan.write`).
- * [HYPOTHÈSE H196] « À remettre » ne compte qu'à partir du premier jour de la sortie : une sortie
- * acceptée pour dans trois semaines n'attend rien aujourd'hui, et accepter une demande fait
- * baisser la pastille de qui accepte et prête (Q87). « À récupérer » compte toujours.
+ * qu'il prête le matériel (`loan.write`). « À récupérer » compte toujours.
+ * Q87 [VALIDÉ le 18/12] : « À remettre » compte à partir d'une semaine avant le premier jour de la
+ * sortie (`handOverAwaited`).
  */
 export function outingNeedsAction(
   outing: OutingTask,
   permissions: readonly Permission[],
   today: IsoDate,
+  leadDays: number = DEFAULT_HAND_OVER_LEAD_DAYS,
 ): boolean {
   if (outing.toApprove) return true;
   if (!permissions.includes('loan.write')) return false;
   if (outing.state === 'to_collect') return true;
-  return outing.state === 'to_hand_over' && compareDates(outing.startOn, today) <= 0;
+  return outing.state === 'to_hand_over' && handOverAwaited(outing.startOn, today, leadDays);
 }
 
 /**

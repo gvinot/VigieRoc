@@ -31,6 +31,7 @@ import { FILE_HREF, controleHref } from './FileControles';
 import { progressText, readSerie, remainingAfter, RETURN_LABELS } from './serie';
 import { countPoints } from './texte';
 import { localToday } from '../today';
+import { NomInterne } from '../ui/NomInterne';
 
 type Step = 'grille' | 'resultat' | 'enregistre';
 
@@ -317,6 +318,7 @@ export function ControleScreen() {
             <div>
               <p className="code texte-doux sans-marge">{equipment.code}</p>
               <h2 className="titre-ecran sans-marge">{equipment.modelName}</h2>
+              <NomInterne name={equipment.internalName} bloc />
             </div>
           )}
           {blocked ? (
@@ -370,6 +372,7 @@ export function ControleScreen() {
         <EtapeGrille
           code={equipment.code}
           modelName={equipment.modelName}
+          internalName={equipment.internalName}
           template={template.data}
           answers={answers}
           pointPhotos={pointPhotos}
@@ -403,6 +406,7 @@ export function ControleScreen() {
         <EtapeResultat
           code={equipment.code}
           modelName={equipment.modelName}
+          internalName={equipment.internalName}
           inspectorName={me?.displayName}
           inspectedOn={inspectedOn}
           maxInspectedOn={localToday()}

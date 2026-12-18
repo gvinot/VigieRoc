@@ -26,15 +26,16 @@ export const BASKET_ACTIONS = [
 export type BasketAction = (typeof BASKET_ACTIONS)[number];
 
 /**
- * La permission de chaque action, celle du parcours qu'elle reprend. [HYPOTHÈSE H197] Imprimer
- * les étiquettes demande `equipment.write`, comme depuis la sélection de l'Inventaire.
+ * La permission de chaque action, celle du parcours qu'elle reprend (H197). Q93 [VALIDÉ le 18/12] :
+ * imprimer les étiquettes demande `label.print`, comme depuis la sélection de l'Inventaire (au lieu
+ * de `equipment.write`).
  */
 export const BASKET_ACTION_PERMISSION: Readonly<Record<BasketAction, Permission>> = {
   loan: 'loan.write',
   return: 'loan.write',
   hand_over: 'loan.write',
   move: 'movement.write',
-  print_labels: 'equipment.write',
+  print_labels: 'label.print',
   inspect: 'inspection.record',
 };
 

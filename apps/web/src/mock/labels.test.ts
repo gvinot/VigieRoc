@@ -118,17 +118,26 @@ describe('Imprimer une planche (POST /labels/prints, H103)', () => {
     );
   });
 
-  it.each([['un lecteur', 'J. Durand', 403, 'auth.forbidden']])(
-    'refusée à %s',
-    async (_case, user, status, code) => {
-      asUser(user);
-      const response = await post(ROUTES.labelPrints, {
-        codes: [inState('unlabeled').internalCode],
-      });
-      expect(response.status).toBe(status);
-      expect(ProblemSchema.parse(response.json).code).toBe(code);
-    },
-  );
+  it('Q93 (18/12) : un encadrant imprime, avec label.print', async () => {
+    asUser('C. Martin');
+    const eq = inState('confirmed');
+    const { status, json } = await post(ROUTES.labelPrints, { codes: [eq.internalCode] });
+    expect(status, JSON.stringify(json)).toBe(200);
+    expect(stateOf(eq)).toBe('printed');
+  });
+
+  it.each([
+    ['un lecteur', 'J. Durand', 403, 'auth.forbidden'],
+    // Q93 : président et trésorier n'ont pas label.print.
+    ['le président', 'M. Garnier', 403, 'auth.forbidden'],
+  ])('refusée à %s', async (_case, user, status, code) => {
+    asUser(user);
+    const response = await post(ROUTES.labelPrints, {
+      codes: [inState('unlabeled').internalCode],
+    });
+    expect(response.status).toBe(status);
+    expect(ProblemSchema.parse(response.json).code).toBe(code);
+  });
 });
 
 describe('Le scan par la caméra (POST /labels/scans, H103)', () => {
@@ -216,7 +225,17 @@ describe('« Étiquette manquante » (POST /equipment/{id}/label-missing, H104)'
     expect(ProblemSchema.parse(response.json).code).toBe(code);
   });
 
-  it('sans equipment.write, la fiche ne la propose pas', async () => {
+  it('Q93 (18/12) : un encadrant la déclare (label.print, H231)', async () => {
+    asUser('C. Martin');
+    const eq = inState('confirmed');
+    const scan = ScanResponseSchema.parse(await get(route(ROUTES.scan, { code: eq.internalCode })));
+    expect(scan.actions).toContain('declare_label_missing');
+    const response = await post(route(ROUTES.equipmentLabelMissing, { id: eq.id }), {});
+    expect(response.status).toBe(200);
+    expect(stateOf(eq)).toBe('unlabeled');
+  });
+
+  it('sans label.print, la fiche ne la propose pas', async () => {
     asUser('J. Durand');
     const eq = inState('confirmed');
     const scan = ScanResponseSchema.parse(await get(route(ROUTES.scan, { code: eq.internalCode })));

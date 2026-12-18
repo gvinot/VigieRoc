@@ -62,7 +62,11 @@ export function AnomalieScreen() {
     <div className="ecran">
       {header}
       <main className="ecran__contenu">
-        <TitreEquipement code={equipment.code} modelName={equipment.modelName} />
+        <TitreEquipement
+          code={equipment.code}
+          modelName={equipment.modelName}
+          internalName={equipment.internalName}
+        />
         {awaiting && (
           <Arret
             title="Décision en attente du rebut"
