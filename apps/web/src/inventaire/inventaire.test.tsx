@@ -8,8 +8,8 @@
  */
 import type { EquipmentListQuery } from '@app/contracts';
 import { isoDate } from '@app/domain';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -44,13 +44,13 @@ afterAll(() => {
   server.close();
 });
 
-function renderAt(path: string, from?: string) {
+function renderAt(path: string, from?: string, client: QueryClient = createQueryClient()) {
   const router = createMemoryRouter(appRoutes, {
     initialEntries: from ? [from, path] : [path],
     initialIndex: from ? 1 : 0,
   });
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -740,13 +740,21 @@ describe('Droits : une action sans permission n’apparaît pas', () => {
   ] as const)('%s (%s) : + %s, sélection %j', async (name, _role, canCreate, actions) => {
     const user = userEvent.setup();
     asUser(name);
-    renderAt('/inventaire');
-    // /me part avant la liste : quand la liste est là, les permissions sont lues.
+    const client = createQueryClient();
+    renderAt('/inventaire', undefined, client);
     await listeInventaire();
-    expect(screen.queryByRole('link', { name: 'Nouvel équipement' }) !== null).toBe(canCreate);
-    const selectButton = screen.queryByRole('button', { name: 'Sélectionner' });
-    expect(selectButton !== null).toBe(actions.length > 0);
-    if (!selectButton) return;
+    // La liste peut arriver avant /me : on attend les permissions, puis les actions qu'elles
+    // ouvrent, sans délai fixe. Une action absente ne se lit qu'une fois /me reçu.
+    await waitFor(() => {
+      expect(client.getQueryState(['me'])?.status).toBe('success');
+    });
+    if (canCreate) await screen.findByRole('link', { name: 'Nouvel équipement' });
+    else expect(screen.queryByRole('link', { name: 'Nouvel équipement' })).toBeNull();
+    if (actions.length === 0) {
+      expect(screen.queryByRole('button', { name: 'Sélectionner' })).toBeNull();
+      return;
+    }
+    const selectButton = await screen.findByRole('button', { name: 'Sélectionner' });
     await user.click(selectButton);
     const footer = screen.getByRole('contentinfo');
     expect(
