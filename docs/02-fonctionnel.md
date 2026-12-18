@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 146, exportée le 16 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 155, exportée le 18 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -476,7 +476,7 @@ Un seul axe, comme le prévoit D-11 : un rôle est un paquet de permissions, une
 
 - **Validation d'une sortie officielle** : le président peut la valider lui-même dans l'application ; un encadrant ou le responsable du matériel peut aussi noter sa validation à sa place (« Noter la validation », par et le), pour que le président n'ait pas à ouvrir l'application. Le journal distingue les deux.
 - **Hors rôles** : l'habilitation EPI, attachée à une personne, datée, s'ajoute à n'importe quel rôle pour contrôler et remettre en service ; la licence et la cotisation emprunt payées sont la situation d'un adhérent pour l'exercice, saisie par le trésorier, et ne donnent aucun droit (elles décident seulement si une réservation perso passe, P11).
-- [VALIDÉ le 07/12] Ce qui distingue l'encadrant du responsable du matériel : l'encadrant ne crée ni ne modifie d'équipement, n'importe pas, n'imprime pas d'étiquettes, n'accepte pas les réservations perso et ne voit pas l'onglet Rebuts. Le tableau des permissions ci-dessous est réécrit avec ces six rôles.
+- [VALIDÉ le 07/12] Ce qui distingue l'encadrant du responsable du matériel : l'encadrant ne crée ni ne modifie d'équipement, n'importe pas, imprime des étiquettes (modifié le 18/12, Q93), n'accepte pas les réservations perso et ne voit pas l'onglet Rebuts. Le tableau des permissions ci-dessous est réécrit avec ces six rôles.
 
 Les droits reposent sur 24 permissions, regroupées en 6 rôles par défaut, cumulables et modifiables par l'administrateur (D-11). Contrôler et remettre en service exigent en plus une habilitation EPI, quel que soit le rôle.
 
@@ -490,10 +490,10 @@ Décision du 07/12 (« Rôles par défaut ») : six rôles par défaut remplacen
 | `equipment.read`      | Consulter l'inventaire, les fiches et le journal              | Oui            | Oui       | Oui                     | Oui         | Oui       | Oui      |
 | `anomaly.report`      | Signaler une anomalie                                         | Oui            | Oui       | Oui                     | Oui         | Oui       | Oui      |
 | `equipment.write`     | Créer, modifier, importer                                     | Oui            | Non       | Oui                     | Non         | Non       | Non      |
-| `label.print`         | Imprimer et réimprimer les étiquettes (Q93, 18/12)            | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
 | `loan.write`          | Enregistrer emprunts et retours                               | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
 | `reservation.write`   | Créer et modifier des réservations (Q14)                      | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
 | `reservation.request` | Demander une réservation pour une sortie perso (section 11)   | Oui            | Non       | Oui                     | Oui         | Non       | Oui      |
+| `label.print`         | Imprimer et réimprimer les étiquettes (Q93, 18/12)            | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
 | `reservation.approve` | Accepter ou refuser une réservation perso (section 11)        | Oui            | Non       | Oui                     | Non         | Non       | Non      |
 | `outing.write`        | Créer des sorties et noter la validation du président         | Oui            | Non       | Oui                     | Oui         | Non       | Non      |
 | `outing.approve`      | Valider soi-même une sortie officielle en attente             | Non            | Oui       | Non                     | Non         | Non       | Non      |
@@ -512,7 +512,7 @@ Décision du 07/12 (« Rôles par défaut ») : six rôles par défaut remplacen
 | `loan.self`           | Emprunt autonome par un adhérent autorisé (après la V1)       | Non            | Non       | Non                     | Non         | Non       | Non      |
 
 - **Président** : il consulte tout et valide lui-même une sortie officielle en attente (`outing.approve`). L'encadrant et le responsable du matériel notent toujours la validation à sa place (« Noter la validation », par et le) ; la sortie distingue « validée par le président » et « validation notée par X ».
-- **Encadrant** : il ne crée ni ne modifie d'équipement, n'importe pas, n'accepte pas les réservations perso et ne voit pas l'onglet Rebuts. Réponse du club du 18/12 (Q93) : il imprime et réimprime les étiquettes (`label.print`), valeur par défaut d'un réglage du club à venir sur ordinateur.
+- **Encadrant** : il ne crée ni ne modifie d'équipement, n'importe pas, n'accepte pas les réservations perso et ne voit pas l'onglet Rebuts. Réponse du club du 18/12 (Q93) : il imprime et réimprime les étiquettes (label.print), valeur par défaut d’un réglage du club à venir sur ordinateur.
 - **Responsable du matériel** : tout ce qu'avait l'éditeur, plus `reservation.approve`. Il voit l'onglet Rebuts ; valider et refuser un rebut restent à `disposal.approve` (administrateur, RM-06).
 - **Onglet Rebuts** : visible seulement par l'administrateur et le responsable du matériel ; les autres voient « Rebut en attente » sur la fiche.
 - **Demander une réservation perso** (section 11, 08/12) : `reservation.request` est accordée à l'adhérent, et à tout rôle qui a `reservation.write`, qui la contient de fait ; leur réservation ne passe pas par l'acceptation. Le président et le trésorier ne l'ont pas : s'ils sont aussi adhérents, ils cumulent le rôle Adhérent ([HYPOTHÈSE H156]).
@@ -737,3 +737,13 @@ Construit par la PR #62 (16/12) : la durée de vie depuis la fabrication, depuis
 Construit par la PR #63 (16/12) : l’acceptation partielle (Q81), l’email au responsable quand l’adhérent annule une réservation acceptée (Q82), Q103, le nom interne dans le sac, la file des contrôles, le prêt et le retour, et la recherche qui ignore les accents et la casse (Q104).
 
 - **Q105** [PROPOSITION] : quand le responsable réduit une quantité, un motif facultatif, repris dans l’email à l’adhérent ; sans motif, l’email dit seulement ce qui n’est pas accepté.
+- **Q106** [PROPOSITION] : un bouton « Imprimer l’étiquette » sur la fiche, réservé à la permission `label.print` ; « Étiquette manquante » reste à côté.
+- **Q107** [PROPOSITION] : `easypi.css` du design system donne 36 px au symbole de l’en-tête, comme Logo.md ; en thème sombre, la version brun, `--marque-fond` prenant la couleur de la surface sombre.
+- **Q108** [PROPOSITION] : si la fiche porte trop de boutons, deux ou trois actions visibles, choisies selon l’état de l’équipement et les droits de la personne (« Enregistrer le retour » sur un équipement prêté, « Contrôler » sur un équipement à contrôler) ; les autres dans un menu « Plus d’actions » (icône `ellipsis`). À valider avec le club pendant le pilote.
+
+**Réponses du club du 18/12 [VALIDÉ le 18/12]** (réglages du club à venir sur ordinateur ; ici, la valeur par défaut)
+
+- **Q87** : une sortie devient « à remettre » dans les pastilles de nombre une semaine avant son premier jour.
+- **Q93** : un encadrant peut réimprimer une étiquette ; c’est un droit de rôle, modifiable sur ordinateur.
+- **Q105** : quand le responsable réduit une quantité, un motif facultatif, repris dans l’email à l’adhérent.
+- L’appui long est validé sur de vrais téléphones.
