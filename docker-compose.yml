@@ -1,0 +1,39 @@
+# La base de développement : `docker compose up -d`. Voir apps/api/README.md.
+# Réglée pour un PC qui a peu de mémoire ; ces réglages ne valent pas pour la production.
+name: vigieroc
+
+services:
+  db:
+    image: postgres:18-alpine
+    command:
+      - postgres
+      - -c
+      - shared_buffers=32MB
+      - -c
+      - max_connections=20
+      - -c
+      - max_wal_size=128MB
+      - -c
+      - min_wal_size=32MB
+      - -c
+      - jit=off
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?copiez .env.example vers .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copiez .env.example vers .env}
+      POSTGRES_DB: ${POSTGRES_DB:?copiez .env.example vers .env}
+    ports:
+      # Ce poste seulement : la base n'est pas ouverte au réseau.
+      - '127.0.0.1:${POSTGRES_PORT:-5433}:5432'
+    volumes:
+      # Depuis PostgreSQL 18, l'image range les données dans un sous-dossier de version.
+      - db-data:/var/lib/postgresql
+    mem_limit: 256m
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
+    name: vigieroc-db-data
