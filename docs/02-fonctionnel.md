@@ -1,6 +1,6 @@
 # Phase B — Architecture fonctionnelle
 
-> Copie du document de référence « Phase B, architecture fonctionnelle », révision 155, exportée le 18 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase B, architecture fonctionnelle », révision 159, exportée le 25 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/JszQZQmrCkyfycnFLnQ9ih). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -289,7 +289,7 @@ Règles : RM-13, RM-22. Aucun événement écrit.
 
 Le statut de sécurité ne revient à « autorisé » que par un contrôle conforme d'une personne habilitée. Tout le reste peut seulement restreindre (RM-04).
 
-_Diagram: Seul un contrôle conforme par un habilité rend un équipement « Autorisé » (statut de sécurité · 4 états, 7 transitions)_
+> Schéma « statut de sécurité · 4 états, 7 transitions » : à voir dans le document en ligne.
 
 Les couleurs suivent le sens du statut : vert pour autorisé, orange pour à contrôler, rouge pour immobilisé. Le détail des transitions est dans le tableau ci-dessous.
 
@@ -737,9 +737,9 @@ Construit par la PR #62 (16/12) : la durée de vie depuis la fabrication, depuis
 Construit par la PR #63 (16/12) : l’acceptation partielle (Q81), l’email au responsable quand l’adhérent annule une réservation acceptée (Q82), Q103, le nom interne dans le sac, la file des contrôles, le prêt et le retour, et la recherche qui ignore les accents et la casse (Q104).
 
 - **Q105** [PROPOSITION] : quand le responsable réduit une quantité, un motif facultatif, repris dans l’email à l’adhérent ; sans motif, l’email dit seulement ce qui n’est pas accepté.
-- **Q106** [PROPOSITION] : un bouton « Imprimer l’étiquette » sur la fiche, réservé à la permission `label.print` ; « Étiquette manquante » reste à côté.
-- **Q107** [PROPOSITION] : `easypi.css` du design system donne 36 px au symbole de l’en-tête, comme Logo.md ; en thème sombre, la version brun, `--marque-fond` prenant la couleur de la surface sombre.
-- **Q108** [PROPOSITION] : si la fiche porte trop de boutons, deux ou trois actions visibles, choisies selon l’état de l’équipement et les droits de la personne (« Enregistrer le retour » sur un équipement prêté, « Contrôler » sur un équipement à contrôler) ; les autres dans un menu « Plus d’actions » (icône `ellipsis`). À valider avec le club pendant le pilote.
+- **Q106** [VALIDÉ le 23/12] : un bouton « Imprimer l’étiquette » sur la fiche, réservé à la permission `label.print` ; « Étiquette manquante » reste à côté.
+- **Q107** [VALIDÉ le 23/12] : `easypi.css` du design system donne 36 px au symbole de l’en-tête, comme Logo.md ; en thème sombre, la version brun, `--marque-fond` prenant la couleur de la surface sombre.
+- **Q108** [VALIDÉ le 23/12, à mettre en place si la fiche s’avère chargée pendant le pilote] : si la fiche porte trop de boutons, deux ou trois actions visibles, choisies selon l’état de l’équipement et les droits de la personne (« Enregistrer le retour » sur un équipement prêté, « Contrôler » sur un équipement à contrôler) ; les autres dans un menu « Plus d’actions » (icône `ellipsis`). Le club en juge pendant le pilote.
 
 **Réponses du club du 18/12 [VALIDÉ le 18/12]** (réglages du club à venir sur ordinateur ; ici, la valeur par défaut)
 

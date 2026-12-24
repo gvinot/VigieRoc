@@ -1,6 +1,6 @@
 # Phase D — Architecture technique
 
-> Copie du document de référence « Phase D, architecture technique », révision 43, exportée le 6 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/Cn7GbDxvzDTy1892zrjBE2). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase D, architecture technique », révision 49, exportée le 25 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/Cn7GbDxvzDTy1892zrjBE2). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -208,7 +208,7 @@ Le test de cohérence entre SQL et TypeScript est le filet de sécurité du choi
 
 Avec un seul utilisateur, la puissance ne compte pas : le choix se joue sur la durée de vie des données et des étiquettes. Ma recommandation coûte environ 55 à 95 € HT par an pour la production, plus 0 à 10 € pour l'adresse, et 0 € jusqu'à la démonstration. Prix relevés en novembre 2026, à revérifier avant tout achat.
 
-**Retenu le 25 novembre 2026** : scénario B sur un serveur au nom de ton entreprise, partagé par tous les clubs (D-19), et domaine .fr au nom de ton entreprise avec une adresse par club (D-30). Le coût par club baisse à chaque nouveau club. La façon de faire cohabiter les clubs sur ce serveur reste à trancher (D-31).
+**Retenu le 25 novembre 2026** : scénario B sur un serveur au nom de ton entreprise, partagé par tous les clubs (D-19), et domaine .fr au nom de ton entreprise avec une adresse par club (D-30). Le coût par club baisse à chaque nouveau club. La façon de faire cohabiter les clubs sur ce serveur reste à trancher (D-31). Révisé le 18/12 : le serveur et le domaine du club sont à son nom et payés par lui (D-19 et D-30).
 
 ### Ce que change un utilisateur unique
 
@@ -254,25 +254,25 @@ Le scénario A convient pour la recette, pas pour le registre légal du club. Le
 
 ### Questions pour le club
 
-| #   | Question                                                                                                      | Pourquoi                                                                                                                                                               |
-| --- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q29 | Le club possède-t-il le nom de domaine de son site, et qui gère sa configuration DNS ?                        | Option N1, gratuite. Réponse : le club n'a pas de nom de domaine                                                                                                       |
-| Q30 | Le club accepte-t-il d'ouvrir les comptes d'hébergement et de domaine à son nom, avec son moyen de paiement ? | Continuité (R18) et propriété des données. Réponse : sans objet depuis le 25/11, comptes au nom de ton entreprise et continuité garantie par contrat (O-07 du cadrage) |
+| #   | Question                                                                                                      | Pourquoi                                                                                                                                                                                                                                       |
+| --- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q29 | Le club possède-t-il le nom de domaine de son site, et qui gère sa configuration DNS ?                        | Option N1, gratuite. Réponse : le club n'a pas de nom de domaine                                                                                                                                                                               |
+| Q30 | Le club accepte-t-il d'ouvrir les comptes d'hébergement et de domaine à son nom, avec son moyen de paiement ? | Continuité (R18) et propriété des données. Réponse : sans objet depuis le 25/11, comptes au nom de ton entreprise et continuité garantie par contrat (O-07 du cadrage). Réponse du 18/12 : oui, le club ouvre et paie le serveur et le domaine |
 
 ## Décisions à arbitrer au jalon J3
 
 Toutes ces décisions sont retenues : D-19 et D-30 le 25 novembre, D-25 à D-29 et D-31 le 26 novembre.
 
-| ID   | Décision                               | Ma recommandation                                                                                                                                                        | Ton arbitrage              |
-| ---- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------- |
-| D-25 | Cadre du serveur                       | NestJS                                                                                                                                                                   | **Recommandation retenue** |
-| D-26 | Accès aux données et migrations        | Drizzle ORM et Drizzle Kit                                                                                                                                               | **Recommandation retenue** |
-| D-27 | Authentification                       | Better Auth, intégration vérifiée par un essai d'une demi-journée en début de F1                                                                                         | **Recommandation retenue** |
-| D-28 | Organisation du dépôt                  | Monorepo pnpm                                                                                                                                                            | **Recommandation retenue** |
-| D-29 | Tâches planifiées                      | File de tâches dans PostgreSQL, dans le monolithe                                                                                                                        | **Recommandation retenue** |
-| D-19 | Hébergement                            | Scénario B : Cloudflare Pages pour la démo, VPS en France avec sauvegardes pour la production, au nom de ton entreprise et partagé par tous les clubs (révisée le 25/11) | **Recommandation retenue** |
-| D-30 | Adresse de l'application               | Domaine .fr au nom de ton entreprise, une adresse par club ; QR contenant le code seul (révisée le 25/11)                                                                | **Recommandation retenue** |
-| D-31 | Plusieurs clubs sur le serveur partagé | Une instance et une base par club sur le même serveur (D-04 inchangée)                                                                                                   | **Recommandation retenue** |
+| ID   | Décision                               | Ma recommandation                                                                                                                                                                                                  | Ton arbitrage          |
+| ---- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| D-25 | Cadre du serveur                       | NestJS                                                                                                                                                                                                             | Recommandation retenue |
+| D-26 | Accès aux données et migrations        | Drizzle ORM et Drizzle Kit                                                                                                                                                                                         | Recommandation retenue |
+| D-27 | Authentification                       | Better Auth, intégration vérifiée par un essai d'une demi-journée en début de F1                                                                                                                                   | Recommandation retenue |
+| D-28 | Organisation du dépôt                  | Monorepo pnpm                                                                                                                                                                                                      | Recommandation retenue |
+| D-29 | Tâches planifiées                      | File de tâches dans PostgreSQL, dans le monolithe                                                                                                                                                                  | Recommandation retenue |
+| D-19 | Hébergement                            | Scénario B : Cloudflare Pages pour la démo, VPS en France avec sauvegardes pour la production, au nom du club et payé par lui (révisée le 18/12 ; le 25/11 : au nom de ton entreprise, partagé par tous les clubs) | Recommandation retenue |
+| D-30 | Adresse de l'application               | Domaine .fr au nom du club et payé par lui ; QR contenant le code seul (révisée le 18/12 ; le 25/11 : domaine de ton entreprise, une adresse par club)                                                             | Recommandation retenue |
+| D-31 | Plusieurs clubs sur le serveur partagé | Une instance et une base par club sur le même serveur (D-04 inchangée)                                                                                                                                             | Recommandation retenue |
 
 #### D-25 : cadre du serveur
 
@@ -301,18 +301,18 @@ Toutes ces décisions sont retenues : D-19 et D-30 le 25 novembre, D-25 à D-29 
 
 #### D-19 : hébergement
 
-Options et coûts comparés dans la section « Hébergement et nom de domaine ». Recommandation : scénario B, avec Cloudflare Pages pour la démonstration et un VPS en France, sauvegardé chaque jour, pour la production. Révisée le 25/11 (O-08) : le serveur est au nom de ton entreprise et partagé par tous les clubs ; la continuité du club repose sur le contrat (export, compte du président, sortie organisée) plutôt que sur la propriété des comptes. Recommandation retenue.
+Options et coûts comparés dans la section « Hébergement et nom de domaine ». Recommandation : scénario B, avec Cloudflare Pages pour la démonstration et un VPS en France, sauvegardé chaque jour, pour la production. Révisée le 25/11 (O-08) : le serveur est au nom de ton entreprise et partagé par tous les clubs ; la continuité du club repose sur le contrat (export, compte du président, sortie organisée) plutôt que sur la propriété des comptes. Recommandation retenue. Révisée le 18/12 : le club ouvre et paie lui-même son serveur ; une instance et une base par club restent la règle (D-31). Le club garde un accès administrateur, avec un second membre du bureau qui détient aussi les identifiants.
 
 #### D-30 : adresse de l'application
 
 - **Options** : adresse fournie par l'hébergeur ; sous-domaine du site du club ; domaine .fr dédié ; domaine de ton entreprise.
-- **Recommandation** : révisée le 25/11 (O-05) : domaine .fr au nom de ton entreprise, avec une adresse par club, par exemple un sous-domaine au nom du club (nom du produit à choisir, Q32 du cadrage). Le club n'a pas de nom de domaine (Q29). Recommandation retenue. Les QR ne contiennent que le code (D-24 révisée), donc l'adresse peut changer sans réimprimer une seule étiquette.
+- **Recommandation** : révisée le 25/11 (O-05) : domaine .fr au nom de ton entreprise, avec une adresse par club, par exemple un sous-domaine au nom du club (nom du produit à choisir, Q32 du cadrage). Le club n'a pas de nom de domaine (Q29). Recommandation retenue. Les QR ne contiennent que le code (D-24 révisée), donc l'adresse peut changer sans réimprimer une seule étiquette. Révisée le 18/12 : le domaine .fr est au nom du club, qui le paie.
 - **Conséquence** : l'adresse n'a plus besoin d'être fixée avant l'impression des étiquettes, seulement avant la mise en production.
 
 #### D-31 : plusieurs clubs sur le serveur partagé
 
 - **Problème** : l'orientation O-08 prévoit un seul serveur pour tous les clubs et une base par club. Reste à choisir si chaque club a sa propre instance de l'application, ou si une seule application sert toutes les bases.
 - **Options** : une instance et une base par club sur le même serveur, c'est-à-dire D-04 telle quelle ; une seule application qui choisit la base selon l'adresse du club ; une base commune avec un identifiant de club dans chaque table, déjà écartée par D-04.
-- **Recommandation****, retenue le 26/11** : une instance et une base par club. Cette option ne demande aucun code multi-club. Une application unique obligerait l'authentification (D-27) et la file de tâches dans PostgreSQL (D-29) à gérer plusieurs bases, pour un gain de mémoire négligeable tant que les clubs restent peu nombreux. Elle précise ma formulation du 25/11, « une application avec une base par club ».
+- **Recommandation, retenue le 26/11** : une instance et une base par club. Cette option ne demande aucun code multi-club. Une application unique obligerait l'authentification (D-27) et la file de tâches dans PostgreSQL (D-29) à gérer plusieurs bases, pour un gain de mémoire négligeable tant que les clubs restent peu nombreux. Elle précise ma formulation du 25/11, « une application avec une base par club ».
 - **D'ici le deuxième club** : aucun nom de club ni aucune adresse dans le code ; paramètres du club en base ; configuration par variables d'environnement ; déploiement scripté pour lancer une instance de plus.
 - **Conséquences** : mises à jour et migrations appliquées instance par instance par un script ; une sauvegarde par base ; mémoire du serveur à vérifier à chaque nouveau club.

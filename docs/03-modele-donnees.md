@@ -1,6 +1,6 @@
 # Phase C — Modèle de données
 
-> Copie du document de référence « Phase C, modèle de données », révision 51, exportée le 18 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
+> Copie du document de référence « Phase C, modèle de données », révision 53, exportée le 25 décembre 2026. Source : [document en ligne](https://claude.ai/artifact/FqrMmpBEL3RxG9BqhMeXak). Les schémas restent dans le document en ligne.
 
 25 novembre 2026 · @Guillaume
 
@@ -15,7 +15,7 @@ Tout est PROPOSITION jusqu'au jalon J3. Les cinq décisions de modélisation à 
 - **Types** : montants en centimes (`integer`), dates en `date`, instants en `timestamptz`, données variables en `jsonb` validé par des définitions.
 - **Listes de valeurs** : celles que le code fixe (statuts) en `text` avec contrainte CHECK ; celles que le club paramètre (types, sites) en tables (D-21).
 - **Aucune suppression physique** des données métier (RM-14) : les référentiels s'archivent (`archived_at`), les clés étrangères sont en `ON DELETE RESTRICT`.
-- **Verrouillage optimiste** (`version`) sur les tables que plusieurs bénévoles modifient en même temps.
+- **Verrouillage optimiste** (`version`) sur les tables que plusieurs bénévoles modifient en même temps : equipment, loans, et depuis le 25/12 (Q111) outings, reservations et anomalies.
 - **Une base par club** (D-04) : aucune colonne d'organisation.
 - **Volume** : environ 1 500 équipements, plus les composants des dégaines, et quelques dizaines de milliers d'événements par an. Ce volume ne justifie ni partitionnement ni index spéculatif.
 
@@ -23,7 +23,7 @@ Tout est PROPOSITION jusqu'au jalon J3. Les cinq décisions de modélisation à 
 
 Le schéma montre les 17 entités qui portent le métier. Le journal d'événements et les utilisateurs, reliés à presque tout, en sont omis pour rester lisibles.
 
-_Diagram: L’équipement relie le catalogue, la sécurité et les emprunts (MCD · 17 entités, cardinalités Merise)_
+> Schéma « MCD · 17 entités, cardinalités Merise » : à voir dans le document en ligne.
 
 L'équipement hérite de son modèle ce qui est commun. Les contrôles, anomalies et lignes d'emprunt racontent ce qui lui arrive ; une ligne d'emprunt le relie à un emprunt, lui-même rattaché à une sortie officielle ou à un adhérent seul.
 
@@ -295,7 +295,7 @@ Conséquences pour le modèle : lifespan_rules reçoit une colonne source (norme
 
 ## Plan de migrations et données initiales
 
-Onze migrations versionnées créent le schéma dans l'ordre des dépendances. Elles sont générées depuis le schéma de l'ORM, relues, appliquées uniquement vers l'avant, et jamais modifiées une fois fusionnées.
+Onze migrations versionnées créent le schéma dans l'ordre des dépendances. Elles sont générées depuis le schéma de l'ORM, relues, appliquées uniquement vers l'avant, et jamais modifiées une fois fusionnées. Le schéma ayant été créé en une fois, la première migration, 0000_init, regroupe les onze ; chaque changement suivant ajoute la sienne (H234, PR #68).
 
 1. `0001_extensions` : `citext`, `pg_trgm`, `btree_gist`.
 2. `0002_reference` : paramètres du club, catégories, types, sous-types, fabricants, fournisseurs, sites, emplacements, codes couleur, définitions de champs.
@@ -437,3 +437,21 @@ La disponibilité se calcule ainsi : d'abord les réservations fermes (sorties o
 Une file de contrôle n'est pas stockée : elle se recalcule depuis le panier ou depuis les contrôles à faire.
 
 **Nom interne et durée de vie donnée sur téléphone (16/12)** [PROPOSITION] : `equipment.internal_name` (texte, 80 caractères au plus, facultatif, non unique), indexé pour la recherche de l'Inventaire. Une durée de vie donnée sur téléphone devient une règle de `lifespan_rules` au niveau du type, avec l'une ou les deux durées déjà prévues par la table (depuis la fabrication, depuis la première utilisation) et sa source (notice du fabricant) ; avec les deux, la date limite est la plus proche, comme pour toute règle. Le doublon de n° de série reste refusé par l'unicité partielle (409 dans l'API).
+
+## Écarts retenus avec la base réelle (PR #68, 24/12)
+
+La PR #68 a créé ce modèle dans PostgreSQL 18 : 50 tables, et une vue `equipment_effective_status` qui donne le même verdict que `evaluateVerdict` pour les 290 équipements du jeu fictif, à sept dates. Les écarts ci-dessous sont des hypothèses du dépôt (docs/06) ; Q110 et Q111 ont été validées le 25/12.
+
+| Objet                                  | Écart                                                                                                                                    | Référence             |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Vue `equipment_effective_status`       | Lit la date du jour donnée par l’API pour la transaction (`app_today()`) ; sans elle, le jour à Paris                                    | H235                  |
+| `sites`                                | `sort_order` ajouté : l’ordre du registre du club                                                                                        | H236                  |
+| `locations`                            | `code` devient facultatif : le registre n’en a pas                                                                                       | H236                  |
+| `documents`                            | `ppe_qualification_id` ajouté ; `ppe_qualifications` n’a plus de clé vers `documents` (un document, un seul objet, D-23)                 | H237                  |
+| `reservation_lines`                    | `accepted_quantity` : la quantité acceptée quand elle est réduite (Q81) ; `quantity` reste la quantité demandée                          | H239                  |
+| `loans`                                | La date de retour d’un prêt perso (RM-20) est vérifiée par l’API, pas par un CHECK                                                       | H240                  |
+| `outings`, `reservations`, `anomalies` | `version` ajoutée (verrouillage optimiste)                                                                                               | Q111, validé le 25/12 |
+| `club_settings`                        | Recevra le délai « à remettre » (Q87, 7 jours par défaut) et le motif facultatif d’une acceptation partielle (Q105), avec l’écran PAR-09 | Q110, validé le 25/12 |
+| Journal                                | Rôle de base sans droit de modification créé au déploiement ; d’ici là, le déclencheur protège seul le journal                           | H244                  |
+
+Les colonnes reprises du prototype (H242), les garanties ajoutées (H243) et les trois listes de valeurs encore ouvertes (Q109) sont détaillées dans docs/06.
