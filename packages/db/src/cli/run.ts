@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm';
 import { createDatabase, type DatabaseHandle } from '../client';
 
 /** Lance une commande sur la base de DATABASE_URL ; un échec donne un message et le code 1. */
@@ -16,7 +17,8 @@ export async function runCommand(
   try {
     console.log(await command(handle, new URL(value)));
   } catch (error) {
-    console.error(error);
+    // L'erreur de Drizzle cite les paramètres de la requête, dont le hachage d'un mot de passe.
+    console.error(error instanceof DrizzleQueryError ? error.cause : error);
     process.exitCode = 1;
   } finally {
     await handle.close();

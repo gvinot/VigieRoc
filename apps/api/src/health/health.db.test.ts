@@ -2,13 +2,14 @@ import { createTestDatabase, type TestDatabase } from '@app/db/testing';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
+import { testConfig } from '../testing/config';
 
 describe('GET /v1/health avec une base', () => {
   let database: TestDatabase;
   let app: INestApplication;
   beforeAll(async () => {
     database = await createTestDatabase();
-    app = await createApp({ databaseUrl: database.url, host: '127.0.0.1', port: 0 });
+    app = await createApp(testConfig(database.url));
     await app.listen(0, '127.0.0.1');
   });
   afterAll(async () => {

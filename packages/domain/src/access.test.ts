@@ -9,6 +9,7 @@ import {
   ROLES,
   seesDisposalQueue,
   seesInspectionQueue,
+  withQualification,
 } from './access';
 import { isoDate as d } from './dates';
 
@@ -119,6 +120,18 @@ describe('Matrice des permissions (phase B section 7, révision 119, et section 
       if (perms.includes('reservation.write')) expect(perms).toContain('reservation.request');
     }
   });
+
+  it.each([
+    [['inspection.record', 'loan.write'], false, ['loan.write']],
+    [['inspection.record', 'loan.write'], true, ['inspection.record', 'loan.write']],
+    [['loan.write'], true, ['loan.write']],
+  ] as const)(
+    'permissions lues en base : %j, habilité %s, donne %j',
+    (granted, isQualified, expected) => {
+      const qualifications = isQualified ? [{ grantedOn: today }] : [];
+      expect([...withQualification(granted, qualifications, today)]).toEqual(expected);
+    },
+  );
 
   it('section 11 : l’adhérent demande une réservation perso, sans l’accepter ni réserver', () => {
     const p = effectivePermissions(['member'], [], today);

@@ -1,6 +1,8 @@
 import { Controller, Get, Header, ServiceUnavailableException } from '@nestjs/common';
+import { Public } from '../access/access.decorators';
 import { HealthService, type Health } from './health.service';
 
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly health: HealthService) {}

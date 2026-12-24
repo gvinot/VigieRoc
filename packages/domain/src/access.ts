@@ -198,15 +198,40 @@ export function seesInspectionQueue(
   return granted && isQualifiedOn(qualifications, date);
 }
 
-/** Permissions effectives d'un utilisateur, à une date donnée. */
+/**
+ * Les permissions accordées par des rôles, moins celles qui demandent une habilitation EPI que la
+ * personne n'a pas ce jour-là. Le serveur lui passe les permissions lues en base (D-11).
+ */
+export function withQualification(
+  granted: Iterable<Permission>,
+  qualifications: readonly PpeQualification[],
+  date: IsoDate,
+): Set<Permission> {
+  const permissions = new Set(granted);
+  if (!isQualifiedOn(qualifications, date)) {
+    for (const p of QUALIFICATION_REQUIRED) permissions.delete(p);
+  }
+  return permissions;
+}
+
+/** Permissions effectives d'un utilisateur qui a des rôles par défaut, à une date donnée. */
 export function effectivePermissions(
   roles: readonly Role[],
   qualifications: readonly PpeQualification[],
   date: IsoDate,
 ): Set<Permission> {
-  const granted = new Set(roles.flatMap((r) => ROLE_PERMISSIONS[r]));
-  if (!isQualifiedOn(qualifications, date)) {
-    for (const p of QUALIFICATION_REQUIRED) granted.delete(p);
-  }
-  return granted;
+  return withQualification(
+    roles.flatMap((r) => ROLE_PERMISSIONS[r]),
+    qualifications,
+    date,
+  );
 }
+
+/** Ce que le journal des comptes retient (décision du 24/12 ; table `user_events`, H247). */
+export const USER_EVENT_TYPES = [
+  'user_created',
+  'user_deactivated',
+  'roles_changed',
+  'password_reset',
+] as const;
+export type UserEventType = (typeof USER_EVENT_TYPES)[number];

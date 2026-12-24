@@ -17,3 +17,4 @@ export * from './dashboard';
 export * from './reference';
 export * from './routes';
 export * from './basket';
+export * from './accounts';

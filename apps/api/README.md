@@ -1,6 +1,6 @@
 # Serveur et base de données
 
-Le serveur NestJS (D-25) et sa base PostgreSQL 18. Pour l'instant, le socle : le schéma complet de la [phase C](../../docs/03-modele-donnees.md), les données fictives et une seule route, `GET /v1/health`. L'application web n'en dépend pas encore : elle garde son API simulée.
+Le serveur NestJS (D-25) et sa base PostgreSQL 18. Pour l'instant : le schéma complet de la [phase C](../../docs/03-modele-donnees.md), les données fictives, la connexion et les comptes. L'application web n'en dépend pas encore : elle garde son API simulée.
 
 Le schéma, les migrations et les données initiales sont dans [packages/db](../../packages/db) ; les règles métier, dans [packages/domain](../../packages/domain), que le serveur importe et qui ne dépend de rien.
 
@@ -10,7 +10,7 @@ Prérequis : Node.js et pnpm (voir le [README du dépôt](../../README.md)), et 
 
 ```sh
 pnpm install
-cp .env.example .env             # la configuration, commentée ; Git ignore .env
+cp .env.example .env             # la configuration, commentée ; Git ignore .env. Y remplir AUTH_SECRET
 docker compose up -d --wait      # 1. démarrer la base
 pnpm run db:migrate              # 2. créer les tables
 pnpm run db:seed                 # 3. charger les données fictives
@@ -28,11 +28,36 @@ pnpm --filter @app/api run dev   # 4. lancer le serveur, qui redémarre à chaqu
 | `pnpm run db:reset`                                  | **Efface la base**, la recrée et charge le jeu fictif du jour            |
 | `pnpm run test:db`                                   | Tests sur une vraie base, jetable, sans toucher à celle de développement |
 | `pnpm --filter @app/api run build`, puis `run start` | Le serveur compilé, sans surveillance des fichiers                       |
+| `pnpm run db:access`                                 | Ajoute les permissions et rôles par défaut qui manquent                  |
 | `docker compose exec db psql -U app`                 | Une console SQL                                                          |
 
 - Le jeu fictif part du jour où il est chargé : au bout de quelques jours, les échéances ont bougé. `db:reset` le remet au jour.
 - `db:seed` refuse une base qui a déjà des données. `db:reset` refuse une base qui n'est pas sur ce poste, ou qui n'a pas été créée par ces migrations.
 - La base écoute sur le port 5433 : un PostgreSQL installé sur Windows occupe déjà 5432, le port habituel. Il se change dans `.env`, à deux endroits.
+
+## Les comptes et la connexion
+
+Better Auth (D-27) vérifie les mots de passe, tient les sessions et limite les essais. Ses routes ne sont pas ouvertes : celles de l'API sont décrites dans [packages/contracts](../../packages/contracts/src/accounts.ts). Les choix sont H246 à H253, dans [les règles métier](../../docs/06-regles-metier.md).
+
+Sur une base neuve, sans données fictives :
+
+```sh
+pnpm run db:migrate
+pnpm run db:access       # les permissions et les rôles par défaut ; se relance sans risque
+pnpm run admin:create --email prenom.nom@club.fr --name "P. Nom"
+```
+
+La dernière commande affiche une seule fois le mot de passe provisoire du premier administrateur. Il le change à sa première connexion, puis crée les autres comptes. Elle refuse dès qu'un administrateur existe.
+
+**Les comptes du jeu fictif n'ont pas de mot de passe**, et `admin:create` refuse sur cette base, qui a déjà un administrateur. Pour essayer la connexion, créer une base à côté, et la donner à `DATABASE_URL` dans `.env` :
+
+```sh
+docker compose exec db createdb -U app comptes   # puis postgresql://app:dev@localhost:5433/comptes
+```
+
+Toute écriture (`POST`, `PUT`) demande l'en-tête `Origin` égal à `APP_ORIGIN`, que le navigateur envoie seul ; avec `curl`, l'ajouter.
+
+**Ajouter une route**, c'est dire qui peut l'appeler : `@RequirePermission('loan.write')`, `@SignedIn()` ou `@Public()`. Sans cela, la garde la refuse à tous. L'entrée se valide avec `@Body(new Validated(Schema))`.
 
 ## Modifier le schéma
 

@@ -142,7 +142,24 @@ export const ROUTES = {
   inspectionTemplates: `${API_PREFIX}/inspection-templates`,
   /** INV-07 : GET, le nom du club imprimé sur les étiquettes (Q58). Ajoutée au contrat v0. */
   club: `${API_PREFIX}/club`,
+  /**
+   * Phase D, « Connexion » (D-27) : POST, ouvrir et fermer une session. Ces routes et celles des
+   * comptes n'existent que dans l'API réelle : l'API simulée se connecte par choix d'un profil.
+   * Elles n'ont pas de clé d'idempotence ([HYPOTHÈSE H253]).
+   */
+  signIn: `${API_PREFIX}/auth/sign-in`,
+  signOut: `${API_PREFIX}/auth/sign-out`,
+  /** Décision du 24/12 : GET, les comptes ; POST, en créer un (`users.manage`). */
+  users: `${API_PREFIX}/users`,
+  /** POST : désactiver un compte et fermer ses sessions. */
+  userDeactivation: `${API_PREFIX}/users/:id/deactivation`,
+  /** PUT : lui attribuer des rôles. */
+  userRoles: `${API_PREFIX}/users/:id/roles`,
+  /** POST : lui remettre un mot de passe provisoire, aussi pour un mot de passe oublié. */
+  userPasswordReset: `${API_PREFIX}/users/:id/password-reset`,
   me: `${API_PREFIX}/me`,
+  /** POST : changer son mot de passe, seule action permise avec un mot de passe provisoire. */
+  myPassword: `${API_PREFIX}/me/password`,
   /** Section 11 : GET, « Mon compte », ses réservations et ses emprunts en cours. */
   myAccount: `${API_PREFIX}/me/account`,
   /**

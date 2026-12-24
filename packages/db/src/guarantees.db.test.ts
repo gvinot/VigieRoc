@@ -82,6 +82,21 @@ describe('garanties portées par la base', () => {
       'Le journal « events » est en ajout seul (RM-07) : DELETE refusé',
     ],
     [
+      'H247 : le journal des comptes ne se modifie pas',
+      sql`update user_events set event_type = 'user_created'`,
+      'Le journal « user_events » est en ajout seul (RM-07) : UPDATE refusé',
+    ],
+    [
+      'H247 : le journal des comptes ne s’efface pas',
+      sql`delete from user_events`,
+      'Le journal « user_events » est en ajout seul (RM-07) : DELETE refusé',
+    ],
+    [
+      'H247 : le journal des comptes ne se vide pas',
+      sql`truncate user_events`,
+      'Le journal « user_events » est en ajout seul (RM-07) : TRUNCATE refusé',
+    ],
+    [
       'RM-07 : le journal ne se vide pas',
       sql`truncate events`,
       'Le journal « events » est en ajout seul (RM-07) : TRUNCATE refusé',
@@ -208,10 +223,10 @@ describe('garanties portées par la base', () => {
     expect(Object.fromEntries(loaded)).toEqual(expected);
   });
 
-  it('compte 50 tables, toutes avec une clé primaire', async () => {
+  it('compte 54 tables, toutes avec une clé primaire', async () => {
     const { rows } = await database.db.execute<{ tables: number; keys: number }>(
       sql`select count(*)::int as tables, count(i.indexrelid)::int as keys from pg_class c left join pg_index i on i.indrelid = c.oid and i.indisprimary where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace`,
     );
-    expect(rows[0]).toEqual({ tables: 50, keys: 50 });
+    expect(rows[0]).toEqual({ tables: 54, keys: 54 });
   });
 });

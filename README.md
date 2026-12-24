@@ -8,14 +8,14 @@ Nom de produit provisoire. Le code n'en dépend pas : les paquets portent des no
 
 Phase F1 : prototype sur API simulée (D-01). Faits : les règles métier, le contrat de lecture, le jeu de données fictives, l'API simulée en lecture, et les premiers écrans mobiles : le scanner (OPS-01), la fiche rapide et le glissement vers l'unité voisine (OPS-02). À venir : les autres écrans et les opérations, parcours par parcours.
 
-Phase F2 : le socle du serveur est posé (base, schéma, `GET /v1/health`), sans route métier ni connexion. Mode d'emploi : [apps/api/README.md](apps/api/README.md).
+Phase F2 : le socle du serveur est posé (base, schéma), avec la connexion et les comptes, sans route métier. Mode d'emploi : [apps/api/README.md](apps/api/README.md).
 
 ## Organisation (phase D, D-28)
 
 ```text
 apps/
   web/          frontend React (scanner, fiche rapide) et API simulée (src/mock)
-  api/          serveur NestJS, un module par domaine métier (socle : GET /v1/health)
+  api/          serveur NestJS, un module par domaine métier (accès : connexion et comptes)
 packages/
   domain/       règles pures : statuts, dates limites, verdicts (RM-xx)
   contracts/    schémas Zod du contrat v0 (lecture) ; OpenAPI à venir

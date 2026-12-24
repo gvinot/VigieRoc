@@ -1,8 +1,8 @@
 /**
- * Phase C, domaine F : accès et notifications (10 tables), plus `basket_items` (Q91).
- * Les tables de sessions de Better Auth (D-27) viendront avec la branche des comptes.
+ * Phase C, domaine F : accès et notifications (10 tables), plus `basket_items` (Q91), les tables de
+ * Better Auth (D-27) et le journal des comptes.
  */
-import type { Permission } from '@app/domain';
+import { USER_EVENT_TYPES, type Permission, type UserEventType } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -18,7 +18,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
-import { RESTRICT, citext, id, instant } from './columns';
+import { RESTRICT, citext, id, instant, oneOf } from './columns';
 import { equipment } from './equipment';
 
 export const users = pgTable('users', {
@@ -29,8 +29,102 @@ export const users = pgTable('users', {
   lastLoginAt: instant('last_login_at'),
   invitedAt: instant('invited_at'),
   invitedBy: uuid('invited_by').references((): AnyPgColumn => users.id, RESTRICT),
+  /** Le jour où la personne a remplacé son premier mot de passe provisoire (H248). */
   activatedAt: instant('activated_at'),
+  // [HYPOTHÈSE H246] Les quatre colonnes que Better Auth veut sur sa table des utilisateurs.
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text('image'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
 });
+
+/** Better Auth (D-27) : une session ouverte. La supprimer déconnecte l'appareil. */
+export const authSessions = pgTable(
+  'auth_sessions',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, RESTRICT),
+    token: text('token').notNull().unique(),
+    expiresAt: instant('expires_at').notNull(),
+    /** Toujours vides : ni l'adresse IP ni l'appareil ne sont gardés (H246). */
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    createdAt: instant('created_at').notNull().defaultNow(),
+    updatedAt: instant('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('auth_sessions_user_idx').on(t.userId)],
+);
+
+/**
+ * Better Auth : un moyen de connexion d'un utilisateur. Un seul existe, `credential` (email et mot
+ * de passe) ; les colonnes de jetons servent aux connexions par un service externe, et restent vides.
+ */
+export const authAccounts = pgTable(
+  'auth_accounts',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, RESTRICT),
+    accountId: text('account_id').notNull(),
+    providerId: text('provider_id').notNull(),
+    /** Le hachage, jamais le mot de passe. */
+    password: text('password'),
+    /** Décision du 24/12 : posé par un administrateur, à changer avant toute autre action (H246). */
+    passwordIsProvisional: boolean('password_is_provisional').notNull().default(false),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    idToken: text('id_token'),
+    accessTokenExpiresAt: instant('access_token_expires_at'),
+    refreshTokenExpiresAt: instant('refresh_token_expires_at'),
+    scope: text('scope'),
+    createdAt: instant('created_at').notNull().defaultNow(),
+    updatedAt: instant('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('auth_accounts_user_idx').on(t.userId),
+    unique('auth_accounts_provider_account_key').on(t.providerId, t.accountId),
+  ],
+);
+
+/** Better Auth : les jetons envoyés par email. Vide tant que l'application n'en envoie pas. */
+export const authVerifications = pgTable(
+  'auth_verifications',
+  {
+    id: id(),
+    identifier: text('identifier').notNull(),
+    value: text('value').notNull(),
+    expiresAt: instant('expires_at').notNull(),
+    createdAt: instant('created_at').notNull().defaultNow(),
+    updatedAt: instant('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('auth_verifications_identifier_idx').on(t.identifier)],
+);
+
+/**
+ * [HYPOTHÈSE H247] Le journal des comptes, en ajout seul comme `events`, où l'équipement est
+ * obligatoire. Ni mot de passe ni email : le compte est désigné par sa clé.
+ */
+export const userEvents = pgTable(
+  'user_events',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, RESTRICT),
+    eventType: text('event_type').$type<UserEventType>().notNull(),
+    occurredAt: instant('occurred_at').notNull().defaultNow(),
+    /** Vide pour la commande `admin:create`. */
+    actorUserId: uuid('actor_user_id').references(() => users.id, RESTRICT),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [
+    check('user_events_type_check', oneOf(t.eventType, USER_EVENT_TYPES)),
+    index('user_events_user_date_idx').on(t.userId, t.occurredAt.desc().nullsFirst()),
+  ],
+);
 
 /** D-11 : pas de CHECK sur le code, un administrateur pourra créer d'autres rôles. */
 export const roles = pgTable('roles', {
