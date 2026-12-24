@@ -2,6 +2,14 @@ packages:
   - apps/*
   - packages/*
 
+# Scripts d'installation des dépendances : aucun n'est nécessaire. esbuild a ses binaires sans son
+# script ; les autres sont des accélérations facultatives de Testcontainers.
+allowBuilds:
+  cpu-features: false
+  esbuild: false
+  protobufjs: false
+  ssh2: false
+
 # Versions partagées par tout le dépôt : un paquet les référence avec "catalog:".
 catalog:
   '@eslint/js': 10.0.1
@@ -37,3 +45,17 @@ catalog:
   # Parcours (phase D, tests) : publiés depuis au moins deux semaines au 06/12/2026.
   '@playwright/test': 1.65.1
   '@axe-core/playwright': 4.14.0
+  # Serveur (apps/api, packages/db) : versions publiées depuis au moins deux semaines au 23/12/2026.
+  '@nestjs/common': 12.6.3
+  '@nestjs/core': 12.6.3
+  '@nestjs/platform-express': 12.6.3
+  '@nestjs/testing': 12.6.3
+  reflect-metadata: 0.2.2
+  rxjs: 7.8.2
+  drizzle-orm: 0.45.4
+  drizzle-kit: 0.31.11
+  pg: 8.23.1
+  '@types/pg': 8.23.1
+  '@types/node': 26.6.11
+  '@testcontainers/postgresql': 12.2.2
+  tsx: 4.23.15

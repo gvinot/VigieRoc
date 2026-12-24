@@ -18,6 +18,34 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
 
+  # Serveur et base : la vue SQL et packages/domain donnent les mêmes verdicts, les garanties de la
+  # base tiennent, GET /v1/health répond. Testcontainers démarre PostgreSQL avec le Docker de GitHub.
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm exec eslint apps/api packages/db
+      - name: Types
+        run: pnpm --filter @app/api --filter @app/db run typecheck
+      - name: Tests sans base
+        run: pnpm --filter @app/api run test
+      - name: Tests sur PostgreSQL, dont la concordance
+        run: pnpm run test:db
+      - name: Construction
+        run: pnpm --filter @app/api run build
+      # Un schéma modifié sans sa migration : Drizzle Kit en écrirait une nouvelle.
+      - name: Migrations à jour
+        run: |
+          pnpm --filter @app/db run generate
+          test -z "$(git status --porcelain packages/db/migrations)"
+
   # Parcours P1 à P8 et accessibilité, sur le site de démonstration (phase D, stratégie de tests).
   parcours:
     needs: check

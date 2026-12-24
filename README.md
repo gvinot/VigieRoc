@@ -8,16 +8,18 @@ Nom de produit provisoire. Le code n'en dépend pas : les paquets portent des no
 
 Phase F1 : prototype sur API simulée (D-01). Faits : les règles métier, le contrat de lecture, le jeu de données fictives, l'API simulée en lecture, et les premiers écrans mobiles : le scanner (OPS-01), la fiche rapide et le glissement vers l'unité voisine (OPS-02). À venir : les autres écrans et les opérations, parcours par parcours.
 
+Phase F2 : le socle du serveur est posé (base, schéma, `GET /v1/health`), sans route métier ni connexion. Mode d'emploi : [apps/api/README.md](apps/api/README.md).
+
 ## Organisation (phase D, D-28)
 
 ```text
 apps/
   web/          frontend React (scanner, fiche rapide) et API simulée (src/mock)
-  api/          serveur NestJS, un module par domaine métier           — à venir
+  api/          serveur NestJS, un module par domaine métier (socle : GET /v1/health)
 packages/
   domain/       règles pures : statuts, dates limites, verdicts (RM-xx)
   contracts/    schémas Zod du contrat v0 (lecture) ; OpenAPI à venir
-  db/           schéma Drizzle, migrations, données initiales          — à venir
+  db/           schéma Drizzle, migrations, données initiales, vue des verdicts
   fixtures/     scénarios fictifs S1 à S15 (API simulée et base de recette)
 docs/           documentation qui suit le code
 ```
@@ -39,6 +41,7 @@ pnpm run test
 pnpm --filter @app/web dev     # le prototype sur http://localhost:5173, avec l'API simulée
 pnpm --filter @app/web build:demo   # le site de démonstration (API simulée), dans apps/web/dist
 pnpm --filter @app/web exec playwright install chromium   # une fois : le navigateur des parcours
+pnpm run test:db   # tests sur PostgreSQL, dont la concordance des verdicts (demande Docker)
 pnpm run parcours   # parcours P1 à P8 et accessibilité, sur le site de démonstration (lent)
 cd C:\platform-tools
 .\adb devices

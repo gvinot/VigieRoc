@@ -7,13 +7,17 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "lint": "eslint .",
+    "lint": "eslint . --ignore-pattern apps/api/ --ignore-pattern packages/db/ && eslint apps/api packages/db",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test",
-    "parcours": "pnpm --filter @app/web run parcours"
+    "parcours": "pnpm --filter @app/web run parcours",
+    "test:db": "pnpm -r --if-present --workspace-concurrency=1 run test:db",
+    "db:migrate": "pnpm --filter @app/db run migrate",
+    "db:seed": "pnpm --filter @app/db run seed",
+    "db:reset": "pnpm --filter @app/db run reset"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

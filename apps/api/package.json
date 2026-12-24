@@ -1,0 +1,36 @@
+{
+  "name": "@app/api",
+  "private": true,
+  "type": "module",
+  "description": "Serveur NestJS, un module par domaine métier (phase D, D-25).",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build && pnpm run \"/^dev:/\"",
+    "dev:build": "vite build --watch",
+    "dev:serve": "node --watch --env-file-if-exists=../../.env dist/main.js",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "test": "vitest run",
+    "test:db": "vitest run --config vitest.db.config.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@app/db": "workspace:*",
+    "@app/domain": "workspace:*",
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@nestjs/platform-express": "catalog:",
+    "drizzle-orm": "catalog:",
+    "pg": "catalog:",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "catalog:",
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

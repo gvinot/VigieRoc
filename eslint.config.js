@@ -28,6 +28,11 @@ export default defineConfig(
     extends: [reactHooks.configs.flat.recommended],
   },
   {
+    // Serveur NestJS : un module est une classe décorée, souvent vide.
+    files: ['apps/api/src/**/*.ts'],
+    rules: { '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }] },
+  },
+  {
     // Les règles métier ne lisent jamais l'horloge : la date du jour leur est passée (phase D).
     files: ['packages/domain/src/**/*.ts'],
     ignores: ['**/*.test.ts'],
