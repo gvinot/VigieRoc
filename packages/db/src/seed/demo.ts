@@ -6,7 +6,7 @@ import type { DemoDataset, LoanRow, ReservationRow } from '@app/fixtures';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import type { Database } from '../client';
 import * as s from '../schema';
-import { lookup, seedAccess } from './access';
+import { loadAccess, lookup } from './access';
 
 /** PostgreSQL accepte 65 535 paramètres par requête : on insère par paquets. */
 const BATCH_SIZE = 500;
@@ -127,7 +127,7 @@ async function seedSettings(db: Database, data: DemoDataset): Promise<void> {
 }
 
 async function seedPeople(db: Database, data: DemoDataset): Promise<void> {
-  const roleIds = await seedAccess(db);
+  const roleIds = await loadAccess(db);
   await insertAll(
     db,
     s.users,

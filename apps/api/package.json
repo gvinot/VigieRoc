@@ -7,18 +7,22 @@
     "build": "vite build",
     "dev": "vite build && pnpm run \"/^dev:/\"",
     "dev:build": "vite build --watch",
-    "dev:serve": "node --watch --env-file-if-exists=../../.env dist/main.js",
-    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "dev:serve": "node --max-semi-space-size=4 --watch --env-file-if-exists=../../.env dist/main.js",
+    "admin:create": "tsx --env-file-if-exists=../../.env src/cli/admin-create.ts",
+    "admin:reset-password": "tsx --env-file-if-exists=../../.env src/cli/admin-reset-password.ts",
+    "start": "node --max-semi-space-size=4 --env-file-if-exists=../../.env dist/main.js",
     "test": "vitest run",
     "test:db": "vitest run --config vitest.db.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@app/contracts": "workspace:*",
     "@app/db": "workspace:*",
     "@app/domain": "workspace:*",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",
+    "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "pg": "catalog:",
     "reflect-metadata": "catalog:",
@@ -26,9 +30,12 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@app/fixtures": "workspace:*",
     "@nestjs/testing": "catalog:",
+    "@types/express": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

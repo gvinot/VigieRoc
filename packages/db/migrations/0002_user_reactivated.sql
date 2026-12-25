@@ -1,0 +1,2 @@
+ALTER TABLE "user_events" DROP CONSTRAINT "user_events_type_check";--> statement-breakpoint
+ALTER TABLE "user_events" ADD CONSTRAINT "user_events_type_check" CHECK ("user_events"."event_type" in ('user_created', 'user_deactivated', 'user_reactivated', 'roles_changed', 'password_reset'));

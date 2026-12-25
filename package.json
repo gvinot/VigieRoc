@@ -16,6 +16,9 @@
     "parcours": "pnpm --filter @app/web run parcours",
     "test:db": "pnpm -r --if-present --workspace-concurrency=1 run test:db",
     "db:migrate": "pnpm --filter @app/db run migrate",
+    "db:access": "pnpm --filter @app/db run access",
+    "admin:create": "pnpm --filter @app/api run admin:create",
+    "admin:reset-password": "pnpm --filter @app/api run admin:reset-password",
     "db:seed": "pnpm --filter @app/db run seed",
     "db:reset": "pnpm --filter @app/db run reset"
   },
