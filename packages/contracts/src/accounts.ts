@@ -67,8 +67,9 @@ export const UserAccountCreateSchema = UserRolesSchema.extend({
 export type UserAccountCreate = z.infer<typeof UserAccountCreateSchema>;
 
 /**
- * POST /users → 201 et POST /users/{id}/password-reset → 200 : le mot de passe provisoire, à
- * remettre à la personne. Il n'est donné qu'ici : l'API n'en garde que le hachage.
+ * POST /users → 201, POST /users/{id}/password-reset et POST /users/{id}/reactivation → 200 : le mot
+ * de passe provisoire, à remettre à la personne. Il n'est donné qu'ici : l'API n'en garde que le
+ * hachage.
  */
 export const ProvisionalPasswordSchema = z.object({
   account: UserAccountSchema,

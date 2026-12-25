@@ -99,6 +99,37 @@ describe('comptes', () => {
     ]);
   });
 
+  it('réactive un compte : ses rôles d’avant, un nouveau mot de passe provisoire (Q112)', async () => {
+    const roles = ['treasurer', 'member'] as const;
+    const { id, email, password, browser } = await server.signedInAs('retour', roles);
+    await admin.browser.call('POST', `/v1/users/${id}/deactivation`);
+    const answer = await admin.browser.call('POST', `/v1/users/${id}/reactivation`);
+    expect(answer.status).toBe(200);
+    const { account, provisionalPassword } = ProvisionalPasswordSchema.parse(answer.json);
+    expect(account).toMatchObject({ id, roles, active: true, passwordProvisional: true });
+    expect(await server.users.list()).toContainEqual(account);
+
+    // Ni l'ancienne session ni l'ancien mot de passe ne reviennent avec le compte.
+    expect((await browser.call('GET', '/v1/me')).status).toBe(401);
+    expect((await server.browser().signIn(email, password)).status).toBe(401);
+    expect((await server.browser().signIn(email, provisionalPassword)).json).toEqual({
+      passwordChangeRequired: true,
+    });
+    const journal = await journalOf(id);
+    expect(journal.slice(3)).toEqual([
+      { eventType: 'user_reactivated', actorUserId: admin.id, payload: {} },
+    ]);
+    expect(JSON.stringify(journal)).not.toContain(provisionalPassword);
+  });
+
+  it('refuse de réactiver un compte actif, dont le mot de passe reste valable', async () => {
+    const { id, browser } = await server.signedInAs('deja-actif', ['member']);
+    const answer = await admin.browser.call('POST', `/v1/users/${id}/reactivation`);
+    expect(refusal(answer)).toEqual([409, 'user.already_active']);
+    expect((await browser.call('GET', '/v1/me')).status).toBe(200);
+    expect(await journalOf(id)).toHaveLength(2);
+  });
+
   it('refuse la session d’un compte désactivé, même si elle existe encore', async () => {
     const { id, browser } = await server.signedInAs('session-restante', ['member']);
     await server.database.db.update(users).set({ isActive: false }).where(eq(users.id, id));
@@ -145,6 +176,7 @@ describe('comptes', () => {
     const path = '/v1/users/01980000-0000-7000-8000-000000000000';
     for (const answer of [
       await admin.browser.call('POST', `${path}/deactivation`),
+      await admin.browser.call('POST', `${path}/reactivation`),
       await admin.browser.call('POST', `${path}/password-reset`),
       await admin.browser.call('PUT', `${path}/roles`, { roles: [] }),
     ]) {
@@ -196,5 +228,41 @@ describe('administrateurs', () => {
         displayName: 'Autre',
       }),
     ).rejects.toMatchObject({ response: { code: 'user.administrator_exists' } });
+  });
+
+  it('remet par la commande un mot de passe à un administrateur, sans auteur au journal (Q113)', async () => {
+    const { id, email, password, browser } = await server.signedInAs('oubli-admin', [
+      'administrator',
+    ]);
+    const { account, provisionalPassword } = await server.users.resetAdministratorPassword(
+      email.toUpperCase(),
+    );
+    expect(account).toMatchObject({ id, passwordProvisional: true });
+    expect((await browser.call('GET', '/v1/me')).status).toBe(401);
+    expect((await server.browser().signIn(email, password)).status).toBe(401);
+    expect((await server.browser().signIn(email, provisionalPassword)).json).toEqual({
+      passwordChangeRequired: true,
+    });
+    expect((await journalOf(id)).slice(2)).toEqual([
+      { eventType: 'password_reset', actorUserId: null, payload: {} },
+    ]);
+  });
+
+  it('refuse cette commande pour tout autre compte, sans rien changer', async () => {
+    const member = await server.signedInAs('simple-adherent', ['member']);
+    const closed = await server.signedInAs('ancien-admin', ['administrator']);
+    await server.users.deactivate(closed.id, admin.id);
+    for (const [email, code] of [
+      ['personne@club.example', 'user.not_administrator'],
+      [member.email, 'user.not_administrator'],
+      [closed.email, 'user.inactive'],
+    ] as const) {
+      await expect(server.users.resetAdministratorPassword(email)).rejects.toMatchObject({
+        response: { code },
+      });
+    }
+    expect((await member.browser.call('GET', '/v1/me')).status).toBe(200);
+    expect(await journalOf(member.id)).toHaveLength(2);
+    expect(await journalOf(closed.id)).toHaveLength(3);
   });
 });

@@ -153,6 +153,8 @@ export const ROUTES = {
   users: `${API_PREFIX}/users`,
   /** POST : désactiver un compte et fermer ses sessions. */
   userDeactivation: `${API_PREFIX}/users/:id/deactivation`,
+  /** Q112, POST : le réactiver, avec ses rôles et un nouveau mot de passe provisoire. */
+  userReactivation: `${API_PREFIX}/users/:id/reactivation`,
   /** PUT : lui attribuer des rôles. */
   userRoles: `${API_PREFIX}/users/:id/roles`,
   /** POST : lui remettre un mot de passe provisoire, aussi pour un mot de passe oublié. */

@@ -65,6 +65,28 @@ export class UsersService {
     });
   }
 
+  /**
+   * Q112 : les rôles, gardés par la désactivation, valent de nouveau. L'ancien mot de passe ne sert
+   * plus.
+   */
+  async reactivate(id: string, actorId: string): Promise<ProvisionalPassword> {
+    const provisional = await newProvisionalPassword();
+    return this.db.transaction(async (tx) => {
+      await lockAdministrators(tx);
+      const account = await requireAccount(tx, id);
+      if (account.active) throw refused('user.already_active', 'Ce compte est déjà actif');
+      await tx.update(users).set({ isActive: true, updatedAt: new Date() }).where(eq(users.id, id));
+      await setProvisionalPassword(tx, id, provisional.hash);
+      await tx
+        .insert(userEvents)
+        .values({ userId: id, eventType: 'user_reactivated', actorUserId: actorId });
+      return {
+        account: { ...account, active: true, passwordProvisional: true },
+        provisionalPassword: provisional.password,
+      };
+    });
+  }
+
   async setRoles(id: string, wanted: readonly Role[], actorId: string): Promise<UserAccount> {
     const next = ROLES.filter((r) => wanted.includes(r));
     return this.db.transaction(async (tx) => {
@@ -84,25 +106,31 @@ export class UsersService {
     });
   }
 
-  /** Aussi pour un mot de passe oublié. Ferme les sessions ouvertes avec l'ancien (H250). */
+  /** Aussi pour un mot de passe oublié. */
   async resetPassword(id: string, actorId: string): Promise<ProvisionalPassword> {
-    const provisionalPassword = generateProvisionalPassword();
-    const password = await hashPassword(provisionalPassword);
+    const provisional = await newProvisionalPassword();
+    return this.db.transaction(async (tx) =>
+      resetPassword(tx, await requireAccount(tx, id), provisional, actorId),
+    );
+  }
+
+  /** `admin:reset-password` (Q113) : personne n'est connecté, l'auteur est vide au journal. */
+  async resetAdministratorPassword(email: string): Promise<ProvisionalPassword> {
+    const provisional = await newProvisionalPassword();
     return this.db.transaction(async (tx) => {
-      const account = await requireAccount(tx, id);
-      const change = { password, passwordIsProvisional: true, updatedAt: new Date() };
-      await tx
-        .insert(authAccounts)
-        .values({ userId: id, accountId: id, providerId: PASSWORD_PROVIDER, ...change })
-        .onConflictDoUpdate({
-          target: [authAccounts.providerId, authAccounts.accountId],
-          set: change,
-        });
-      await tx.delete(authSessions).where(eq(authSessions.userId, id));
-      await tx
-        .insert(userEvents)
-        .values({ userId: id, eventType: 'password_reset', actorUserId: actorId });
-      return { account: { ...account, passwordProvisional: true }, provisionalPassword };
+      await lockAdministrators(tx);
+      const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
+      const account = user && (await requireAccount(tx, user.id));
+      if (!account?.roles.includes('administrator')) {
+        throw refused('user.not_administrator', 'Aucun administrateur n’a cette adresse');
+      }
+      if (!account.active) {
+        throw refused(
+          'user.inactive',
+          'Ce compte est désactivé : un administrateur actif peut le réactiver',
+        );
+      }
+      return resetPassword(tx, account, provisional, null);
     });
   }
 
@@ -111,8 +139,7 @@ export class UsersService {
     { email, displayName, roles: wanted }: UserAccountCreate,
     actorId: string | null,
   ): Promise<ProvisionalPassword> {
-    const provisionalPassword = generateProvisionalPassword();
-    const password = await hashPassword(provisionalPassword);
+    const provisional = await newProvisionalPassword();
     const granted = ROLES.filter((r) => wanted.includes(r));
     try {
       return await this.db.transaction(async (tx) => {
@@ -136,13 +163,7 @@ export class UsersService {
           .returning({ id: users.id });
         if (created === undefined) throw new Error('Compte non créé');
         const { id } = created;
-        await tx.insert(authAccounts).values({
-          userId: id,
-          accountId: id,
-          providerId: PASSWORD_PROVIDER,
-          password,
-          passwordIsProvisional: true,
-        });
+        await setProvisionalPassword(tx, id, provisional.hash);
         await grantRoles(tx, id, granted);
         await tx.insert(userEvents).values({
           userId: id,
@@ -150,7 +171,10 @@ export class UsersService {
           actorUserId: actorId,
           payload: { roles: granted },
         });
-        return { account: await requireAccount(tx, id), provisionalPassword };
+        return {
+          account: await requireAccount(tx, id),
+          provisionalPassword: provisional.password,
+        };
       });
     } catch (error) {
       if (isEmailTaken(error)) {
@@ -159,6 +183,43 @@ export class UsersService {
       throw error;
     }
   }
+}
+
+interface Provisional {
+  readonly password: string;
+  readonly hash: string;
+}
+
+/** À appeler avant la transaction : le hachage est lent, exprès. */
+async function newProvisionalPassword(): Promise<Provisional> {
+  const password = generateProvisionalPassword();
+  return { password, hash: await hashPassword(password) };
+}
+
+/** Remplace le mot de passe et ferme les sessions ouvertes avec l'ancien (H250). */
+async function setProvisionalPassword(tx: Database, userId: string, hash: string): Promise<void> {
+  const change = { password: hash, passwordIsProvisional: true, updatedAt: new Date() };
+  await tx
+    .insert(authAccounts)
+    .values({ userId, accountId: userId, providerId: PASSWORD_PROVIDER, ...change })
+    .onConflictDoUpdate({
+      target: [authAccounts.providerId, authAccounts.accountId],
+      set: change,
+    });
+  await tx.delete(authSessions).where(eq(authSessions.userId, userId));
+}
+
+async function resetPassword(
+  tx: Database,
+  account: UserAccount,
+  { password, hash }: Provisional,
+  actorUserId: string | null,
+): Promise<ProvisionalPassword> {
+  await setProvisionalPassword(tx, account.id, hash);
+  await tx
+    .insert(userEvents)
+    .values({ userId: account.id, eventType: 'password_reset', actorUserId });
+  return { account: { ...account, passwordProvisional: true }, provisionalPassword: password };
 }
 
 /** Tous les comptes, ou un seul, avec leurs rôles. */

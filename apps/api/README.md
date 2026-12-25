@@ -37,7 +37,7 @@ pnpm --filter @app/api run dev   # 4. lancer le serveur, qui redémarre à chaqu
 
 ## Les comptes et la connexion
 
-Better Auth (D-27) vérifie les mots de passe, tient les sessions et limite les essais. Ses routes ne sont pas ouvertes : celles de l'API sont décrites dans [packages/contracts](../../packages/contracts/src/accounts.ts). Les choix sont H246 à H253, dans [les règles métier](../../docs/06-regles-metier.md).
+Better Auth (D-27) vérifie les mots de passe, tient les sessions et limite les essais. Ses routes ne sont pas ouvertes : celles de l'API sont décrites dans [packages/contracts](../../packages/contracts/src/accounts.ts). Les choix sont H246 à H254, dans [les règles métier](../../docs/06-regles-metier.md).
 
 Sur une base neuve, sans données fictives :
 
@@ -47,7 +47,13 @@ pnpm run db:access       # les permissions et les rôles par défaut ; se relanc
 pnpm run admin:create --email prenom.nom@club.fr --name "P. Nom"
 ```
 
-La dernière commande affiche une seule fois le mot de passe provisoire du premier administrateur. Il le change à sa première connexion, puis crée les autres comptes. Elle refuse dès qu'un administrateur existe.
+La dernière commande affiche une seule fois le mot de passe provisoire du premier administrateur. Il le change à sa première connexion, puis crée les autres comptes, en commençant par un second administrateur (R18). Elle refuse dès qu'un administrateur existe.
+
+Un mot de passe oublié se remet dans l'application, par un administrateur. S'il n'en reste aucun qui puisse se connecter, cette commande remet un mot de passe provisoire à l'un d'eux, et l'affiche une seule fois :
+
+```sh
+pnpm run admin:reset-password --email prenom.nom@club.fr
+```
 
 **Les comptes du jeu fictif n'ont pas de mot de passe**, et `admin:create` refuse sur cette base, qui a déjà un administrateur. Pour essayer la connexion, créer une base à côté, et la donner à `DATABASE_URL` dans `.env` :
 

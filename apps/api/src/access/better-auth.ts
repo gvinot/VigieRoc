@@ -6,22 +6,32 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@app/contracts';
 import { authAccounts, authSessions, authVerifications, users, type Database } from '@app/db';
 import { Logger } from '@nestjs/common';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { betterAuth } from 'better-auth/minimal';
 import { eq } from 'drizzle-orm';
+import { z } from 'zod';
 import type { Config } from '../config';
+import { AttemptLimiter } from './attempt-limiter';
 
 const DAY = 24 * 60 * 60;
-/** [HYPOTHÈSE H250] Une session s'éteint après 7 jours sans venir ; venir la prolonge. */
-const SESSION_SECONDS = 7 * DAY;
-/** [HYPOTHÈSE H251] Cinq essais, puis une minute d'attente, par adresse IP et par route. */
-const ATTEMPTS = { window: 60, max: 5 };
+/** H250, validée le 25/12 : une session s'éteint après 30 jours sans venir ; venir la prolonge. */
+const SESSION_SECONDS = 30 * DAY;
+/** H251, validée le 25/12 : les essais permis en une minute, sur chacune des deux routes. */
+const ATTEMPTS_PER_EMAIL = { window: 60, max: 5 };
+const ATTEMPTS_PER_IP = { window: 60, max: 20 };
+
+const SIGN_IN = '/sign-in/email';
+const CHANGE_PASSWORD = '/change-password';
+const SignInBodySchema = z.object({ email: z.string() });
 
 /** L'adresse du client, que seul `AuthService` écrit : celle que le client enverrait est ignorée. */
 export const CLIENT_IP_HEADER = 'x-client-ip';
+/** L'attente en secondes, dans le refus du limiteur de Better Auth comme dans le nôtre. */
+export const RETRY_AFTER_HEADER = 'x-retry-after';
 
 export function createBetterAuth(db: Database, config: Pick<Config, 'appOrigin' | 'authSecret'>) {
   const logger = new Logger('BetterAuth');
+  const limiter = new AttemptLimiter();
   return betterAuth({
     baseURL: config.appOrigin,
     secret: config.authSecret,
@@ -52,9 +62,25 @@ export function createBetterAuth(db: Database, config: Pick<Config, 'appOrigin' 
     session: { expiresIn: SESSION_SECONDS, updateAge: DAY },
     rateLimit: {
       enabled: true,
-      // En mémoire : un seul serveur par club (D-31). Un redémarrage remet les compteurs à zéro.
-      storage: 'memory',
-      customRules: { '/sign-in/email': ATTEMPTS, '/change-password': ATTEMPTS },
+      customStorage: { consume: (key, rule) => Promise.resolve(limiter.consume(key, rule)) },
+      customRules: { [SIGN_IN]: ATTEMPTS_PER_IP, [CHANGE_PASSWORD]: ATTEMPTS_PER_IP },
+    },
+    hooks: {
+      // Après la limite par adresse IP : une adresse bloquée n'use plus les essais d'un compte.
+      before: createAuthMiddleware(async (ctx) => {
+        let email: string | undefined;
+        if (ctx.path === SIGN_IN) email = SignInBodySchema.parse(ctx.body).email;
+        if (ctx.path === CHANGE_PASSWORD) email = (await getSessionFromCtx(ctx))?.user.email;
+        if (email === undefined) return;
+        // Un email inconnu compte aussi : le refus ne dit pas si le compte existe.
+        const key = `${ctx.path} ${email.toLowerCase()}`;
+        const { allowed, retryAfter } = limiter.consume(key, ATTEMPTS_PER_EMAIL);
+        if (!allowed) {
+          throw new APIError('TOO_MANY_REQUESTS', undefined, {
+            [RETRY_AFTER_HEADER]: String(retryAfter),
+          });
+        }
+      }),
     },
     databaseHooks: {
       session: {

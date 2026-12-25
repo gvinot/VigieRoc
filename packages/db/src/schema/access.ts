@@ -116,7 +116,7 @@ export const userEvents = pgTable(
       .references(() => users.id, RESTRICT),
     eventType: text('event_type').$type<UserEventType>().notNull(),
     occurredAt: instant('occurred_at').notNull().defaultNow(),
-    /** Vide pour la commande `admin:create`. */
+    /** Vide pour les commandes `admin:create` et `admin:reset-password`. */
     actorUserId: uuid('actor_user_id').references(() => users.id, RESTRICT),
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
   },

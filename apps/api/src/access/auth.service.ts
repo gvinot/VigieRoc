@@ -8,7 +8,12 @@ import { z } from 'zod';
 import { CONFIG, type Config } from '../config';
 import { DATABASE } from '../database/database.module';
 import { ProblemException } from '../http/problem';
-import { CLIENT_IP_HEADER, createBetterAuth, type BetterAuth } from './better-auth';
+import {
+  CLIENT_IP_HEADER,
+  RETRY_AFTER_HEADER,
+  createBetterAuth,
+  type BetterAuth,
+} from './better-auth';
 
 const SignInAnswerSchema = z.object({ user: z.object({ id: z.uuid() }) });
 
@@ -104,12 +109,15 @@ export class AuthService {
       .catch((error: unknown) => {
         // Un refus de Better Auth ; une panne, elle, remonte jusqu'à ProblemFilter.
         if (isAPIError(error) && error.statusCode < 500) {
-          return new Response(null, { status: error.statusCode });
+          return new Response(null, {
+            status: error.statusCode,
+            headers: error.headers as NonNullable<ResponseInit['headers']>,
+          });
         }
         throw error;
       });
     if (answer.status === 429) {
-      res.setHeader('Retry-After', answer.headers.get('x-retry-after') ?? '60');
+      res.setHeader('Retry-After', answer.headers.get(RETRY_AFTER_HEADER) ?? '60');
       throw new ProblemException(
         429,
         'auth.too_many_attempts',

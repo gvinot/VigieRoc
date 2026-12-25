@@ -44,6 +44,16 @@ export class UsersController {
     return this.users.deactivate(id, actor.id);
   }
 
+  /** POST /v1/users/{id}/reactivation */
+  @Post(':id/reactivation')
+  @HttpCode(200)
+  reactivate(
+    @Param('id', new Validated(IdSchema)) id: string,
+    @User() actor: CurrentUser,
+  ): Promise<ProvisionalPassword> {
+    return this.users.reactivate(id, actor.id);
+  }
+
   /** PUT /v1/users/{id}/roles */
   @Put(':id/roles')
   setRoles(

@@ -39,7 +39,7 @@ describe('connexion', () => {
     const attributes = cookies[0]?.split('; ').slice(1);
     expect(cookies[0]).toMatch(/^__Secure-app\.session_token=/);
     expect(attributes).toEqual(
-      expect.arrayContaining(['HttpOnly', 'Secure', 'SameSite=Lax', 'Path=/', 'Max-Age=604800']),
+      expect.arrayContaining(['HttpOnly', 'Secure', 'SameSite=Lax', 'Path=/', 'Max-Age=2592000']),
     );
     const sessions = await sessionsOf(account.id);
     expect(sessions).toHaveLength(1);
@@ -91,12 +91,12 @@ describe('connexion', () => {
         .set({ expiresAt: date })
         .where(eq(authSessions.userId, id));
 
-    await expireOn(inDays(5));
+    await expireOn(inDays(28));
     const answer = await browser.call('GET', '/v1/me');
     expect(answer.status).toBe(200);
-    expect(answer.headers.getSetCookie()[0]).toContain('Max-Age=604800');
+    expect(answer.headers.getSetCookie()[0]).toContain('Max-Age=2592000');
     const [session] = await sessionsOf(id);
-    expect(session?.expiresAt.getTime()).toBeGreaterThan(inDays(6.9).getTime());
+    expect(session?.expiresAt.getTime()).toBeGreaterThan(inDays(29.9).getTime());
 
     await expireOn(inDays(-1));
     expect((await browser.call('GET', '/v1/me')).status).toBe(401);
@@ -202,41 +202,81 @@ describe('mot de passe provisoire', () => {
 });
 
 describe('limiteur de débit (H251)', () => {
-  it('refuse le sixième essai en une minute, même avec le bon mot de passe', async () => {
+  const expectBlocked = (answer: Answer) => {
+    expect(refusal(answer)).toEqual([429, 'auth.too_many_attempts']);
+    const seconds = Number(answer.headers.get('retry-after'));
+    expect(seconds).toBeGreaterThan(0);
+    expect(seconds).toBeLessThanOrEqual(60);
+  };
+
+  it('refuse le sixième essai pour un même email, d’où qu’il vienne', async () => {
     const { account, provisionalPassword } = await server.createAccount('essais', ['member']);
+    const neighbour = await server.createAccount('voisin', ['member']);
     const visitor = server.browser();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       expect((await visitor.signIn(account.email, `mauvais-essai-${String(i)}`)).status).toBe(401);
     }
-    const blocked = await visitor.signIn(account.email, provisionalPassword);
-    expect(refusal(blocked)).toEqual([429, 'auth.too_many_attempts']);
-    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
-    // Une autre adresse IP n'est pas touchée.
-    expect((await server.browser().signIn(account.email, provisionalPassword)).status).toBe(200);
+    const elsewhere = server.browser();
+    // Écrit en majuscules, c'est le même email.
+    expect((await elsewhere.signIn(account.email.toUpperCase(), 'mauvais')).status).toBe(401);
+    // Même le bon mot de passe est refusé.
+    expectBlocked(await visitor.signIn(account.email, provisionalPassword));
+    expectBlocked(await elsewhere.signIn(account.email, provisionalPassword));
+    // Sur le même réseau, un autre compte se connecte.
+    const other = await visitor.signIn(neighbour.account.email, neighbour.provisionalPassword);
+    expect(other.status).toBe(200);
   });
 
-  it('ne se contourne pas en se donnant une autre adresse IP', async () => {
+  it('limite de la même façon un email inconnu', async () => {
+    const attempt = () => server.browser().signIn('personne@club.example', 'mauvais');
+    for (let i = 0; i < 5; i++) expect((await attempt()).status).toBe(401);
+    expectBlocked(await attempt());
+  });
+
+  it('refuse le 21e essai d’une même adresse IP, sans user les essais du compte visé', async () => {
+    const target = await server.createAccount('cible', ['member']);
     const visitor = server.browser();
-    const attempt = (i: number) =>
+    // Se donner une autre adresse n'y change rien.
+    const attempt = (i: number, email: string) =>
       visitor.call(
         'POST',
         '/v1/auth/sign-in',
-        { email: 'x@club.example', password: 'x' },
+        { email, password: 'mauvais' },
         { 'X-Client-IP': `192.0.2.${String(i)}` },
       );
-    for (let i = 0; i < 5; i++) expect((await attempt(i)).status).toBe(401);
-    expect((await attempt(6)).status).toBe(429);
+    for (let i = 0; i < 20; i++) {
+      expect((await attempt(i, `inconnu-${String(i)}@club.example`)).status).toBe(401);
+    }
+    for (let i = 20; i < 26; i++) expectBlocked(await attempt(i, target.account.email));
+    const answer = await server.browser().signIn(target.account.email, target.provisionalPassword);
+    expect(answer.status).toBe(200);
   });
 
-  it('limite aussi les essais du mot de passe actuel', async () => {
-    const { browser } = await server.signedInAs('essais-changement', ['member']);
-    const attempt = () =>
-      browser.call('POST', '/v1/me/password', {
-        currentPassword: 'pas-le-bon',
-        newPassword: NEW_PASSWORD,
-      });
-    for (let i = 0; i < 5; i++) expect((await attempt()).status).toBe(400);
-    expect((await attempt()).status).toBe(429);
+  const guessCurrent = (browser: Browser) =>
+    browser.call('POST', '/v1/me/password', {
+      currentPassword: 'pas-le-bon',
+      newPassword: NEW_PASSWORD,
+    });
+
+  it('limite par compte les essais du mot de passe actuel, sur tous ses appareils', async () => {
+    const { email, password, browser } = await server.signedInAs('essais-actuel', ['member']);
+    const phone = server.browser();
+    await phone.signIn(email, password);
+    for (let i = 0; i < 4; i++) expect((await guessCurrent(browser)).status).toBe(400);
+    expect((await guessCurrent(phone)).status).toBe(400);
+    expectBlocked(await guessCurrent(phone));
+    expectBlocked(await guessCurrent(browser));
+  });
+
+  it('limite aussi ces essais par adresse IP', async () => {
+    const network = { 'X-Forwarded-For': '198.51.100.7' };
+    const change = { currentPassword: 'pas-le-bon', newPassword: NEW_PASSWORD };
+    for (let person = 0; person < 5; person++) {
+      const { browser } = await server.signedInAs(`reseau-${String(person)}`, ['member']);
+      const attempt = () => browser.call('POST', '/v1/me/password', change, network);
+      if (person === 4) expectBlocked(await attempt());
+      else for (let i = 0; i < 5; i++) expect((await attempt()).status).toBe(400);
+    }
   });
 });
 

@@ -9,6 +9,7 @@
     "dev:build": "vite build --watch",
     "dev:serve": "node --max-semi-space-size=4 --watch --env-file-if-exists=../../.env dist/main.js",
     "admin:create": "tsx --env-file-if-exists=../../.env src/cli/admin-create.ts",
+    "admin:reset-password": "tsx --env-file-if-exists=../../.env src/cli/admin-reset-password.ts",
     "start": "node --max-semi-space-size=4 --env-file-if-exists=../../.env dist/main.js",
     "test": "vitest run",
     "test:db": "vitest run --config vitest.db.config.ts",

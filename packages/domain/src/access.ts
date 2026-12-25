@@ -227,10 +227,11 @@ export function effectivePermissions(
   );
 }
 
-/** Ce que le journal des comptes retient (décision du 24/12 ; table `user_events`, H247). */
+/** Ce que le journal des comptes retient (décisions du 24/12 et du 25/12 ; table `user_events`, H247). */
 export const USER_EVENT_TYPES = [
   'user_created',
   'user_deactivated',
+  'user_reactivated',
   'roles_changed',
   'password_reset',
 ] as const;
